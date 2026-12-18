@@ -16,9 +16,11 @@
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
     "@solflare-wallet/sdk": "^1.4.2",
+    "@vercel/blob": "^3.0.0",
     "@vercel/functions": "^4.0.3",
     "@wallet-standard/app": "^1.1.1",
     "bs58": "^6.0.0",
+    "sharp": "^0.35.6",
     "three": "^0.170.0",
     "tweetnacl": "^1.0.3"
   },

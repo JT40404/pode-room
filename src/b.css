@@ -1,0 +1,93 @@
+/* /b/: the same futaba palette as the homepage */
+:root { color-scheme: light; --bg: #ffffee; --ink: #800000; --post: #f0e0d6; --name: #117743; --subj: #cc1105; --link: #0000ee; --rule: #d9bfb7; --gt: #789922; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; padding: 8px 12px 30px; background: var(--bg); color: var(--ink); font: 16px/1.5 "MS PGothic", "Osaka", "Times New Roman", serif; overflow-x: clip; }
+a { color: var(--link); } a:visited { color: #551a8b; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 12px 0; clear: both; }
+.hint { font-size: 13px; color: #707070; }
+.bnav { font-size: 14px; }
+.btitle { text-align: center; margin: 6px 0 0; font-size: 28px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btitle img { image-rendering: auto; }
+.bsub { text-align: center; margin: 4px 0; font-size: 14px; }
+.bwallet { text-align: center; font-size: 13px; display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.bwallet button, .pf button, .pager button { font: inherit; font-size: 13px; cursor: pointer; }
+.ok { color: var(--name); } .no { color: var(--subj); }
+
+/* post form, like futaba's */
+.pf { background: #eeaa88; padding: 10px; max-width: 560px; margin: 0 auto; border: 1px solid #c88; }
+.pf .row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 6px; align-items: start; margin-bottom: 6px; }
+.pf label { font-weight: bold; font-size: 14px; padding-top: 3px; }
+.pf input[type=text], .pf textarea { width: 100%; font: inherit; font-size: 16px; padding: 3px 5px; border: 1px solid #a77; background: #fff; }
+.pf textarea { min-height: 90px; resize: vertical; }
+.pf .note { font-size: 12px; margin: 4px 0 0; }
+.pf .gate { text-align: center; font-size: 14px; }
+.pf .preview { max-width: 120px; max-height: 120px; display: block; margin-top: 4px; }
+.pf .sub { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+
+/* threads and posts */
+.thread { overflow: hidden; }
+.post { margin: 0 0 4px; }
+.op { overflow: hidden; }
+.rp { display: table; background: var(--post); margin: 4px 0 4px 18px; padding: 4px 10px 6px; max-width: calc(100% - 18px); }
+.ar { float: left; margin-right: 4px; color: #e0bfb7; }
+.meta { font-size: 14px; }
+.subj { color: var(--subj); font-weight: bold; } .nm { color: var(--name); font-weight: bold; }
+.pid { font-size: 13px; }
+.meta a.no { color: inherit; text-decoration: none; }
+.meta .act { font-size: 12px; margin-left: 4px; }
+.meta .act a { cursor: pointer; }
+.fileinfo { font-size: 13px; }
+.thumb { float: left; margin: 2px 18px 8px 0; cursor: zoom-in; border: 0; padding: 0; background: none; }
+.thumb img { display: block; border: 1px solid #b88; max-width: 250px; height: auto; }
+.thumb.full { cursor: zoom-out; float: none; }
+.thumb.full img { max-width: min(100%, 2000px); }
+blockquote { margin: 10px 0 10px 32px; font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp blockquote { margin: 6px 0 6px 18px; }
+.gt { color: var(--gt); }
+.ql { color: var(--subj); }
+.omit { font-size: 13px; color: #707070; margin: 2px 0 6px 18px; }
+.gone { color: #707070; font-style: italic; }
+.flag { color: var(--subj); font-weight: bold; font-size: 12px; }
+.keeper { background: #fff6d0; border: 1px dashed var(--ink); padding: 8px 10px; margin: 10px 0; font-size: 13px; }
+.pager { text-align: center; font-size: 14px; }
+.bfoot { text-align: center; font-size: 12px; color: #707070; }
+.hl { background: #f0c0b0 !important; }
+@media (max-width: 600px) {
+  body { padding: 6px 8px 24px; }
+  .thumb { margin-right: 10px; } .thumb img { max-width: 140px; }
+  blockquote { margin-left: 10px; } .rp { margin-left: 6px; max-width: calc(100% - 6px); }
+  .pf .row { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* wallet picker (same as the room) */
+:root { --cream: #ffffee; --maroon: #800000; }
+.pd-card {
+  position: relative; width: 440px; max-width: calc(100vw - 24px); box-sizing: border-box; max-height: 92vh; overflow: auto; flex: 0 0 auto; margin: auto;
+  background: var(--cream); color: var(--ink); border: 3px double var(--maroon);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.4); padding: 16px 18px;
+}
+.pd-card h2 { margin: 0 0 4px; color: var(--maroon); font-size: 22px; }
+#pd-close { position: absolute; top: 6px; right: 8px; background: none; border: 0; font-size: 26px; color: var(--maroon); cursor: pointer; width: 44px; height: 44px; }
+.pd-small { font-size: 12px; color: #6b4a2a; }
+.pd-card a { color: var(--maroon); }
+#wallets { position: fixed; inset: 0; background: rgba(20, 12, 4, 0.55); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 12px; box-sizing: border-box; }
+.wl-card { width: 340px; }
+.wl-card h2 { margin: 0 0 10px; }
+.wl-close { position: absolute; top: 6px; right: 8px; background: none; border: 0; font-size: 26px; color: var(--maroon); cursor: pointer; width: 44px; height: 44px; }
+.wl-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.wl-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; background: #fffdf3; border: 1px solid var(--maroon); color: var(--ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+.wl-item:hover, .wl-item:focus-visible { background: #ffe9a8; outline: none; }
+.wl-item img { width: 28px; height: 28px; border-radius: 6px; }
+.wl-safe { background: #eef7e6; border: 1px solid #5c8a3a; padding: 8px 12px; margin: 4px 0 10px; font-size: 13.5px; line-height: 1.45; }
+.wl-safe ul { margin: 4px 0; padding-left: 18px; }
+.wl-safe li { margin: 3px 0; }
+.wl-dim { margin: 6px 0 0; opacity: 0.8; font-size: 12.5px; }
+.wl-card { width: 380px; }
+.pd-easy { background: #eef7e6; border-left: 3px solid #5c8a3a; padding: 4px 8px; }
+#id-safe { background: #eef7e6 !important; }
+
+.wl-sub { margin: 12px 0 2px; font-size: 13px; color: var(--maroon); font-weight: 600; }
+.wl-get { opacity: 0.85; justify-content: space-between; }
+.wl-tag { font-size: 12.5px; opacity: 0.8; }
+.wl-hint { margin: 4px 0; opacity: 0.8; }
+.wl-card { max-height: 92vh; overflow-y: auto; }
