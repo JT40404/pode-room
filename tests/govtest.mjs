@@ -12,7 +12,8 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
   GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', GOV_LOCK_VENUE: 'jupiter',
-  GOV_LEAN_FEE_PCT: '1', GOV_LEAN_RANGE_MULT: '4', GOV_LP_FUNDING: 'one', GOV_LP_FEE_PCT: '1', GOV_LP_RANGE_MULT: '4', GOV_LP_LOCK: 'none', ...extra,
+  // test-only pool settings (made up; the real ones live in vercel)
+  GOV_LEAN_FEE_PCT: '3.3', GOV_LEAN_RANGE_MULT: '6', GOV_LP_FUNDING: 'sol', GOV_LP_FEE_PCT: '2.2', GOV_LP_LOCK: 'time', GOV_LP_LOCK_DAYS: '45', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -314,7 +315,7 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   // liquidity: a new option from round 2
   const lpOut = await G.carryOut({ ...lr, id: 'r45', n: 45 }, 'lp', tNow);
   const lpPlan = (await G.leanLocks()).find((x) => x.round === 'r45');
-  assert(lpOut.done && lpOut.type === 'lp' && lpOut.pending && lpPlan?.kind === 'lp' && !lpPlan.unlockAt && /no lock/.test(lpPlan.lock), 'liquidity wins -> a keeper plan to add the budget to a Lean pool (unlocked by default)');
+  assert(lpOut.done && lpOut.type === 'lp' && lpOut.pending && lpPlan?.kind === 'lp' && lpPlan.unlockAt === tNow + 45 * 86400e3 && /time lock/.test(lpPlan.lock) && lpPlan.range.full && lpPlan.feePct === 2.2, 'liquidity wins -> a keeper plan built from the keeper\'s settings (here: PODE + SOL, full range, 45-day lock)');
   assert(G.leanLockSteps(lpPlan).some((x) => /2,000,000 PODE/.test(x)) && /add 2,000,000 PODE as liquidity/.test(JSON.stringify((await G.leanLockDesk()).blocks)), 'the keeper desk shows the liquidity plan');
   const lpTx = { ...fakeTx(), meta: { ...fakeTx().meta } };
   v = await G.verifyLeanLock('r45', '6'.repeat(88), { getTx: async () => lpTx });
