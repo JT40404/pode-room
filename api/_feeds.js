@@ -110,6 +110,7 @@ async function buildState() {
     feeds: await recentFeeds(),
     ledger: await ledger(8),
     diary: await diaryEntries(3),
+    journal: await (await import('./_diary.js')).journal(7).catch(() => []),
     presets: feedPresets(),
     policy: publicPolicy(),
     airdrop: await publicAirdrop(),

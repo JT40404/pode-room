@@ -142,7 +142,7 @@ html, body {
   font-size: 13px; line-height: 1.55; letter-spacing: 0.01em; overflow-wrap: anywhere;
   max-height: 11em; overflow-y: auto;
 }
-#diary-last::before { content: "last diary entry"; display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #6b4a2a; margin-bottom: 3px; }
+#diary-last::before { content: attr(data-label); display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #6b4a2a; margin-bottom: 3px; }
 #diary-last:hover { background: #fffbe6; }
 #diary-last[hidden] { display: none; }
 #copy-addr, #feed-row button, #btn-wallet {
@@ -399,3 +399,13 @@ body.no3d #bubble-text::after { display: none; }
 .v-caution { color: #8a5a00; }
 .v-alert { color: #a01010; }
 a.hd-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+#diary-last[role="button"] { cursor: pointer; }
+#journal { position: fixed; inset: 0; background: rgba(20, 12, 4, 0.55); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 12px; box-sizing: border-box; }
+.jr-card { width: 520px; max-height: 88vh; overflow-y: auto; }
+.jr-card h2 { margin: 0 0 4px; }
+.jr-item { border-top: 1px dotted #c9b28a; padding: 8px 0; }
+.jr-item p { margin: 4px 0; font-size: 14px; line-height: 1.55; }
+.jr-when { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b4a2a; }
+.jr-lab { font-size: 11px; color: #6b4a2a; margin-top: 4px; }
+.jr-item ul { margin: 2px 0; padding-left: 18px; font-size: 13px; }

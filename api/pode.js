@@ -9,6 +9,7 @@ import { waitUntil } from '@vercel/functions';
 import { marketMetrics, metricsLine } from './_metrics.js';
 import { apprenticeLine } from './_apprentice.js';
 import { leanGitText, latestDigests } from './_leangit.js';
+import { journal } from './_diary.js';
 import { podeAddress } from './_solana.js';
 import { chainEnabled } from './_solana.js';
 import { identify, touch, describeVisitor, getNotebook, learn, forget, memoryEnabled } from './_memory.js';
@@ -63,7 +64,7 @@ export default async function handler(req, res) {
 
     const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
     const askedLean = /\blean\b|leanclient|lean client|lean-client/i.test(message);
-    const [profile, notebook, chain, metrics, apprentice, leanGit] = await Promise.all([
+    const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow] = await Promise.all([
       memoryEnabled() ? touch(id).catch(() => null) : null,
       memoryEnabled() ? getNotebook(25).catch(() => []) : [],
       chainContext(),
@@ -73,6 +74,7 @@ export default async function handler(req, res) {
         const [t, d] = await Promise.all([leanGitText(keeper ? 10 : 5), latestDigests(1)]);
         return `${t}${d[0] ? `\nyour latest digest of it: ${d[0].digest}` : ''}`;
       })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',
+      Promise.race([journal(1).catch(() => []), new Promise((r) => setTimeout(() => r([]), 1500))]),
     ]);
     // the numbers: always known, rarely mentioned (PODE_MARKET_CHATTER = share of replies nudged to drop one)
     const asked = /price|market ?cap|mcap|holders?|volume|liquidity|chart|numbers|stats|metrics|how('?s| is) (the )?(coin|token|pode|it) doing|hold(ing)? time|how long.*hold/i.test(message);
@@ -88,6 +90,7 @@ export default async function handler(req, res) {
 (pode right now: ${describeState(body.state)})
 (who this is: ${who})${learned}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
 ${leanGit ? `\n(lean client: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about the LEAN token or any price. what you know:\n${leanGit})` : ''}
+${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
 (use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
 
     const reply = parseReply(await askClaude([...merged, { role: 'user', content }]));
