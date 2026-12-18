@@ -90,12 +90,17 @@ function sections(g, launch, chain) {
     ] });
 
     // ------------------------------------------------ the choices
-    out.push({ q: c.lp ? 'what do airdrop, burn, lock and liquidity do?' : 'what do airdrop, burn and lock do?', a: [
+    out.push({ q: 'what does each council option do?', a: [
       [
         `airdrop: the PODE is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`,
         'burn: the PODE is destroyed forever. there\'s less PODE in the world afterwards.',
         c.lockVenue === 'lean' ? `lock: the PODE goes into a time lock for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. (round 1 used Jupiter Lock.)` : `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
         ...(c.lp ? ['liquidity: the PODE goes into a liquidity pool, and the pool\'s trading fees go to pode. (new from round 2.)'] : []),
+        ...((c.ballot || []).includes('keep') ? ['keep: nothing moves. the PODE rolls into the next round, so that one has a bigger budget.'] : []),
+        ...((c.ballot || []).includes('beanback') ? ['bean back: the PODE goes back to everyone who fed pode a golden bean since the last round, split by how much each wallet fed. SOL feeds count at the PODE/SOL price.'] : []),
+        ...((c.ballot || []).includes('mainpool') ? ['deepen the pool: the PODE goes into PODE\'s main trading pool with matching SOL, so trades move the price less.'] : []),
+        ...((c.ballot || []).includes('drip') ? ['drip: like an airdrop, but each holder\'s share is paid out a little each day instead of all at once. nobody can cancel a drip once it starts.'] : []),
+        ...((c.ballot || []).includes('bounty') ? ['bounty: pode opens a contest thread on /b/. post an entry; holders who can post vote (one vote per wallet); the top entries are paid to the wallet that posted them. prize places nobody wins roll into the next round.'] : []),
       ],
       'pode doesn\'t pick. holders do.',
     ] });

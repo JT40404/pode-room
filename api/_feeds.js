@@ -55,6 +55,8 @@ export async function processFeed(sig) {
   if (feed.kind === 'sol' && feed.amount < MIN_SOL) return null;
   if (feed.kind === 'token' && feed.amount < MIN_TOKENS) return null;
   feed.actions = await onFeed(feed).catch((e) => (console.error(e), []));
+  // bean back: the council remembers who fed and how much (dynamic import: no load-order cycle)
+  await import('./_gov.js').then((g) => g.recordFeed(feed)).catch((e) => console.error('bean back ledger', e.message));
   if (hasRedis) {
     await pipeline([
       ['LPUSH', 'pode:feeds', JSON.stringify(feed)],

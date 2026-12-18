@@ -61,6 +61,7 @@ export function publicPost(p, { admin = false } = {}) {
     if (!admin) return { no: p.no, tid: p.tid, at: p.at, id: p.id, op: !!p.op, hidden: true };
     out.hidden = true;
   }
+  if (p.system) out.system = true;
   if (admin && p.reports) out.reports = p.reports;
   return out;
 }
@@ -158,7 +159,7 @@ export async function index({ page = 0, per = 10, admin = false } = {}) {
     const len = Number(await redis(['LLEN', K.posts(tid)])) || 0;
     const op = parse(((await redis(['LRANGE', K.posts(tid), 0, 0])) || [])[0]);
     const last = len > 1 ? ((await redis(['LRANGE', K.posts(tid), Math.max(1, len - 3), -1])) || []).map(parse).filter(Boolean) : [];
-    threads.push({ tid: Number(tid), replies: len - 1, omitted: Math.max(0, len - 1 - last.length), bump: meta.bump, locked: !!meta.locked, op: op && publicPost(op, { admin }), last: last.map((p) => publicPost(p, { admin })) });
+    threads.push({ tid: Number(tid), replies: len - 1, omitted: Math.max(0, len - 1 - last.length), bump: meta.bump, locked: !!meta.locked, contest: meta.contest ? { open: !!meta.sticky, until: meta.until } : null, op: op && publicPost(op, { admin }), last: last.map((p) => publicPost(p, { admin })) });
   }
   return { threads, page, pages: Math.max(1, Math.ceil(total / per)), total };
 }
@@ -166,7 +167,39 @@ export async function index({ page = 0, per = 10, admin = false } = {}) {
 export async function thread(tid, { admin = false } = {}) {
   const meta = parse(await redis(['GET', K.thread(tid)]));
   if (!meta) return null;
-  return { tid: Number(tid), locked: !!meta.locked, bump: meta.bump, posts: (await threadPosts(tid)).map((p) => publicPost(p, { admin })) };
+  let posts = (await threadPosts(tid)).map((p) => publicPost(p, { admin }));
+  let contest = null;
+  if (meta.contest) {
+    // a council bounty: entries are replies made while it's open; votes are counted per entry
+    const g = await import('./_gov.js');
+    const rec = await g.bountyFor(tid).catch(() => null);
+    const counts = await g.bountyTally(meta.contest).catch(() => ({}));
+    contest = rec ? { round: rec.round, pot: rec.pot, endsAt: rec.endsAt, startsAt: rec.startsAt, settled: !!rec.settled, winners: rec.winners || null } : { round: meta.contest };
+    posts = posts.map((p) => (!p.op && rec && p.at >= rec.startsAt && p.at < rec.endsAt ? { ...p, entry: true, votes: counts[p.no] || 0 } : p));
+  }
+  return { tid: Number(tid), locked: !!meta.locked, bump: meta.bump, contest, posts };
+}
+
+/** who posted a post (private: only used to pay bounty winners and stop self-votes) */
+export const authorOf = async (no) => (await redis(['HGET', K.who, String(no)])) || null;
+export const isBanned = async (wallet) => !!(await redis(['HGET', K.bans, wallet]));
+
+const STICKY = 9e15; // a contest thread sits on top while it runs
+/** pode opens a thread himself (council bounties). no gate, no pacing; it's the council's thread */
+export async function systemThread({ subject, text, contest = null, until = null }, now = Date.now()) {
+  const no = Number(await redis(['INCR', K.no]));
+  const p = { no, tid: no, at: now, id: 'pode', op: true, subject: cleanText(subject, BOARD.maxSubject), text: cleanText(text, BOARD.maxText), img: { url: '/pode.webp', thumb: '/icon-192.png', w: 1024, h: 1024, tw: 192, th: 192, kb: 88 }, system: true };
+  const meta = { tid: no, created: now, bump: now, sticky: !!contest, contest, until };
+  await pipeline([['RPUSH', K.posts(no), JSON.stringify(p)], ['HSET', K.where, String(no), String(no)], ['SET', K.thread(no), JSON.stringify(meta)], ['ZADD', K.threads, contest ? STICKY : now, String(no)]]);
+  await prune();
+  return no;
+}
+
+/** a contest is over: the thread stops being sticky and sorts like any other */
+export async function endContest(tid, now = Date.now()) {
+  const meta = parse(await redis(['GET', K.thread(tid)]));
+  if (!meta) return;
+  await pipeline([['SET', K.thread(tid), JSON.stringify({ ...meta, sticky: false, contestClosed: true })], ['ZADD', K.threads, now, String(tid)]]);
 }
 
 /* ------------------------------------------------------------ posting */
@@ -249,7 +282,7 @@ export async function post(wallet, body, now = Date.now(), deps = {}) {
     } else {
       const meta = parse(await redis(['GET', K.thread(tid)]));
       const len = Number(await redis(['LLEN', K.posts(tid)])) || 0;
-      if (len < BOARD.bumpLimit) { cmds.push(['ZADD', K.threads, now, String(tid)]); meta.bump = now; }
+      if (len < BOARD.bumpLimit && !meta.sticky) { cmds.push(['ZADD', K.threads, now, String(tid)]); meta.bump = now; }
       cmds.push(['SET', K.thread(tid), JSON.stringify(meta)]);
     }
     await pipeline(cmds);
@@ -260,7 +293,7 @@ export async function post(wallet, body, now = Date.now(), deps = {}) {
 
 /* ------------------------------------------------------------ reports + keeper tools */
 
-async function findPost(no) {
+export async function findPost(no) {
   const tid = await redis(['HGET', K.where, String(no)]);
   if (!tid) return null;
   const list = await threadPosts(tid);
@@ -351,6 +384,11 @@ export default async function boardRoute(req, res) {
       if (!wallet) return res.status(200).json({ ok: false, reason: 'connect your wallet to report. reports hide posts, so they need a real wallet.', needsConnect: true });
       if (!(await rateLimit('b-report-w', wallet, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. the keeper will look.' });
       return res.status(200).json(await report(Number(b.no), wallet));
+    }
+    if (b.step === 'cvote') {
+      if (!(await rateLimit('b-cvote', ip, 20))) return res.status(429).json({ error: 'slow down' });
+      if (!wallet) return res.status(200).json({ ok: false, reason: 'connect your wallet to vote', needsConnect: true });
+      return res.status(200).json(await (await import('./_gov.js')).bountyVote(wallet, Number(b.no)));
     }
     if (b.step === 'mod') {
       if (!admin) return res.status(403).json({ error: 'keeper only' });
