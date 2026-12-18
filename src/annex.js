@@ -103,6 +103,7 @@ export class Annex {
     // the wall around the doorway on this side, so the door sits in a wall here too
     const paper = wallpaperTex();
     const wallMat = stencilled(new THREE.MeshBasicMaterial({ map: paper }));
+    this.wallMat = wallMat;
     const seg = new THREE.BoxGeometry(CELL, CEIL, 0.2);
     // the uvs on a segment cover one cell; repeat the paper about 3 times along it
     paper.repeat.set(3, 1);
@@ -113,7 +114,7 @@ export class Annex {
     this.spots = [38, 50, 64].map((deg) => {
       const a = THREE.MathUtils.degToRad(deg);
       const dir = new THREE.Vector2(-Math.cos(a), -Math.sin(a));
-      return { at: door.clone().addScaledVector(dir, 15), end: door.clone().addScaledVector(dir, 19) };
+      return { at: door.clone().addScaledVector(dir, 15), end: door.clone().addScaledVector(dir, 36) };
     });
     const segDist = (p, a, b) => {
       const ab = b.clone().sub(a), t = Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq()));
@@ -209,7 +210,7 @@ export class Annex {
     sphere(0.3, -0.36, 1.55, 0.2);
     sphere(0.3, 0.36, 1.55, 0.2);
     // arms that hang a little too long
-    for (const sx of [-1, 1]) {
+    for (const sx of [-1]) {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 1.0, 4, 8), body);
       arm.position.set(sx * 0.98, 0.62, 0.1);
       arm.rotation.z = sx * 0.12;
@@ -235,11 +236,26 @@ export class Annex {
     });
     g.scale.set(1.05, 1.22, 1.05);
     this.fig = g;
+    // far enough for one eye. the wall moves with him so there is always a corner to be behind.
+    this.grp = new THREE.Group();
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(3.2, CEIL, 0.22), this.wallMat);
+    cover.position.set(-1.55, CEIL / 2, 1.0);
+    g.position.set(-0.8, 0, 0);
+    this.lean = -0.26;
+    const nubGeo = new THREE.CapsuleGeometry(0.045, 0.22, 3, 6);
+    const nubMat = g.children[0].material;
+    for (const y of [1.32, 1.45, 1.58]) {
+      const f = new THREE.Mesh(nubGeo, nubMat);
+      f.rotation.z = Math.PI / 2;
+      f.position.set(0.0, y, 1.13);
+      this.grp.add(f);
+    }
+    this.grp.add(cover, g);
     this.spot = 1;
     this.blinkT = 3;
     this.moveT = 50 + Math.random() * 40;
     this._place();
-    this.scene.add(g);
+    this.scene.add(this.grp);
   }
 
   /** a point straight down your line of sight through the doorway, short of any wall */
@@ -250,15 +266,15 @@ export class Annex {
     dir.normalize();
     this._ray = this._ray || new THREE.Raycaster();
     this._ray.set(new THREE.Vector3(door.x, 1.2, door.z), dir);
-    this._ray.far = 24;
+    this._ray.far = 40;
     const hit = this._ray.intersectObjects(this.blockers, false)[0];
-    const d = Math.max(7, Math.min(19, (hit ? hit.distance : 24) - 1.3));
+    const d = Math.max(18, Math.min(32, (hit ? hit.distance : 40) - 2));
     return new THREE.Vector2(door.x + dir.x * d, door.z + dir.z * d);
   }
 
   _place() {
     const sp = this.spots[this.spot];
-    this.fig.position.set(sp.at.x, 0, sp.at.y);
+    this.grp.position.set(sp.at.x, 0, sp.at.y);
   }
 
   _eyes(open) {
@@ -269,11 +285,11 @@ export class Annex {
   update(dt, camera) {
     if (this.fig && camera) {
       // he turns to face you. slowly.
-      const want = Math.atan2(camera.position.x - this.fig.position.x, camera.position.z - this.fig.position.z);
-      let d = want - this.fig.rotation.y;
+      const want = Math.atan2(camera.position.x - this.grp.position.x, camera.position.z - this.grp.position.z);
+      let d = want - this.grp.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.fig.rotation.y += d * (1 - Math.exp(-0.6 * dt));
-      this.fig.rotation.z = Math.sin(performance.now() / 1900) * 0.025;
+      this.grp.rotation.y += d * (1 - Math.exp(-0.6 * dt));
+      this.fig.rotation.z = this.lean + Math.sin(performance.now() / 1900) * 0.025;
       this.blinkT -= dt;
       if (this.blinkT <= 0) {
         this._eyes(false);
@@ -286,11 +302,15 @@ export class Annex {
       // he blinks, and when his eyes open again he's standing back in it.
       const seek = this._line(camera);
       if (seek) {
-        const off = Math.hypot(seek.x - this.fig.position.x, seek.y - this.fig.position.z);
-        if (off > 1.2) {
+        const off = Math.hypot(seek.x - this.grp.position.x, seek.y - this.grp.position.z);
+        if (off > 2) {
           this.lostT = (this.lostT || 0) + dt;
           if (this.lostT > 0.7 && this.blinkT > 0) this.blinkT = 0; // start a blink
-          if (this.blinkT <= 0) { this.fig.position.set(seek.x, 0, seek.y); this.lostT = 0; }
+          if (this.blinkT <= 0) {
+            this.grp.position.set(seek.x, 0, seek.y);
+            this.grp.rotation.y = Math.atan2(camera.position.x - seek.x, camera.position.z - seek.y);
+            this.lostT = 0;
+          }
         } else this.lostT = 0;
       }
     }
