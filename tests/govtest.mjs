@@ -77,6 +77,7 @@ assert(gpaArgs.prog.equals(TOKEN_2022_PROGRAM_ID) && gpaArgs.cfg.filters[0].memc
 
 // --- open
 const t0 = Date.UTC(2027, 0, 4, 12);
+store.set('pode:gov:hold:seeded', '1'); // the council is already running (the hold is tested at round 2)
 let r = await G.advance(t0);
 const round = r.opened;
 assert(round && round.status === 'voting' && round.budget === 2_000_000, 'pode opens a round on his own: budget = 2% of his 100M = 2M');
@@ -168,8 +169,20 @@ assert(r.next === t0 + 7 * 86400e3, 'next round waits until 7 days after the las
 
 // --- round 2: burn wins
 podeTokens = 50_000_000n * U;
+// --- the hold: the first time it runs, the council puts itself on hold with the christmas reminder
+store.delete('pode:gov:hold:seeded');
 r = await G.advance(t0 + 7 * 86400e3);
+assert(r.held && /christmas/.test(r.hold.note) && !(await G.current()).status.startsWith('voting'), 'held: round 2 does not open on its own, and the reminder about the christmas unlock is kept');
+r = await G.advance(t0 + 9 * 86400e3);
+assert(r.held, 'still held days later, until the keeper starts it');
+const pubHeld = await G.publicGov();
+assert(pubHeld.held === true && pubHeld.nextOpen === null, 'the room says the next round is on hold (no date), without showing the note');
+let rh = { setHeader() {}, status(c) { rh.code = c; return rh; }, json(j) { rh.out = j; return rh; } };
+await govApi({ method: 'POST', headers: { 'x-forwarded-for': '1.1.1.2', 'x-pode-session': Sess.makeSession({ w: W.a.toBase58() }) }, body: { step: 'round-start' } }, rh);
+assert(rh.code === 403, 'only the keeper can start a held round');
+r = await G.startNow(t0 + 7 * 86400e3);
 const r2 = r.opened;
+assert(r2 && !(await G.getHold()), 'keeper presses start: the hold lifts and round 2 opens right away');
 assert(r2 && r2.budget === 1_000_000 && r2.holders === 3, 'round 2 opens on schedule: 2% of 50M = 1M; new holder now in the snapshot');
 await vote('late', 'burn');
 r = await G.advance(r2.endsAt);
