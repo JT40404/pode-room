@@ -58,6 +58,7 @@ const AUTH = Keypair.generate().publicKey.toBase58();
 upgradeable('LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn', 'jupiter lock v1', 100, AUTH);
 upgradeable('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', 'token-2022 v1', 90, AUTH);
 upgradeable('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL', 'ata', 80, null); // frozen
+upgradeable('E7t84KhzNoYonT5UmzYKPVvW3WJKazj2Q34A1fhiCDJs', 'v2', 480486410, AUTH);
 acc.set('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', { executable: true, owner: new U(PF.LOADERS.v2), data: Buffer.from('memo code'), lamports: 1 });
 acc.set('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', { executable: true, owner: new U(PF.LOADERS.native), data: Buffer.alloc(0), lamports: 1 });
 c.getAccountInfo = async (k) => acc.get(k.toBase58()) ?? null;
@@ -72,7 +73,7 @@ assert((await PF.readProgram('11111111111111111111111111111111')).kind === 'buil
 
 // first check = baseline; second = ok
 let pf = await PF.preflight(PF.TREASURY_PROGRAMS);
-assert(pf.ok && pf.results.filter((x) => x.status === 'baseline').length === 4, 'first check records baselines');
+assert(pf.ok && pf.results.filter((x) => x.status === 'baseline').length === 5, 'first check records baselines');
 pf = await PF.preflight(PF.TREASURY_PROGRAMS);
 assert(pf.ok && pf.results.every((x) => x.status === 'ok'), 'unchanged programs pass');
 

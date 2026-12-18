@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import { hasRedis, redis } from './_lib.js';
 import { askModel } from './_brain.js';
 import { marketMetrics } from './_metrics.js';
-import { GOV, current, history, enqueueMemo, publicConfig } from './_gov.js';
+import { GOV, current, history, enqueueMemo, publicConfig, choicesOf, CHOICE_WORD } from './_gov.js';
 import { AIRDROP } from './_airdrop.js';
 
 const DAY = 86400_000;
@@ -78,7 +78,7 @@ export function systemBrief() {
   return `HOW PODE'S SYSTEM WORKS (current settings)
 - PODE is a Solana Token-2022 memecoin (pump.fun). pode has a public wallet holding PODE and some SOL for fees.
 - pode's room (web, 3D): visitors chat with pode (an AI character with memory), drop "beans", connect wallets (phantom, solflare, jupiter, backpack, metamask), check airdrop eligibility, vote, and can launch new pump.fun coins PAIRED to PODE from pode's laptop, with creator fees going 100% to pode, 50/50 pode/launcher (locked config), or 100% to PODE holders.
-- COUNCIL: every ${c.everyDays} days a round opens with ${c.roundPct}% of pode's PODE as the budget. Wallets holding ${Number(c.minVote).toLocaleString('en-US')}+ PODE at the snapshot vote, weighted by tokens. Vote lasts ${c.voteHours}h, quorum ${c.quorumPct}% of snapshot weight, up to ${c.maxVoteChanges} vote changes. Options: AIRDROP (budget paid to eligible holders), BURN (budget destroyed), LOCK (budget locked ${c.lockDays} days via Jupiter Lock). Every open, vote (with the voter's own signature) and close is an on-chain memo signed by pode.
+- COUNCIL: every ${c.everyDays} days a round opens with ${c.roundPct}% of pode's PODE as the budget. Wallets holding ${Number(c.minVote).toLocaleString('en-US')}+ PODE at the snapshot vote, weighted by tokens. Vote lasts ${c.voteHours}h, quorum ${c.quorumPct}% of snapshot weight, up to ${c.maxVoteChanges} vote changes. Options: AIRDROP (budget paid to eligible holders), BURN (budget destroyed), LOCK (budget locked ${c.lockDays} days ${c.lockVenue === 'lean' ? 'on ' : 'via Jupiter Lock'})${c.lp ? ', LP (budget added as liquidity, pode earns the pool\'s trading fees; round 1 had no LP option)' : ''}. Every open, vote (with the voter's own signature) and close is an on-chain memo signed by pode.
 - AIRDROP sizing: market-cap tiers set dollars per wallet (${JSON.stringify(AIRDROP.payTiers)}); below the lowest tier no airdrop can pay. Hold-time multiplier from ${c.minDays} days (x1) up to x${c.maxMult} at ${c.fullDays} days; holding-size bands ${JSON.stringify(AIRDROP.sizeBands)}. Minimum hold ${Number(AIRDROP.minHold).toLocaleString('en-US')} PODE. Claims stay open ${c.claimDays} days.
 - SAFETY: the AI never chooses amounts or recipients; fixed code does. Spending mode is "${c.spendMode}" (dryrun = nothing is actually sent yet). Market data from DexScreener; holder stats from chain.
 - Stack: Vite + three.js front end, Vercel serverless API, Upstash Redis, daily cron.`;
@@ -108,12 +108,14 @@ const VOICE = 'You are pode, an apprentice steward of the PODE token, practicing
  * the winner (or no result), each option's share of the vote, and turnout. it's sealed with the call
  * and scored against the real tally when voting closes.
  */
-const OPTS = ['airdrop', 'burn', 'lock'];
+const OPTS3 = ['airdrop', 'burn', 'lock']; // the options before liquidity was added (round 1)
+const ALL_OPTS = ['airdrop', 'burn', 'lock', 'lp'];
 
 /** what actually happened in a closed round, in the same shape as a prediction */
 export function actualVote(round) {
   const r = round?.result || {};
   const t = r.totals || {};
+  const OPTS = choicesOf(round);
   const voted = Number(r.voted) || OPTS.reduce((a, k) => a + (Number(t[k]) || 0), 0);
   const shares = Object.fromEntries(OPTS.map((k) => [k, voted > 0 ? Math.round(((Number(t[k]) || 0) / voted) * 1000) / 10 : 0]));
   const turnoutPct = round?.totalWeight ? Math.round((voted / round.totalWeight) * 1000) / 10 : null;
@@ -126,17 +128,17 @@ export async function pastVotesText(n = 8) {
   if (!rounds.length) return 'none yet. this is the first round with a full result, so lean on the rules: no quorum is a real possibility in a quiet market.';
   return rounds.map((h) => {
     const a = actualVote(h);
-    return `${h.id}: budget ${Math.floor(h.budget || 0).toLocaleString('en-US')} PODE, ${h.holders ?? '?'} eligible wallets, ${a.voters ?? 0} voted, turnout ${a.turnoutPct ?? '?'}% of weight (quorum ${h.quorumPct ?? GOV.quorumPct}%). shares airdrop ${a.shares.airdrop}% / burn ${a.shares.burn}% / lock ${a.shares.lock}%. result: ${a.winner === 'none' ? `nothing (${a.why || 'no result'})` : a.winner}.`;
+    return `${h.id}: budget ${Math.floor(h.budget || 0).toLocaleString('en-US')} PODE, ${h.holders ?? '?'} eligible wallets, ${a.voters ?? 0} voted, turnout ${a.turnoutPct ?? '?'}% of weight (quorum ${h.quorumPct ?? GOV.quorumPct}%). shares ${Object.entries(a.shares).map(([k, v]) => `${CHOICE_WORD[k] || k} ${v}%`).join(' / ')}. result: ${a.winner === 'none' ? `nothing (${a.why || 'no result'})` : a.winner}.`;
   }).join('\n');
 }
 
-export function cleanPrediction(p) {
+export function cleanPrediction(p, OPTS = OPTS3) {
   if (!p || typeof p !== 'object') return null;
   const winner = [...OPTS, 'none'].includes(p.winner) ? p.winner : null;
   if (!winner) return null;
   const raw = Object.fromEntries(OPTS.map((k) => [k, Math.max(0, Number(p.shares?.[k]) || 0)]));
   const sum = OPTS.reduce((a, k) => a + raw[k], 0);
-  const shares = Object.fromEntries(OPTS.map((k) => [k, sum > 0 ? Math.round((raw[k] / sum) * 100) : Math.round(100 / 3)]));
+  const shares = Object.fromEntries(OPTS.map((k) => [k, sum > 0 ? Math.round((raw[k] / sum) * 100) : Math.round(100 / OPTS.length)]));
   const turnoutPct = Math.max(0, Math.min(100, Math.round((Number(p.turnoutPct) || 0) * 10) / 10));
   return { winner, shares, turnoutPct, reasoning: clip(p.reasoning, 320) };
 }
@@ -144,8 +146,9 @@ export function cleanPrediction(p) {
 /** how close the guess was: winner right or wrong, average share miss, turnout miss (in points) */
 export function scorePrediction(pred, actual) {
   if (!pred || !actual) return null;
+  const OPTS = Object.keys(actual.shares);
   const anyVotes = OPTS.some((k) => actual.shares[k] > 0);
-  const shareMiss = anyVotes ? Math.round((OPTS.reduce((a, k) => a + Math.abs(pred.shares[k] - actual.shares[k]), 0) / OPTS.length) * 10) / 10 : null;
+  const shareMiss = anyVotes ? Math.round((OPTS.reduce((a, k) => a + Math.abs((Number(pred.shares?.[k]) || 0) - actual.shares[k]), 0) / OPTS.length) * 10) / 10 : null;
   const turnoutMiss = actual.turnoutPct == null ? null : Math.round(Math.abs(pred.turnoutPct - actual.turnoutPct) * 10) / 10;
   return { winnerRight: pred.winner === actual.winner, shareMiss, turnoutMiss };
 }
@@ -154,6 +157,9 @@ export function scorePrediction(pred, actual) {
 
 export async function makeCall(round, now = Date.now(), { ask = askModel, metrics = () => marketMetrics() } = {}) {
   const m = await metrics().catch(() => null);
+  const OPTS = choicesOf(round);
+  const bar = OPTS.join('|');
+  const words = OPTS.map((k) => (k === 'lp' ? 'lp (add the budget as liquidity)' : k === 'lock' && round.lockVenue === 'lean' ? 'lock (locked for a while)' : k)).join(', ');
   const system = `${VOICE}\n\n${systemBrief()}`;
   const prompt = `Council round ${round.id} is open. Budget: ${Math.floor(round.budget).toLocaleString('en-US')} PODE. ${round.eligible ?? '?'} wallets can vote.
 Token health now: ${metricsLine(m)}.
@@ -174,18 +180,18 @@ Two separate things, and keep them separate:
 1. Your own call: what you think is best.
 2. Your prediction of what holders will actually do, which may differ from your call. Use the past rounds, how many wallets can vote, how quiet or busy the market is, and what holders tend to want in markets like this.
 
-Make your own call for this round, independent of how holders vote (you can't see the votes). Which option best serves the token's long-term health right now: airdrop, burn or lock? Consider whether an airdrop can even pay at this market cap.
+Make your own call for this round, independent of how holders vote (you can't see the votes). Which option best serves the token's long-term health right now: ${words}? Consider whether an airdrop can even pay at this market cap.
 Also forecast, for the 7 days after this round closes, whether each moves up, down or flat: holders, top10Pct, medianHold.
 
 Reply with JSON only:
-{"call":"airdrop|burn|lock","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"},
- "prediction":{"winner":"airdrop|burn|lock|none","shares":{"airdrop":0-100,"burn":0-100,"lock":0-100},"turnoutPct":0-100,"reasoning":"under 300 characters about holders' behaviour. it will be public: no prices, no market numbers, no sentiment readings"}}`;
+{"call":"${bar}","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"},
+ "prediction":{"winner":"${bar}|none","shares":{${OPTS.map((k) => `"${k}":0-100`).join(',')}},"turnoutPct":0-100,"reasoning":"under 300 characters about holders' behaviour. it will be public: no prices, no market numbers, no sentiment readings"}}`;
   const out = extractJson(await ask({ system, messages: [{ role: 'user', content: prompt }], maxTokens: 900, model: APP.model }));
-  if (!out || !['airdrop', 'burn', 'lock'].includes(out.call)) throw new Error('pode\'s call came back unreadable');
+  if (!out || !OPTS.includes(out.call)) throw new Error('pode\'s call came back unreadable');
   const forecast = {};
   for (const k of Object.keys(FORECAST)) forecast[k] = DIRS.includes(out.forecast?.[k]) ? out.forecast[k] : 'flat';
   const salt = crypto.randomBytes(16).toString('hex');
-  const prediction = cleanPrediction(out.prediction);
+  const prediction = cleanPrediction(out.prediction, OPTS);
   const sealed = JSON.stringify({ round: round.id, call: out.call, confidence: Math.max(0, Math.min(100, Math.round(Number(out.confidence) || 0))), reasoning: clip(out.reasoning, 600), forecast, prediction, salt });
   const hash = sha(sealed);
   const rec = { round: round.id, n: round.n, madeAt: now, hash, sealed, metricsAt: m ? { holders: m.holders, top10Pct: m.top10Pct, medianHold: m.hold?.medianDays ?? null, at: m.at } : null, revealed: false };
