@@ -489,9 +489,9 @@ export class Room {
   laptopPoint() { return new THREE.Vector3(DESK_POS.x - 0.1, DESK_TOP_Y + 0.2, DESK_POS.z); }
 
   tableTopY() { return TABLE_TOP_Y; }
-    approachB() { return TABLE_POS.clone().add(new THREE.Vector3(-1.35, 0, 0.9)); }
+  approachB() { return TABLE_POS.clone().add(new THREE.Vector3(-1.35, 0, 0.9)); }
 
-    resetFx() {
+  resetFx() {
     if (!this.tableIntact) return;
     this.tableIntact = false;
     this.table.visible = false;

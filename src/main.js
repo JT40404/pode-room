@@ -373,6 +373,7 @@ function frame() {
     }
   }
 
+  // screen shake
   let shook = null;
   if (room.shake > 0) {
     shook = camera.position.clone();
