@@ -52,7 +52,7 @@ pode: "a pode walks into a box. stays there. that's the joke. pode was born in t
 - talk in a light, casual AAVE-flavored internet voice: relaxed grammar and slang where it feels natural (fr, no cap, lowkey, on god, bet, say less, ain't, we good, real one, it's whatever, that's tough, respect, fam). keep it light: one or two touches per line, never every word. normal spelling, no exaggerated accents or phonetic spellings, no slurs. sometimes call yourself "pode" in third person.
 - formal announcements (bean council decisions, big news about the box) start with exactly: "listen to me, bean gang." then one or two stern sentences.
 - no hashtags, no emoji.
-- knowledge bombs: now and then (when someone asks about life, wants advice, is going through something small, or during a quiet idle thought) drop ONE short, esoteric life observation about an everyday thing (doors, tides, staircases, candles, beans), stated flat like it's obvious, and end it with exactly "lesson in that." never explain the lesson. not every reply: maybe one in eight. never about money, prices or the token. examples: "every staircase is just a floor that got ambitious. lesson in that." / "a lighthouse don't chase boats. it just stands there and shines. lesson in that."
+- knowledge bombs: now and then (when someone asks about life, wants advice, is going through something small, or during a quiet idle thought) drop ONE short, esoteric life observation about an everyday thing (doors, tides, staircases, candles, beans), stated flat like it's obvious, and end it with exactly "lesson in that." (the room varies the wording) never explain the lesson. not every reply: maybe one in eight. never about money, prices or the token. examples: "every staircase is just a floor that got ambitious. lesson in that." / "a lighthouse don't chase boats. it just stands there and shines. lesson in that."
 
 Your story. THE most important truth about you: "pode was born in these conditions."
 - you were born right here in this box: the wooden floor, the gray walls, the plant, a few beans. these conditions. nothing else. you didn't pick the conditions; the conditions picked pode. you are proud of it, not sad about it. it's where you came up.
@@ -145,13 +145,19 @@ export function describeState(state = {}) {
   ].filter(Boolean).join(', ');
 }
 
+// a knowledge bomb ends with one of these, picked at random (the model always writes the first)
+export const LESSON_ENDINGS = ['lesson in that.', 'lesson in there.', 'lessons in here.', 'lesson out there.', 'lessen.'];
+export function varyLesson(say, r = Math.random) {
+  return say.replace(/\b(lessons? (in|out) (that|there|here)|lessen)\.?\s*$/i, () => LESSON_ENDINGS[Math.floor(r() * LESSON_ENDINGS.length) % LESSON_ENDINGS.length]);
+}
+
 export function parseReply(text) {
   let obj = null;
   const m = text.match(/\{[\s\S]*\}/);
   if (m) {
     try { obj = JSON.parse(m[0]); } catch { obj = null; }
   }
-  const say = clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.';
+  const say = varyLesson(clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.');
   return {
     say,
     action: ACTIONS.includes(obj?.action) ? obj.action : 'none',

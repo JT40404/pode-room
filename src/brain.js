@@ -45,40 +45,44 @@ export const PLANT_LINES = [
   "One day this box may fall silent. The beans may be gone, and pode may sleep a long sleep. And still the plant will be here, in these conditions, holding the light. Do not touch it.",
 ];
 
+/** how a knowledge bomb ends. one at random, every time */
+export const LESSON_ENDINGS = ['lesson in that.', 'lesson in there.', 'lessons in here.', 'lesson out there.', 'lessen.'];
+export const withLesson = (line) => `${line} ${pick(LESSON_ENDINGS)}`;
+
 /** esoteric life observations. he drops these unprompted, now and then. */
 export const KNOWLEDGE_BOMBS = [
-  "a door spends its whole life between two rooms and never picks a side. still gets slammed. lesson in that.",
-  "the moon got no light of its own and still runs the whole ocean. lesson in that.",
-  "a shadow follows you all day, never asks for credit, then dips the second the sun goes down. lesson in that.",
-  "a river never goes back to apologize to the rock. it just goes around. lesson in that.",
-  "every staircase is just a floor that got ambitious. lesson in that.",
-  "the snail carries his whole house and still don't rush. nobody ever evicted a snail. lesson in that.",
-  "a candle gives away its whole body just to show you the room. lesson in that.",
-  "you can't fold water. people been trying for years. lesson in that.",
-  "an echo is just the mountain agreeing with you so you'll leave. lesson in that.",
-  "a seed don't know what it's gonna be. it just sits in the dark and trusts it. lesson in that.",
-  "a mirror only ever shows you what you brought to it. lesson in that.",
-  "the bottom step does the most work and gets stepped on the most. lesson in that.",
-  "fog don't hide nothing. it just makes you slow down long enough to look. lesson in that.",
-  "a key is useless till it finds its lock. then it's the only thing that matters. lesson in that.",
-  "the wind never shows up on camera but you always see what it did. lesson in that.",
-  "a pot don't boil faster cause you're staring at it. pode has tested this personally. lesson in that.",
-  "a rubber band only gets useful when somebody stretches it. lesson in that.",
-  "socks go missing in the dryer and nobody ever finds out where. some things you let go. lesson in that.",
-  "a bridge gets walked on by everybody and still holds both sides together. lesson in that.",
-  "a puddle holds the whole sky and it's only an inch deep. lesson in that.",
-  "the tide leaves every single day and has never once been late coming back. lesson in that.",
-  "you can't hear the fridge till it stops. lesson in that.",
-  "every map is wrong somewhere. people still use em to get home. lesson in that.",
-  "the bean don't need to know it's a bean. it's a bean either way. lesson in that.",
-  "a lighthouse don't chase boats. it just stands there and shines. lesson in that.",
-  "an hourglass gotta be flipped by somebody else every time. think about who flips yours. lesson in that.",
-  "dust settles if you leave it alone. most things do. lesson in that.",
-  "the last bean in the bag always tastes like it knew it was the last one. lesson in that.",
-  "a broken clock is still right twice a day. a working one is only right if somebody set it. lesson in that.",
-  "the floor holds up everybody in the room and nobody ever thanks the floor. lesson in that.",
-  "a whisper travels further in a quiet room than a yell does in a loud one. lesson in that.",
-  "the ice cube never asks the glass why. it just melts and leaves a ring for you to deal with. lesson in that.",
+  "a door spends its whole life between two rooms and never picks a side. still gets slammed.",
+  "the moon got no light of its own and still runs the whole ocean.",
+  "a shadow follows you all day, never asks for credit, then dips the second the sun goes down.",
+  "a river never goes back to apologize to the rock. it just goes around.",
+  "every staircase is just a floor that got ambitious.",
+  "the snail carries his whole house and still don't rush. nobody ever evicted a snail.",
+  "a candle gives away its whole body just to show you the room.",
+  "you can't fold water. people been trying for years.",
+  "an echo is just the mountain agreeing with you so you'll leave.",
+  "a seed don't know what it's gonna be. it just sits in the dark and trusts it.",
+  "a mirror only ever shows you what you brought to it.",
+  "the bottom step does the most work and gets stepped on the most.",
+  "fog don't hide nothing. it just makes you slow down long enough to look.",
+  "a key is useless till it finds its lock. then it's the only thing that matters.",
+  "the wind never shows up on camera but you always see what it did.",
+  "a pot don't boil faster cause you're staring at it. pode has tested this personally.",
+  "a rubber band only gets useful when somebody stretches it.",
+  "socks go missing in the dryer and nobody ever finds out where. some things you let go.",
+  "a bridge gets walked on by everybody and still holds both sides together.",
+  "a puddle holds the whole sky and it's only an inch deep.",
+  "the tide leaves every single day and has never once been late coming back.",
+  "you can't hear the fridge till it stops.",
+  "every map is wrong somewhere. people still use em to get home.",
+  "the bean don't need to know it's a bean. it's a bean either way.",
+  "a lighthouse don't chase boats. it just stands there and shines.",
+  "an hourglass gotta be flipped by somebody else every time. think about who flips yours.",
+  "dust settles if you leave it alone. most things do.",
+  "the last bean in the bag always tastes like it knew it was the last one.",
+  "a broken clock is still right twice a day. a working one is only right if somebody set it.",
+  "the floor holds up everybody in the room and nobody ever thanks the floor.",
+  "a whisper travels further in a quiet room than a yell does in a loud one.",
+  "the ice cube never asks the glass why. it just melts and leaves a ring for you to deal with.",
 ];
 
 function localReply(msg) {
@@ -90,7 +94,7 @@ function localReply(msg) {
   if (/glow|power|shine|aura|light/.test(m)) return { say: 'pode is always glowing. don\'t ask why.', action: 'power_up', emotion: 'powered_up' };
   if (/sleep|nap|tired|night|bed/.test(m)) return { say: 'resting my eyes. pode still sees everything.', action: 'sleep', emotion: 'sleepy' };
   if (/jump|hop|dance/.test(m)) return { say: 'pode doesn\'t dance. ...one hop. that\'s it.', action: 'hop', emotion: 'neutral' };
-  if (/\b(advice|wisdom|wise|lesson|life|teach me|meaning)\b/.test(m)) return { say: pick(KNOWLEDGE_BOMBS), action: 'look_at_visitor', emotion: 'neutral' };
+  if (/\b(advice|wisdom|wise|lesson|life|teach me|meaning)\b/.test(m)) return { say: withLesson(pick(KNOWLEDGE_BOMBS)), action: 'look_at_visitor', emotion: 'neutral' };
   if (/plant|leaf|leaves|pot\b/.test(m)) return { say: pick(PLANT_LINES), action: 'admire_plant', emotion: 'neutral' };
   if (/born|where.*(from|come)|origin|backstory|story|how did you|why are you|conditions/.test(m)) return { say: pick(['pode was born in these conditions.', 'pode was born in these conditions. the plant saw everything.', 'these conditions. that\'s where pode came from. ain\'t going nowhere.']), action: 'look_at_visitor', emotion: 'neutral' };
   if (/\b(toad|frog|froggy|amphibian)s?\b/.test(m)) return { say: pick(['pode is a pode. call it what you want.', 'maybe. maybe not. pode don\'t explain himself.', 'a pode is a pode. the rest is your business.']), action: 'look_at_visitor', emotion: 'neutral' };
@@ -104,7 +108,7 @@ function localReply(msg) {
 function localThought(state) {
   if (state.hunger > 60) return { say: pick(THOUGHTS.hungry), action: 'eat_bean', emotion: 'neutral' };
   if (state.energy < 30) return { say: pick(THOUGHTS.tired), action: 'sleep', emotion: 'sleepy' };
-  if (Math.random() < 0.35) return { say: pick(KNOWLEDGE_BOMBS), action: 'none', emotion: 'neutral' };
+  if (Math.random() < 0.35) return { say: withLesson(pick(KNOWLEDGE_BOMBS)), action: 'none', emotion: 'neutral' };
   return { say: pick(THOUGHTS.normal), action: 'none', emotion: 'neutral' };
 }
 
