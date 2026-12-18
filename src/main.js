@@ -140,13 +140,23 @@ function resize() {
   const squeeze = Math.max(1, Math.tan(Math.atan(t * REF_ASPECT)) / (t * Math.min(camera.aspect, REF_ASPECT)));
   const dist = BASE_DIST * Math.pow(squeeze, 0.53);
   if (Math.abs(dist - lastFit) > 0.01) {
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(controls.target).addScaledVector(dir, dist);
+    // a phone's address bar sliding in or out only changes the height a little: leave the camera alone
+    const barWobble = lastFit && w === lastSize.w && Math.abs(h - lastSize.h) < 160;
+    if (!barWobble && !glide && !focusSaved) {
+      // keep however far the player had zoomed, relative to the old fit
+      const dir = camera.position.clone().sub(controls.target);
+      const ratio = lastFit ? THREE.MathUtils.clamp(dir.length() / lastFit, 0.3, 6) : 1;
+      camera.position.copy(controls.target).addScaledVector(dir.normalize(), dist * ratio);
+    }
     controls.maxDistance = Math.max(45, dist * 3);
     lastFit = dist;
   }
+  lastSize = { w, h };
 }
+let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
+let focusSaved = null;
 let lastFit = 0;
+let lastSize = { w: 0, h: 0 };
 window.addEventListener('resize', resize);
 resize();
 
@@ -174,11 +184,20 @@ function pickAt(ev) {
   return null;
 }
 
+// fingers currently on the canvas; a gesture that ever had two (a pinch) is never a tap
+const touching = new Set();
+let multi = false;
 renderer.domElement.addEventListener('pointerdown', (ev) => {
+  touching.add(ev.pointerId);
+  if (touching.size > 1) { multi = true; down = null; return; }
   down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
 });
+const lift = (ev) => { touching.delete(ev.pointerId); if (!touching.size) setTimeout(() => { if (!touching.size) multi = false; }, 0); };
+renderer.domElement.addEventListener('pointercancel', (ev) => { lift(ev); down = null; });
 renderer.domElement.addEventListener('pointerup', (ev) => {
-  if (!down) return;
+  const wasMulti = multi || touching.size > 1;
+  lift(ev);
+  if (!down || wasMulti) { down = null; return; }
   const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
@@ -319,8 +338,6 @@ function watchFrame(dt) {
 
 /* ---------------------------------------------------------------- camera focus moves */
 let lastDoorTap = 0;
-let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
-let focusSaved = null;
 const glideTo = (toP, toT, dur, done) => {
   glide = { fromP: camera.position.clone(), fromT: controls.target.clone(), toP, toT, t: 0, dur, done };
   controls.enabled = false;
@@ -351,6 +368,21 @@ function stepGlide(dt) {
   if (glide.t >= 1) { const d = glide.done; glide = null; d?.(); }
 }
 
+// up close, the camera can't swing past the side walls (it would end up staring at the outside of one).
+// the further out you zoom, the wider it may swing, until the whole box is small enough to see from the side.
+const SIDE_SWING = 1.7;
+function keepInsideWalls() {
+  if (glide || focusSaved) { controls.minAzimuthAngle = -SIDE_SWING; controls.maxAzimuthAngle = SIDE_SWING; return; }
+  const d = camera.position.distanceTo(controls.target);
+  const across = d * Math.max(0.2, Math.sin(controls.getPolarAngle()));
+  // fully zoomed in: stay between the side walls. at the normal view (and further out): the usual swing
+  const close = Math.min(SIDE_SWING, Math.asin(Math.min(1, (HALF - 0.35) / across)));
+  const t = THREE.MathUtils.clamp((d - controls.minDistance) / Math.max(0.5, (lastFit || BASE_DIST) - controls.minDistance), 0, 1);
+  const swing = close + (SIDE_SWING - close) * t * t;
+  controls.minAzimuthAngle = -swing;
+  controls.maxAzimuthAngle = swing;
+}
+
 let bombBag = [];
 function nextBomb() {
   if (!bombBag.length) bombBag = KNOWLEDGE_BOMBS.slice().sort(() => Math.random() - 0.5);
@@ -365,6 +397,7 @@ function frame() {
   pode.update(dt, t, camera);
   room.update(dt, t, () => {});
   stepGlide(dt);
+  keepInsideWalls();
   controls.update();
   // the further out you pull, the more the view lifts off the room and onto the hills and sky
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
