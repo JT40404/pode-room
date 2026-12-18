@@ -16,17 +16,16 @@ import { UI } from './ui.js';
 import { Sound } from './audio.js';
 import { rand, pick, safeStorage } from './util.js';
 
-// what pode says when you click the doorway in the left wall
 const DOOR_LINES = [
-  "ZG9uJ3QgZ28gaW4gdGhlcmUuIGkgd2VudCBpbiB0aGVyZSBvbmNlLiBjYW1lIGJhY2sgb3V0IG9uIGEgdHVlc2RheS4gaXQgd2FzIG5vdCB0dWVzZGF5IHdoZW4gaSBsZWZ0Lg==",
-  "dGhhdCBoYWxsd2F5IGJlZW4gdGhlcmUgc2luY2UgYmVmb3JlIG1lLiBpdCBqdXN0IGh1bS4gYWxsIGRheS4gaXQganVzdCBodW0u",
-  "bmFoLiB3ZSBub3QgZG9pbmcgdGhlIGRvb3IgdG9kYXku",
-  "dGhlIGxpZ2h0cyBpbiB0aGVyZSBuZXZlciB0dXJuIG9mZi4gbm9ib2R5IHBheXMgdGhhdCBiaWxsLiB0aGluayBhYm91dCB0aGF0Lg==",
-  "eW91IGNhbiBoZWFyIGl0IGlmIHlvdSBzdG9wIHRhbGtpbmcuIHRoZSBidXp6aW5nLiBzbyBkb24ndCBzdG9wIHRhbGtpbmcu",
-  "eW91IHNhdyBoaW0gdG9vIGh1aC4gZG9uJ3Qgd2F2ZS4gaGUgd2F2ZXMgYmFjay4=",
-  "dGhhdCBhaW4ndCBtZSBiYWNrIHRoZXJlLiBpIG5lZWQgeW91IHRvIGtub3cgdGhhdCBhaW4ndCBtZS4=",
-  "eW91IGtlZXAga25vY2tpbmcgbGlrZSB0aGF0LCBpdCdzIGdvbm5hIGFuc3dlci4=",
-];
+  'ZG9uJ3QgZ28gaW4gdGhlcmUuIGkgd2VudCBpbiB0aGVyZSBvbmNlLiBjYW1lIGJhY2sgb3V0IG9uIGEgdHVlc2RheS4gaXQgd2FzIG5vdCB0dWVzZGF5IHdoZW4gaSBsZWZ0Lg==',
+  'dGhhdCBoYWxsd2F5IGJlZW4gdGhlcmUgc2luY2UgYmVmb3JlIG1lLiBpdCBqdXN0IGh1bS4gYWxsIGRheS4gaXQganVzdCBodW0u',
+  'bmFoLiB3ZSBub3QgZG9pbmcgdGhlIGRvb3IgdG9kYXku',
+  'dGhlIGxpZ2h0cyBpbiB0aGVyZSBuZXZlciB0dXJuIG9mZi4gbm9ib2R5IHBheXMgdGhhdCBiaWxsLiB0aGluayBhYm91dCB0aGF0Lg==',
+  'eW91IGNhbiBoZWFyIGl0IGlmIHlvdSBzdG9wIHRhbGtpbmcuIHRoZSBidXp6aW5nLiBzbyBkb24ndCBzdG9wIHRhbGtpbmcu',
+  'eW91IHNhdyBoaW0gdG9vIGh1aC4gZG9uJ3Qgd2F2ZS4gaGUgd2F2ZXMgYmFjay4=',
+  'dGhhdCBhaW4ndCBtZSBiYWNrIHRoZXJlLiBpIG5lZWQgeW91IHRvIGtub3cgdGhhdCBhaW4ndCBtZS4=',
+  'eW91IGtlZXAga25vY2tpbmcgbGlrZSB0aGF0LCBpdCdzIGdvbm5hIGFuc3dlci4=',
+].map((x) => decodeURIComponent(escape(atob(x))));
 
 const params = new URLSearchParams(location.search);
 if (params.has('embed')) document.body.classList.add('embed');
@@ -286,6 +285,7 @@ const clock = new THREE.Clock();
 let nextThink = 12;
 const head = new THREE.Vector3();
 
+// is the annex focus point visible inside the doorway outline on screen? (drives the music mood)
 const eyeP = new THREE.Vector3();
 const doorCorners = [[DOOR.z0, 0], [DOOR.z1, 0], [DOOR.z1, DOOR.top], [DOOR.z0, DOOR.top]].map(([z, y]) => new THREE.Vector3(-HALF - 0.1, y, z));
 const doorScr = doorCorners.map(() => new THREE.Vector3());
@@ -316,6 +316,7 @@ function watchFrame(dt) {
   }
 }
 
+/* ---------------------------------------------------------------- camera focus moves */
 let lastDoorTap = 0;
 let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
 let focusSaved = null;
@@ -326,7 +327,6 @@ const glideTo = (toP, toT, dur, done) => {
 function focusIn() {
   if (glide || focusSaved) return;
   const eye = annex.focusPoint(new THREE.Vector3());
-  // stand on the straight line from his eye through the middle of the doorway, a few steps back
   const at = new THREE.Vector3(-HALF - 0.1, 1.3, (DOOR.z0 + DOOR.z1) / 2);
   const toP = at.clone().addScaledVector(at.clone().sub(eye).normalize(), 6);
   focusSaved = { p: camera.position.clone(), t: controls.target.clone() };
@@ -382,7 +382,7 @@ function frame() {
   }
   renderer.clear();
   renderer.render(scene, camera);
-  renderer.render(annex.scene, camera); // only lands where the doorway marked the stencil
+  renderer.render(annex.scene, camera);
   if (shook) camera.position.copy(shook);
   ui.update(camera, pode.headWorld(head), host.clientWidth, host.clientHeight);
 }

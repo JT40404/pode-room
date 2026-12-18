@@ -109,6 +109,7 @@ export class Room {
     // walls: back + left gray, right wood (like the reference)
     const back = box(T + 0.4, WALL_H, 0.2, [shellMat, shellMat, shellMat, shellMat, wallMat, shellMat], 0.03);
     back.position.set(0, WALL_H / 2 - 0.3, -HALF - 0.1);
+    // the left wall has a doorway cut in it
     const leftPiece = (z0, z1, y0, y1) => {
       const w = z1 - z0, h = y1 - y0;
       const mat = wallMat.clone();
@@ -178,6 +179,7 @@ export class Room {
     const sill = box(0.24, 0.02, w, toon(0x6e5a3a), 0);
     sill.position.set(-HALF - 0.1, 0.01, zc);
     G.add(jambA, jambB, head, sill);
+    // stencil mask for the doorway
     this.doorway = new THREE.Mesh(
       new THREE.PlaneGeometry(w, D.top),
       new THREE.MeshBasicMaterial({
@@ -189,7 +191,7 @@ export class Room {
     this.doorway.position.set(-HALF - 0.1, D.top / 2, zc);
     this.doorway.renderOrder = 5;
     G.add(this.doorway);
-    // from outside, the hole is just wall. this face only exists when you look at it from the meadow.
+    // outer face over the opening
     const outerMat = new THREE.MeshBasicMaterial({ color: 0x4a2f17 });
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(w, D.top + 0.3), outerMat);
     outer.rotation.y = -Math.PI / 2;
