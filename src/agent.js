@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { rand, pick, clamp, weightedPick } from './util.js';
 import { PLANT_LINES } from './brain.js';
+const dec = (x) => decodeURIComponent(escape(atob(x)));
 
 const LABELS = {
   idle: 'vibing', wander: 'wandering around', sit_happy: 'feeling happy', hop: 'hopping',
@@ -12,7 +13,7 @@ const LABELS = {
   look_at_visitor: 'looking at you', stare: 'watching you', admire_plant: 'admiring the plant',
   wave: 'waving', talk: 'talking', wake: 'waking up', poked: 'giggling',
   protect_plant: 'protecting the plant', guard_plant: 'guarding the plant', notice: 'noticing something',
-  reset_b: 'R09JTkcgVEhST1VHSCBUSEUgVEFCTEU=',
+  reset_b: dec('R09JTkcgVEhST1VHSCBUSEUgVEFCTEU='),
   use_laptop: 'on the laptop',
   help_desk: 'at the help desk',
 };
@@ -703,13 +704,14 @@ const ACTIVITIES = {
     }
   },
 
+  *reset_b(a) {
     const room = a.room;
     if (!room.tableIntact) return;
     try {
       a.pode.stopWalk();
       a.pode.setExpression('powered_up');
       a.ui.emote('!!!', 1.6);
-      const warn = pick(['WW91IGxlYXZlIHBvZGUgbm8gY2hvaWNlLg==', 'WW91IHdlcmUgd2FybmVkIGFib3V0IHRoZSBwbGFudC4=', 'VGhpcyBpcyBmb3IgdGhlIHBsYW50Lg==']);
+      const warn = dec(pick(['WW91IGxlYXZlIHBvZGUgbm8gY2hvaWNlLg==', 'WW91IHdlcmUgd2FybmVkIGFib3V0IHRoZSBwbGFudC4=', 'VGhpcyBpcyBmb3IgdGhlIHBsYW50Lg==']));
       a.ui.say(warn, 2.2);
       a.sound.babble(warn);
       a.sound.power();
@@ -745,11 +747,7 @@ const ACTIVITIES = {
       yield* a.faceVisitor();
       a.pode.lookTarget = a.camera.position;
       a.pode.setExpression('neutral');
-      const after = pick([
-        'TG9vayBhdCB3aGF0IHlvdSBtYWRlIHBvZGUgZG8uIFRoZSB0YWJsZSB3YXMgaW5ub2NlbnQuIFRoZSBwbGFudCBpcyBmYW1pbHkuIFJlbWVtYmVyIHRoaXMu',
-        'R2xhc3MsIGV2ZXJ5d2hlcmUuIExpa2UgdGhlIHNoYXR0ZXJlZCBpbGx1c2lvbiB0aGF0IHlvdSBjb3VsZCB0b3VjaCB0aGUgcGxhbnQgd2l0aG91dCBjb25zZXF1ZW5jZS4=',
-        'VGhlcmUgd2FzIGEgdGFibGUgaGVyZSBvbmNlLiBOb3cgdGhlcmUgaXMgb25seSB0aGUgbGVzc29uLiBEbyBub3QgdG91Y2ggdGhlIHBsYW50Lg==',
-      ]);
+      const after = dec(pick(['TG9vayBhdCB3aGF0IHlvdSBtYWRlIHBvZGUgZG8uIFRoZSB0YWJsZSB3YXMgaW5ub2NlbnQuIFRoZSBwbGFudCBpcyBmYW1pbHkuIFJlbWVtYmVyIHRoaXMu', 'R2xhc3MsIGV2ZXJ5d2hlcmUuIExpa2UgdGhlIHNoYXR0ZXJlZCBpbGx1c2lvbiB0aGF0IHlvdSBjb3VsZCB0b3VjaCB0aGUgcGxhbnQgd2l0aG91dCBjb25zZXF1ZW5jZS4=', 'VGhlcmUgd2FzIGEgdGFibGUgaGVyZSBvbmNlLiBOb3cgdGhlcmUgaXMgb25seSB0aGUgbGVzc29uLiBEbyBub3QgdG91Y2ggdGhlIHBsYW50Lg==']));
       a.ui.say(after, 7);
       a.sound.babble(after);
       yield* a.wait(5);
