@@ -94,8 +94,8 @@ function sections(g, launch, chain) {
       [
         `airdrop: the PODE is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`,
         'burn: the PODE is destroyed forever. there\'s less PODE in the world afterwards.',
-        c.lockVenue === 'lean' ? `lock: the PODE is locked for ${n(c.lockDays)} days, in a trading pool. nobody can pull it out early, not even pode. pode records the lock on-chain when it lands. round 1 used Jupiter Lock; every round after uses Lean.` : `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
-        ...(c.lp ? ['liquidity: the PODE is added to a pool, where people can trade against it, and the pool\'s trading fees go to pode. pode records it on-chain when it lands. (new from round 2; round 1 had three options.)'] : []),
+        c.lockVenue === 'lean' ? `lock: the PODE goes into a time lock for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. (round 1 used Jupiter Lock.)` : `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
+        ...(c.lp ? ['liquidity: the PODE goes into a liquidity pool, and the pool\'s trading fees go to pode. (new from round 2.)'] : []),
       ],
       'pode doesn\'t pick. holders do.',
     ] });

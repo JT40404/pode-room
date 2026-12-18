@@ -23,16 +23,16 @@ const left = (ms) => {
 const CHOICES = {
   airdrop: { label: 'airdrop', what: (r) => `the ${n(r.budget)} PODE goes to holders. claims sized by market cap, hold time and how much you hold.` },
   burn: { label: 'burn', what: (r) => `pode burns ${n(r.budget)} PODE. gone for good.` },
-  lock: { label: 'lock', what: (r) => (r.lockVenue === 'lean' ? `pode locks ${n(r.budget)} PODE for ${r.lockDays} days. nobody can pull it out early, pode included. it sits in a trading pool while it's locked.` : `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.`) },
-  lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} PODE as liquidity. it trades in a pool there, and the pool's trading fees go to pode.` },
+  lock: { label: 'lock', what: (r) => (r.lockVenue === 'lean' ? `pode locks ${n(r.budget)} PODE for ${r.lockDays} days. nobody can touch it early, pode included.` : `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.`) },
+  lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} PODE as liquidity. the pool's trading fees go to pode.` },
 };
 // rounds keep the options they opened with (round 1 had three)
 const choicesOf = (r) => (Array.isArray(r?.choices) && r.choices.length ? r.choices.filter((k) => CHOICES[k]) : ['airdrop', 'burn', 'lock']);
 const RESULT = {
   airdrop: (o) => `airdrop won · ${n(o.amount)} PODE opened for claims`,
   burn: (o) => `burn won · ${n(o.amount)} PODE burned`,
-  lp: (o) => `liquidity won · ${n(o.amount)} PODE goes into a pool${o.pending ? ' (pode records it on-chain once it lands)' : ''}`,
-  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}${o.pending ? ' (pode records it on-chain once it lands)' : ''}` : `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
+  lp: (o) => `liquidity won · ${n(o.amount)} PODE added as liquidity`,
+  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}` : `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
 };
 
 async function api(path, opts = {}) {
@@ -203,7 +203,7 @@ export class Council {
         el('li', { textContent: `every ${c.everyDays} days, part of pode's holdings goes up for a vote. the amount is shown when each round opens, and it's never more than a quarter of his wallet.` }),
         el('li', { textContent: `anyone holding ${n(c.minVote)}+ PODE when a round opens can vote. votes count by how much they held then.` }),
         el('li', { textContent: `voting lasts ${c.voteHours} hours and is free. the most-supported option wins if at least ${c.quorumPct}% of voting power voted.` }),
-        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool, earning pode its trading fees.' : ''}` })),
+        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool.' : ''}` })),
       el('a', { href: '#', textContent: 'read the full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } }),
       ' · ',
       el('a', { href: '/proofs/PodeCouncil.lean', target: '_blank', rel: 'noopener', textContent: 'these rules are proven in Lean ↗' })));
