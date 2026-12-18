@@ -272,6 +272,11 @@ export class Annex {
     return new THREE.Vector2(door.x + dir.x * d, door.z + dir.z * d);
   }
 
+    focusPoint(out) {
+    this.grp.updateMatrixWorld(true);
+    return this.eyes[1].getWorldPosition(out);
+  }
+
   _place() {
     const sp = this.spots[this.spot];
     this.grp.position.set(sp.at.x, 0, sp.at.y);
