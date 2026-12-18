@@ -36,6 +36,8 @@ async function dexscreener(mint) {
   mine.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
   return {
     price: Number(mine[0].priceUsd),
+    // SOL per PODE from the deepest PODE/SOL pair (for weighing SOL against PODE)
+    solPerPode: (() => { const s = mine.find((p) => p?.quoteToken?.symbol === 'SOL' && Number(p.priceNative) > 0); return s ? Number(s.priceNative) : null; })(),
     liquidityUsd: mine.reduce((s, p) => s + (Number(p.liquidity?.usd) || 0), 0),
     volume24h: mine.reduce((s, p) => s + (Number(p.volume?.h24) || 0), 0),
     buys24h: mine.reduce((s, p) => s + (Number(p.txns?.h24?.buys) || 0), 0),
@@ -67,6 +69,7 @@ export async function getMarket({ fresh = false } = {}) {
     volume24hUsd: ds?.volume24h ?? null,
     buys24h: ds?.buys24h ?? null,
     sells24h: ds?.sells24h ?? null,
+    solPerPode: ds?.solPerPode ?? null,
     sources: { jupiter: jp, dexscreener: ds?.price ?? null },
     at: Date.now(),
   };

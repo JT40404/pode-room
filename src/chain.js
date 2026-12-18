@@ -86,8 +86,13 @@ export class Chain {
     if (l.type === 'pause') return 'pode\'s spending is paused for safety';
     if (l.type === 'gov_open') return `council round ${String(l.round).replace(/^r/, '')} is open: ${fmt(l.amount)} ${sym} on the table. holders vote ${l.lp ? 'airdrop, burn, lock or liquidity' : 'airdrop, burn or lock'}.`;
     if (l.type === 'gov_result') return l.winner ? `council round ${String(l.round).replace(/^r/, '')}: ${l.winner} won` : `council round ${String(l.round).replace(/^r/, '')}: nothing happens (${l.why})`;
+    if (l.type === 'gov_carry') return `council: ${fmt(Number(l.amountRaw) / 1e6)} ${sym} rolled into the next round`;
+    if (l.type === 'beanback') return `${l.dryrun ? '[test mode] ' : ''}council bean back: ${fmt(l.amount)} ${sym} to ${l.wallets} wallets that fed pode`;
+    if (l.type === 'bounty_open') return `${l.dryrun ? '[test mode] ' : ''}council bounty: a ${fmt(l.amount)} ${sym} contest is open on /b/`;
+    if (l.type === 'bounty_done') return `council bounty closed: ${l.winners} winner${l.winners === 1 ? '' : 's'}`;
+    if (l.type === 'mainpool') return `${l.dryrun ? '[test mode] ' : ''}council: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} PODE's main pool`;
     if (l.type === 'gov_reset') return `council round ${String(l.round).replace(/^r/, '')}: votes reset for the test. any holder can vote; same closing time`;
-    if (l.type === 'gov_option') return `council round ${String(l.round).replace(/^r/, '')}: liquidity added as an option`;
+    if (l.type === 'gov_option') return `council round ${String(l.round).replace(/^r/, '')}: new on the ballot: ${(l.options || ['liquidity']).join(', ') || 'lock on lean'}`;
     if (l.type === 'lp') return `${l.dryrun ? '[test mode] ' : ''}council liquidity: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} a Lean AMM pool`;
     if (l.type === 'lock' && l.venue === 'lean' && l.pending) return `${l.dryrun ? '[test mode] ' : ''}council lock: ${fmt(l.amount)} ${sym} going into a Lean lock until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
     if (l.type === 'lock') return `${l.dryrun ? '[test mode] ' : ''}pode locked ${fmt(l.amount)} ${sym}${l.venue === 'lean' ? ' on Lean AMM' : ''} until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;

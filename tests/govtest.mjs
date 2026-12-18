@@ -27,6 +27,7 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
   if (cmd === 'EXPIRE') return 1;
   if (cmd === 'LPUSH') { const l = store.get(a[0]) ?? []; l.unshift(a[1]); store.set(a[0], l); return l.length; }
   if (cmd === 'LREM') { const l = store.get(a[0]) ?? []; const k = l.filter((x) => x !== a[2]); store.set(a[0], k); return l.length - k.length; }
+  if (cmd === 'RENAME') { if (!store.has(a[0])) throw new Error('no such key'); store.set(a[1], store.get(a[0])); store.delete(a[0]); return 'OK'; }
   if (cmd === 'LTRIM') { store.set(a[0], (store.get(a[0]) ?? []).slice(a[1], a[2] + 1)); return 'OK'; }
   if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
   if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
@@ -148,7 +149,7 @@ assert(closed?.result?.winner === 'lock' && closed.result.outcome.done && closed
 assert(closed.result.outcome.amount === 2_000_000 && closed.result.outcome.escrow && closed.result.outcome.unlockAt === round.endsAt + 1000 + 90 * 86400e3, 'lock: the 2M budget, a Jupiter Lock escrow, unlocking in 90 days');
 await G.flushMemos(20);
 const closeMemo = memos.at(-1);
-assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 \/ liquidity 0 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
+assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 \/ liquidity 0 \/ keep 0 \/ bean back 0 \/ deepen the pool 0 \/ drip 0 \/ bounty 0 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
 // anyone can recompute the fingerprints from the public record
 const rec = await G.roundRecord('r1');
 const crypto = await import('node:crypto');
@@ -301,7 +302,7 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   assert(!v.ok, 'junk signatures are rejected');
   v = await chk(sigA, fakeTx());
   assert(v.ok && v.lock.status === 'locked' && v.lock.signature === sigA, 'the right transaction is checked on-chain and recorded as locked');
-  assert((await G.leanLocks())[0].status === 'locked' && (await G.leanLockDesk()).title === 'lean (council)', 'once recorded, nothing is waiting on the keeper');
+  assert((await G.leanLocks())[0].status === 'locked' && !/waiting on you/.test((await G.leanLockDesk()).title), 'once recorded, nothing is waiting on the keeper');
   v = await chk(sigA, fakeTx());
   assert(v.ok && v.already, 'checking it again is harmless');
   await G.carryOut({ ...lr, id: 'r43', n: 43 }, 'lock', tNow);
@@ -322,9 +323,9 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
       G.GOV.lpToOpenRound = true;
       await G.advance(cur.openedAt + 1000);
       const after = await G.current();
-      assert(G.choicesOf(after).join() === 'airdrop,burn,lock,lp' && after.lpAddedAt, 'an open round can take liquidity as a new option, on the record');
+      assert(G.choicesOf(after).join() === G.ballot().join() && after.optionsAddedAt && after.lockVenue === G.GOV.lockVenue, 'an open round can take the whole ballot (and the current lock venue), on the record');
       await G.advance(cur.openedAt + 2000);
-      assert(G.choicesOf(await G.current()).filter((x) => x === 'lp').length === 1, 'it\'s only added once');
+      assert(G.choicesOf(await G.current()).filter((x) => x === 'lp').length === 1 && G.choicesOf(await G.current()).length === G.ballot().length, 'each option is only added once');
       G.GOV.lpToOpenRound = false;
       await redis_set_cur({ ...(await G.current()), choices: before });
     }
@@ -367,6 +368,80 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   assert(rp.ok && (await G.leanLocks()).find((x) => x.round === 'r46')?.status === 'awaiting keeper', 'once set, one button writes the plan');
   const pc = G.publicConfig();
   assert(pc.lockVenue && pc.lp === true && !('leanFeePct' in pc) && !('leanRangeMult' in pc) && !JSON.stringify(pc).includes('rangeMult') && !JSON.stringify(pc).includes('funding'), 'the public feed says where locks go, not the lock\'s fee or range');
+}
+
+
+// --- the newer options: keep, bean back, deepen the pool, drip (bounty is in boardtest)
+{
+  podeTokens = 100_000_000n * U;
+  const tNow2 = Date.UTC(2027, 1, 1);
+  const base = { budgetRaw: (2_000_000n * U).toString(), lockDays: 90, claimDays: 7 };
+  // keep: nothing moves, the budget rolls into the next round
+  run(['DEL', 'pode:gov:carry']);
+  const kept = await G.carryOut({ ...base, id: 'r60', n: 60 }, 'keep', tNow2);
+  assert(kept.done && kept.type === 'keep' && kept.amount === 2_000_000 && store.get('pode:gov:carry') === String(2_000_000n * U), 'keep: nothing moves and 2M PODE waits for the next round');
+  const savedTokens = podeTokens;
+  const opened = await G.openRound(tNow2 + 1000, { snapshot: async () => new Map([[W.a.toBase58(), 5_000_000n * U]]) });
+  // the wallet is 100M: 2% = 2M, plus 2M carried = 4M (well under a quarter of the wallet)
+  assert(opened.opened?.budget === 4_000_000 && opened.opened.carriedIn === 2_000_000 && !store.get('pode:gov:carry') || store.get('pode:gov:carry') === '0', 'the next round opens with the carried PODE added to its budget');
+  run(['INCRBY', 'pode:gov:carry', (60_000_000n * U).toString()]);
+  const capped2 = await G.openRound(tNow2 + 2000, { snapshot: async () => new Map([[W.a.toBase58(), 5_000_000n * U]]) });
+  assert(capped2.opened?.budget === 25_000_000 && BigInt(store.get('pode:gov:carry')) === (60_000_000n - 23_000_000n) * U, 'carry never lifts a budget past a quarter of the wallet; the rest keeps waiting');
+  run(['DEL', 'pode:gov:carry']); podeTokens = savedTokens;
+  run(['SET', 'pode:gov:current', JSON.stringify({ ...(await G.current()), status: 'closed' })]);
+
+  // bean back: split by what each wallet fed since the last close
+  G.MORE_SET.beanbackMax = 40; // made-up test setting
+  await G.recordFeed({ from: W.a.toBase58(), kind: 'token', amountRaw: (300_000n * U).toString() });
+  await G.recordFeed({ from: W.b.toBase58(), kind: 'token', amountRaw: (100_000n * U).toString() });
+  await G.recordFeed({ from: W.small.toBase58(), kind: 'sol', amountRaw: String(1_000_000_000) }); // 1 SOL
+  run(['RENAME', 'pode:gov:fed:tok', 'pode:gov:fed:tok:r61']); run(['RENAME', 'pode:gov:fed:sol', 'pode:gov:fed:sol:r61']);
+  const fl = await G.feeders('r61', { solPerPode: 0.00001, decimals: 6 }); // 1 SOL = 100,000 PODE
+  assert(fl.length === 3 && fl[0][0] === W.a.toBase58() && fl.find(([w]) => w === W.small.toBase58())[1] === 100_000n * U, 'feeders: token feeds as-is, SOL feeds counted at the PODE/SOL price, biggest first');
+  const split = G.prorata(2_000_000n * U, fl);
+  assert(split.reduce((a, [, v]) => a + v, 0n) === 2_000_000n * U && split[0][1] === 1_200_000n * U, 'bean back splits the whole budget by share fed (300k of 500k fed -> 1.2M of 2M)');
+  run(['RENAME', 'pode:gov:fed:tok:r61', 'pode:gov:fed:tok:r62']); run(['RENAME', 'pode:gov:fed:sol:r61', 'pode:gov:fed:sol:r62']);
+  const bb = await G.carryOut({ ...base, id: 'r62', n: 62 }, 'beanback', tNow2);
+  const q = store.get('pode:gov:payq') || [];
+  assert(bb.done && bb.wallets >= 2 && q.length === bb.wallets && JSON.parse(q[0]).why === 'bean back', 'bean back queues one payout per feeder');
+  run(['DEL', 'pode:gov:carry']);
+  await G.flushPayouts(10);
+  // in this fake chain no wallet has a PODE token account, so every payout rolls over instead of failing
+  assert(!(store.get('pode:gov:payq') || []).length && BigInt(store.get('pode:gov:carry')) === 2_000_000n * U, 'the payout queue empties; anything that can\'t be paid (no PODE account) rolls into the next round');
+  run(['DEL', 'pode:gov:carry']);
+  const nobody = await G.carryOut({ ...base, id: 'r63', n: 63 }, 'beanback', tNow2);
+  assert(nobody.done && nobody.wallets === 0 && BigInt(store.get('pode:gov:carry')) === 2_000_000n * U, 'bean back with no feeders rolls the budget into the next round');
+  run(['DEL', 'pode:gov:carry']);
+
+  // drip: an airdrop round whose claims pay out daily
+  G.MORE_SET.dripDays = 21; // made-up test setting
+  const dr = await G.carryOut({ ...base, id: 'r64', n: 64 }, 'drip', tNow2);
+  const adr = await A.getRound();
+  assert(dr.done && dr.type === 'drip' && adr?.dripDays === 21 && adr.id === 'council-64', 'drip opens an airdrop round whose claims pay out daily');
+  const V = await import(root + '/api/_vest.js');
+  const sc = V.dripSchedule(1_000_000n * U + 7n, 30);
+  assert(sc.perPeriod * 30n + sc.upfront === 1_000_000n * U + 7n && sc.upfront < 30n, 'a drip pays equal daily slices; only the rounding dust comes up front');
+  // a setting missing: the budget rolls over instead of guessing
+  G.MORE_SET.dripDays = null;
+  const miss2 = await G.carryOut({ ...base, id: 'r65', n: 65 }, 'drip', tNow2);
+  assert(!miss2.done && /GOV_DRIP_DAYS/.test(miss2.why) && BigInt(store.get('pode:gov:carry')) === 2_000_000n * U, 'with a setting missing, nothing guesses: the budget rolls into the next round');
+  G.MORE_SET.dripDays = 21; run(['DEL', 'pode:gov:carry']);
+
+  // deepen the pool: a keeper plan for PODE's main pool on PumpSwap, checked on-chain
+  const mp = await G.carryOut({ ...base, id: 'r66', n: 66 }, 'mainpool', tNow2);
+  const mplan = (await G.leanLocks()).find((x) => x.round === 'r66');
+  assert(mp.done && mp.pending && mplan?.program === G.PUMP_AMM_PROGRAM && G.leanLockSteps(mplan).some((x) => /PumpSwap/.test(x)), 'deepen the pool writes a keeper plan for PODE\'s main pool');
+  const pk2 = pode.publicKey.toBase58();
+  const mtx = (program) => ({ blockTime: 1, meta: { err: null, preTokenBalances: [{ mint: mint.toBase58(), owner: pk2, uiTokenAmount: { amount: (100_000_000n * U).toString() } }], postTokenBalances: [{ mint: mint.toBase58(), owner: pk2, uiTokenAmount: { amount: (98_000_000n * U).toString() } }], innerInstructions: [] }, transaction: { message: { accountKeys: [{ pubkey: { toBase58: () => pk2 }, signer: true }], instructions: [{ programId: { toBase58: () => program } }] } } });
+  let mv = await G.verifyLeanLock('r66', '7'.repeat(88), { getTx: async () => mtx(G.LEAN_V2_PROGRAM) });
+  assert(!mv.ok && /PumpSwap/.test(mv.reason), 'a main-pool plan only accepts a PumpSwap transaction');
+  mv = await G.verifyLeanLock('r66', '8'.repeat(88), { getTx: async () => mtx(G.PUMP_AMM_PROGRAM) });
+  assert(mv.ok && mv.lock.status === 'done', 'the right PumpSwap deposit is checked on-chain and recorded');
+
+  // the ballot and the public feed
+  assert(G.ballot().length === 9 && G.ballot().includes('bounty'), 'new rounds offer all nine options');
+  const pc2 = G.publicConfig();
+  assert(pc2.ballot?.length === 9 && !JSON.stringify(pc2).match(/dripDays|bountyDays|bountySplit|beanbackMax/), 'the public feed lists the ballot but none of the keeper settings');
 }
 
 // --- airdrop sizing: holding-amount bands on the lowest balance

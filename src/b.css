@@ -93,3 +93,6 @@ blockquote { margin: 10px 0 10px 32px; font-size: 16px; white-space: pre-wrap; o
 .wl-card { max-height: 92vh; overflow-y: auto; }
 .tpreview { background: #fffdf3; border: 1px dashed #c88; padding: 2px 8px; margin-top: 4px; font-size: 14px; }
 .tpreview blockquote { margin: 2px 0; font-size: 14px; }
+
+.contest{background:#fff3c4;border:1px solid #c9a227;color:#5a3a00;padding:6px 10px;margin:6px 0 10px;font-size:14px}
+.act .votes{color:#117743;font-weight:bold}

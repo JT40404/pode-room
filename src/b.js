@@ -24,6 +24,7 @@ const signInMessage = (wallet, nonce) => `pode's room wants to know it's you.\n\
 
 let session = (() => { try { const s = JSON.parse(safeStorage('pode:session') || 'null'); return s && s.exp > Date.now() ? s : null; } catch { return null; } })();
 let me = null;
+let contest = null; // the council bounty this thread is running, if any
 let toastT = 0;
 
 async function api(path, opts = {}) {
@@ -192,6 +193,13 @@ function body(text, tid) {
 function actions(p) {
   const box = el('span', { className: 'act' });
   const link = (label, fn) => el('a', { textContent: `[${label}]`, on: { click: (e) => { e.preventDefault(); fn(); } } });
+  if (p.entry) {
+    const open = contest && !contest.settled && Date.now() < contest.endsAt;
+    box.append(el('span', { className: 'votes', textContent: ` ${p.votes} vote${p.votes === 1 ? '' : 's'} ` }));
+    if (open) box.append(link('vote', async () => {
+      try { const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'cvote', no: p.no }) }); toast(j.ok ? `voted for No.${p.no}. you can change it until the contest closes.` : (j.reason || 'didn\'t work')); if (j.ok) await load(); } catch (e) { toast(e.message); }
+    }), ' ');
+  }
   if (!p.deleted) box.append(link('report', async () => {
     if (!confirm(`report No.${p.no} for review? posts reported by two signed-in wallets are hidden until the keeper looks.`)) return;
     try { const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'report', no: p.no }) }); toast(j.ok ? (j.hidden ? 'reported. it\'s hidden for review now.' : j.already ? 'you already reported it.' : 'reported. thanks.') : (j.reason || 'didn\'t work')); if (j.hidden) await load(); } catch (e) { toast(e.message); }
@@ -212,7 +220,7 @@ function actions(p) {
 function postNode(p, { inIndex = false, replies = 0 } = {}) {
   const meta = el('div', { className: 'meta' },
     p.subject ? el('span', { className: 'subj', textContent: `${p.subject} ` }) : null,
-    el('span', { className: 'nm', textContent: 'としあき' }), ` ${futabaDate(p.at)} `,
+    el('span', { className: 'nm', textContent: p.system ? 'pode ♪' : 'としあき' }), ` ${futabaDate(p.at)} `,
     el('span', { className: 'pid', textContent: `ID:${p.id}` }), ' ',
     el('a', { className: 'no', href: inIndex ? `/b/?t=${p.tid}#p${p.no}` : `#p${p.no}`, textContent: `No.${p.no}` }),
     p.op && inIndex ? el('span', {}, ' [', el('a', { href: `/b/?t=${p.tid}`, textContent: '返信' }), ']') : null,
@@ -243,8 +251,14 @@ async function load() {
     if (TID) {
       const t = await api(`/api/board?view=thread&t=${TID}`);
       if (t.error) { main.replaceChildren(el('p', { textContent: t.error }), el('p', {}, el('a', { href: '/b/', textContent: '[戻る · back]' }))); return; }
+      contest = t.contest || null;
+      const banner = contest ? el('div', { className: 'contest' },
+        el('b', { textContent: `council bounty · ${Math.floor(contest.pot || 0).toLocaleString('en-US')} PODE` }),
+        contest.settled
+          ? el('span', { textContent: ` · closed. ${contest.winners?.length ? contest.winners.map((w) => `#${w.place} No.${w.no} (${w.votes} votes)`).join(', ') : 'no winners'}` })
+          : el('span', { textContent: ` · entries are replies; holders vote with [vote]. closes ${new Date(contest.endsAt).toLocaleString()}` })) : null;
       main.replaceChildren(el('p', { className: 'hint' }, el('a', { href: '/b/', textContent: '[戻る · back to /b/]' }), t.locked ? ' · this thread is locked' : ''),
-        el('div', { className: 'thread' }, ...t.posts.map((p) => postNode(p))));
+        banner, el('div', { className: 'thread' }, ...t.posts.map((p) => postNode(p))));
       if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
       return;
     }
@@ -253,7 +267,7 @@ async function load() {
     const nodes = [];
     for (const t of ix.threads) {
       if (!t.op) continue;
-      nodes.push(el('div', { className: 'thread' }, postNode(t.op, { inIndex: true }),
+      nodes.push(el('div', { className: 'thread' }, t.contest?.open ? el('p', { className: 'contest', textContent: `★ council bounty contest · open until ${new Date(t.contest.until).toLocaleString()} · enter by replying` }) : null, postNode(t.op, { inIndex: true }),
         t.omitted ? el('p', { className: 'omit', textContent: `レス${t.omitted}件省略。全て読むには返信ボタンを押してください。 (${t.omitted} replies hidden, open the thread to read them)` }) : null,
         ...t.last.map((p) => postNode(p, { inIndex: true }))), el('hr'));
     }

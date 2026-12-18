@@ -19,6 +19,7 @@ import { paused } from './_judgment.js';
 import { mintInfo, toRaw, toUi, rewardIx, memoIx, podeAddress, short, podeBalances } from './_solana.js';
 import { scanHolding, excludedReason } from './_holding.js';
 import { getMarket, tierUsd, usdToTokens } from './_price.js';
+import { dripIxs } from './_vest.js';
 
 const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(Number(process.env[k])) ? Number(process.env[k]) : d);
 
@@ -98,7 +99,7 @@ export async function getRound() {
  * Whatever is chosen is capped at the wallet's balance, now and again at every claim.
  * The price is always locked at opening (tier payouts are in dollars).
  */
-export async function setRound({ id, budget, usd, auto, start, end }) {
+export async function setRound({ id, budget, usd, auto, start, end, dripDays }) {
   if (!/^[a-z0-9-]{1,32}$/i.test(String(id || ''))) throw new Error('round id: letters, numbers, dashes');
   const r = { id: String(id), start: start ? Date.parse(start) : Date.now(), end: end ? Date.parse(end) : null, closed: false };
   if (r.end && !(r.end > r.start)) throw new Error('end must be after start');
@@ -146,6 +147,8 @@ export async function setRound({ id, budget, usd, auto, start, end }) {
     dailyMax: m?.liquidityUsd && AIRDROP.dailyPctOfLiquidity > 0 ? usdToTokens((m.liquidityUsd * AIRDROP.dailyPctOfLiquidity) / 100, m.priceUsd) : AIRDROP.maxPerDay,
     mode: MODE,
     payTier: MODE === 'tiers' ? payTier(m.marketCapUsd) : null,
+    // drip: each claim is paid out a slice per day over this many days instead of all at once
+    dripDays: Number(dripDays) >= 2 ? Math.min(365, Math.floor(Number(dripDays))) : null,
   });
   await redis(['SET', 'pode:airdrop:round', JSON.stringify(r)]);
   return r;
@@ -339,9 +342,17 @@ export async function claim(wallet) {
   }
 
   try {
+    const amount = toUi(raw, decimals);
+    if (round.dripDays) {
+      // drip: a schedule that pays this wallet a slice a day; nobody can cancel or redirect it
+      const d = await dripIxs(wallet, raw, round.dripDays);
+      const r = await execute('airdrop', [...d.ixs, memoIx(`pode drip ${round.id}: ${amount} beans to ${short(wallet)} over ${round.dripDays} days. held ${chk.days} days. real one.`, podeAddress())],
+        { amount, to: wallet, reason: `drip ${round.dripDays}d · ${chk.tier} · ${chk.days} days · ${chk.multiplier}x`, extraSigners: [d.base], extra: { escrow: d.escrow, dripDays: round.dripDays } });
+      await redis(['INCR', `pode:ad:count:${round.id}`]);
+      return { ok: true, amount, drip: { days: round.dripDays, perDay: toUi(d.schedule.perPeriod, decimals) }, sig: r.sig || null, dryrun: !!r.dryrun, check: chk };
+    }
     const ix = await rewardIx(wallet, raw);
     if (!ix) { await undo(); return { ok: false, reason: 'no token account found for this wallet' }; }
-    const amount = toUi(raw, decimals);
     const r = await execute('airdrop', [ix, memoIx(`pode airdrop ${round.id}: ${amount} beans to ${short(wallet)}. held ${chk.days} days. real one.`, podeAddress())],
       { amount, to: wallet, reason: `${chk.tier} · ${chk.days} days · ${chk.multiplier}x` });
     await redis(['INCR', `pode:ad:count:${round.id}`]);

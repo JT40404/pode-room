@@ -135,3 +135,51 @@ assert(ix.total === 3 && !ix.threads.some((t) => t.tid === t1) && ix.threads[0].
 // --- the keeper can post without holding, and text is cleaned
 r = await B.post(ADMIN, { thread: made[3], text: 'keeper here\u0000\n\n\n\n\nhi' }, 2_000_000, deps);
 assert(r.ok && !r.post.text.includes('\u0000') && !r.post.text.includes('\n\n\n\n'), 'the keeper can post, and control characters and runs of blank lines are cleaned out');
+
+// --- council bounty: a contest thread, holder votes on entries, prizes by split
+{
+  if (!run.patched) {
+    const old = run;
+    // INCRBY for the carry; everything else as before
+    globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const one = (c) => (String(c[0]).toUpperCase() === 'INCRBY' ? (() => { const v = BigInt(store.get(c[1]) ?? 0) + BigInt(c[2]); store.set(c[1], v.toString()); return Number(v); })() : old(c)); const out = String(url).endsWith('/pipeline') ? b.map((c) => ({ result: one(c) })) : { result: one(b) }; return { ok: true, json: async () => out }; };
+  }
+  const G = await import(root + '/api/_gov.js');
+  G.MORE_SET.bountyDays = 5; G.MORE_SET.bountySplit = [60, 25, 15]; // made-up test settings
+  const t0b = 5_000_000;
+  const rec = await G.startBounty({ id: 'r9', n: 9 }, 1_000_000n * 1_000_000n, 1_000_000, t0b);
+  const ix2 = await B.index();
+  assert(ix2.threads[0].tid === rec.tid && ix2.threads[0].contest?.open && ix2.threads[0].op.system, 'a bounty opens a pode thread pinned to the top of /b/');
+  const e1 = Keypair.generate().publicKey.toBase58(), e2 = Keypair.generate().publicKey.toBase58(), e3 = Keypair.generate().publicKey.toBase58();
+  Object.assign(balances, { [e1]: 2_000_000, [e2]: 2_000_000, [e3]: 2_000_000 });
+  const ent = async (w, at, text) => { store.delete(`pode:b:last:reply:${w}`); return (await B.post(w, { thread: rec.tid, text }, at, deps)).no; };
+  const n1 = await ent(e1, t0b + 1000, 'entry one');
+  const n2 = await ent(e2, t0b + 2000, 'entry two');
+  const n3 = await ent(e3, t0b + 3000, 'entry three');
+  const ix3 = await B.index();
+  assert(ix3.threads[0].tid === rec.tid, 'replies don\'t knock the contest off the top (it stays pinned)');
+  const gate = (w) => B.canPost(w, deps);
+  let v = await G.bountyVote(e1, n1, t0b + 4000, { gate });
+  assert(!v.ok && /own entry/.test(v.reason), 'nobody can vote for their own entry');
+  v = await G.bountyVote(small, n1, t0b + 4000, { gate });
+  assert(!v.ok && /voting takes what posting takes/.test(v.reason), 'voting takes what posting takes (1M PODE)');
+  await G.bountyVote(e1, n2, t0b + 4000, { gate }); await G.bountyVote(e3, n2, t0b + 4000, { gate }); await G.bountyVote(e2, n3, t0b + 4000, { gate }); await G.bountyVote(holder, n1, t0b + 4000, { gate });
+  v = await G.bountyVote(holder, n3, t0b + 4500, { gate });
+  const th = await B.thread(rec.tid);
+  assert(v.ok && th.contest?.pot === 1_000_000 && th.posts.find((p) => p.no === n2).votes === 2 && th.posts.find((p) => p.no === n3).votes === 2 && th.posts.find((p) => p.no === n1).votes === 0, 'votes are one per wallet and can be changed; the thread shows them');
+  v = await G.bountyVote(e1, n2, rec.endsAt + 1, { gate });
+  assert(!v.ok && /closed/.test(v.reason), 'no votes after the contest closes');
+  await G.settleBounties(rec.endsAt + 10);
+  const done = await G.bountyFor(rec.tid);
+  const q = (store.get('pode:gov:payq') || []).map((x) => JSON.parse(x));
+  // n2 and n3 are tied on votes: the earlier post (n2) ranks first. n1 got no votes, so 3rd place goes unclaimed and rolls over
+  assert(done.settled && done.winners.map((w) => w.no).join() === [n2, n3].join() && q.length === 2 && q[0].wallet === e2 && BigInt(q[0].raw) === 600_000n * 1_000_000n && BigInt(q[1].raw) === 250_000n * 1_000_000n, 'at the close entries with votes are ranked (ties to the earlier post) and paid by the split to the wallets that posted them');
+  assert(BigInt(store.get('pode:gov:carry')) === 150_000n * 1_000_000n, 'the unclaimed 3rd place rolls into the next round');
+  assert(!done.winners.some((w) => w.wallet) && !(await B.thread(rec.tid)).posts.some((p) => p.wallet), 'winners\' wallets never show on the board or in the public record');
+  const ix4 = await B.index();
+  assert(!ix4.threads.find((t) => t.tid === rec.tid)?.contest?.open, 'after the close the thread is no longer pinned');
+  // a contest with no entries rolls the whole pot over
+  const empty = await G.startBounty({ id: 'r10', n: 10 }, 7n, 0.000007, t0b);
+  store.delete('pode:gov:carry');
+  await G.settleBounties(empty.endsAt + 1);
+  assert(store.get('pode:gov:carry') === '7', 'a contest with no entries rolls its whole pot into the next round');
+}

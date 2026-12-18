@@ -25,12 +25,22 @@ const CHOICES = {
   burn: { label: 'burn', what: (r) => `pode burns ${n(r.budget)} PODE. gone for good.` },
   lock: { label: 'lock', what: (r) => (r.lockVenue === 'lean' ? `pode locks ${n(r.budget)} PODE on Lean AMM for ${r.lockDays} days. nobody can touch it early, pode included.` : `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.`) },
   lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} PODE as liquidity on Lean AMM. the pool's trading fees go to pode.` },
+  keep: { label: 'keep', what: (r) => `nothing moves. the ${n(r.budget)} PODE rolls into the next round, so that one's bigger.` },
+  beanback: { label: 'bean back', what: (r) => `the ${n(r.budget)} PODE goes back to everyone who fed pode a golden bean since the last round, split by how much they fed.` },
+  mainpool: { label: 'deepen the pool', what: (r) => `pode adds ${n(r.budget)} PODE to PODE's main trading pool, with matching SOL, so trades move the price less.` },
+  drip: { label: 'drip', what: (r) => `the ${n(r.budget)} PODE goes to holders like an airdrop, but paid out a little each day instead of all at once.` },
+  bounty: { label: 'bounty', what: (r) => `a ${n(r.budget)} PODE contest on /b/. post an entry, holders vote, the top entries get paid.` },
 };
 // rounds keep the options they opened with (round 1 had three)
 const choicesOf = (r) => (Array.isArray(r?.choices) && r.choices.length ? r.choices.filter((k) => CHOICES[k]) : ['airdrop', 'burn', 'lock']);
 const RESULT = {
   airdrop: (o) => `airdrop won · ${n(o.amount)} PODE opened for claims`,
   burn: (o) => `burn won · ${n(o.amount)} PODE burned`,
+  keep: (o) => `keep won · ${n(o.amount)} PODE rolled into the next round`,
+  beanback: (o) => (o.wallets ? `bean back won · ${n(o.amount)} PODE to ${n(o.wallets)} wallets that fed pode` : `bean back won · nobody fed pode, so it rolled into the next round`),
+  mainpool: (o) => `deepen the pool won · ${n(o.amount)} PODE added to PODE's main pool`,
+  drip: (o) => `drip won · ${n(o.amount)} PODE opened for claims, paid out a little each day`,
+  bounty: (o) => `bounty won · a ${n(o.amount)} PODE contest on /b/${o.endsAt ? ` until ${new Date(o.endsAt).toLocaleDateString()}` : ''}`,
   lp: (o) => `liquidity won · ${n(o.amount)} PODE added as liquidity on Lean AMM`,
   lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} PODE locked on Lean AMM until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}` : `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
 };
@@ -163,8 +173,8 @@ export class Council {
           el('div', { className: 'cn-top' }, el('b', { textContent: c.label }), el('span', { textContent: `${pct.toFixed(0)}% · ${n(lv.counts[k] || 0)} voters` })),
           el('div', { className: 'cn-bar' }, el('i', { style: `width:${pct.toFixed(1)}%` })),
           el('p', { className: 'pd-small', textContent: c.what(r) }),
-          k === 'airdrop' && s.market?.airdropCanPay === false
-            ? el('p', { className: 'cn-warn', textContent: `heads up: airdrops only pay once PODE's market cap reaches $${n(s.market.firstTierMcap)} (it's about $${n(s.market.marketCapUsd)} now). if airdrop wins before then, nothing is sent.` })
+          (k === 'airdrop' || k === 'drip') && s.market?.airdropCanPay === false
+            ? el('p', { className: 'cn-warn', textContent: `heads up: airdrops only pay once PODE's market cap reaches $${n(s.market.firstTierMcap)} (it's about $${n(s.market.marketCapUsd)} now). if ${k} wins before then, nothing is sent.` })
             : null,
           this.voteButton(k, me)));
       }
@@ -175,7 +185,7 @@ export class Council {
     } else {
       const o = r.result?.outcome || {};
       const w = r.result?.winner;
-      kids.push(el('p', { className: 'cn-head' }, el('b', { textContent: `round ${r.n} closed` }), ` · ${w ? RESULT[w](o) : `nothing happened (${r.result?.why || 'no result'})`}`));
+      kids.push(el('p', { className: 'cn-head' }, el('b', { textContent: `round ${r.n} closed` }), ` · ${w ? RESULT[w](o) : `nothing happened (${r.result?.why || 'no result'})`}`, w === 'bounty' && o.tid ? el('a', { href: `/b/?t=${o.tid}`, textContent: ' → the contest' }) : null));
       if (w && !o.done) kids.push(el('p', { className: 'pd-small', textContent: o.why || '' }));
       if (o.dryrun) kids.push(el('p', { className: 'pd-small', textContent: 'test mode: recorded, not sent.' }));
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
@@ -203,7 +213,7 @@ export class Council {
         el('li', { textContent: `every ${c.everyDays} days, part of pode's holdings goes up for a vote. the amount is shown when each round opens, and it's never more than a quarter of his wallet.` }),
         el('li', { textContent: `anyone holding ${n(c.minVote)}+ PODE when a round opens can vote. votes count by how much they held then.` }),
         el('li', { textContent: `voting lasts ${c.voteHours} hours and is free. the most-supported option wins if at least ${c.quorumPct}% of voting power voted.` }),
-        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked on Lean AMM for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool on Lean AMM.' : ''}` })),
+        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked on Lean AMM for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool on Lean AMM.' : ''}${(c.ballot || []).includes('keep') ? ' keep: rolls into the next round. bean back: to the wallets that fed pode. deepen the pool: added to PODE\'s main pool. drip: an airdrop paid out daily. bounty: a /b/ contest holders vote on.' : ''}` })),
       el('a', { href: '#', textContent: 'read the full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } }),
       ' · ',
       el('a', { href: '/proofs/PodeCouncil.lean', target: '_blank', rel: 'noopener', textContent: 'these rules are proven in Lean ↗' })));
