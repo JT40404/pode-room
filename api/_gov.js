@@ -24,7 +24,7 @@ import { paused } from './_judgment.js';
 import {
   conn, MINT, mintInfo, podeAddress, podeBalances, burnIx, memoIx, toRaw, toUi, chainEnabled, canSign,
 } from './_solana.js';
-import { excludedReason } from './_holding.js';
+import { excludedReason, withBackoff } from './_holding.js';
 import { AIRDROP, setRound } from './_airdrop.js';
 import lockSdk from './_locksdk.cjs';
 import crypto from 'node:crypto';
@@ -181,7 +181,41 @@ export async function history(n = 10) {
   return ((await redis(['LRANGE', K.hist, 0, n - 1])) || []).map(parse);
 }
 
-/** sum of snapshot weight per choice */
+/* ------------------------------------------------------------ open-door rounds (testing)
+ * normally only wallets in the snapshot (holding the minimum when the round opened) can vote.
+ * in an open-door round, any wallet holding any PODE can vote too: its weight is its balance
+ * at the moment it first votes, fixed after that. the snapshot itself is untouched, and these
+ * late weights are listed separately in the round record so they can be checked.
+ * the round that's voting when this shipped (the test round) is switched on once, automatically.
+ */
+const ANY = (id) => `pode:gov:anyholder:${id}`;
+const LATE = (id) => `pode:gov:late:${id}`;
+const ANY_SEEDED = 'pode:gov:anyholder:seeded';
+
+export async function anyHolder(round) {
+  if (!round) return false;
+  if (!(await redis(['GET', ANY_SEEDED]))) {
+    if (round.status === 'voting') await redis(['SET', ANY(round.id), '1']);
+    await redis(['SET', ANY_SEEDED, '1']);
+  }
+  return (await redis(['GET', ANY(round.id)])) === '1';
+}
+
+export async function setAnyHolder(on) {
+  const round = await current();
+  if (!round || round.status !== 'voting') return { ok: false, reason: 'no vote is open right now' };
+  await redis(['SET', ANY_SEEDED, '1']);
+  if (on) await redis(['SET', ANY(round.id), '1']); else await redis(['DEL', ANY(round.id)]);
+  return { ok: true, round: round.id, anyHolder: !!on };
+}
+
+/** a wallet's PODE right now, across all its token accounts */
+export async function liveBalanceRaw(wallet, { connection = conn() } = {}) {
+  const r = await withBackoff(() => connection.getParsedTokenAccountsByOwner(new PublicKey(wallet), { mint: MINT }, 'confirmed'));
+  return (r?.value || []).reduce((a, x) => a + BigInt(x.account?.data?.parsed?.info?.tokenAmount?.amount || 0), 0n);
+}
+
+/** sum of snapshot weight per choice (plus fixed late weights in an open-door round) */
 export async function tally(round) {
   const votes = (await redis(['HGETALL', K.votes(round.id)])) || [];
   const pairs = [];
@@ -190,6 +224,10 @@ export async function tally(round) {
   const counts = Object.fromEntries(CHOICES.map((c) => [c, 0]));
   if (pairs.length) {
     const weights = await redis(['HMGET', K.snap(round.id), ...pairs.map(([w]) => w)]);
+    if (weights.some((x) => !x)) {
+      const late = await redis(['HMGET', LATE(round.id), ...pairs.map(([w]) => w)]);
+      weights.forEach((x, i) => { if (!x && late?.[i]) weights[i] = late[i]; });
+    }
     pairs.forEach(([, choice], i) => {
       if (!CHOICES.includes(choice) || !weights[i]) return;
       totals[choice] += BigInt(weights[i]);
@@ -252,7 +290,16 @@ export async function castVote(wallet, choice, now = Date.now(), { signature, si
   const round = await current();
   if (!round || round.status !== 'voting') return { ok: false, reason: 'no vote is open right now' };
   if (now >= round.endsAt) return { ok: false, reason: 'voting for this round just closed' };
-  const w = await redis(['HGET', K.snap(round.id), wallet]);
+  let w = await redis(['HGET', K.snap(round.id), wallet]);
+  if (!w && (await anyHolder(round))) {
+    w = await redis(['HGET', LATE(round.id), wallet]);
+    if (!w) {
+      if (excludedReason(wallet)) return { ok: false, reason: `this wallet can't vote: ${excludedReason(wallet)}` };
+      const bal = await liveBalanceRaw(wallet);
+      if (bal <= 0n) return { ok: false, reason: 'this wallet doesn\'t hold any PODE right now, so it can\'t vote' };
+      w = bal.toString(); // fixed at first vote; set for real once the signature checks out below
+    }
+  }
   if (!w) return { ok: false, reason: `this wallet wasn't holding ${GOV.minVote.toLocaleString('en-US')}+ PODE when round ${round.n} opened, so it can't vote this round` };
   // the voter signs their own vote; that signature goes on-chain with it
   if (GOV.onchain) {
@@ -265,6 +312,7 @@ export async function castVote(wallet, choice, now = Date.now(), { signature, si
     const n = Number(await redis(['HINCRBY', `pode:gov:changes:${round.id}`, wallet, 1]));
     if (n > GOV.maxVoteChanges) return { ok: false, reason: `you've changed your vote ${GOV.maxVoteChanges} times this round. it's locked in.` };
   }
+  if (!(await redis(['HGET', K.snap(round.id), wallet]))) await redis(['HSETNX', LATE(round.id), wallet, w]); // open-door voter: weight fixed now
   await pipeline([['HSET', K.votes(round.id), wallet, choice], ['HSET', `pode:gov:vsig:${round.id}`, wallet, String(signature || '')], ['EXPIRE', `pode:gov:vsig:${round.id}`, Math.ceil((round.endsAt - now) / 1000) + 86400 * 400],
     // wallets that sign an off-chain message envelope: keep the exact bytes so anyone can re-check it
     signed ? ['HSET', `pode:gov:venv:${round.id}`, wallet, String(signed)] : ['HDEL', `pode:gov:venv:${round.id}`, wallet],
@@ -278,9 +326,12 @@ export async function castVote(wallet, choice, now = Date.now(), { signature, si
 export async function myVote(wallet) {
   const round = await current();
   if (!round) return null;
-  const [w, v, m] = await Promise.all([redis(['HGET', K.snap(round.id), wallet]), redis(['HGET', K.votes(round.id), wallet]), redis(['HGET', `pode:gov:vmemo:${round.id}`, wallet])]);
+  const [s, l, v, m] = await Promise.all([redis(['HGET', K.snap(round.id), wallet]), redis(['HGET', LATE(round.id), wallet]), redis(['HGET', K.votes(round.id), wallet]), redis(['HGET', `pode:gov:vmemo:${round.id}`, wallet])]);
   const { decimals } = await mintInfo();
-  return { round: round.id, eligible: !!w, weight: w ? toUi(BigInt(w), decimals) : 0, choice: v || null, memo: m || null };
+  const open = round.status === 'voting' && !s && (await anyHolder(round));
+  const w = s || l;
+  // open door and not voted yet: weight is whatever the wallet holds when it votes
+  return { round: round.id, eligible: !!w || (open && !excludedReason(wallet)), weight: w ? toUi(BigInt(w), decimals) : null, weightAtVote: !w && open, openDoor: open || !!l, choice: v || null, memo: m || null };
 }
 
 /* ------------------------------------------------------------ close + carry out */
@@ -447,10 +498,10 @@ export async function advance(now = Date.now(), opts = {}) {
 /** everything needed to re-check a round yourself: snapshot, votes with voter signatures, memo signatures */
 export async function roundRecord(id) {
   if (!/^r\d+$/.test(String(id))) return null;
-  const [snap, votes, sigs, vmemo, openSig, closeSig, venv] = await Promise.all([
+  const [snap, votes, sigs, vmemo, openSig, closeSig, venv, late] = await Promise.all([
     redis(['HGETALL', `pode:gov:snap:${id}`]), redis(['HGETALL', `pode:gov:votes:${id}`]), redis(['HGETALL', `pode:gov:vsig:${id}`]),
     redis(['HGETALL', `pode:gov:vmemo:${id}`]), redis(['GET', `pode:gov:memo:${id}:open`]), redis(['GET', `pode:gov:memo:${id}:close`]),
-    redis(['HGETALL', `pode:gov:venv:${id}`]),
+    redis(['HGETALL', `pode:gov:venv:${id}`]), redis(['HGETALL', LATE(id)]),
   ]);
   const obj = (f) => { const o = {}; for (let i = 0; i < (f || []).length; i += 2) o[f[i]] = f[i + 1]; return o; };
   const s = obj(snap); const v = obj(votes); const g = obj(sigs); const m = obj(vmemo); const e = obj(venv);
@@ -460,6 +511,8 @@ export async function roundRecord(id) {
     voteMessageTemplate: 'pode council round <n> (<id>): I vote <choice>. wallet <wallet>',
     memos: { open: openSig || null, close: closeSig || null },
     snapshot: Object.entries(s).map(([wallet, rawWeight]) => ({ wallet, rawWeight })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
+    // open-door rounds only: wallets outside the snapshot that voted, weighted by their balance when they first voted
+    lateWeights: Object.entries(obj(late)).map(([wallet, rawWeight]) => ({ wallet, rawWeight })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
     votes: Object.entries(v).map(([wallet, choice]) => ({ wallet, choice, voterSignature: g[wallet] || null, ...(e[wallet] ? { signedEnvelope: e[wallet] } : {}), memo: m[wallet] || null })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
   };
 }
@@ -477,9 +530,10 @@ export async function publicGov() {
   const { budgetRaw, totalWeightRaw, ...pub } = round;
   const [openMemo, closeMemo] = await Promise.all([redis(['GET', `pode:gov:memo:${round.id}:open`]), redis(['GET', `pode:gov:memo:${round.id}:close`])]);
   const held = !!(await getHold());
+  const openDoor = round.status === 'voting' ? await anyHolder(round) : !!(await redis(['GET', ANY(round.id)]));
   return {
     active: govActive(), config: publicConfig(), round: { ...pub, live, quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
-    held,
+    held, openDoor,
     nextOpen: round.status === 'closed' && !held ? round.openedAt + GOV.everyDays * DAY : null,
     history: (await history(5)).map(({ budgetRaw: _b, totalWeightRaw: _t, ...h }) => h),
   };

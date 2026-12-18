@@ -7,7 +7,7 @@ import { PublicKey } from '@solana/web3.js';
 import { rateLimit, clientIp, readJson } from './_lib.js';
 import { readSession } from './_session.js';
 import { waitUntil } from '@vercel/functions';
-import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow } from './_gov.js';
+import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder } from './_gov.js';
 import { runApprentice, apprenticePublic, isAdmin, review, dropLesson } from './_apprentice.js';
 import { redis } from './_lib.js';
 import { practiceAdmin } from './_practice.js';
@@ -85,6 +85,12 @@ export default async function handler(req, res) {
       const p = await redis(['GET', 'pode:paused']);
       if (pf.ok && p && String(p).startsWith('pre-flight')) await redis(['DEL', 'pode:paused']);
       return res.status(200).json({ ok: true, preflight: pf, paused: pf.ok && p?.startsWith?.('pre-flight') ? null : p });
+    }
+    if (b.step === 'anyholder') {
+      // keeper only: open-door voting for the current round (testing)
+      const s = readSession(req.headers['x-pode-session']);
+      if (!isAdmin(s?.w)) return res.status(403).json({ error: 'admin only' });
+      return res.status(200).json(await setAnyHolder(!!b.on));
     }
     if (b.step === 'round-start' || b.step === 'round-hold') {
       // keeper only: start the next council round now, or hold the next one until started

@@ -138,7 +138,8 @@ export class Council {
       const turnout = r.totalWeight ? (lv.voted / r.totalWeight) * 100 : 0;
       kids.push(el('p', { className: 'cn-head' },
         el('b', { textContent: `round ${r.n}` }), ` · ${n(r.budget)} PODE up for a vote · ${left(r.endsAt - Date.now())}`));
-      kids.push(el('p', { className: 'pd-small', textContent: `${n(r.holders)} wallets can vote: everyone who held ${n(s.config.minVote)}+ PODE when this round opened. votes count by how much PODE you held then.` }));
+      if (s.openDoor) kids.push(el('p', { className: 'cn-howto', textContent: `test round: any wallet holding any PODE can vote this time, no minimum and no holding time. the ${n(r.holders)} wallets in the snapshot count what they held when the round opened; everyone else counts what they hold when they first vote.` }));
+      else kids.push(el('p', { className: 'pd-small', textContent: `${n(r.holders)} wallets can vote: everyone who held ${n(s.config.minVote)}+ PODE when this round opened. votes count by how much PODE you held then.` }));
       if (!this.identity?.verified) {
         kids.push(el('div', { className: 'cn-howto' },
           el('b', { textContent: 'how to vote' }),
@@ -336,6 +337,11 @@ export class Council {
         await this.refresh();
       } catch (e) { this.ui.toast(e.message); }
     };
+    if (r?.status === 'voting') {
+      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: `round ${r.n} open door: ${s.openDoor ? 'on' : 'off'}` }),
+        s.openDoor ? ' · any holder can vote, weighted by their balance when they vote' : ' · only the snapshot can vote'),
+        el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: s.openDoor ? 'back to snapshot only' : 'let any holder vote this round', on: { click: () => post({ step: 'anyholder', on: !s.openDoor }, s.openDoor ? 'snapshot only' : 'open door: any holder can vote') } }));
+    }
     if (hold) {
       if (hold.note) box.append(el('p', { className: 'cn-howto', textContent: `reminder: ${hold.note}` }));
       box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${new Date(hold.since).toLocaleString()}. the current vote still closes on time; nothing new opens until you press start. after that, rounds go back to every ${s.config?.everyDays || 7} days.` }));
@@ -465,6 +471,7 @@ export class Council {
     if (!this.wallet) return el('p', { className: 'pd-small', textContent: 'connect or paste your wallet in the bar below the chat to see your voting weight.' });
     if (!me) return el('p', { className: 'pd-small', textContent: '' });
     if (!me.eligible) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)} wasn't holding ${n(this.state.config.minVote)}+ PODE when this round opened, so no vote this round.` });
+    if (me.weightAtVote) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)}: test round, so you can vote with whatever PODE you hold right now. your weight is set when you vote.${this.identity?.verified ? '' : ' · connect (not paste) to vote'}` });
     return el('p', { className: 'pd-small' }, `${short(this.wallet)}: ${n(me.weight)} PODE of weight${me.choice ? ` · voted ${me.choice}` : ' · not voted yet'}${this.identity?.verified ? '' : ' · connect (not paste) to vote'}`,
       me.memo ? el('span', {}, ' · ', el('a', { href: `https://solscan.io/tx/${me.memo}`, target: '_blank', rel: 'noopener', textContent: 'your vote on-chain ↗' })) : me.choice ? ' · writing it on-chain…' : '');
   }
