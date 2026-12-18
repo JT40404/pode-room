@@ -15,6 +15,10 @@
     {
       "path": "/api/practice?job=eco",
       "schedule": "13 5 * * *"
+    },
+    {
+      "path": "/api/practice?job=diary",
+      "schedule": "43 5 * * *"
     }
   ],
   "headers": [

@@ -109,10 +109,30 @@ export class UI {
     const n = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: d });
     $('#chain-bal').textContent = `${n(s.balances.sol, 3)} SOL · ${n(s.balances.token)} ${s.symbol}`;
     $('#chain-act').textContent = s.activity ? `pond: ${s.activity.level} (${s.activity.txLast10m} tx / 10 min)` : 'pond: ?';
-    const d = s.diary?.[0];
     const dl = $('#diary-last');
-    if (d) {
+    const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const j = s.journal?.[0];
+    const d = s.diary?.[0];
+    if (j) {
+      // pode's daily diary: what he learned, ideas, thoughts. click for the last week
       dl.hidden = false;
+      dl.dataset.label = `pode's diary · ${when(j.at)}`;
+      dl.textContent = j.text;
+      dl.title = 'read the last week';
+      dl.removeAttribute('href');
+      dl.removeAttribute('target');
+      dl.setAttribute('role', 'button');
+      dl.tabIndex = 0;
+      this.journal = s.journal;
+      if (!dl.dataset.bound) {
+        dl.dataset.bound = '1';
+        const open = (e) => { if (!this.journal?.length) return; e.preventDefault(); this.openJournal(); };
+        dl.addEventListener('click', open);
+        dl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+      }
+    } else if (d) {
+      dl.hidden = false;
+      dl.dataset.label = `last diary entry${d.ts ? ` · ${when(d.ts)}` : ''}`;
       dl.textContent = d.text;
       dl.title = 'read it on solscan';
       dl.href = `https://solscan.io/tx/${d.sig}`;
@@ -140,6 +160,39 @@ export class UI {
     btn.title = 'click to disconnect';
     btn.textContent = `${addr.slice(0, 4)}…${addr.slice(-4)}${info?.holder ? ' · bean friend ✓' : ''}`;
     btn.classList.toggle('holder', !!info?.holder);
+  }
+
+  /** the last week of pode's diary */
+  openJournal() {
+    document.getElementById('journal')?.remove();
+    const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const wrap = document.createElement('div');
+    wrap.id = 'journal';
+    const card = document.createElement('div');
+    card.className = 'pd-card jr-card';
+    card.setAttribute('role', 'dialog');
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'wl-close'; x.textContent = '×'; x.setAttribute('aria-label', 'close');
+    const close = () => { wrap.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    x.addEventListener('click', close);
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    document.addEventListener('keydown', esc);
+    const h = document.createElement('h2'); h.textContent = 'pode\'s diary';
+    const sub = document.createElement('p'); sub.className = 'pd-small'; sub.textContent = 'he writes one entry a day: what he learned, ideas that got approved, and whatever\'s on his mind.';
+    card.append(x, h, sub);
+    for (const e of this.journal) {
+      const item = document.createElement('div'); item.className = 'jr-item';
+      const t = document.createElement('div'); t.className = 'jr-when'; t.textContent = when(e.at);
+      const p = document.createElement('p'); p.textContent = e.text;
+      item.append(t, p);
+      if (e.learned?.length) { const ul = document.createElement('ul'); for (const l of e.learned) { const li = document.createElement('li'); li.textContent = l; ul.append(li); } const lb = document.createElement('div'); lb.className = 'jr-lab'; lb.textContent = 'learned'; item.append(lb, ul); }
+      if (e.ideas?.length) { const lb = document.createElement('div'); lb.className = 'jr-lab'; lb.textContent = `approved idea${e.ideas.length > 1 ? 's' : ''}: ${e.ideas.join('; ')}`; item.append(lb); }
+      card.append(item);
+    }
+    wrap.append(card);
+    document.body.append(wrap);
+    x.focus();
   }
 
   toast(text, href = null) {
