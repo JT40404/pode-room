@@ -30,6 +30,10 @@ export default async function handler(req, res) {
     return res.status(200).json(await checkWallet(wallet));
   } catch (err) {
     console.error(err);
+    // say which kind of trouble it is: the chain reader being busy is not the same as being down
+    if (/429|too many requests|rate.?limit/i.test(String(err?.message || err))) {
+      return res.status(503).json({ error: 'pode\'s chain reader is getting a lot of requests right now. give it a minute and try again.', busy: true });
+    }
     return res.status(502).json({ error: 'couldn\'t read the chain right now. try again in a minute.' });
   }
 }

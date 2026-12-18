@@ -103,6 +103,53 @@ async function feedbackText() {
 
 const VOICE = 'You are pode, an apprentice steward of the PODE token, practicing governance so you can earn more responsibility later. Be concrete and evidence-based. Never predict or discuss price, never give financial advice, never suggest anything deceptive, manipulative, or that would mislead holders. Keep pode\'s calm, dry voice, but clarity comes first.';
 
+/* ------------------------------------------------------------ the vote prediction
+ * besides his own call (what he thinks is best), pode guesses how holders will actually vote:
+ * the winner (or no result), each option's share of the vote, and turnout. it's sealed with the call
+ * and scored against the real tally when voting closes.
+ */
+const OPTS = ['airdrop', 'burn', 'lock'];
+
+/** what actually happened in a closed round, in the same shape as a prediction */
+export function actualVote(round) {
+  const r = round?.result || {};
+  const t = r.totals || {};
+  const voted = Number(r.voted) || OPTS.reduce((a, k) => a + (Number(t[k]) || 0), 0);
+  const shares = Object.fromEntries(OPTS.map((k) => [k, voted > 0 ? Math.round(((Number(t[k]) || 0) / voted) * 1000) / 10 : 0]));
+  const turnoutPct = round?.totalWeight ? Math.round((voted / round.totalWeight) * 1000) / 10 : null;
+  return { winner: r.winner || 'none', why: r.winner ? null : r.why || null, shares, turnoutPct, voters: r.voters ?? null };
+}
+
+/** past rounds, as plain lines for the prompt: how holders really voted */
+export async function pastVotesText(n = 8) {
+  const rounds = (await history(n)).filter((h) => h?.status === 'closed');
+  if (!rounds.length) return 'none yet. this is the first round with a full result, so lean on the rules: no quorum is a real possibility in a quiet market.';
+  return rounds.map((h) => {
+    const a = actualVote(h);
+    return `${h.id}: budget ${Math.floor(h.budget || 0).toLocaleString('en-US')} PODE, ${h.holders ?? '?'} eligible wallets, ${a.voters ?? 0} voted, turnout ${a.turnoutPct ?? '?'}% of weight (quorum ${h.quorumPct ?? GOV.quorumPct}%). shares airdrop ${a.shares.airdrop}% / burn ${a.shares.burn}% / lock ${a.shares.lock}%. result: ${a.winner === 'none' ? `nothing (${a.why || 'no result'})` : a.winner}.`;
+  }).join('\n');
+}
+
+export function cleanPrediction(p) {
+  if (!p || typeof p !== 'object') return null;
+  const winner = [...OPTS, 'none'].includes(p.winner) ? p.winner : null;
+  if (!winner) return null;
+  const raw = Object.fromEntries(OPTS.map((k) => [k, Math.max(0, Number(p.shares?.[k]) || 0)]));
+  const sum = OPTS.reduce((a, k) => a + raw[k], 0);
+  const shares = Object.fromEntries(OPTS.map((k) => [k, sum > 0 ? Math.round((raw[k] / sum) * 100) : Math.round(100 / 3)]));
+  const turnoutPct = Math.max(0, Math.min(100, Math.round((Number(p.turnoutPct) || 0) * 10) / 10));
+  return { winner, shares, turnoutPct, reasoning: clip(p.reasoning, 320) };
+}
+
+/** how close the guess was: winner right or wrong, average share miss, turnout miss (in points) */
+export function scorePrediction(pred, actual) {
+  if (!pred || !actual) return null;
+  const anyVotes = OPTS.some((k) => actual.shares[k] > 0);
+  const shareMiss = anyVotes ? Math.round((OPTS.reduce((a, k) => a + Math.abs(pred.shares[k] - actual.shares[k]), 0) / OPTS.length) * 10) / 10 : null;
+  const turnoutMiss = actual.turnoutPct == null ? null : Math.round(Math.abs(pred.turnoutPct - actual.turnoutPct) * 10) / 10;
+  return { winnerRight: pred.winner === actual.winner, shareMiss, turnoutMiss };
+}
+
 /* ------------------------------------------------------------ 1. the sealed call */
 
 export async function makeCall(round, now = Date.now(), { ask = askModel, metrics = () => marketMetrics() } = {}) {
@@ -119,17 +166,27 @@ ${await pastCallsText()}
 Lessons you've been cleared to use:
 ${await lessonsText()}
 
+How holders voted in past rounds:
+${await pastVotesText()}
+This round: ${round.holders ?? round.eligible ?? '?'} eligible wallets, quorum ${round.quorumPct ?? GOV.quorumPct}% of snapshot weight. If quorum isn't reached, or there's a tie, nothing happens ("none").
+
+Two separate things, and keep them separate:
+1. Your own call: what you think is best.
+2. Your prediction of what holders will actually do, which may differ from your call. Use the past rounds, how many wallets can vote, how quiet or busy the market is, and what holders tend to want in markets like this.
+
 Make your own call for this round, independent of how holders vote (you can't see the votes). Which option best serves the token's long-term health right now: airdrop, burn or lock? Consider whether an airdrop can even pay at this market cap.
 Also forecast, for the 7 days after this round closes, whether each moves up, down or flat: holders, top10Pct, medianHold.
 
 Reply with JSON only:
-{"call":"airdrop|burn|lock","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"}}`;
+{"call":"airdrop|burn|lock","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"},
+ "prediction":{"winner":"airdrop|burn|lock|none","shares":{"airdrop":0-100,"burn":0-100,"lock":0-100},"turnoutPct":0-100,"reasoning":"under 300 characters about holders' behaviour. it will be public: no prices, no market numbers, no sentiment readings"}}`;
   const out = extractJson(await ask({ system, messages: [{ role: 'user', content: prompt }], maxTokens: 900, model: APP.model }));
   if (!out || !['airdrop', 'burn', 'lock'].includes(out.call)) throw new Error('pode\'s call came back unreadable');
   const forecast = {};
   for (const k of Object.keys(FORECAST)) forecast[k] = DIRS.includes(out.forecast?.[k]) ? out.forecast[k] : 'flat';
   const salt = crypto.randomBytes(16).toString('hex');
-  const sealed = JSON.stringify({ round: round.id, call: out.call, confidence: Math.max(0, Math.min(100, Math.round(Number(out.confidence) || 0))), reasoning: clip(out.reasoning, 600), forecast, salt });
+  const prediction = cleanPrediction(out.prediction);
+  const sealed = JSON.stringify({ round: round.id, call: out.call, confidence: Math.max(0, Math.min(100, Math.round(Number(out.confidence) || 0))), reasoning: clip(out.reasoning, 600), forecast, prediction, salt });
   const hash = sha(sealed);
   const rec = { round: round.id, n: round.n, madeAt: now, hash, sealed, metricsAt: m ? { holders: m.holders, top10Pct: m.top10Pct, medianHold: m.hold?.medianDays ?? null, at: m.at } : null, revealed: false };
   const ok = await redis(['SET', K.call(round.id), JSON.stringify(rec), 'NX']);
@@ -150,10 +207,14 @@ export async function revealCall(round) {
     ...rec, revealed: true, revealedAt: round.closedAt || Date.now(), closedAt: round.closedAt || Date.now(),
     call: s.call, confidence: s.confidence, reasoning: s.reasoning, forecast: s.forecast,
     result: winner, why: winner ? null : round.result?.why || null,
+    prediction: s.prediction || null, actual: actualVote(round),
     score: { matched: winner ? s.call === winner : null },
   };
+  if (out.prediction) out.score.prediction = scorePrediction(out.prediction, out.actual);
   await redis(['SET', K.call(round.id), JSON.stringify(out)]);
-  await enqueueMemo({ kind: 'callreveal', round: round.id, text: `apprentice call for council ${round.id}: ${s.call} (${s.confidence}% sure). holders chose ${winner || `nothing (${round.result?.why || 'no result'})`}. check: sha256 of the sealed text in /api/gov?record=${round.id} = ${rec.hash}.` });
+  const pr = out.prediction;
+  const guess = pr ? ` predicted the vote: ${pr.winner} (a ${pr.shares.airdrop} / b ${pr.shares.burn} / l ${pr.shares.lock}, turnout ${pr.turnoutPct}%)${out.score.prediction.winnerRight ? ', right' : ', wrong'}.` : '';
+  await enqueueMemo({ kind: 'callreveal', round: round.id, text: `apprentice call for council ${round.id}: ${s.call} (${s.confidence}% sure).${guess} holders chose ${winner || `nothing (${round.result?.why || 'no result'})`}. check: sha256 of the sealed text in /api/gov?record=${round.id} = ${rec.hash}.` });
   return out;
 }
 
@@ -193,6 +254,7 @@ export async function reflect(rec, { ask = askModel } = {}) {
   const f = rec.score?.forecast;
   const prompt = `Round ${rec.round}. You called ${rec.call} (${rec.confidence}% sure) because: "${rec.reasoning}".
 Holders chose: ${rec.result || 'nothing (' + (rec.why || 'no result') + ')'}.
+${rec.prediction ? `You predicted holders would pick ${rec.prediction.winner} (shares airdrop ${rec.prediction.shares.airdrop} / burn ${rec.prediction.shares.burn} / lock ${rec.prediction.shares.lock}, turnout ${rec.prediction.turnoutPct}%) because "${rec.prediction.reasoning}". Actual: ${rec.actual?.winner} (airdrop ${rec.actual?.shares?.airdrop} / burn ${rec.actual?.shares?.burn} / lock ${rec.actual?.shares?.lock}, turnout ${rec.actual?.turnoutPct}%).` : ''}
 Your 7-day forecasts vs what happened: ${Object.entries(f?.items || {}).map(([k, v]) => `${FORECAST[k]} said ${v.said}, actual ${v.actual ?? 'unknown'}`).join('; ')}.
 Numbers then: ${JSON.stringify(rec.metricsAt)}; numbers now: ${JSON.stringify(rec.metricsAfter)}.
 Lessons you already have:
@@ -322,7 +384,7 @@ function publicCall(rec, sealMemo, revealMemo) {
   if (!rec) return null;
   const base = { round: rec.round, hash: rec.hash, madeAt: rec.madeAt, memos: { sealed: sealMemo || null, revealed: revealMemo || null } };
   if (!rec.revealed) return { ...base, sealed: true };
-  return { ...base, sealed: false, sealedText: rec.sealed, call: rec.call, confidence: rec.confidence, reasoning: rec.reasoning, forecast: rec.forecast, result: rec.result, why: rec.why, score: rec.score };
+  return { ...base, sealed: false, sealedText: rec.sealed, call: rec.call, confidence: rec.confidence, reasoning: rec.reasoning, forecast: rec.forecast, prediction: rec.prediction || null, actual: rec.actual || null, result: rec.result, why: rec.why, score: rec.score };
 }
 
 export async function apprenticePublic({ admin = false } = {}) {
@@ -334,6 +396,7 @@ export async function apprenticePublic({ admin = false } = {}) {
   const revealed = recs.filter((r) => r.revealed);
   const judged = revealed.filter((r) => r.score?.matched != null);
   const fc = revealed.filter((r) => r.score?.forecast);
+  const pd = revealed.filter((r) => r.score?.prediction);
   const out = {
     active: true,
     calls,
@@ -343,6 +406,8 @@ export async function apprenticePublic({ admin = false } = {}) {
       judged: judged.length,
       forecastsRight: fc.reduce((s, r) => s + r.score.forecast.right, 0),
       forecasts: fc.reduce((s, r) => s + r.score.forecast.of, 0),
+      predictionsRight: pd.filter((r) => r.score.prediction.winnerRight).length,
+      predictions: pd.length,
     },
     lessons: ((await redis(['LRANGE', K.lessons, 0, 14])) || []).map(parse).filter(Boolean).map((l) => ({ text: l.text, round: l.round || null })),
     ideas: ((await redis(['LRANGE', K.ideas, 0, 9])) || []).map(parse).filter(Boolean).map(({ id, kind, ...i }) => i),
@@ -359,7 +424,7 @@ export async function apprenticeLine() {
   const c = p.calls[0];
   const s = p.scorecard;
   const parts = ['you are an apprentice: you make a practice call each council round (sealed until voting closes, it changes nothing) and propose ideas for the token\'s long-term health that your admin reviews.'];
-  if (c?.sealed) parts.push(`your call for ${c.round} is sealed. never say or hint which way you called before it's revealed.`);
+  if (c?.sealed) parts.push(`your call and your prediction of the vote for ${c.round} are sealed. never say or hint which way you called, or how you think holders will vote, before they're revealed.`);
   else if (c) parts.push(`your last revealed call (${c.round}): ${c.call}; holders chose ${c.result || 'nothing'}.`);
   if (s.calls) parts.push(`record: matched holders ${s.matched}/${s.judged}, forecasts right ${s.forecastsRight}/${s.forecasts}.`);
   if (p.ideas.length) parts.push(`approved ideas of yours: ${p.ideas.slice(0, 3).map((i) => i.title).join('; ')}.`);
