@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { Pode } from './pode.js';
 import { Room } from './room.js';
+import { Outside } from './outside.js';
 import { Agent } from './agent.js';
 import { Brain, World } from './brain.js';
 import { Chain } from './chain.js';
@@ -32,19 +33,20 @@ let pixelIdx = Number(safeStorage('pode:pixel') ?? 1);
 if (!(pixelIdx in PIXEL_LEVELS)) pixelIdx = 1;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 4000);
 camera.position.set(0, 4.3, 8.6);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.85, 0);
 controls.enableDamping = true;
 controls.enablePan = false;
-controls.minAzimuthAngle = -1.05;
-controls.maxAzimuthAngle = 1.05;
+// wide enough to look out over the hills on either side
+controls.minAzimuthAngle = -1.7;
+controls.maxAzimuthAngle = 1.7;
 controls.minPolarAngle = 0.35;
-controls.maxPolarAngle = 1.38;
+controls.maxPolarAngle = 1.45;
 controls.minDistance = 4.5;
-controls.maxDistance = 16;
+controls.maxDistance = 45;
 
 /* ---------------------------------------------------------------- lights */
 scene.add(new THREE.HemisphereLight(0xfff2d6, 0x7a5a2a, 1.6));
@@ -61,6 +63,7 @@ fill.position.set(4, 3, 6);
 scene.add(fill);
 
 /* ---------------------------------------------------------------- world */
+const outside = new Outside(scene);
 const room = new Room();
 scene.add(room.group);
 const pode = new Pode();
@@ -123,7 +126,7 @@ function resize() {
   if (Math.abs(dist - lastFit) > 0.01) {
     const dir = camera.position.clone().sub(controls.target).normalize();
     camera.position.copy(controls.target).addScaledVector(dir, dist);
-    controls.maxDistance = Math.max(14, dist * 1.4);
+    controls.maxDistance = Math.max(45, dist * 3);
     lastFit = dist;
   }
 }
@@ -271,6 +274,10 @@ function frame() {
   pode.update(dt, t, camera);
   room.update(dt, t, () => {});
   controls.update();
+  // the further out you pull, the more the view lifts off the room and onto the hills and sky
+  const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
+  if (out > 0) camera.rotateX(out * 0.22);
+  outside.update(dt, camera);
 
   if (t > nextThink) {
     nextThink = t + rand(35, 60);
@@ -293,4 +300,4 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { agent, pode, room, brain, chain, scene, camera, renderer, frame, helpdesk };
+window.pode = { agent, pode, room, outside, brain, chain, scene, camera, renderer, frame, helpdesk };
