@@ -146,7 +146,7 @@ export class Council {
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
       el('ul', {},
-        el('li', { textContent: `every ${c.everyDays} days, ${c.roundPct}% of the PODE in pode's wallet goes up for a vote${c.roundMaxTokens ? ` (max ${n(c.roundMaxTokens)})` : ''}.` }),
+        el('li', { textContent: `every ${c.everyDays} days, part of pode's holdings goes up for a vote. the amount is shown when each round opens, and it's never more than a quarter of his wallet.` }),
         el('li', { textContent: `anyone holding ${n(c.minVote)}+ PODE when a round opens can vote. votes count by how much they held then.` }),
         el('li', { textContent: `voting lasts ${c.voteHours} hours and is free. the most-supported option wins if at least ${c.quorumPct}% of voting power voted.` }),
         el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: locked ${c.lockDays} days, then back to pode's wallet.` })),
