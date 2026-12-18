@@ -98,6 +98,18 @@ async function scanIncoming() {
 
 /** the dev's wallet, shown publicly: balances and any Lean pools the keeper marked as the dev's */
 export const DEV_WALLET = (process.env.PODE_DEV_WALLET || '').trim() || null;
+/** read a Lean pool (read-only Lean tool) and cache it the same way the keeper desk does */
+async function readDevPool(pool) {
+  if (hasRedis && (await redis(['SET', `pode:dev:poolread:${pool}`, '1', 'NX', 'EX', 120])) !== 'OK') return null;
+  const { leanCall } = await import('./_lean.js');
+  const raw = await leanCall('get_v2_pool', { pool }, { timeoutMs: 5000 });
+  const readPool = await import('./_private/desks.js').then((d) => d.readPool).catch(() => null);
+  const parsed = readPool ? readPool(raw, MINT.toBase58()) : null;
+  const snap = { at: Date.now(), parsed, raw: JSON.stringify(raw).slice(0, 4000) };
+  if (hasRedis) await redis(['SET', `pode:kd:lean:snap:${pool}`, JSON.stringify(snap)]);
+  return snap;
+}
+
 async function devState() {
   if (!DEV_WALLET) return null;
   const { PublicKey } = await import('@solana/web3.js');
@@ -105,14 +117,18 @@ async function devState() {
     conn().getBalance(new PublicKey(DEV_WALLET)).then((l) => l / 1e9).catch(() => null),
     walletTokenBalance(DEV_WALLET).catch(() => null),
   ]);
-  let pools = [];
+  // pools listed from the keeper desk, plus any in PODE_DEV_POOLS (comma-separated addresses)
+  const listed = {};
+  for (const a of String(process.env.PODE_DEV_POOLS || '').split(/[\s,]+/).filter(Boolean)) listed[a] = { venue: 'lean', otherToken: 'SOL' };
   if (hasRedis) {
     const f = (await redis(['HGETALL', 'pode:dev:pools']).catch(() => [])) || [];
-    for (let i = 0; i < f.length; i += 2) {
-      const p = JSON.parse(f[i + 1]);
-      const snap = JSON.parse((await redis(['GET', `pode:kd:lean:snap:${f[i]}`]).catch(() => null)) || 'null');
-      pools.push({ pool: f[i], venue: p.venue || 'lean', addedAt: p.addedAt, podeReserve: snap?.parsed?.podeReserve ?? null, otherReserve: snap?.parsed?.otherReserve ?? null, otherToken: p.otherToken || 'SOL', readAt: snap?.at ?? null });
-    }
+    for (let i = 0; i < f.length; i += 2) listed[f[i]] = JSON.parse(f[i + 1]);
+  }
+  const pools = [];
+  for (const [pool, p] of Object.entries(listed)) {
+    let snap = hasRedis ? JSON.parse((await redis(['GET', `pode:kd:lean:snap:${pool}`]).catch(() => null)) || 'null') : null;
+    if (!snap || Date.now() - snap.at > 10 * 60 * 1000) snap = (await readDevPool(pool).catch(() => null)) || snap;
+    pools.push({ pool, venue: p.venue || 'lean', addedAt: p.addedAt || null, podeReserve: snap?.parsed?.podeReserve ?? null, otherReserve: snap?.parsed?.otherReserve ?? null, otherToken: p.otherToken || 'SOL', readAt: snap?.at ?? null });
   }
   return { wallet: DEV_WALLET, sol, token, pools };
 }
