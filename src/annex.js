@@ -1,14 +1,15 @@
+// annex: extra scene geometry drawn through the stencil (see main.js)
 import * as THREE from 'three';
+
 import { canvasTexture } from './materials.js';
 import { mulberry32 } from './util.js';
 import { HALF, DOOR } from './room.js';
 
-
 const CEIL = 2.7;
 const CELL = 4;
 const X0 = -HALF - 0.2;
-const COLS = 22; // cells running away from the door
-const ROWS = 11; // cells either side
+const COLS = 22;
+const ROWS = 11;
 
 function stencilled(mat) {
   Object.assign(mat, {
@@ -22,12 +23,9 @@ function stencilled(mat) {
   return mat;
 }
 
-// mono-yellow wallpaper: pale stripes, a small diamond motif, a brown baseboard, old water stains.
-// one tile covers a wall from floor to ceiling, so the baseboard sits at the bottom of every face
 const wallpaperTex = () => canvasTexture(256, 256, (g) => {
   g.fillStyle = '#d8c86a';
   g.fillRect(0, 0, 256, 256);
-  // light from the panels above: brighter near the top, a little dingier near the floor
   const lit = g.createLinearGradient(0, 0, 0, 256);
   lit.addColorStop(0, 'rgba(255,250,205,0.28)');
   lit.addColorStop(0.6, 'rgba(255,250,205,0)');
@@ -48,13 +46,12 @@ const wallpaperTex = () => canvasTexture(256, 256, (g) => {
     g.fillStyle = st;
     g.fillRect(x, 160 + r() * 40, w, 80);
   }
-  g.fillStyle = '#6e5527'; // baseboard
+  g.fillStyle = '#6e5527';
   g.fillRect(0, 240, 256, 16);
   g.fillStyle = 'rgba(255,240,180,0.35)';
   g.fillRect(0, 240, 256, 2);
 }, { repeat: [1, 1], nearest: false });
 
-// damp mustard carpet. one tile = one cell, with the pool of light from that cell's panel in the middle
 const carpetTex = (cols, rows) => canvasTexture(256, 256, (g) => {
   const r = mulberry32(21);
   g.fillStyle = '#a3914c';
@@ -64,7 +61,6 @@ const carpetTex = (cols, rows) => canvasTexture(256, 256, (g) => {
     g.fillStyle = v < 0.5 ? 'rgba(90,75,30,0.3)' : 'rgba(205,190,120,0.25)';
     g.fillRect(r() * 256, r() * 256, 1.5, 1.5);
   }
-  // damp patches
   for (let i = 0; i < 3; i++) {
     const x = r() * 256, y = r() * 256, rad = 20 + r() * 40;
     const d = g.createRadialGradient(x, y, 2, x, y, rad);
@@ -81,7 +77,6 @@ const carpetTex = (cols, rows) => canvasTexture(256, 256, (g) => {
   g.fillRect(0, 0, 256, 256);
 }, { repeat: [cols, rows], nearest: false });
 
-// drop-ceiling tiles, four per cell
 const ceilingTex = (cols, rows) => canvasTexture(128, 128, (g) => {
   g.fillStyle = '#e3dcb4';
   g.fillRect(0, 0, 128, 128);
@@ -90,10 +85,9 @@ const ceilingTex = (cols, rows) => canvasTexture(128, 128, (g) => {
   g.fillStyle = '#b2a983';
   for (const k of [0, 64]) { g.fillRect(0, k, 128, 3); g.fillRect(k, 0, 3, 128); }
   g.fillStyle = 'rgba(150,120,50,0.18)';
-  g.beginPath(); g.ellipse(90, 30, 14, 9, 0.4, 0, Math.PI * 2); g.fill(); // one stained tile
+  g.beginPath(); g.ellipse(90, 30, 14, 9, 0.4, 0, Math.PI * 2); g.fill();
 }, { repeat: [cols, rows], nearest: false });
 
-// the soft glare under a lit panel, so the ceiling reads as lit from the doorway
 const glareTex = () => canvasTexture(128, 64, (g) => {
   const grd = g.createRadialGradient(64, 32, 4, 64, 32, 64);
   grd.addColorStop(0, 'rgba(255,252,225,0.75)');
@@ -106,7 +100,7 @@ const glareTex = () => canvasTexture(128, 64, (g) => {
 export class Annex {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0xcbb961, 12, 46); // it fades into yellow, not dark
+    this.scene.fog = new THREE.Fog(0xcbb961, 12, 46);
     this.flicker = 0;
     this.flickT = 3;
     this._build();
@@ -120,8 +114,6 @@ export class Annex {
     const zMid = (DOOR.z0 + DOOR.z1) / 2;
     const cx = X0 - span / 2;
 
-    // first thing drawn: wipe the depth inside the doorway, so the meadow's hills
-    // (which really are out there, behind the wall) can't poke through the hallways
     const wipe = new THREE.Mesh(
       new THREE.PlaneGeometry(DOOR.z1 - DOOR.z0, DOOR.top),
       stencilled(new THREE.ShaderMaterial({
@@ -136,7 +128,6 @@ export class Annex {
     wipe.frustumCulled = false;
     S.add(wipe);
 
-    // floor and ceiling edges sit on cell boundaries, so one texture tile lines up with one cell
     const fx = COLS + 6, fz = ROWS * 2 + 7;
     const fcx = X0 - COLS * CELL / 2;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(fx * CELL, fz * CELL), stencilled(new THREE.MeshBasicMaterial({ map: carpetTex(fx, fz) })));
@@ -145,21 +136,16 @@ export class Annex {
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(fx * CELL, fz * CELL), stencilled(new THREE.MeshBasicMaterial({ map: ceilingTex(fx, fz) })));
     ceil.rotation.x = Math.PI / 2;
     ceil.position.set(fcx, CEIL, zMid);
-    // a shell around everything, so past the fog there is only more fog
     const shell = new THREE.Mesh(new THREE.BoxGeometry(span + 40, CEIL + 2, width + 40), stencilled(new THREE.MeshBasicMaterial({ color: 0xcbb961, side: THREE.BackSide })));
     shell.position.set(cx, CEIL / 2, zMid);
     S.add(floor, ceil, shell);
 
-    // the wall around the doorway on this side, so the door sits in a wall here too
     const paper = wallpaperTex();
     const wallMat = stencilled(new THREE.MeshBasicMaterial({ map: paper }));
     this.wallMat = wallMat;
     const seg = new THREE.BoxGeometry(CELL, CEIL, 0.2);
-    // the uvs on a segment cover one cell; repeat the paper about 3 times along it
     paper.repeat.set(3, 1);
 
-    // walls along cell edges, chosen at random, with a clear-ish line straight out from the door
-    // so a camera tilted low enough can find him. he is never close.
     const door = new THREE.Vector2(X0, zMid);
     this.spots = [50].map((deg) => {
       const a = THREE.MathUtils.degToRad(deg);
@@ -182,15 +168,12 @@ export class Annex {
       for (let j = -ROWS; j <= ROWS; j++) {
         const x = X0 - i * CELL - CELL / 2;
         const z = zMid + j * CELL;
-        const nearDoor = i < 3 && j >= -3 && j <= 1; // an open stretch right inside the door, so you can see a long way in
-        // walls running away from the door (along x)
+        const nearDoor = i < 3 && j >= -3 && j <= 1;
         if (!nearDoor && j !== 0 && r() < 0.42 && !inSight(x, z + CELL / 2, 'x', 1.7)) walls.push([x, z + CELL / 2, 0]);
-        // walls across the view (along z); keep the long sightline down the middle mostly open
         const across = j === 0 ? r() < 0.06 && i > 5 : r() < 0.38;
         if (!nearDoor && across && !inSight(x - CELL / 2, z, 'z', 1.7)) walls.push([x - CELL / 2, z, Math.PI / 2]);
       }
     }
-    // the wall the door is set in, on this side: two pieces either side of the opening
     const w = DOOR.z1 - DOOR.z0;
     for (const [z0, z1] of [[zMid - width / 2, DOOR.z0], [DOOR.z1, zMid + width / 2]]) {
       const len = z1 - z0;
@@ -213,7 +196,6 @@ export class Annex {
     S.add(inst);
     this.blockers = [inst];
 
-    // square pillars at some of the corners
     const pil = [];
     for (let i = 1; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) if (r() < 0.22 && !(i < 3 && Math.abs(j) < 1) && !inSight(X0 - i * CELL, zMid + j * CELL + CELL / 2, '', 1.5)) pil.push([X0 - i * CELL, zMid + j * CELL + CELL / 2]);
     const pillars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, CEIL, 0.55), wallMat, pil.length);
@@ -221,7 +203,6 @@ export class Annex {
     S.add(pillars);
     this.blockers.push(pillars);
 
-    // fluorescent panels, one per cell, some of them out
     const lights = [];
     for (let i = 0; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) {
       const lx = X0 - i * CELL - CELL / 2, lz = zMid + j * CELL;
@@ -239,10 +220,8 @@ export class Annex {
     });
     this.on = on;
     this.dim = new THREE.Color(0xb8b294);
-    // the one by the door is the one that flickers
     this.flickIdx = lights.findIndex(([x, z]) => Math.abs(x - (X0 - CELL * 1.5)) < 0.1 && Math.abs(z - zMid) < 0.1);
     S.add(this.lights);
-    // glare just under each lit panel (one draw call for all of them)
     const lit = lights.filter((l) => !l[2]);
     const glare = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 1.8),
       stencilled(new THREE.MeshBasicMaterial({ map: glareTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true })), lit.length);
@@ -251,10 +230,10 @@ export class Annex {
     this._buildFigure();
   }
 
-    _buildFigure() {
+  _buildFigure() {
     const g = new THREE.Group();
     const body = stencilled(new THREE.MeshBasicMaterial({ color: 0x0b0906 }));
-    const eye = stencilled(new THREE.MeshBasicMaterial({ color: 0xff1a0a, fog: false }));
+    const markMat = stencilled(new THREE.MeshBasicMaterial({ color: 0xff1a0a, fog: false }));
     const sphere = (r, x, y, z, sx = 1, sy = 1, sz = 1, mat = body) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
       m.position.set(x, y, z);
@@ -262,19 +241,17 @@ export class Annex {
       g.add(m);
       return m;
     };
-    sphere(0.8, 0, 0.78, 0, 1.15, 1.05, 0.95); // body
+    sphere(0.8, 0, 0.78, 0, 1.15, 1.05, 0.95);
     sphere(0.3, -0.36, 1.55, 0.2);
     sphere(0.3, 0.36, 1.55, 0.2);
-    // arms that hang a little too long
     for (const sx of [-1]) {
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 1.0, 4, 8), body);
-      arm.position.set(sx * 0.98, 0.62, 0.1);
-      arm.rotation.z = sx * 0.12;
-      g.add(arm);
+      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 1.0, 4, 8), body);
+      limb.position.set(sx * 0.98, 0.62, 0.1);
+      limb.rotation.z = sx * 0.12;
+      g.add(limb);
     }
-    this.eyes = [sphere(0.1, -0.36, 1.6, 0.44, 1, 0.75, 0.5, eye), sphere(0.1, 0.36, 1.6, 0.44, 1, 0.75, 0.5, eye)];
-    // a faint red bloom around each eye, so they carry through the haze
-    const glowTex = canvasTexture(64, 64, (c) => {
+    this.marks = [sphere(0.1, -0.36, 1.6, 0.44, 1, 0.75, 0.5, markMat), sphere(0.1, 0.36, 1.6, 0.44, 1, 0.75, 0.5, markMat)];
+    const haloTex = canvasTexture(64, 64, (c) => {
       const grd = c.createRadialGradient(32, 32, 2, 32, 32, 32);
       grd.addColorStop(0, 'rgba(255,40,20,0.9)');
       grd.addColorStop(0.35, 'rgba(255,20,10,0.35)');
@@ -282,8 +259,8 @@ export class Annex {
       c.fillStyle = grd;
       c.fillRect(0, 0, 64, 64);
     }, { nearest: false });
-    this.glows = this.eyes.map((e) => {
-      const s = new THREE.Sprite(stencilled(new THREE.SpriteMaterial({ map: glowTex, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })));
+    this.halos = this.marks.map((e) => {
+      const s = new THREE.Sprite(stencilled(new THREE.SpriteMaterial({ map: haloTex, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })));
       s.scale.set(0.75, 0.75, 1);
       s.position.copy(e.position);
       s.position.z += 0.05;
@@ -292,12 +269,11 @@ export class Annex {
     });
     g.scale.set(1.05, 1.22, 1.05);
     this.fig = g;
-    // far enough for one eye. the wall moves with him so there is always a corner to be behind.
     this.grp = new THREE.Group();
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(3.2, CEIL, 0.22), this.wallMat);
-    cover.position.set(-1.55, CEIL / 2, 1.0);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(3.2, CEIL, 0.22), this.wallMat);
+    panel.position.set(-1.55, CEIL / 2, 1.0);
     g.position.set(-0.8, 0, 0);
-    this.lean = -0.26;
+    this.tilt = -0.26;
     const nubGeo = new THREE.CapsuleGeometry(0.045, 0.22, 3, 6);
     const nubMat = g.children[0].material;
     for (const y of [1.32, 1.45, 1.58]) {
@@ -306,19 +282,18 @@ export class Annex {
       f.position.set(0.0, y, 1.13);
       this.grp.add(f);
     }
-    this.grp.add(cover, g);
+    this.grp.add(panel, g);
     this.spot = 0;
-    this.blinkT = 3;
+    this.cycT = 3;
     this.moveT = 50 + Math.random() * 40;
     this._place();
     this.scene.add(this.grp);
   }
 
-  /** a point straight down your line of sight through the doorway, short of any wall */
   _line(camera) {
     const door = new THREE.Vector3(X0, 0, (DOOR.z0 + DOOR.z1) / 2);
     const dir = new THREE.Vector3(door.x - camera.position.x, 0, door.z - camera.position.z);
-    if (dir.x >= -0.2) return null; // you're not looking through it from the room side
+    if (dir.x >= -0.2) return null;
     dir.normalize();
     this._ray = this._ray || new THREE.Raycaster();
     this._ray.set(new THREE.Vector3(door.x, 1.2, door.z), dir);
@@ -328,9 +303,9 @@ export class Annex {
     return new THREE.Vector2(door.x + dir.x * d, door.z + dir.z * d);
   }
 
-    focusPoint(out) {
+  focusPoint(out) {
     this.grp.updateMatrixWorld(true);
-    return this.eyes[1].getWorldPosition(out);
+    return this.marks[1].getWorldPosition(out);
   }
 
   _place() {
@@ -339,27 +314,27 @@ export class Annex {
     this.grp.rotation.y = Math.atan2(X0 - sp.at.x, (DOOR.z0 + DOOR.z1) / 2 - sp.at.y);
   }
 
-  _eyes(open) {
-    for (const e of this.eyes) e.visible = open;
-    for (const s of this.glows) s.visible = open;
+  _marks(open) {
+    for (const e of this.marks) e.visible = open;
+    for (const s of this.halos) s.visible = open;
   }
 
   update(dt, camera) {
     if (this.fig && camera) {
-      this.fig.rotation.z = this.lean + Math.sin(performance.now() / 1900) * 0.025;
-      this.blinkT -= dt;
-      if (this.blinkT <= 0) {
-        this._eyes(false);
-        if (this.blinkT < -0.18) {
-          this._eyes(true);
-          this.blinkT = 5 + Math.random() * 8;
+      this.fig.rotation.z = this.tilt + Math.sin(performance.now() / 1900) * 0.025;
+      this.cycT -= dt;
+      if (this.cycT <= 0) {
+        this._marks(false);
+        if (this.cycT < -0.18) {
+          this._marks(true);
+          this.cycT = 5 + Math.random() * 8;
         }
       }
     }
     if (this.flickIdx < 0) return;
     this.flickT -= dt;
     if (this.flickT <= 0) {
-      this.flicker = 0.25 + Math.random() * 0.5; // a short stutter
+      this.flicker = 0.25 + Math.random() * 0.5;
       this.flickT = 4 + Math.random() * 9;
     }
     if (this.flicker > 0) {
