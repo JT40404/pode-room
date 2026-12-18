@@ -4,6 +4,7 @@ import './style.css';
 import { Pode } from './pode.js';
 import { Room } from './room.js';
 import { Outside } from './outside.js';
+import { Annex } from './annex.js';
 import { Agent } from './agent.js';
 import { Brain, World } from './brain.js';
 import { Chain } from './chain.js';
@@ -13,14 +14,25 @@ import { HelpDesk } from './helpdesk.js';
 import { Council } from './council.js';
 import { UI } from './ui.js';
 import { Sound } from './audio.js';
-import { rand, safeStorage } from './util.js';
+import { rand, pick, safeStorage } from './util.js';
+
+// what pode says when you click the doorway in the left wall
+const DOOR_LINES = [
+  "ZG9uJ3QgZ28gaW4gdGhlcmUuIGkgd2VudCBpbiB0aGVyZSBvbmNlLiBjYW1lIGJhY2sgb3V0IG9uIGEgdHVlc2RheS4gaXQgd2FzIG5vdCB0dWVzZGF5IHdoZW4gaSBsZWZ0Lg==",
+  "dGhhdCBoYWxsd2F5IGJlZW4gdGhlcmUgc2luY2UgYmVmb3JlIG1lLiBpdCBqdXN0IGh1bS4gYWxsIGRheS4gaXQganVzdCBodW0u",
+  "bmFoLiB3ZSBub3QgZG9pbmcgdGhlIGRvb3IgdG9kYXku",
+  "dGhlIGxpZ2h0cyBpbiB0aGVyZSBuZXZlciB0dXJuIG9mZi4gbm9ib2R5IHBheXMgdGhhdCBiaWxsLiB0aGluayBhYm91dCB0aGF0Lg==",
+  "eW91IGNhbiBoZWFyIGl0IGlmIHlvdSBzdG9wIHRhbGtpbmcuIHRoZSBidXp6aW5nLiBzbyBkb24ndCBzdG9wIHRhbGtpbmcu",
+];
 
 const params = new URLSearchParams(location.search);
 if (params.has('embed')) document.body.classList.add('embed');
 
 /* ---------------------------------------------------------------- renderer */
 const host = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
+// two passes a frame: the room and the meadow, then whatever is through the door
+renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -65,6 +77,7 @@ scene.add(fill);
 /* ---------------------------------------------------------------- world */
 const outside = new Outside(scene);
 const room = new Room();
+const annex = new Annex();
 scene.add(room.group);
 const pode = new Pode();
 pode.root.position.set(0, 0, 0.3);
@@ -143,13 +156,14 @@ function pickAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.floor], true);
+  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor], true);
   for (const h of hits) {
     let o = h.object;
     while (o) {
       if (o === pode.root) return { kind: 'pode', h };
       if (o === room.plant) return { kind: 'plant', h };
       if (o === room.laptop) return { kind: 'laptop', h };
+      if (o === room.doorway) return { kind: 'door', h };
       if (o === room.floor) return { kind: 'floor', h };
       o = o.parent;
     }
@@ -178,6 +192,8 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   } else if (hit.kind === 'laptop') {
     sound.boop();
     helpdesk.openFromLaptop();
+  } else if (hit.kind === 'door') {
+    ui.say(pick(DOOR_LINES), 4.5);
   } else if (hit.kind === 'floor' && hit.h.point.y > -0.01) {
     const b = room.dropBean(hit.h.point);
     if (b) {
@@ -278,6 +294,7 @@ function frame() {
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
+  annex.update(dt);
 
   if (t > nextThink) {
     nextThink = t + rand(35, 60);
@@ -293,11 +310,13 @@ function frame() {
     camera.position.x += (Math.random() - 0.5) * k;
     camera.position.y += (Math.random() - 0.5) * k;
   }
+  renderer.clear();
   renderer.render(scene, camera);
+  renderer.render(annex.scene, camera); // only lands where the doorway marked the stencil
   if (shook) camera.position.copy(shook);
   ui.update(camera, pode.headWorld(head), host.clientWidth, host.clientHeight);
 }
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { agent, pode, room, outside, brain, chain, scene, camera, renderer, frame, helpdesk };
+window.pode = { agent, pode, room, outside, annex, brain, chain, scene, camera, renderer, frame, helpdesk };
