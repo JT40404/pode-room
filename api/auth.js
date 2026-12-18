@@ -33,5 +33,7 @@ export default async function handler(req, res) {
   const holder = chainEnabled() && balance >= HOLDER_MIN;
   // signed in with pode's own wallet: that's his keeper
   const pode = podeAddress()?.toBase58() === wallet;
-  return res.status(200).json({ session: makeSession({ w: wallet, holder }), wallet, holder, balance, pode, admin: isAdmin(wallet) });
+  // keeper sessions are short: a stolen keeper token stops working within 2 hours
+  const admin = isAdmin(wallet);
+  return res.status(200).json({ session: makeSession({ w: wallet, holder }, admin ? 2 * 60 * 60 * 1000 : undefined), wallet, holder, balance, pode, admin });
 }

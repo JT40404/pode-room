@@ -24,14 +24,14 @@
     <header id="hud">
       <h1>pode<span>♪</span></h1>
       <a id="back" href="/">← back to the board</a>
-      <button id="btn-faq" type="button" onclick="var f=document.getElementById('faq');if(f&&f.hidden){f.hidden=false;var b=document.getElementById('faq-body');if(b&&!b.textContent.trim())b.textContent='loading…';}">how it works</button>
+      <button id="btn-faq" type="button">how it works</button>
       <button id="vote-banner" type="button" hidden></button>
       <div id="status">pode is waking up</div>
       <div id="stats" hidden></div>
     </header>
 
     <div id="toggles">
-      <button id="btn-faq2" class="faq-open" type="button" onclick="var f=document.getElementById('faq');if(f&&f.hidden){f.hidden=false;var b=document.getElementById('faq-body');if(b&&!b.textContent.trim())b.textContent='loading…';}">how it works</button>
+      <button id="btn-faq2" class="faq-open" type="button">how it works</button>
       <button id="btn-pixel" type="button">pixels: on</button>
       <button id="btn-music" type="button">music: on</button>
       <button id="btn-sound" type="button">sound: off</button>
@@ -75,7 +75,7 @@
     </div>
     <div id="faq" hidden>
       <div class="pd-card faq-card" role="dialog" aria-labelledby="faq-title">
-        <button id="faq-close" type="button" aria-label="close" onclick="document.getElementById('faq').hidden=true">×</button>
+        <button id="faq-close" type="button" aria-label="close">×</button>
         <h2 id="faq-title">how pode's room works</h2>
         <div id="faq-body"></div>
       </div>

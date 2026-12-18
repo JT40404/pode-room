@@ -20,7 +20,7 @@ const n = (x) => Number(x || 0).toLocaleString('en-US');
 const params = new URLSearchParams(location.search);
 const TID = Number(params.get('t')) || null;
 const PAGE = Math.max(0, Number(params.get('page')) || 0);
-const signInMessage = (wallet, nonce) => `pode's room wants to know it's you.\n\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing.`;
+const signInMessage = (wallet, nonce) => `pode's room wants to know it's you.\n\nsite: www.podechan.com\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on www.podechan.com.`;
 
 let session = (() => { try { const s = JSON.parse(safeStorage('pode:session') || 'null'); return s && s.exp > Date.now() ? s : null; } catch { return null; } })();
 let me = null;
@@ -193,7 +193,7 @@ function actions(p) {
   const box = el('span', { className: 'act' });
   const link = (label, fn) => el('a', { textContent: `[${label}]`, on: { click: (e) => { e.preventDefault(); fn(); } } });
   if (!p.deleted) box.append(link('report', async () => {
-    if (!confirm(`report No.${p.no} for review? posts reported by two people are hidden until the keeper looks.`)) return;
+    if (!confirm(`report No.${p.no} for review? posts reported by two signed-in wallets are hidden until the keeper looks.`)) return;
     try { const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'report', no: p.no }) }); toast(j.ok ? (j.hidden ? 'reported. it\'s hidden for review now.' : j.already ? 'you already reported it.' : 'reported. thanks.') : (j.reason || 'didn\'t work')); if (j.hidden) await load(); } catch (e) { toast(e.message); }
   }));
   if (me?.admin) {

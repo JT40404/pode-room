@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 // Shared helpers for the serverless functions. Files starting with "_" are
 // not exposed as routes by Vercel.
 
@@ -28,9 +30,26 @@ export async function pipeline(cmds) {
   return (await r.json()).map((x) => x.result);
 }
 
+/** the caller's ip. vercel sets x-real-ip / x-vercel-forwarded-for itself, so those can't be faked by the client */
 export function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  return (Array.isArray(fwd) ? fwd[0] : fwd || '').split(',')[0].trim() || req.socket?.remoteAddress || 'anon';
+  const h = req.headers || {};
+  const first = (v) => (Array.isArray(v) ? v[0] : v || '').split(',')[0].trim();
+  return first(h['x-real-ip']) || first(h['x-vercel-forwarded-for']) || first(h['x-forwarded-for']) || req.socket?.remoteAddress || 'anon';
+}
+
+/** constant-time check of an "Authorization: Bearer <secret>" header */
+export function bearerOk(req, secret) {
+  const s = String(secret || '');
+  if (s.length < 16) return false;
+  const got = Buffer.from(String(req.headers?.authorization || ''));
+  const want = Buffer.from(`Bearer ${s}`);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
+/** one shared lock: true for the first caller in `sec` seconds, false for everyone else */
+export async function onceEvery(key, sec) {
+  if (!hasRedis) return true;
+  try { return (await redis(['SET', `pode:once:${key}`, '1', 'NX', 'EX', sec])) === 'OK'; } catch { return false; }
 }
 
 // per-instance fallback when no redis is configured

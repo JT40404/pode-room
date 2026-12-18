@@ -4,7 +4,7 @@
 // POST { step:'vote', choice, signature } -> needs a sign-in session (x-pode-session) for the voting wallet,
 //                                        and the wallet's signature over the vote message
 import { PublicKey } from '@solana/web3.js';
-import { rateLimit, clientIp, readJson } from './_lib.js';
+import { rateLimit, clientIp, readJson, onceEvery } from './_lib.js';
 import { readSession } from './_session.js';
 import { waitUntil } from '@vercel/functions';
 import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder } from './_gov.js';
@@ -31,8 +31,11 @@ export default async function handler(req, res) {
       await Promise.race([advance().catch((e) => console.error('gov advance', e)), new Promise((r) => setTimeout(r, 6000))]);
       // pode's practice call / reveal / scoring / ideas, then write whatever memos are queued
       // keep up with lean client's github (at most every 30 min; cheap when nothing changed)
-      waitUntil(leanSnapshot().catch(() => null).then((l) => checkLeanGit({ program: l?.program || null })).catch((e) => console.error('leangit', e.message)));
-      waitUntil(runApprentice(Date.now(), {}, { light: true }).catch((e) => console.error('apprentice', e.message)).then(() => flushMemos(4)).catch((e) => console.error('gov memos', e.message)));
+      // background chores run at most once a minute site-wide, however many people load the page
+      if (await onceEvery('gov-chores', 60)) {
+        waitUntil(leanSnapshot().catch(() => null).then((l) => checkLeanGit({ program: l?.program || null })).catch((e) => console.error('leangit', e.message)));
+        waitUntil(runApprentice(Date.now(), {}, { light: true }).catch((e) => console.error('apprentice', e.message)).then(() => flushMemos(4)).catch((e) => console.error('gov memos', e.message)));
+      }
       if (req.query?.record) {
         const rec = await roundRecord(String(req.query.record));
         if (rec) {

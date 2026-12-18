@@ -2,7 +2,7 @@
 // header x-pode-session: optional wallet session from /api/auth
 // -> { say, action, emotion, signed?, id? }
 import { rateLimit, clientIp, readJson } from './_lib.js';
-import { askClaude, parseReply, describeState, clean, chainContext, sharedThought } from './_brain.js';
+import { askClaude, parseReply, describeState, clean, chainContext, sharedThought, tagLine, lineTagOk } from './_brain.js';
 import { readSession, signReply, sha256 } from './_session.js';
 import { runCouncil } from './_judgment.js';
 import { waitUntil } from '@vercel/functions';
@@ -43,6 +43,8 @@ export default async function handler(req, res) {
     const message = clean(body.message, 500);
     if (!message) return res.status(400).json({ error: 'empty message' });
     const hist = (Array.isArray(body.history) ? body.history : []).slice(-16)
+      // pode's own lines only count if they carry the tag he gave them; anything else is dropped
+      .filter((h) => h?.role !== 'pode' || lineTagOk(clean(h?.text, 600), h?.tag))
       .map((h) => ({ role: h?.role === 'pode' ? 'assistant' : 'user', content: clean(h?.text, 600) }))
       .filter((h) => h.content);
     while (hist.length && hist[0].role !== 'user') hist.shift();
@@ -96,11 +98,13 @@ ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at)
     const reply = parseReply(await askClaude([...merged, { role: 'user', content }]));
     const ts = Date.now();
     reply.signed = signReply({ kind: 'reply', say: reply.say, ts, to: sha256(message) });
+    reply.tag = tagLine(clean(reply.say, 600));
     // learn from this exchange after the reply has gone out
     if (memoryEnabled() && id) waitUntil(learn(id, message, reply.say).catch((e) => console.error('learn', e.message)));
     if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
     return res.status(200).json(reply);
   } catch (err) {
+    if (err?.budget) return res.status(200).json({ say: 'pode talked all day. his voice is gone till tomorrow.', action: 'none', emotion: 'sleepy' });
     console.error(err);
     return res.status(502).json({ error: 'brain hiccup' });
   }

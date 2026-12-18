@@ -347,7 +347,10 @@ export default async function boardRoute(req, res) {
     }
     if (b.step === 'report') {
       if (!(await rateLimit('b-report', ip, 10))) return res.status(429).json({ error: 'slow down' });
-      return res.status(200).json(await report(Number(b.no), wallet || ip));
+      // reports hide posts, so each one has to come from a signed-in wallet (two IPs can't bury a post)
+      if (!wallet) return res.status(200).json({ ok: false, reason: 'connect your wallet to report. reports hide posts, so they need a real wallet.', needsConnect: true });
+      if (!(await rateLimit('b-report-w', wallet, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. the keeper will look.' });
+      return res.status(200).json(await report(Number(b.no), wallet));
     }
     if (b.step === 'mod') {
       if (!admin) return res.status(403).json({ error: 'keeper only' });
