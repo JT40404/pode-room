@@ -11,7 +11,8 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', GOV_LOCK_VENUE: 'jupiter',
+  GOV_LEAN_FEE_PCT: '1', GOV_LEAN_RANGE_MULT: '4', GOV_LP_FUNDING: 'one', GOV_LP_FEE_PCT: '1', GOV_LP_RANGE_MULT: '4', GOV_LP_LOCK: 'none', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -24,6 +25,7 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
   if (['INCR', 'DECR', 'INCRBY', 'DECRBY'].includes(cmd)) { const d = cmd === 'INCR' ? 1n : cmd === 'DECR' ? -1n : BigInt(a[1]) * (cmd === 'DECRBY' ? -1n : 1n); const v = BigInt(store.get(a[0]) ?? 0) + d; store.set(a[0], v.toString()); return Number(v); }
   if (cmd === 'EXPIRE') return 1;
   if (cmd === 'LPUSH') { const l = store.get(a[0]) ?? []; l.unshift(a[1]); store.set(a[0], l); return l.length; }
+  if (cmd === 'LREM') { const l = store.get(a[0]) ?? []; const k = l.filter((x) => x !== a[2]); store.set(a[0], k); return l.length - k.length; }
   if (cmd === 'LTRIM') { store.set(a[0], (store.get(a[0]) ?? []).slice(a[1], a[2] + 1)); return 'OK'; }
   if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
   if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
@@ -144,7 +146,7 @@ assert(closed?.result?.winner === 'lock' && closed.result.outcome.done && closed
 assert(closed.result.outcome.amount === 2_000_000 && closed.result.outcome.escrow && closed.result.outcome.unlockAt === round.endsAt + 1000 + 90 * 86400e3, 'lock: the 2M budget, a Jupiter Lock escrow, unlocking in 90 days');
 await G.flushMemos(20);
 const closeMemo = memos.at(-1);
-assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
+assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 \/ liquidity 0 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
 // anyone can recompute the fingerprints from the public record
 const rec = await G.roundRecord('r1');
 const crypto = await import('node:crypto');
@@ -255,6 +257,81 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   balances[W.empty.toBase58()] = 3_000_000n * U;
   v = await vote('empty', 'burn', t0 + 28 * 86400e3 + 50);
   assert(off.ok && !v.ok, 'with the door closed again, wallets outside the snapshot are refused');
+}
+
+
+// --- lean locks: from round 2 on, a lock is planned for Lean AMM and signed by the keeper
+{
+  podeTokens = 100_000_000n * U;
+  const lr = { id: 'r42', n: 42, budgetRaw: (2_000_000n * U).toString(), lockDays: 90, claimDays: 7, lockVenue: 'lean' };
+  const tNow = Date.UTC(2027, 0, 2);
+  const out = await G.carryOut(lr, 'lock', tNow);
+  assert(out.done && out.venue === 'lean' && out.pending && out.amount === 2_000_000 && out.unlockAt === tNow + 90 * 86400e3, 'a lean lock win writes a plan for the keeper: 2M PODE, unlocking in 90 days');
+  const plans = await G.leanLocks();
+  assert(plans[0]?.status === 'awaiting keeper' && plans[0].program === G.LEAN_V2_PROGRAM && /PODE only/.test(plans[0].funding), 'the plan names Lean AMM v2, PODE only, and waits on the keeper');
+  const steps = G.leanLockSteps(plans[0]);
+  assert(steps.some((x) => /2,000,000 PODE/.test(x)) && steps.some((x) => /time lock/.test(x) && /no permanent lock/.test(x)), 'the keeper steps spell out the amount and a time lock (never permanent)');
+  const desk = await G.leanLockDesk();
+  assert(desk?.id === 'leanlock' && /1 waiting/.test(desk.title) && desk.blocks.some((b) => b.t === 'form' && b.action === 'verify'), 'the keeper desk shows the waiting lock with a form to check it');
+  // a fake confirmed transaction, as the RPC would return it
+  const pk = pode.publicKey.toBase58();
+  const fakeTx = ({ signer = pk, program = G.LEAN_V2_PROGRAM, movedRaw = 2_000_000n * U, err = null } = {}) => ({
+    blockTime: Math.floor(tNow / 1000) + 600,
+    meta: {
+      err,
+      preTokenBalances: [{ mint: mint.toBase58(), owner: pk, uiTokenAmount: { amount: (100_000_000n * U).toString() } }],
+      postTokenBalances: [{ mint: mint.toBase58(), owner: pk, uiTokenAmount: { amount: (100_000_000n * U - movedRaw).toString() } }],
+      innerInstructions: [],
+    },
+    transaction: { message: { accountKeys: [{ pubkey: { toBase58: () => signer }, signer: true }], instructions: [{ programId: { toBase58: () => program } }] } },
+  });
+  const sigA = '5'.repeat(88);
+  const chk = async (sig, tx) => G.verifyLeanLock('r42', sig, { getTx: async () => tx });
+  let v = await chk(sigA, fakeTx({ signer: Keypair.generate().publicKey.toBase58() }));
+  assert(!v.ok && /didn't sign/.test(v.reason), 'a transaction pode\'s wallet didn\'t sign is rejected');
+  v = await chk(sigA, fakeTx({ program: Keypair.generate().publicKey.toBase58() }));
+  assert(!v.ok && /Lean AMM v2/.test(v.reason), 'a transaction that never calls Lean AMM v2 is rejected');
+  v = await chk(sigA, fakeTx({ movedRaw: 500_000n * U }));
+  assert(!v.ok && /500,000/.test(v.reason), 'the wrong amount is rejected (it says how much actually moved)');
+  v = await chk(sigA, fakeTx({ err: { InstructionError: [0, 'x'] } }));
+  assert(!v.ok && /failed/.test(v.reason), 'a failed transaction is rejected');
+  v = await chk('not-a-sig', fakeTx());
+  assert(!v.ok, 'junk signatures are rejected');
+  v = await chk(sigA, fakeTx());
+  assert(v.ok && v.lock.status === 'locked' && v.lock.signature === sigA, 'the right transaction is checked on-chain and recorded as locked');
+  assert((await G.leanLocks())[0].status === 'locked' && (await G.leanLockDesk()).title === 'lean (council)', 'once recorded, nothing is waiting on the keeper');
+  v = await chk(sigA, fakeTx());
+  assert(v.ok && v.already, 'checking it again is harmless');
+  await G.carryOut({ ...lr, id: 'r43', n: 43 }, 'lock', tNow);
+  v = await G.verifyLeanLock('r43', sigA, { getTx: async () => fakeTx() });
+  assert(!v.ok && /another council action/.test(v.reason), 'one transaction can\'t be used for two locks');
+  const old = await G.carryOut({ ...lr, id: 'r44', n: 44, lockVenue: undefined }, 'lock', tNow);
+  assert(old.done && old.venue !== 'lean' && old.escrow, 'rounds opened before the switch (no venue) still lock in Jupiter Lock');
+  // the API: keeper only
+  const res2 = () => { const x = { setHeader() {}, status(c) { x.code = c; return x; }, json(j) { x.out = j; return x; } }; return x; };
+  let rr2 = res2(); await govApi({ method: 'POST', headers: { 'x-real-ip': '2.2.2.2' }, body: { step: 'desk', desk: 'leanlock', action: 'verify', fields: { round: 'r43', signature: sigA } } }, rr2);
+  assert(rr2.code === 403, 'API: only the keeper can record a lean lock');
+  // liquidity: a new option from round 2
+  const lpOut = await G.carryOut({ ...lr, id: 'r45', n: 45 }, 'lp', tNow);
+  const lpPlan = (await G.leanLocks()).find((x) => x.round === 'r45');
+  assert(lpOut.done && lpOut.type === 'lp' && lpOut.pending && lpPlan?.kind === 'lp' && !lpPlan.unlockAt && /no lock/.test(lpPlan.lock), 'liquidity wins -> a keeper plan to add the budget to a Lean pool (unlocked by default)');
+  assert(G.leanLockSteps(lpPlan).some((x) => /2,000,000 PODE/.test(x)) && /add 2,000,000 PODE as liquidity/.test(JSON.stringify((await G.leanLockDesk()).blocks)), 'the keeper desk shows the liquidity plan');
+  const lpTx = { ...fakeTx(), meta: { ...fakeTx().meta } };
+  v = await G.verifyLeanLock('r45', '6'.repeat(88), { getTx: async () => lpTx });
+  assert(v.ok && v.lock.status === 'done' && v.lock.kind === 'lp', 'the signed liquidity transaction is checked on-chain and recorded');
+  assert(G.choicesOf({}).join() === 'airdrop,burn,lock' && G.choicesOf({ choices: G.CHOICES }).includes('lp'), 'old rounds keep three options; new rounds get liquidity too');
+  // with a setting missing, the vote is recorded but no plan is written until the keeper sets it
+  const keep = G.LEAN_SET.lp.feePct; G.LEAN_SET.lp.feePct = null;
+  const miss = await G.carryOut({ ...lr, id: 'r46', n: 46 }, 'lp', tNow);
+  const held = (await G.leanLocks()).find((x) => x.round === 'r46');
+  assert(!miss.done && held?.status === 'needs settings' && held.missing.includes('GOV_LP_FEE_PCT'), 'a missing keeper setting holds the plan and names what to set');
+  assert(/GOV_LP_FEE_PCT/.test(JSON.stringify((await G.leanLockDesk()).blocks)), 'the keeper desk says which setting is missing');
+  assert(!(await G.leanLockAct('replan', { round: 'r46' })).ok, 'it won\'t write the plan while the setting is still missing');
+  G.LEAN_SET.lp.feePct = keep;
+  const rp = await G.leanLockAct('replan', { round: 'r46' });
+  assert(rp.ok && (await G.leanLocks()).find((x) => x.round === 'r46')?.status === 'awaiting keeper', 'once set, one button writes the plan');
+  const pc = G.publicConfig();
+  assert(pc.lockVenue && pc.lp === true && !('leanFeePct' in pc) && !('leanRangeMult' in pc) && !JSON.stringify(pc).includes('rangeMult') && !JSON.stringify(pc).includes('funding'), 'the public feed says where locks go, not the lock\'s fee or range');
 }
 
 // --- airdrop sizing: holding-amount bands on the lowest balance

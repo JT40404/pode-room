@@ -7,7 +7,7 @@ import { PublicKey } from '@solana/web3.js';
 import { rateLimit, clientIp, readJson, onceEvery } from './_lib.js';
 import { readSession } from './_session.js';
 import { waitUntil } from '@vercel/functions';
-import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder } from './_gov.js';
+import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder, leanLockDesk, leanLockAct } from './_gov.js';
 import { runApprentice, apprenticePublic, isAdmin, review, dropLesson } from './_apprentice.js';
 import { redis } from './_lib.js';
 import { practiceAdmin } from './_practice.js';
@@ -62,6 +62,8 @@ export default async function handler(req, res) {
         out.hold = await getHold().catch(() => null); // the reminder note is keeper-only
         // optional private keeper desks (not part of the public repo)
         out.desks = await import('./_private/desks.js').then((d) => d.desks()).catch(() => null);
+        const ll = await leanLockDesk().catch((e) => { console.error('leanlock desk', e.message); return null; });
+        if (ll) out.desks = [ll, ...(Array.isArray(out.desks) ? out.desks : [])];
       }
       const w = walletOf(req.query?.wallet);
       if (w) out.me = await myVote(w);
@@ -96,6 +98,7 @@ export default async function handler(req, res) {
       const s = readSession(req.headers['x-pode-session']);
       if (!isAdmin(s?.w)) return res.status(403).json({ error: 'admin only' });
       if (!(await rateLimit('gov-admin', ip, 60))) return res.status(429).json({ error: 'slow down' });
+      if (String(b.desk) === 'leanlock') { try { return res.status(200).json(await leanLockAct(String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); } }
       const d = await import('./_private/desks.js').catch(() => null);
       if (!d) return res.status(404).json({ error: 'no such desk' });
       try { return res.status(200).json(await d.act(String(b.desk || ''), String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); }

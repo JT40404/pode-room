@@ -90,11 +90,12 @@ function sections(g, launch, chain) {
     ] });
 
     // ------------------------------------------------ the choices
-    out.push({ q: 'what do airdrop, burn and lock do?', a: [
+    out.push({ q: c.lp ? 'what do airdrop, burn, lock and liquidity do?' : 'what do airdrop, burn and lock do?', a: [
       [
         `airdrop: the PODE is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`,
         'burn: the PODE is destroyed forever. there\'s less PODE in the world afterwards.',
-        `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
+        c.lockVenue === 'lean' ? `lock: the PODE is locked on Lean AMM for ${n(c.lockDays)} days, in a trading pool. nobody can pull it out early, not even pode. pode records the lock on-chain when it lands. round 1 used Jupiter Lock; every round after uses Lean.` : `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
+        ...(c.lp ? ['liquidity: the PODE is added to a pool on Lean AMM, where people can trade against it, and the pool\'s trading fees go to pode. pode records it on-chain when it lands. (new from round 2; round 1 had three options.)'] : []),
       ],
       'pode doesn\'t pick. holders do.',
     ] });
@@ -146,7 +147,7 @@ function sections(g, launch, chain) {
 
     // ------------------------------------------------ apprentice
     out.push({ q: 'what are "pode\'s practice calls"?', a: [
-      'pode is in training. each round he makes his own pick (airdrop, burn or lock) with his reasons. it doesn\'t count and changes nothing.',
+      'pode is in training. each round he makes his own pick from the options on the ballot, with his reasons. it doesn\'t count and changes nothing.',
       'his pick stays sealed until voting closes, so it can\'t sway anyone and he can\'t change it later. then it\'s revealed and scored. his track record is public, so you can judge whether he\'s getting good at this.',
       'he also suggests ideas for the token\'s long-term health. a person reviews every one before it shows up.',
     ] });

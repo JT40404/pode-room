@@ -1,4 +1,4 @@
-// Pode's council: holders vote on what each round does (airdrop / burn / lock).
+// Pode's council: holders vote on what each round does (airdrop / burn / lock / liquidity).
 // Weight = PODE held when the round opened. Voting needs a connected wallet;
 // a pasted wallet can see its weight but not vote.
 const $ = (s) => document.querySelector(s);
@@ -23,12 +23,16 @@ const left = (ms) => {
 const CHOICES = {
   airdrop: { label: 'airdrop', what: (r) => `the ${n(r.budget)} PODE goes to holders. claims sized by market cap, hold time and how much you hold.` },
   burn: { label: 'burn', what: (r) => `pode burns ${n(r.budget)} PODE. gone for good.` },
-  lock: { label: 'lock', what: (r) => `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.` },
+  lock: { label: 'lock', what: (r) => (r.lockVenue === 'lean' ? `pode locks ${n(r.budget)} PODE on Lean AMM for ${r.lockDays} days. nobody can pull it out early, pode included. it sits in a trading pool while it's locked.` : `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.`) },
+  lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} PODE as liquidity on Lean AMM. it trades in a pool there, and the pool's trading fees go to pode.` },
 };
+// rounds keep the options they opened with (round 1 had three)
+const choicesOf = (r) => (Array.isArray(r?.choices) && r.choices.length ? r.choices.filter((k) => CHOICES[k]) : ['airdrop', 'burn', 'lock']);
 const RESULT = {
   airdrop: (o) => `airdrop won · ${n(o.amount)} PODE opened for claims`,
   burn: (o) => `burn won · ${n(o.amount)} PODE burned`,
-  lock: (o) => `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`,
+  lp: (o) => `liquidity won · ${n(o.amount)} PODE goes into a Lean AMM pool${o.pending ? ' (pode records it on-chain once it lands)' : ''}`,
+  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} PODE locked on Lean AMM until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}${o.pending ? ' (pode records it on-chain once it lands)' : ''}` : `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
 };
 
 async function api(path, opts = {}) {
@@ -102,7 +106,7 @@ export class Council {
         say: [
           `council's in session. round ${r.n}. the yellow button up top. pode doesn't tell you how to vote. just that you can.`,
           `round ${r.n} vote is open. hit the yellow button up top if you hold. pode's not picking for you.`,
-          `holders: the council's open. yellow button, top left. airdrop, burn or lock. your call, not mine.`,
+          `holders: the council's open. yellow button, top left. ${choicesOf(r).map((k) => CHOICES[k].label).join(', ').replace(/, ([^,]*)$/, ' or $1')}. your call, not mine.`,
         ][Math.floor(Math.random() * 3)],
         emotion: 'neutral', then: 'look_at_visitor',
       });
@@ -150,7 +154,8 @@ export class Council {
           el('a', { href: '#', textContent: 'full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } })));
       }
       const choices = el('div', { className: 'cn-choices' });
-      for (const [k, c] of Object.entries(CHOICES)) {
+      for (const k of choicesOf(r)) {
+        const c = CHOICES[k];
         const w = lv.totals[k] || 0;
         const pct = lv.voted ? (w / lv.voted) * 100 : 0;
         const mine = me?.choice === k;
@@ -198,7 +203,7 @@ export class Council {
         el('li', { textContent: `every ${c.everyDays} days, part of pode's holdings goes up for a vote. the amount is shown when each round opens, and it's never more than a quarter of his wallet.` }),
         el('li', { textContent: `anyone holding ${n(c.minVote)}+ PODE when a round opens can vote. votes count by how much they held then.` }),
         el('li', { textContent: `voting lasts ${c.voteHours} hours and is free. the most-supported option wins if at least ${c.quorumPct}% of voting power voted.` }),
-        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: locked ${c.lockDays} days, then back to pode's wallet.` })),
+        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked on Lean AMM for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool on Lean AMM, earning pode its trading fees.' : ''}` })),
       el('a', { href: '#', textContent: 'read the full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } }),
       ' · ',
       el('a', { href: '/proofs/PodeCouncil.lean', target: '_blank', rel: 'noopener', textContent: 'these rules are proven in Lean ↗' })));

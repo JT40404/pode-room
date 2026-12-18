@@ -25,7 +25,8 @@ export const KNOWN = {
   TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: 'Token-2022 (PODE transfers and burns)',
   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: 'SPL Token',
   ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL: 'Associated Token Account',
-  LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn: 'Jupiter Lock (council locks)',
+  LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn: 'Jupiter Lock (round 1 locks)',
+  E7t84KhzNoYonT5UmzYKPVvW3WJKazj2Q34A1fhiCDJs: 'Lean AMM v2 (council locks)',
   MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: 'Memo (on-chain records)',
 };
 /** the programs pode's treasury can touch; watched daily even when nothing is being sent */

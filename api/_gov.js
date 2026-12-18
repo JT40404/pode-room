@@ -3,7 +3,7 @@
 //   every GOV_EVERY_DAYS pode opens a round on his own:
 //     budget  = GOV_ROUND_PCT % of the PODE in his wallet (capped by GOV_ROUND_MAX_TOKENS)
 //     snapshot of every holder with >= the minimum (AIRDROP_MIN_HOLD, default 1M)
-//   for GOV_VOTE_HOURS holders vote: airdrop, burn or lock
+//   for GOV_VOTE_HOURS holders vote: airdrop, burn, lock, or liquidity (lp, from round 2 on)
 //     weight = balance in the snapshot, so moving tokens to another wallet mid-vote adds nothing
 //     voting needs a connected wallet (signed sign-in); one vote per wallet, changeable until close
 //   at close:
@@ -11,8 +11,12 @@
 //     airdrop -> an airdrop round with that budget opens for GOV_CLAIM_DAYS (claims sized by
 //                market cap tier x hold time x holding band, see _airdrop.js)
 //     burn    -> pode burns the budget
-//     lock    -> pode locks the budget in Jupiter Lock for GOV_LOCK_DAYS, unlocking back to
-//                pode's wallet; nobody (pode included) can cancel it or change the recipient
+//     lp      -> pode adds the budget as liquidity on Lean AMM v2 (keeper signs, pode verifies; see below)
+//     lock    -> rounds opened with GOV_LOCK_VENUE=lean (the default from round 2 on): code plans a
+//                PODE-only Lean AMM v2 position, time-locked for GOV_LOCK_DAYS; the keeper signs it on
+//                leanclient.app with pode's wallet, then pode checks the transaction on-chain and records it.
+//                older rounds (no lockVenue): Jupiter Lock for GOV_LOCK_DAYS, unlocking back to pode's
+//                wallet; nobody (pode included) can cancel it or change the recipient
 //
 // The AI decides none of this. The schedule, the budget, the tally and every amount come from
 // these settings and the votes; PODE_SPEND_MODE (off / dryrun / live) still gates every send.
@@ -38,7 +42,19 @@ const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' && 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
-export const CHOICES = ['airdrop', 'burn', 'lock'];
+/** a keeper setting from the environment: a number inside [lo, hi], or null when it isn't set */
+function envNum(k, lo, hi) {
+  const v = process.env[k];
+  if (v == null || v === '' || !Number.isFinite(Number(v))) return null;
+  return Math.min(Math.max(lo, Number(v)), hi);
+}
+
+export const CHOICES = ['airdrop', 'burn', 'lock', 'lp'];
+const OLD_CHOICES = ['airdrop', 'burn', 'lock']; // rounds opened before liquidity was an option
+export const CHOICE_WORD = { airdrop: 'airdrop', burn: 'burn', lock: 'lock', lp: 'liquidity' };
+const choiceWords = (round) => choicesOf(round).map((c) => CHOICE_WORD[c]).join(', ').replace(/, ([^,]*)$/, ' or $1');
+/** the options a round was opened with (fixed at open, so a running vote never changes) */
+export const choicesOf = (round) => (Array.isArray(round?.choices) && round.choices.length ? round.choices.filter((c) => CHOICES.includes(c)) : OLD_CHOICES);
 export const GOV = {
   enabled: (process.env.GOV_ENABLED || 'off').toLowerCase() === 'on',
   everyDays: Math.max(1, num('GOV_EVERY_DAYS', 7)),
@@ -47,6 +63,11 @@ export const GOV = {
   roundMaxTokens: num('GOV_ROUND_MAX_TOKENS', 0), // 0 = only the % applies
   quorumPct: Math.min(Math.max(0, num('GOV_QUORUM_PCT', 5)), 100),
   lockDays: Math.max(1, num('GOV_LOCK_DAYS', 90)),
+  lockVenue: (process.env.GOV_LOCK_VENUE || 'lean').toLowerCase() === 'jupiter' ? 'jupiter' : 'lean',
+  lp: (process.env.GOV_LP || 'on').toLowerCase() !== 'off', // offer 'add liquidity on Lean AMM' in new rounds
+  // the lean lock's pool settings live only in the environment (keeper-only, no defaults in code)
+  leanFeePct: envNum('GOV_LEAN_FEE_PCT', 0.05, 89),
+  leanRangeMult: envNum('GOV_LEAN_RANGE_MULT', 1.1, 1000),
   claimDays: Math.max(1, num('GOV_CLAIM_DAYS', 7)),
   minVote: num('GOV_MIN_VOTE', AIRDROP.minHold), // tokens needed in the snapshot to vote
   onchain: (process.env.GOV_ONCHAIN || 'on').toLowerCase() !== 'off', // round opens, every vote and results as pode-signed memos
@@ -127,7 +148,7 @@ async function votesHash(id) {
 
 async function memoOpen(round) {
   const sh = await snapshotHash(round.id);
-  await enqueueMemo({ kind: 'open', round: round.id, text: `council ${round.id} open. ${Math.floor(round.budget)} PODE on the table. ${sh.count} wallets can vote, weight ${Math.floor(round.totalWeight)}. snapshot sha256 ${sh.hash}. closes ${new Date(round.endsAt).toISOString().slice(0, 16)}Z. airdrop / burn / lock.` });
+  await enqueueMemo({ kind: 'open', round: round.id, text: `council ${round.id} open. ${Math.floor(round.budget)} PODE on the table. ${sh.count} wallets can vote, weight ${Math.floor(round.totalWeight)}. snapshot sha256 ${sh.hash}. closes ${new Date(round.endsAt).toISOString().slice(0, 16)}Z. ${choicesOf(round).map((c) => CHOICE_WORD[c]).join(' / ')}.` });
 }
 
 export const govActive = () => GOV.enabled && hasRedis && chainEnabled();
@@ -273,10 +294,12 @@ export async function openRound(now = Date.now(), { snapshot = snapshotHolders }
     totalWeightRaw: total.toString(),
     quorumPct: GOV.quorumPct,
     lockDays: GOV.lockDays,
+    lockVenue: GOV.lockVenue, // fixed when the round opens, so voters always know where a lock goes
+    choices: GOV.lp ? CHOICES : OLD_CHOICES,
     claimDays: GOV.claimDays,
   };
   await redis(['SET', K.cur, JSON.stringify(round)]);
-  await log({ type: 'gov_open', round: id, amount: round.budget, holders: round.holders });
+  await log({ type: 'gov_open', round: id, amount: round.budget, holders: round.holders, lp: round.choices.includes('lp') || undefined });
   await memoOpen(round);
   round.openMemoQueued = true;
   await redis(['SET', K.cur, JSON.stringify(round)]);
@@ -286,9 +309,9 @@ export async function openRound(now = Date.now(), { snapshot = snapshotHolders }
 /* ------------------------------------------------------------ vote */
 
 export async function castVote(wallet, choice, now = Date.now(), { signature, signed } = {}) {
-  if (!CHOICES.includes(choice)) return { ok: false, reason: 'pick airdrop, burn or lock' };
   const round = await current();
   if (!round || round.status !== 'voting') return { ok: false, reason: 'no vote is open right now' };
+  if (!choicesOf(round).includes(choice)) return { ok: false, reason: `pick ${choiceWords(round)}` };
   if (now >= round.endsAt) return { ok: false, reason: 'voting for this round just closed' };
   let w = await redis(['HGET', K.snap(round.id), wallet]);
   if (!w && (await anyHolder(round))) {
@@ -340,7 +363,7 @@ export function decide(t, round) {
   const total = BigInt(round.totalWeightRaw);
   const need = (total * BigInt(Math.round(round.quorumPct * 100))) / 10000n;
   if (t.voted === 0n || t.voted < need) return { winner: null, why: 'no quorum' };
-  const sorted = CHOICES.map((c) => [c, t.totals[c]]).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
+  const sorted = choicesOf(round).map((c) => [c, t.totals[c]]).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
   if (sorted[0][1] === sorted[1][1]) return { winner: null, why: 'tie' };
   return { winner: sorted[0][0] };
 }
@@ -372,6 +395,189 @@ export async function lockIxs(amountRaw, unlockAt) {
   return { ixs: tx.instructions, base, escrow: escrow.toBase58() };
 }
 
+/* ------------------------------------------------------------ lean: locks and liquidity
+ * Two council options land on Lean AMM v2:
+ *   lock -> a time-locked position nobody can pull early (replaces Jupiter Lock from round 2 on)
+ *   lp   -> pode adds the budget as liquidity in a pool and earns its trading fees
+ * Pode's Lean access is read-only: code writes the exact plan from keeper settings (fee, range,
+ * funding, lock), the keeper signs it on leanclient.app with pode's wallet, and pode checks the
+ * signed transaction on-chain before recording it. The settings are keeper-only: never in the
+ * public feed, the public text or the memos. Nothing here signs or sends a Lean transaction.
+ */
+export const LEAN_V2_PROGRAM = 'E7t84KhzNoYonT5UmzYKPVvW3WJKazj2Q34A1fhiCDJs';
+const LK = { plan: (id) => `pode:gov:leanlock:${id}`, list: 'pode:gov:leanlocks', sig: (s) => `pode:gov:leanlock:sig:${s}` };
+const FUNDING = { one: 'PODE only (no SOL from pode\'s wallet)', sol: 'PODE + SOL (pode\'s wallet adds matching SOL)' };
+// keeper settings for each kind, from env. kept out of publicConfig()
+export const LEAN_SET = {
+  lock: { funding: 'one', feePct: GOV.leanFeePct, rangeMult: GOV.leanRangeMult, lock: 'time' },
+  lp: {
+    funding: ['one', 'sol'].includes(process.env.GOV_LP_FUNDING) ? process.env.GOV_LP_FUNDING : null,
+    feePct: envNum('GOV_LP_FEE_PCT', 0.05, 89),
+    rangeMult: envNum('GOV_LP_RANGE_MULT', 1.1, 1000),
+    lock: ['none', 'time'].includes(process.env.GOV_LP_LOCK) ? process.env.GOV_LP_LOCK : null,
+    lockDays: envNum('GOV_LP_LOCK_DAYS', 1, 3650),
+  },
+};
+/** which keeper settings are missing for a kind (a plan can't be written until they're set) */
+export function leanMissing(kind) {
+  const set = LEAN_SET[kind];
+  const need = kind === 'lock'
+    ? [['GOV_LEAN_FEE_PCT', set.feePct], ['GOV_LEAN_RANGE_MULT', set.rangeMult]]
+    : [['GOV_LP_FUNDING', set.funding], ['GOV_LP_FEE_PCT', set.feePct], ['GOV_LP_LOCK', set.lock],
+      ...(set.funding === 'one' ? [['GOV_LP_RANGE_MULT', set.rangeMult]] : []), ...(set.lock === 'time' ? [['GOV_LP_LOCK_DAYS', set.lockDays]] : [])];
+  return need.filter(([, v]) => v == null).map(([k]) => k);
+}
+
+export function leanLockTerms(round, raw, amount, now, { priceUsd = null, kind = 'lock' } = {}) {
+  const set = LEAN_SET[kind];
+  const timeLocked = set.lock === 'time';
+  const days = kind === 'lock' ? round.lockDays : set.lockDays;
+  const unlockAt = timeLocked ? now + days * DAY : null;
+  return {
+    kind, round: round.id, n: round.n, status: 'awaiting keeper',
+    amount, amountRaw: raw.toString(), unlockAt, plannedAt: now,
+    venue: 'lean', program: LEAN_V2_PROGRAM,
+    funding: FUNDING[set.funding], fundingKey: set.funding,
+    range: set.funding === 'one'
+      ? { from: 'today\'s price', toMult: set.rangeMult, priceUsdAtPlan: priceUsd, topUsd: priceUsd ? priceUsd * set.rangeMult : null }
+      : { full: true },
+    feePct: set.feePct,
+    lock: timeLocked ? `time lock: the whole position unlocks at once on ${new Date(unlockAt).toISOString().slice(0, 10)} (cliff, no earlier release)` : 'no lock: the position stays adjustable and withdrawable by pode\'s wallet',
+    owner: podeAddress()?.toBase58() || null,
+  };
+}
+
+export function leanLockSteps(t) {
+  return [
+    'open leanclient.app and connect pode\'s wallet (the position NFT has to land in pode\'s wallet)',
+    t.fundingKey === 'sol'
+      ? `create a v2 pool: PODE / SOL, full range, with exactly ${Math.floor(t.amount).toLocaleString('en-US')} PODE and the matching SOL from pode's wallet`
+      : `create a v2 pool: PODE / SOL, funded with PODE only, exactly ${Math.floor(t.amount).toLocaleString('en-US')} PODE`,
+    ...(t.range?.full ? [] : [`range: from today's price up to ${t.range.toMult}× today's price${t.range.topUsd ? ` (about $${t.range.topUsd.toPrecision(3)} per PODE at plan time)` : ''}`]),
+    `swap fee: ${t.feePct}% fixed`,
+    t.unlockAt ? `lock: time lock (vesting) with one cliff on ${new Date(t.unlockAt).toISOString().slice(0, 10)} releasing everything; no permanent lock` : 'lock: none (keeps the pool adjustable). no permanent lock',
+    'check the program is Lean AMM v2 (E7t84…CDJs) before signing, then sign',
+    'paste the transaction signature below. pode checks it on-chain and records it',
+  ];
+}
+
+async function planLean(round, raw, amount, now, kind) {
+  const missing = leanMissing(kind);
+  if (missing.length) {
+    const hold = { kind, round: round.id, n: round.n, lockDays: round.lockDays, status: 'needs settings', missing, amount, amountRaw: raw.toString(), plannedAt: now, venue: 'lean' };
+    await pipeline([['SET', LK.plan(round.id), JSON.stringify(hold)], ['LREM', LK.list, 0, round.id], ['LPUSH', LK.list, round.id], ['LTRIM', LK.list, 0, 19]]);
+    await log({ type: kind, venue: 'lean', pending: true, amount, reason: `council round ${round.n}: holders voted ${kind === 'lp' ? 'liquidity' : 'lock'} (waiting on keeper settings)` });
+    return { done: false, type: kind, venue: 'lean', pending: 'keeper settings', amount, why: 'the keeper hasn\'t set this option\'s pool settings yet. the result is recorded; nothing moves until they do.' };
+  }
+  const priceUsd = await import('./_price.js').then((p) => p.getMarket()).then((m) => m?.price || null).catch(() => null);
+  const t = leanLockTerms(round, raw, amount, now, { priceUsd, kind });
+  if (POLICY.mode === 'dryrun') t.dryrun = true;
+  await pipeline([['SET', LK.plan(round.id), JSON.stringify(t)], ['LREM', LK.list, 0, round.id], ['LPUSH', LK.list, round.id], ['LTRIM', LK.list, 0, 19]]);
+  const tag = `council round ${round.n}`;
+  if (kind === 'lock') {
+    await log({ type: 'lock', venue: 'lean', pending: true, amount, unlockAt: t.unlockAt, reason: `${tag}: holders voted lock`, dryrun: t.dryrun });
+    await enqueueMemo({ kind: 'leanlock', round: round.id, text: `council ${round.id} voted lock: ${Math.floor(amount)} PODE gets locked on Lean AMM until ${new Date(t.unlockAt).toISOString().slice(0, 10)}. pode records the transaction when it lands.${t.dryrun ? ' (test mode)' : ''}` });
+  } else {
+    await log({ type: 'lp', venue: 'lean', pending: true, amount, reason: `${tag}: holders voted liquidity`, dryrun: t.dryrun });
+    await enqueueMemo({ kind: 'leanlp', round: round.id, text: `council ${round.id} voted liquidity: ${Math.floor(amount)} PODE goes into a Lean AMM pool. pode records the transaction when it lands.${t.dryrun ? ' (test mode)' : ''}` });
+  }
+  return { done: true, type: kind, venue: 'lean', pending: 'keeper signs on leanclient.app', amount, unlockAt: t.unlockAt, dryrun: t.dryrun };
+}
+
+/** the lean plans that are waiting on the keeper (and recent finished ones) */
+export async function leanLocks(n = 5) {
+  if (!hasRedis) return [];
+  const ids = (await redis(['LRANGE', LK.list, 0, n - 1])) || [];
+  const vals = ids.length ? await pipeline(ids.map((id) => ['GET', LK.plan(id)])) : [];
+  return vals.map(parse).filter(Boolean).map((t) => ({ kind: 'lock', ...t }));
+}
+
+/**
+ * check the keeper's signed Lean transaction against the plan, straight from the chain:
+ * confirmed without error, signed by pode's wallet, calls Lean AMM v2, and pode's PODE balance
+ * dropped by the planned amount (within 1%). the lock and fee terms are set in Lean's form;
+ * the keeper confirms those on leanclient.app.
+ */
+export async function verifyLeanLock(roundId, signature, { getTx = (s) => conn().getParsedTransaction(s, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }) } = {}) {
+  const raw0 = parse(await redis(['GET', LK.plan(String(roundId))]));
+  if (!raw0) return { ok: false, reason: 'nothing on lean is planned for that round' };
+  const t = { kind: 'lock', ...raw0 };
+  if (t.status === 'locked' || t.status === 'done') return { ok: true, already: true, lock: t };
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(String(signature || ''))) return { ok: false, reason: 'that doesn\'t look like a transaction signature' };
+  if ((await redis(['SET', LK.sig(signature), String(roundId), 'NX', 'EX', 86400 * 400])) !== 'OK') {
+    const used = await redis(['GET', LK.sig(signature)]);
+    if (used !== String(roundId)) return { ok: false, reason: 'that transaction was already used for another council action' };
+  }
+  const undo = () => redis(['DEL', LK.sig(signature)]);
+  const tx = await getTx(String(signature)).catch(() => null);
+  if (!tx) { await undo(); return { ok: false, reason: 'pode can\'t find that transaction yet. give it a minute and try again.' }; }
+  if (tx.meta?.err) { await undo(); return { ok: false, reason: 'that transaction failed on-chain. nothing happened.' }; }
+  const pode = podeAddress()?.toBase58();
+  const keys = tx.transaction.message.accountKeys.map((k) => ({ key: k.pubkey?.toBase58?.() || String(k.pubkey || k), signer: !!k.signer }));
+  if (!keys.some((k) => k.key === pode && k.signer)) { await undo(); return { ok: false, reason: 'pode\'s wallet didn\'t sign that transaction' }; }
+  const progs = new Set([
+    ...tx.transaction.message.instructions.map((i) => i.programId?.toBase58?.() || String(i.programId)),
+    ...(tx.meta?.innerInstructions || []).flatMap((g) => g.instructions.map((i) => i.programId?.toBase58?.() || String(i.programId))),
+  ]);
+  if (!progs.has(LEAN_V2_PROGRAM)) { await undo(); return { ok: false, reason: 'that transaction doesn\'t call Lean AMM v2' }; }
+  const mint = MINT.toBase58();
+  const bal = (arr) => (arr || []).filter((b) => b.mint === mint && b.owner === pode).reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), 0n);
+  const moved = bal(tx.meta?.preTokenBalances) - bal(tx.meta?.postTokenBalances);
+  const want = BigInt(t.amountRaw);
+  if (moved * 100n < want * 99n || moved * 100n > want * 101n) {
+    await undo();
+    const { decimals } = await mintInfo();
+    return { ok: false, reason: `pode's wallet sent ${toUi(moved > 0n ? moved : 0n, decimals).toLocaleString('en-US')} PODE in that transaction; the plan is ${Math.floor(t.amount).toLocaleString('en-US')}` };
+  }
+  const done = { ...t, status: t.kind === 'lock' ? 'locked' : 'done', signature: String(signature), lockedAt: (tx.blockTime || 0) * 1000 || Date.now(), movedRaw: moved.toString() };
+  await redis(['SET', LK.plan(t.round), JSON.stringify(done)]);
+  if (t.kind === 'lock') {
+    await log({ type: 'lock', venue: 'lean', amount: t.amount, unlockAt: t.unlockAt, sig: String(signature), reason: `council round ${t.n}: lean lock recorded`, dryrun: t.dryrun });
+    await enqueueMemo({ kind: 'leanlock-done', round: t.round, text: `council ${t.round} lock done: ${Math.floor(t.amount)} PODE locked on Lean AMM until ${new Date(t.unlockAt).toISOString().slice(0, 10)}. tx ${signature}` });
+  } else {
+    await log({ type: 'lp', venue: 'lean', amount: t.amount, sig: String(signature), reason: `council round ${t.n}: lean liquidity recorded`, dryrun: t.dryrun });
+    await enqueueMemo({ kind: 'leanlp-done', round: t.round, text: `council ${t.round} liquidity done: ${Math.floor(t.amount)} PODE added to a Lean AMM pool. tx ${signature}` });
+  }
+  return { ok: true, lock: done };
+}
+
+/** keeper desk blocks for pending lean plans (drawn by the council panel's generic desk renderer) */
+export async function leanLockDesk() {
+  const all = await leanLocks(5);
+  const isDone = (t) => t.status === 'locked' || t.status === 'done';
+  const pending = all.filter((t) => !isDone(t));
+  if (!all.length) return null;
+  const blocks = [{ t: 'p', tone: 'note', text: 'council locks and liquidity go to Lean AMM. pode plans each one from your settings (only you see them); you sign it on leanclient.app with pode\'s wallet; pode checks the transaction on-chain and records it. pode never signs Lean transactions himself.' }];
+  for (const t of pending.filter((x) => x.status === 'needs settings')) {
+    blocks.push({ t: 'p', tone: 'warn', text: `round ${t.n} voted ${t.kind === 'lp' ? 'liquidity' : 'lock'} (${Math.floor(t.amount).toLocaleString('en-US')} PODE), but these settings aren't set in vercel: ${t.missing.join(', ')}. set them and redeploy, then press the button.` });
+    blocks.push({ t: 'button', action: 'replan', label: `write round ${t.n}'s plan now`, fields: { round: t.round } });
+  }
+  for (const t of pending.filter((x) => x.status !== 'needs settings')) {
+    const what = t.kind === 'lp' ? `add ${Math.floor(t.amount).toLocaleString('en-US')} PODE as liquidity` : `lock ${Math.floor(t.amount).toLocaleString('en-US')} PODE until ${new Date(t.unlockAt).toISOString().slice(0, 10)}`;
+    blocks.push({ t: 'h', text: `round ${t.n}: ${what}${t.dryrun ? ' (test mode: the vote result is real, but you don\'t have to sign anything yet)' : ''}` });
+    blocks.push({ t: 'list', items: leanLockSteps(t) });
+    blocks.push({ t: 'link', href: 'https://leanclient.app/', text: 'open leanclient.app ↗' });
+    blocks.push({ t: 'form', action: 'verify', submit: 'check it on-chain', fields: [{ name: 'round', label: 'round', type: 'text', value: t.round }, { name: 'signature', label: 'transaction signature', type: 'text', placeholder: 'paste it from your wallet or solscan' }] });
+  }
+  const done = all.filter(isDone);
+  if (done.length) blocks.push({ t: 'table', head: ['round', 'what', 'PODE', 'unlocks', 'tx'], rows: done.map((t) => [t.n, t.kind === 'lp' ? 'liquidity' : 'lock', Math.floor(t.amount).toLocaleString('en-US'), t.unlockAt ? new Date(t.unlockAt).toISOString().slice(0, 10) : '—', `${t.signature.slice(0, 8)}…`]) });
+  return { id: 'leanlock', title: `lean (council)${pending.length ? ` · ${pending.length} waiting on you` : ''}`, blocks };
+}
+
+export async function leanLockAct(action, f = {}) {
+  if (action === 'replan') {
+    const t = parse(await redis(['GET', LK.plan(String(f.round || ''))]));
+    if (!t || t.status !== 'needs settings') return { ok: false, reason: 'nothing is waiting on settings for that round' };
+    const missing = leanMissing(t.kind);
+    if (missing.length) return { ok: false, reason: `still not set: ${missing.join(', ')}` };
+    await planLean({ id: t.round, n: t.n, lockDays: t.lockDays ?? GOV.lockDays }, BigInt(t.amountRaw), t.amount, Date.now(), t.kind);
+    return { ok: true, toast: 'plan written', refresh: true };
+  }
+  if (action !== 'verify') return { ok: false, reason: 'unknown action' };
+  const r = await verifyLeanLock(String(f.round || ''), String(f.signature || '').trim());
+  return r.ok ? { ok: true, toast: r.already ? 'already recorded' : 'checked on-chain and recorded.', refresh: true } : { ok: false, reason: r.reason };
+}
+
 /** carry out the winning choice. returns what happened (or would have, in dryrun) */
 export async function carryOut(round, winner, now = Date.now()) {
   if (POLICY.mode === 'off') return { done: false, why: 'pode\'s spending is switched off (PODE_SPEND_MODE=off). result recorded, nothing sent.' };
@@ -389,6 +595,8 @@ export async function carryOut(round, winner, now = Date.now()) {
     const r = await execute('burn', [await burnIx(raw), memoIx(`pode: ${tag} voted burn. burning ${Math.floor(amount)} PODE.`, podeAddress())], { amount, reason: `${tag}: holders voted burn` });
     return { done: true, ...r };
   }
+  if (winner === 'lock' && round.lockVenue === 'lean') return planLean(round, raw, amount, now, 'lock');
+  if (winner === 'lp') return planLean(round, raw, amount, now, 'lp');
   if (winner === 'lock') {
     const unlockAt = now + round.lockDays * DAY;
     const l = await lockIxs(raw, unlockAt);
@@ -428,7 +636,7 @@ export async function closeRound(round, now = Date.now()) {
   await log({ type: 'gov_result', round: round.id, winner: d.winner, why: result.why, amount: round.budget });
   const t2 = result.totals;
   const o = result.outcome || {};
-  await enqueueMemo({ kind: 'close', round: round.id, text: `council ${round.id} closed. airdrop ${Math.floor(t2.airdrop)} / burn ${Math.floor(t2.burn)} / lock ${Math.floor(t2.lock)} from ${t.voters} wallets. ${d.winner ? `winner: ${d.winner}${o.dryrun ? ' (test mode, nothing sent)' : o.done ? '' : ' (not carried out)'}` : `nothing happens: ${d.why}`}. votes sha256 ${vh.hash}. snapshot sha256 ${sh.hash}.` });
+  await enqueueMemo({ kind: 'close', round: round.id, text: `council ${round.id} closed. ${choicesOf(round).map((c) => `${CHOICE_WORD[c]} ${Math.floor(t2[c] || 0)}`).join(' / ')} from ${t.voters} wallets. ${d.winner ? `winner: ${d.winner}${o.dryrun ? ' (test mode, nothing sent)' : o.done ? '' : ' (not carried out)'}` : `nothing happens: ${d.why}`}. votes sha256 ${vh.hash}. snapshot sha256 ${sh.hash}.` });
   return closed;
 }
 
@@ -540,5 +748,7 @@ export async function publicGov() {
 }
 
 export function publicConfig() {
-  return { ...GOV, spendMode: POLICY.mode, sizeBands: AIRDROP.sizeBands, payTiers: AIRDROP.payTiers, minDays: AIRDROP.minDays, fullDays: AIRDROP.fullDays, maxMult: AIRDROP.maxMult };
+  // the lean lock's fee and range are keeper settings, kept off the public feed
+  const { leanFeePct: _f, leanRangeMult: _r, ...pub } = GOV;
+  return { ...pub, spendMode: POLICY.mode, sizeBands: AIRDROP.sizeBands, payTiers: AIRDROP.payTiers, minDays: AIRDROP.minDays, fullDays: AIRDROP.fullDays, maxMult: AIRDROP.maxMult };
 }
