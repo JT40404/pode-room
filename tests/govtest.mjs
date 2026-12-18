@@ -43,6 +43,7 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
 globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const out = String(url).endsWith('/pipeline') ? b.map((c) => ({ result: run(c) })) : { result: run(b) }; return { ok: true, json: async () => out }; };
 
 const S = await import(root + '/api/_solana.js');
+const redis_set_cur = async (r) => run(['SET', 'pode:gov:current', JSON.stringify(r)]);
 const G = await import(root + '/api/_gov.js');
 const A = await import(root + '/api/_airdrop.js');
 const T = await import(root + '/api/_treasury.js');
@@ -312,6 +313,39 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   const res2 = () => { const x = { setHeader() {}, status(c) { x.code = c; return x; }, json(j) { x.out = j; return x; } }; return x; };
   let rr2 = res2(); await govApi({ method: 'POST', headers: { 'x-real-ip': '2.2.2.2' }, body: { step: 'desk', desk: 'leanlock', action: 'verify', fields: { round: 'r43', signature: sigA } } }, rr2);
   assert(rr2.code === 403, 'API: only the keeper can record a lean lock');
+  // adding liquidity to a round that's already voting
+  {
+    const cur = await G.current();
+    if (cur?.status === 'voting') {
+      const before = cur.choices;
+      await redis_set_cur({ ...cur, choices: undefined });
+      G.GOV.lpToOpenRound = true;
+      await G.advance(cur.openedAt + 1000);
+      const after = await G.current();
+      assert(G.choicesOf(after).join() === 'airdrop,burn,lock,lp' && after.lpAddedAt, 'an open round can take liquidity as a new option, on the record');
+      await G.advance(cur.openedAt + 2000);
+      assert(G.choicesOf(await G.current()).filter((x) => x === 'lp').length === 1, 'it\'s only added once');
+      G.GOV.lpToOpenRound = false;
+      await redis_set_cur({ ...(await G.current()), choices: before });
+    }
+  }
+  // keeper reset of a test round: votes cleared, same close time, any holder can vote
+  {
+    const cur = await G.current();
+    if (cur?.status === 'voting') {
+      run(['HSET', `pode:gov:votes:${cur.id}`, 'someWallet', 'burn']);
+      G.GOV.resetVotes = cur.id;
+      await G.advance(cur.openedAt + 3000);
+      const after = await G.current();
+      const t0v = await G.tally(after);
+      assert(t0v.voters === 0 && after.endsAt === cur.endsAt && after.votesResetAt && await G.anyHolder(after), 'reset clears every vote, keeps the closing time, and opens the vote to any holder');
+      run(['HSET', `pode:gov:votes:${cur.id}`, 'someWallet', 'burn']);
+      await G.advance(cur.openedAt + 4000);
+      assert((await G.tally(await G.current())).voters === 1, 'the reset only happens once (new votes after it stay)');
+      G.GOV.resetVotes = '';
+      run(['DEL', `pode:gov:votes:${cur.id}`]);
+    }
+  }
   // liquidity: a new option from round 2
   const lpOut = await G.carryOut({ ...lr, id: 'r45', n: 45 }, 'lp', tNow);
   const lpPlan = (await G.leanLocks()).find((x) => x.round === 'r45');
