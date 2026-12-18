@@ -1,3 +1,5 @@
+// iOS Safari ignores touch-action for pinch on some elements: stop its page-zoom gesture outright
+for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
 // the FAQ is wired up first, before any 3D code loads, so it works even if 3D can't start
 import { Faq } from './faq.js';
 
