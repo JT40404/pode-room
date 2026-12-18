@@ -388,11 +388,32 @@ export class Council {
     if (this.identity.verified) { await this.refresh(); if (this.state.me?.eligible) this.vote(choice); }
   }
 
-  async vote(choice) {
+  /**
+   * the wallet that will sign the vote. after a page reload the sign-in is remembered but the live link
+   * to the wallet app isn't, so reconnect (usually silent) and make sure it's still the same account.
+   */
+  async signer() {
+    let p = this.identity?.provider?.();
+    if (p?.signMessage && p.publicKey && p.publicKey.toString() === this.identity.wallet) return p;
+    const { chooseWallet } = await import('./wallets.js');
+    p = await chooseWallet();
+    if (!p) return null;
+    const r = await p.connect();
+    const w = String((r?.publicKey || p.publicKey) ?? '');
+    if (w !== this.identity.wallet) {
+      this.ui.toast(`your wallet is on ${short(w)}, but you're signed in as ${short(this.identity.wallet)}. switch accounts in your wallet, or hit disconnect and connect again.`);
+      return null;
+    }
+    return p;
+  }
+
+  async vote(choice, retried = false) {
     try {
       const round = this.state?.round;
-      const p = this.identity?.provider?.();
-      if (!round || !p?.signMessage) { this.ui.toast('your wallet needs to sign the vote. phantom, solflare, jupiter or backpack all work.'); return; }
+      if (!round) return;
+      if (!this.identity?.verified) { await this.connectThenVote(choice); return; }
+      const p = await this.signer();
+      if (!p?.signMessage) { if (p) this.ui.toast('this wallet can\'t sign messages. phantom, solflare, jupiter or backpack all work.'); return; }
       // the vote message the wallet signs; the signature goes on-chain with the vote
       const message = `pode council round ${round.n} (${round.id}): I vote ${choice}. wallet ${this.identity.wallet}`;
       this.ui.toast('sign the vote in your wallet (free, nothing is sent)');
@@ -404,8 +425,14 @@ export class Council {
       await this.refresh();
     } catch (e) {
       const m = String(e?.message || e);
+      if (e.needsConnect && !retried) {
+        // the server didn't recognise the sign-in (expired or missing): sign in again, then try the vote once more
+        this.ui.toast('your sign-in expired. sign in again and pode will retry the vote.');
+        await this.identity.connect();
+        if (this.identity.verified) return this.vote(choice, true);
+        return;
+      }
       this.ui.toast(/reject|denied|cancel|declined/i.test(m) ? 'vote not signed. nothing counted.' : m);
-      if (e.needsConnect) this.identity.connect();
     }
   }
 }
