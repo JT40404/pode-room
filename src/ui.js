@@ -58,6 +58,7 @@ export class UI {
   }
 
   hideHint() {
+    if (!this.hint) return;
     this.hint?.classList.add('gone');
   }
 
