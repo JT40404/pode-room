@@ -1,0 +1,223 @@
+const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
+import { createRequire } from 'node:module';
+const req = createRequire(root + '/package.json');
+const { Keypair, PublicKey } = req('@solana/web3.js');
+const { MintLayout, MINT_SIZE, TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } = req('@solana/spl-token');
+const bs58 = req('bs58').default;
+const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+
+const pode = Keypair.generate(); const mint = Keypair.generate().publicKey;
+const env = (mode, extra = {}) => Object.assign(process.env, {
+  PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
+  UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
+  PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
+});
+env('dryrun');
+const store = new Map();
+const hash = (k) => { if (!store.has(k)) store.set(k, new Map()); return store.get(k); };
+const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
+  if (cmd === 'GET') { const v = store.get(a[0]); return v instanceof Map ? null : v ?? null; }
+  if (cmd === 'SET') { if (a.includes('NX') && store.has(a[0])) return null; store.set(a[0], String(a[1])); return 'OK'; }
+  if (cmd === 'DEL') { store.delete(a[0]); return 1; }
+  if (cmd === 'EXISTS') return store.has(a[0]) ? 1 : 0;
+  if (['INCR', 'DECR', 'INCRBY', 'DECRBY'].includes(cmd)) { const d = cmd === 'INCR' ? 1n : cmd === 'DECR' ? -1n : BigInt(a[1]) * (cmd === 'DECRBY' ? -1n : 1n); const v = BigInt(store.get(a[0]) ?? 0) + d; store.set(a[0], v.toString()); return Number(v); }
+  if (cmd === 'EXPIRE') return 1;
+  if (cmd === 'LPUSH') { const l = store.get(a[0]) ?? []; l.unshift(a[1]); store.set(a[0], l); return l.length; }
+  if (cmd === 'LTRIM') { store.set(a[0], (store.get(a[0]) ?? []).slice(a[1], a[2] + 1)); return 'OK'; }
+  if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
+  if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
+  if (cmd === 'HDEL') { const h = hash(a[0]); let n = 0; for (const k of a.slice(1)) n += h.delete(k) ? 1 : 0; return n; }
+  if (cmd === 'HGET') return store.get(a[0])?.get?.(a[1]) ?? null;
+  if (cmd === 'HMGET') return a.slice(1).map((f) => store.get(a[0])?.get?.(f) ?? null);
+  if (cmd === 'HGETALL') return [...(store.get(a[0]) || new Map())].flat();
+  if (cmd === 'HINCRBY') { const h = hash(a[0]); const v = Number(h.get(a[1]) || 0) + Number(a[2]); h.set(a[1], String(v)); return v; }
+  if (cmd === 'RPUSH') { const l = store.get(a[0]) ?? []; l.push(a[1]); store.set(a[0], l); return l.length; }
+  if (cmd === 'LPOP') { const l = store.get(a[0]) ?? []; return l.shift() ?? null; }
+  if (cmd === 'LINDEX') { const l = store.get(a[0]) ?? []; return l[a[1]] ?? null; }
+  throw new Error('cmd ' + cmd); };
+globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const out = String(url).endsWith('/pipeline') ? b.map((c) => ({ result: run(c) })) : { result: run(b) }; return { ok: true, json: async () => out }; };
+
+const S = await import(root + '/api/_solana.js');
+const G = await import(root + '/api/_gov.js');
+const A = await import(root + '/api/_airdrop.js');
+const T = await import(root + '/api/_treasury.js');
+const Sess = await import(root + '/api/_session.js');
+const govApi = (await import(root + '/api/gov.js')).default;
+const c = S.conn();
+const U = 1000000n;
+const mintData = Buffer.alloc(MINT_SIZE);
+MintLayout.encode({ mintAuthorityOption: 0, mintAuthority: PublicKey.default, supply: 10n ** 15n, decimals: 6, isInitialized: true, freezeAuthorityOption: 0, freezeAuthority: PublicKey.default }, mintData);
+let podeTokens = 100_000_000n * U;
+c.getAccountInfo = async (k) => (k.equals(mint) ? { owner: TOKEN_2022_PROGRAM_ID, data: mintData, lamports: 1, executable: false } : null);
+c.getAccountInfoAndContext = async (k) => ({ context: { slot: 1 }, value: await c.getAccountInfo(k) });
+c.getBalance = async () => 1e9;
+c.getTokenAccountBalance = async () => ({ value: { amount: podeTokens.toString(), decimals: 6 } });
+c.getLatestBlockhash = async () => ({ blockhash: '11111111111111111111111111111111', lastValidBlockHeight: 1 });
+
+const KP = { a: Keypair.generate(), b: Keypair.generate(), small: Keypair.generate(), late: Keypair.generate() };
+const W = Object.fromEntries(Object.entries(KP).map(([k, v]) => [k, v.publicKey]));
+const nacl = req('tweetnacl');
+const sign = (who, round, choice) => bs58.encode(nacl.sign.detached(new TextEncoder().encode(G.voteMessage(round, W[who].toBase58(), choice)), KP[who].secretKey));
+const memos = [];
+let memoFail = false;
+G.setMemoWriter(async (text) => { if (memoFail) throw new Error('rpc down'); memos.push(text); return `sig${memos.length}`; });
+const vote = async (who, choice, t) => { const r = await G.current(); return G.castVote(W[who].toBase58(), choice, t, { signature: sign(who, r, choice) }); };
+const pool = PublicKey.findProgramAddressSync([Buffer.from('pool')], PublicKey.default)[0];
+const acct = (owner, raw) => { const d = Buffer.alloc(40); owner.toBuffer().copy(d, 0); d.writeBigUInt64LE(raw, 32); return { pubkey: Keypair.generate().publicKey, account: { data: d } }; };
+let holdersOnChain = [acct(W.a, 5_000_000n * U), acct(W.b, 15_000_000n * U), acct(W.b, 10_000_000n * U), acct(W.small, 500_000n * U), acct(pool, 100_000_000n * U), acct(pode.publicKey, 100_000_000n * U)];
+let gpaArgs = null;
+c.getProgramAccounts = async (prog, cfg) => { gpaArgs = { prog, cfg }; return holdersOnChain; };
+
+// --- snapshot
+const snap = await G.snapshotHolders();
+assert(snap.size === 2 && snap.get(W.a.toBase58()) === 5_000_000n * U && snap.get(W.b.toBase58()) === 25_000_000n * U, 'snapshot: holders >= 1M, multiple token accounts summed per wallet');
+assert(!snap.has(W.small.toBase58()) && !snap.has(pool.toBase58()) && !snap.has(pode.publicKey.toBase58()), 'snapshot: below-minimum, pools/vaults and pode himself are left out');
+assert(gpaArgs.prog.equals(TOKEN_2022_PROGRAM_ID) && gpaArgs.cfg.filters[0].memcmp.bytes === mint.toBase58(), 'snapshot reads only this mint\'s token accounts (token-2022 aware)');
+
+// --- open
+const t0 = Date.UTC(2027, 0, 4, 12);
+let r = await G.advance(t0);
+const round = r.opened;
+assert(round && round.status === 'voting' && round.budget === 2_000_000, 'pode opens a round on his own: budget = 2% of his 100M = 2M');
+assert(round.holders === 2 && round.totalWeight === 30_000_000 && round.endsAt === t0 + 48 * 3600e3, 'round has a 2-holder snapshot (30M weight) and a 48h vote');
+r = await G.advance(t0 + 3600e3);
+assert(r.voting === round.id, 'mid-vote: nothing new opens');
+
+// --- vote
+const v1 = await vote('a', 'burn', t0 + 1);
+const v2 = await vote('b', 'airdrop', t0 + 2);
+const v3 = await vote('small', 'burn', t0 + 3);
+const v4 = await G.castVote(W.a.toBase58(), 'rug', t0 + 4);
+assert(v1.ok && v1.weight === 5_000_000 && v2.ok, 'snapshot holders can vote, weighted by snapshot balance');
+assert(!v3.ok && /wasn't holding/.test(v3.reason), 'a wallet below the minimum at snapshot can\'t vote');
+assert(!v4.ok, 'only airdrop / burn / lock are valid choices');
+// moving tokens after the snapshot: the new wallet still can't vote
+holdersOnChain.push(acct(W.late, 20_000_000n * U));
+const v5 = await vote('late', 'burn', t0 + 5);
+assert(!v5.ok, 'tokens moved into a new wallet after the snapshot add no votes');
+const v6 = await vote('b', 'lock', t0 + 6);
+assert(v6.ok && v6.changed === 'airdrop', 'a holder can change their vote until close');
+// --- the vote is the voter's own: unsigned or someone else's signature is refused
+const cur1 = await G.current();
+const unsigned = await G.castVote(W.a.toBase58(), 'lock', t0 + 7, {});
+const forged = await G.castVote(W.a.toBase58(), 'lock', t0 + 8, { signature: sign('b', cur1, 'lock') });
+assert(!unsigned.ok && unsigned.needsSignature && !forged.ok, 'a vote needs that wallet\'s own signature (unsigned or someone else\'s is refused)');
+const again = await vote('b', 'lock', t0 + 9);
+assert(again.ok && again.same, 'voting the same thing again changes nothing (and writes no extra memo)');
+const t = await G.tally(await G.current());
+assert(t.totals.lock === 25_000_000n * U && t.totals.burn === 5_000_000n * U && t.voters === 2, 'tally sums snapshot weight per choice');
+
+// --- decide rules
+const fakeRound = { totalWeightRaw: (1000n * U).toString(), quorumPct: 5 };
+assert(G.decide({ totals: { airdrop: 10n * U, burn: 10n * U, lock: 0n }, voted: 20n * U }, { ...fakeRound, totalWeightRaw: (100n * U).toString() }).why === 'tie', 'a tie does nothing');
+assert(G.decide({ totals: { airdrop: 40n * U, burn: 0n, lock: 0n }, voted: 40n * U }, fakeRound).why === 'no quorum', 'below 5% turnout does nothing');
+assert(G.decide({ totals: { airdrop: 60n * U, burn: 0n, lock: 0n }, voted: 60n * U }, fakeRound).winner === 'airdrop', 'with quorum the heaviest choice wins');
+
+// --- vote closes late? no: castVote after end is refused
+const late = await vote('a', 'lock', round.endsAt + 1);
+assert(!late.ok, 'votes after the deadline are refused');
+
+// --- on-chain: open memo + one memo per vote, with the voter's signature
+let f = await G.flushMemos(20);
+assert(f.written === 4 && /council r1 open\. 2000000 PODE on the table\. 2 wallets can vote, weight 30000000\. snapshot sha256 [0-9a-f]{64}/.test(memos[0]), 'pode signs an on-chain memo when the round opens (budget, voters, snapshot fingerprint)');
+const vmemo = memos.find((m) => m.includes(W.b.toBase58()) && m.includes('changed airdrop -> lock'));
+assert(vmemo && vmemo.includes(sign('b', cur1, 'lock')) && memos.filter((m) => m.includes('vote:')).length === 3, 'every vote (and vote change) goes on-chain with the voter\'s own signature');
+const me = await G.myVote(W.b.toBase58());
+assert(me.memo && me.memo.startsWith('sig'), 'the voter can find their vote\'s transaction');
+// a failed memo is retried, not lost
+memoFail = true;
+await vote('a', 'lock', t0 + 10);
+f = await G.flushMemos(20);
+assert(f.written === 0 && (store.get('pode:gov:memoq') || []).length === 1, 'if solana is down the memo stays queued');
+memoFail = false;
+f = await G.flushMemos(20);
+assert(f.written === 1 && memos.at(-1).includes(`${W.a.toBase58()} changed burn -> lock`), '...and is written on the next try');
+
+// --- close: lock wins (dryrun)
+r = await G.advance(round.endsAt + 1000);
+const closed = r.closed;
+assert(closed?.result?.winner === 'lock' && closed.result.outcome.done && closed.result.outcome.dryrun, 'at the deadline the vote closes and the winner (lock) is carried out (dry run)');
+assert(closed.result.outcome.amount === 2_000_000 && closed.result.outcome.escrow && closed.result.outcome.unlockAt === round.endsAt + 1000 + 90 * 86400e3, 'lock: the 2M budget, a Jupiter Lock escrow, unlocking in 90 days');
+await G.flushMemos(20);
+const closeMemo = memos.at(-1);
+assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
+// anyone can recompute the fingerprints from the public record
+const rec = await G.roundRecord('r1');
+const crypto = await import('node:crypto');
+const shaOf = (lines) => crypto.createHash('sha256').update(lines.join('\n')).digest('hex');
+const snapH = shaOf(rec.snapshot.map((x) => `${x.wallet}:${x.rawWeight}`));
+const votesH = shaOf(rec.votes.map((x) => `${x.wallet}:${x.choice}:${x.voterSignature}`));
+assert(closeMemo.includes(`votes sha256 ${votesH}`) && closeMemo.includes(`snapshot sha256 ${snapH}`) && memos[0].includes(snapH), 'the published record recomputes to exactly the fingerprints on-chain');
+const verified = rec.votes.every((v) => nacl.sign.detached.verify(new TextEncoder().encode(G.voteMessage({ n: 1, id: 'r1' }, v.wallet, v.choice)), bs58.decode(v.voterSignature), new PublicKey(v.wallet).toBytes()));
+assert(verified && rec.memos.open && rec.memos.close, 'every vote in the record verifies against its wallet; open/close memo signatures are listed');
+const led = await T.ledger(5);
+assert(led.some((e) => e.type === 'lock' && e.dryrun && e.amount === 2_000_000) && led.some((e) => e.type === 'gov_result' && e.winner === 'lock'), 'ledger records the result and the (dry-run) lock');
+
+// --- lock instruction shape: pode -> escrow, recipient pode, no cancel / no redirect
+const LOCK = req('@meteora-ag/met-lock-sdk');
+const lc = new LOCK.LockClient(c, 'confirmed');
+const base = Keypair.generate();
+const tx = await lc.createVestingEscrowV2({ base: base.publicKey, sender: pode.publicKey, isSenderMultiSig: false, payer: pode.publicKey, tokenMint: mint, vestingStartTime: new (req('bn.js'))(2e9), cliffTime: new (req('bn.js'))(2e9), frequency: new (req('bn.js'))(1), cliffUnlockAmount: new (req('bn.js'))(5), amountPerPeriod: new (req('bn.js'))(0), numberOfPeriod: new (req('bn.js'))(0), recipient: pode.publicKey, updateRecipientMode: 0, cancelMode: 0, tokenProgram: TOKEN_2022_PROGRAM_ID });
+const lockIx = tx.instructions.find((i) => i.programId.equals(LOCK.LOCK_PROGRAM_ID));
+assert(lockIx && lockIx.keys.some((k) => k.pubkey.equals(base.publicKey) && k.isSigner), 'lock tx goes to the Jupiter Lock program and needs the one-time escrow key to sign');
+
+// --- next round only after 7 days
+r = await G.advance(round.endsAt + 2000);
+assert(r.next === t0 + 7 * 86400e3, 'next round waits until 7 days after the last one opened');
+
+// --- round 2: burn wins
+podeTokens = 50_000_000n * U;
+r = await G.advance(t0 + 7 * 86400e3);
+const r2 = r.opened;
+assert(r2 && r2.budget === 1_000_000 && r2.holders === 3, 'round 2 opens on schedule: 2% of 50M = 1M; new holder now in the snapshot');
+await vote('late', 'burn');
+r = await G.advance(r2.endsAt);
+assert(r.closed.result.winner === 'burn' && r.closed.result.outcome.type === 'burn' && r.closed.result.outcome.amount === 1_000_000, 'burn wins -> pode burns the round budget (dry run)');
+
+// --- round 3: airdrop wins -> airdrop round opens for 7 days
+r = await G.advance(t0 + 14 * 86400e3);
+const r3 = r.opened;
+await vote('b', 'airdrop');
+r = await G.advance(r3.endsAt);
+const ad = await A.getRound();
+assert(r.closed.result.winner === 'airdrop' && ad?.id === `council-${r3.n}` && ad.budget === 1_000_000 && ad.end === r3.endsAt + 7 * 86400e3, 'airdrop wins -> an airdrop round with that budget opens for 7 days of claims');
+
+// --- round 4: nobody votes -> nothing happens
+r = await G.advance(t0 + 21 * 86400e3);
+r = await G.advance(r.opened.endsAt);
+assert(r.closed.result.winner === null && r.closed.result.why === 'no quorum' && !r.closed.result.outcome.done, 'nobody votes -> no quorum, tokens stay put');
+
+// --- the wallet is the hard cap
+podeTokens = 300_000n * U;
+const capped = await G.carryOut({ n: 99, budgetRaw: (1_000_000n * U).toString(), lockDays: 90, claimDays: 7 }, 'burn');
+assert(capped.amount === 300_000, 'never spends more than the wallet holds, whatever the round budget says');
+
+// --- spending switched off -> result recorded, nothing sent
+T.POLICY.mode = 'off';
+const offOut = await G.carryOut({ n: 100, budgetRaw: '1', lockDays: 90, claimDays: 7 }, 'burn');
+assert(!offOut.done && /switched off/.test(offOut.why), 'with spending off, a winning vote sends nothing');
+T.POLICY.mode = 'dryrun';
+
+// --- one caller at a time
+store.set('pode:gov:busy', '1');
+r = await G.advance(t0 + 99 * 86400e3);
+assert(r.busy, 'a second simultaneous call does nothing (no double burns/locks)');
+store.delete('pode:gov:busy');
+
+// --- API: voting needs a connected wallet
+const res = () => { const x = { setHeader() {}, status(c) { x.code = c; return x; }, json(j) { x.out = j; return x; } }; return x; };
+let rr = res(); await govApi({ method: 'POST', headers: { 'x-forwarded-for': '1.1.1.1' }, body: { step: 'vote', choice: 'burn' } }, rr);
+assert(rr.code === 401 && rr.out.needsConnect, 'API: voting without a connected wallet is refused');
+r = await G.advance(t0 + 28 * 86400e3);
+const cur5 = await G.current();
+rr = res(); await govApi({ method: 'POST', headers: { 'x-forwarded-for': '1.1.1.1', 'x-pode-session': Sess.makeSession({ w: W.a.toBase58() }) }, body: { step: 'vote', choice: 'lock', signature: sign('a', cur5, 'lock') } }, rr);
+assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connected holder can vote');
+
+// --- airdrop sizing: holding-amount bands on the lowest balance
+process.env.AIRDROP_MODE = 'tiers';
+const A2 = await import(root + '/api/_airdrop.js?tiers');
+const sz = (minBal) => A2.computeAmount(minBal, 60, 0, 0.0001, 60000);
+const one = sz(2_000_000), mid = sz(6_000_000), big = sz(25_000_000);
+assert(one.band.mult === 1 && mid.band.mult === 1.5 && big.band.mult === 2, 'size bands: 1M+ = 1x, 5M+ = 1.5x, 20M+ = 2x');
+assert(mid.usd === one.usd * 1.5 && big.usd === one.usd * 2, 'band multiplies the market-cap tier $ (x hold-time boost)');

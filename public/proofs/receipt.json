@@ -1,0 +1,18 @@
+{
+  "file": "PodeCouncil.lean",
+  "sha256": "1518b4fbafc36d361becbd5bc8665b7da140c8819271eba7c0722770ab31f01c",
+  "lean": "leanprover/lean4:v4.36.0 (core only, no extra libraries)",
+  "checked": "2026-12-18",
+  "result": "all theorems accepted (exit 0, no errors)",
+  "axioms": {
+    "below_quorum_nothing_happens": ["propext"],
+    "winner_is_strictly_heaviest": [],
+    "tie_at_top_nothing_happens": ["propext", "Quot.sound"],
+    "voted_is_sum_of_voter_weights": ["propext", "Quot.sound"],
+    "not_in_snapshot_changes_nothing": ["propext"],
+    "budget_at_most_a_quarter": ["propext", "Quot.sound"],
+    "airdrop_never_exceeds_budget": ["propext", "Quot.sound"]
+  },
+  "scope": "proves properties of a model of pode's council rules. the server's JavaScript is tested against the same model on 50,000 random cases per rule. not covered: the server, database, network, signatures, or the solana programs pode calls.",
+  "check_it_yourself": "install lean (elan), then: lean PodeCouncil.lean"
+}

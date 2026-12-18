@@ -1,0 +1,31 @@
+// Shared world counters (beans eaten, pokes, visits) across every visitor.
+// Needs Upstash Redis / Vercel KV env vars; without them it reports enabled:false
+// and the room simply hides the counter.
+import { hasRedis, pipeline, rateLimit, clientIp, readJson } from './_lib.js';
+
+const EVENTS = ['bean', 'poke', 'visit'];
+
+const STATS = [...EVENTS, 'onchain_feed']; // onchain_feed is only counted by verified feeds
+
+async function readStats() {
+  const vals = await pipeline(STATS.map((e) => ['GET', `pode:stat:${e}`]));
+  return Object.fromEntries(STATS.map((e, i) => [e, Number(vals[i] || 0)]));
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!hasRedis) return res.status(200).json({ enabled: false });
+  try {
+    if (req.method === 'GET') return res.status(200).json({ enabled: true, stats: await readStats() });
+    if (req.method !== 'POST') return res.status(405).json({ error: 'GET or POST' });
+
+    const { event } = readJson(req);
+    if (!EVENTS.includes(event)) return res.status(400).json({ error: 'unknown event' });
+    const ok = await rateLimit('world', clientIp(req), 40);
+    if (ok) await pipeline([['INCR', `pode:stat:${event}`]]);
+    return res.status(200).json({ enabled: true, stats: await readStats() });
+  } catch (err) {
+    console.error(err);
+    return res.status(200).json({ enabled: false });
+  }
+}

@@ -1,0 +1,14 @@
+const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
+process.env.ANTHROPIC_API_KEY = 'test';
+let captured;
+globalThis.fetch = async (url, opts) => { captured = JSON.parse(opts.body); return { ok: true, json: async () => ({ content: [{ type: 'text', text: 'sure! {"say":"don\'t ask where the beans came from.","action":"confused","emotion":"confused"}' }] }) }; };
+const { default: pode } = await import(root + '/api/pode.js');
+const mk = (body) => ({ method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' }, body });
+const res = () => { const r = { code: 0, headers: {}, setHeader(k, v) { r.headers[k] = v; }, status(c) { r.code = c; return r; }, json(j) { r.out = j; return r; } }; return r; };
+let r = res(); await pode(mk({ mode: 'chat', message: 'where are the beans from?', history: [{ role: 'pode', text: 'hi' }, { role: 'user', text: 'yo' }, { role: 'pode', text: 'hey ♪' }], state: { activity: 'eat_bean', energy: 50, hunger: 80, beansOnFloor: 4, localHour: 22 } }), r);
+const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+assert(r.code === 200 && /beans/.test(r.out.say) && r.out.action === 'confused', 'chat: pode answers in character with a valid action');
+assert(JSON.stringify(captured.messages).includes('where are the beans from?'), 'chat: the visitor\'s message reaches the model');
+r = res(); await pode(mk({ mode: 'think', state: {} }), r); assert(r.code === 200 && r.out.say, 'think: pode has a thought');
+for (let i = 0; i < 9; i++) { r = res(); await pode(mk({ mode: 'chat', message: 'hi' }), r); } assert(r.code === 429, 'chat spam gets rate limited');
+const { default: world } = await import(root + '/api/world.js'); r = res(); await world({ method: 'GET', headers: {} }, r); assert(r.out && typeof r.out === 'object', 'world endpoint answers');

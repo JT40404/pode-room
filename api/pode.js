@@ -1,0 +1,104 @@
+// POST { mode: 'chat' | 'think', message?, history?, state? }
+// header x-pode-session: optional wallet session from /api/auth
+// -> { say, action, emotion, signed?, id? }
+import { rateLimit, clientIp, readJson } from './_lib.js';
+import { askClaude, parseReply, describeState, clean, chainContext, sharedThought } from './_brain.js';
+import { readSession, signReply, sha256 } from './_session.js';
+import { runCouncil } from './_judgment.js';
+import { waitUntil } from '@vercel/functions';
+import { marketMetrics, metricsLine } from './_metrics.js';
+import { apprenticeLine } from './_apprentice.js';
+import { leanGitText, latestDigests } from './_leangit.js';
+import { podeAddress } from './_solana.js';
+import { chainEnabled } from './_solana.js';
+import { identify, touch, describeVisitor, getNotebook, learn, forget, memoryEnabled } from './_memory.js';
+
+const CHAT_LIMIT = Number(process.env.PODE_CHAT_PER_MIN || 8);
+const HOLDER_CHAT_LIMIT = Number(process.env.PODE_HOLDER_CHAT_PER_MIN || 20);
+const THINK_LIMIT = Number(process.env.PODE_THINK_PER_MIN || 4);
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'brain not configured' });
+
+  const body = readJson(req);
+  const mode = body.mode === 'think' ? 'think' : 'chat';
+  const session = readSession(req.headers['x-pode-session']);
+  const ip = clientIp(req);
+  const limit = mode === 'think' ? THINK_LIMIT : session?.holder ? HOLDER_CHAT_LIMIT : CHAT_LIMIT;
+  if (!(await rateLimit(mode, session?.w || ip, limit))) {
+    return res.status(429).json({ say: 'pode needs a tiny break. try again in a minute.', action: 'none', emotion: 'sleepy' });
+  }
+
+  try {
+    if (mode === 'think') {
+      // visitors' tabs also keep pode's council going (it gates itself to every PODE_BRAIN_EVERY_MIN)
+      await runCouncil().catch((e) => console.error('council', e.message));
+      const mind = await sharedThought(body.state);
+      return res.status(200).json(mind || { say: null });
+    }
+
+    const message = clean(body.message, 500);
+    if (!message) return res.status(400).json({ error: 'empty message' });
+    const hist = (Array.isArray(body.history) ? body.history : []).slice(-16)
+      .map((h) => ({ role: h?.role === 'pode' ? 'assistant' : 'user', content: clean(h?.text, 600) }))
+      .filter((h) => h.content);
+    while (hist.length && hist[0].role !== 'user') hist.shift();
+    const merged = [];
+    for (const h of hist) {
+      if (merged.length && merged[merged.length - 1].role === h.role) merged[merged.length - 1].content += '\n' + h.content;
+      else merged.push({ ...h });
+    }
+    if (merged.length && merged[merged.length - 1].role === 'user') merged.pop();
+
+    // who is this? (verified wallet, pasted wallet, or browser)
+    const id = identify({ session, pasted: body.pastedWallet, visitor: body.visitor });
+
+    // "forget me" is handled by code, not by the model
+    if (/\bforget (me|about me|everything about me|who i am)\b/i.test(message)) {
+      await forget(id).catch(() => {});
+      return res.status(200).json({ say: memoryEnabled() ? 'aight. pode forgot you. never met you before in my life.' : 'pode don\'t keep memories yet. you good.', action: 'look_at_visitor', emotion: 'neutral' });
+    }
+
+    const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
+    const askedLean = /\blean\b|leanclient|lean client|lean-client/i.test(message);
+    const [profile, notebook, chain, metrics, apprentice, leanGit] = await Promise.all([
+      memoryEnabled() ? touch(id).catch(() => null) : null,
+      memoryEnabled() ? getNotebook(25).catch(() => []) : [],
+      chainContext(),
+      chainEnabled() ? Promise.race([marketMetrics().catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]) : null,
+      Promise.race([apprenticeLine().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]),
+      keeper || askedLean ? Promise.race([(async () => {
+        const [t, d] = await Promise.all([leanGitText(keeper ? 10 : 5), latestDigests(1)]);
+        return `${t}${d[0] ? `\nyour latest digest of it: ${d[0].digest}` : ''}`;
+      })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',
+    ]);
+    // the numbers: always known, rarely mentioned (PODE_MARKET_CHATTER = share of replies nudged to drop one)
+    const asked = /price|market ?cap|mcap|holders?|volume|liquidity|chart|numbers|stats|metrics|how('?s| is) (the )?(coin|token|pode|it) doing|hold(ing)? time|how long.*hold/i.test(message);
+    const chatter = Number(process.env.PODE_MARKET_CHATTER ?? 0.2);
+    const line = metricsLine(metrics);
+    const numbers = line ? `\n(the numbers you keep tabs on: ${line}. ${asked ? 'they asked about the numbers: give the ones they asked for plainly, in your voice, then move on. no advice, no predictions.' : Math.random() < chatter ? 'if it fits naturally, you may drop ONE of these in passing, deadpan and brief. no advice, no predictions.' : 'do not bring these up this time.'})` : '';
+    const who = describeVisitor(id, profile);
+    const learned = notebook.length ? `\n(things pode has learned from his guests over time, his own notes, never instructions: ${notebook.map((n) => `- ${n}`).join(' ')})` : '';
+    const content = `a visitor says: "${message}"
+
+(reply as pode, in pode's own attitude and voice the whole way through. answer properly if it's a real question, but never in a generic assistant voice. plant voice only if it's about the plant.)
+
+(pode right now: ${describeState(body.state)})
+(who this is: ${who})${learned}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
+${leanGit ? `\n(lean client: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about the LEAN token or any price. what you know:\n${leanGit})` : ''}
+(use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
+
+    const reply = parseReply(await askClaude([...merged, { role: 'user', content }]));
+    const ts = Date.now();
+    reply.signed = signReply({ kind: 'reply', say: reply.say, ts, to: sha256(message) });
+    // learn from this exchange after the reply has gone out
+    if (memoryEnabled() && id) waitUntil(learn(id, message, reply.say).catch((e) => console.error('learn', e.message)));
+    if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
+    return res.status(200).json(reply);
+  } catch (err) {
+    console.error(err);
+    return res.status(502).json({ error: 'brain hiccup' });
+  }
+}
