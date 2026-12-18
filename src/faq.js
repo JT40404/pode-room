@@ -177,6 +177,12 @@ function sections(g, launch, chain) {
     'don\'t touch the plant. it was also born in these conditions. it understands the light.',
   ] });
 
+  if (chain?.dev?.wallet) out.push({ q: 'which wallet is the dev\'s?', a: [
+    `the dev (GIGA_JT) works from ${chain.dev.wallet}. it's listed here so anyone can watch what it does on solscan.`,
+    chain.dev.pools?.length ? `liquidity pools the dev opened from it on Lean AMM: ${chain.dev.pools.map((p) => p.pool).join(', ')}. they show in the "pode on solana" panel with what's in them.` : 'any liquidity pools the dev opens from it on Lean AMM show up in the "pode on solana" panel, with what\'s in them.',
+    'it\'s separate from pode\'s own wallet. pode\'s wallet runs the council and the airdrops; the dev\'s wallet is the dev\'s.',
+  ] });
+
   out.push({ q: 'what\'s on pode\'s laptop?', a: [
     'click the laptop (or ask pode to inspect an address) and he opens a help desk ticket with three options:',
     [

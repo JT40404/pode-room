@@ -107,6 +107,24 @@ export class UI {
 
   renderChain(s) {
     const n = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: d });
+    const dev = s.dev;
+    const dr = $('#dev-row');
+    if (dr && dev?.wallet) {
+      dr.hidden = false;
+      const a = document.createElement('a');
+      a.href = `https://solscan.io/account/${dev.wallet}`; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = `${dev.wallet.slice(0, 4)}…${dev.wallet.slice(-4)}`;
+      const parts = [document.createTextNode('dev wallet '), a];
+      if (dev.token != null) parts.push(document.createTextNode(` · ${n(dev.token)} ${s.symbol}${dev.sol != null ? ` · ${n(dev.sol, 3)} SOL` : ''}`));
+      for (const p of dev.pools || []) {
+        const pl = document.createElement('a');
+        pl.href = `https://solscan.io/account/${p.pool}`; pl.target = '_blank'; pl.rel = 'noopener';
+        pl.textContent = `lean pool ${p.pool.slice(0, 4)}…${p.pool.slice(-4)}`;
+        parts.push(document.createTextNode(' · '), pl);
+        if (p.podeReserve != null) parts.push(document.createTextNode(` (${n(p.podeReserve)} ${s.symbol}${p.otherReserve != null ? ` + ${n(p.otherReserve, 3)} ${p.otherToken}` : ''})`));
+      }
+      dr.replaceChildren(...parts);
+    }
     $('#chain-bal').textContent = `${n(s.balances.sol, 3)} SOL · ${n(s.balances.token)} ${s.symbol}`;
     $('#chain-act').textContent = s.activity ? `pond: ${s.activity.level} (${s.activity.txLast10m} tx / 10 min)` : 'pond: ?';
     const dl = $('#diary-last');
