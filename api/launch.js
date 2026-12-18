@@ -14,6 +14,7 @@ import {
 
 const isPreview = process.env.VERCEL_ENV === 'preview';
 const pk = (v) => { try { return new PublicKey(String(v)); } catch { return null; } };
+const SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 // preview deployments only: pick a real PODE holder so a dry run can be tested without anyone's wallet
 async function probeWallet() {
@@ -84,6 +85,7 @@ export default async function handler(req, res) {
 
     if (b.step === 'status') {
       if (!(await rateLimit('launch-status', ip, 120, 600))) return res.status(429).json({ error: 'slow down a little.' });
+      if (!SIG_RE.test(String(b.signature || ''))) return res.status(400).json({ error: 'bad signature' });
       const st = await connection().getSignatureStatus(String(b.signature || ''), { searchTransactionHistory: true });
       const s = st.value;
       return res.status(200).json({ err: s?.err ? JSON.stringify(s.err) : null, confirmed: !!s && !s.err && ['confirmed', 'finalized'].includes(s.confirmationStatus) });
@@ -114,15 +116,16 @@ export default async function handler(req, res) {
     }
 
     if (b.step === 'done') {
+      if (!(await rateLimit('launch-done', ip, 30, 600))) return res.status(429).json({ error: 'slow down a little.' });
       const mint = pk(b.mint);
-      if (!mint || !FEE_MODES.includes(b.feeMode)) return res.status(400).json({ error: 'bad request' });
+      if (!mint || !FEE_MODES.includes(b.feeMode) || !SIG_RE.test(String(b.signature || ''))) return res.status(400).json({ error: 'bad request' });
       const st = await connection().getSignatureStatus(String(b.signature || ''), { searchTransactionHistory: true });
       const s = st.value;
       if (s?.err) return res.status(200).json({ ok: false, failed: true, error: 'the launch transaction failed on chain. nothing was created.' });
       if (!s || !['confirmed', 'finalized'].includes(s.confirmationStatus)) return res.status(202).json({ ok: false, pending: true });
       const v = await verifyLaunch({ mint, feeMode: b.feeMode, launcher: String(b.wallet || '') });
       if (!v.ok) return res.status(200).json({ ok: false, error: `launched, but the check failed: ${v.why}` });
-      const rec = { mint: mint.toBase58(), name: String(b.name || '').slice(0, 32), symbol: String(b.symbol || '').slice(0, 10), feeMode: b.feeMode, at: Date.now() };
+      const rec = { mint: mint.toBase58(), name: String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 32), symbol: String(b.symbol || '').replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 10), feeMode: b.feeMode, at: Date.now() };
       if (hasRedis) {
         const fresh = await redis(['SET', `pode:launched:${rec.mint}`, '1', 'NX', 'EX', 86400 * 30]);
         if (fresh === 'OK') await pipeline([['LPUSH', 'pode:launches', JSON.stringify(rec)], ['LTRIM', 'pode:launches', 0, 199]]);

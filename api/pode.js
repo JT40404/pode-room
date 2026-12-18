@@ -28,7 +28,9 @@ export default async function handler(req, res) {
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);
   const limit = mode === 'think' ? THINK_LIMIT : session?.holder ? HOLDER_CHAT_LIMIT : CHAT_LIMIT;
-  if (!(await rateLimit(mode, session?.w || ip, limit))) {
+  // per wallet when signed in, and always per ip too, so a pile of fresh wallets from one place can't multiply the limit
+  const ipCap = Number(process.env.PODE_CHAT_IP_PER_MIN || Math.max(limit, HOLDER_CHAT_LIMIT) * 2);
+  if (!(await rateLimit(mode, session?.w || ip, limit)) || (session?.w && !(await rateLimit(`${mode}-ip`, ip, ipCap)))) {
     return res.status(429).json({ say: 'pode needs a tiny break. try again in a minute.', action: 'none', emotion: 'sleepy' });
   }
 

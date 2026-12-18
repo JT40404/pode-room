@@ -30,6 +30,8 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
   if (cmd === 'RENAME') { if (!store.has(a[0])) throw new Error('no such key'); store.set(a[1], store.get(a[0])); store.delete(a[0]); return 'OK'; }
   if (cmd === 'LTRIM') { store.set(a[0], (store.get(a[0]) ?? []).slice(a[1], a[2] + 1)); return 'OK'; }
   if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
+  if (cmd === 'HKEYS') return [...hash(a[0]).keys()];
+  if (cmd === 'HLEN') return hash(a[0]).size;
   if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
   if (cmd === 'HDEL') { const h = hash(a[0]); let n = 0; for (const k of a.slice(1)) n += h.delete(k) ? 1 : 0; return n; }
   if (cmd === 'HSETNX') { const h = hash(a[0]); if (h.has(a[1])) return 0; h.set(a[1], String(a[2])); return 1; }
@@ -256,6 +258,31 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   assert(t.voters === 2 && t.totals.burn === 500_000n * U, 'the tally counts the open-door vote at its fixed weight');
   const rec = await G.roundRecord(cur.id);
   assert(rec.lateWeights.length === 1 && rec.lateWeights[0].rawWeight === String(500_000n * U) && rec.snapshot.every((x) => x.wallet !== W.small.toBase58()), 'the record lists open-door weights separately; the snapshot is untouched');
+  // moving PODE to a second wallet mid-round doesn't let it vote twice: at close each voter counts
+  // for the smaller of their fixed weight and what they hold right then
+  {
+    const twin = Keypair.generate().publicKey.toBase58();
+    balances[twin] = 0n;
+    const before = await G.tally(cur);
+    // small (500k fixed) "sends" everything to twin, who votes with it too
+    balances[twin] = 90_000_000n * U; balances[W.small.toBase58()] = 0n;
+    store.get(`pode:gov:late:${cur.id}`).set(twin, String(90_000_000n * U));
+    const vv = store.get(`pode:gov:votes:${cur.id}`); vv.set(twin, 'burn');
+    const live = await G.tally(cur);
+    assert(live.totals.burn === before.totals.burn + 90_000_000n * U, 'while voting, the live tally still shows fixed weights');
+    let threw = false;
+    try { await G.closeWeights(cur, { balance: async () => { throw new Error('rpc down'); } }); } catch { threw = true; }
+    assert(threw && !(await G.tally(cur)).balanceChecked, 'if balances can\'t be read, closing waits instead of guessing');
+    const cw = await G.closeWeights(cur, { balance: async (w) => balances[w] ?? 0n });
+    const fin = await G.tally(cur);
+    assert(cw.done && fin.totals.burn === before.totals.burn - 500_000n * U + 90_000_000n * U, 'at close the emptied wallet counts 0 and the tokens count once, in the wallet holding them');
+    const snapW = [...(store.get(`pode:gov:snap:${cur.id}`) || new Map()).keys()][0];
+    if (snapW) assert(BigInt((await G.roundRecord(cur.id)).closeWeights.find((x) => x.wallet === snapW)?.rawWeight ?? 0) <= BigInt(store.get(`pode:gov:snap:${cur.id}`).get(snapW)), 'snapshot voters are capped by their balance at close too');
+    assert((await G.roundRecord(cur.id)).closeWeights.length === vv.size, 'the public record lists every voter\'s weight at close');
+    // undo for the rest of the test
+    vv.delete(twin); store.get(`pode:gov:late:${cur.id}`).delete(twin); store.delete(`pode:gov:final:${cur.id}`); store.delete(`pode:gov:final:${cur.id}:done`);
+    balances[W.small.toBase58()] = 90_000_000n * U;
+  }
   const off = await G.setAnyHolder(false);
   balances[W.empty.toBase58()] = 3_000_000n * U;
   v = await vote('empty', 'burn', t0 + 28 * 86400e3 + 50);

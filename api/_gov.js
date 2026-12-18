@@ -221,6 +221,9 @@ export async function history(n = 10) {
  */
 const ANY = (id) => `pode:gov:anyholder:${id}`;
 const LATE = (id) => `pode:gov:late:${id}`;
+// open-door rounds: what each voter finally counts for, checked against their balance at close
+const FINAL = (id) => `pode:gov:final:${id}`;
+const FINAL_DONE = (id) => `pode:gov:final:${id}:done`;
 const ANY_SEEDED = 'pode:gov:anyholder:seeded';
 
 export async function anyHolder(round) {
@@ -250,7 +253,7 @@ export async function resetVotes(round, now = Date.now()) {
   if ((await redis(['SET', `pode:gov:reset:${round.id}`, String(now), 'NX'])) !== 'OK') return { reset: false, why: 'already reset' };
   await pipeline([
     ['DEL', K.votes(round.id)], ['DEL', `pode:gov:vsig:${round.id}`], ['DEL', `pode:gov:venv:${round.id}`],
-    ['DEL', `pode:gov:changes:${round.id}`], ['DEL', LATE(round.id)], ['DEL', `pode:gov:vmemo:${round.id}`],
+    ['DEL', `pode:gov:changes:${round.id}`], ['DEL', LATE(round.id)], ['DEL', FINAL(round.id)], ['DEL', FINAL_DONE(round.id)], ['DEL', `pode:gov:vmemo:${round.id}`],
     ['SET', ANY_SEEDED, '1'], ['SET', ANY(round.id), '1'],
   ]);
   const next = { ...round, votesResetAt: now };
@@ -266,7 +269,42 @@ export async function liveBalanceRaw(wallet, { connection = conn() } = {}) {
   return (r?.value || []).reduce((a, x) => a + BigInt(x.account?.data?.parsed?.info?.tokenAmount?.amount || 0), 0n);
 }
 
-/** sum of snapshot weight per choice (plus fixed late weights in an open-door round) */
+/**
+ * Open-door rounds only. Weights are fixed when someone votes, so PODE moved to another wallet
+ * mid-round could vote twice. At close every voter counts for the smaller of their fixed weight and
+ * what they hold right then: a token can only be in one wallet at that moment, so it counts once.
+ * Works in chunks and remembers progress, so a big round finishes over a few runs. Throws if it
+ * runs out of time or can't read a balance: the round then simply closes on the next run.
+ */
+export async function closeWeights(round, { balance = liveBalanceRaw, budgetMs = 40_000 } = {}) {
+  if (await redis(['GET', FINAL_DONE(round.id)])) return { done: true };
+  const lateN = Number(await redis(['HLEN', LATE(round.id)])) || 0;
+  if (!lateN && !(await anyHolder(round))) return { skipped: true };
+  const votes = (await redis(['HKEYS', K.votes(round.id)])) || [];
+  const started = Date.now();
+  let checked = 0;
+  for (let i = 0; i < votes.length; i += 5) {
+    if (Date.now() - started > budgetMs) throw new Error(`close check: ${i}/${votes.length} voters checked, continuing next run`);
+    const chunk = votes.slice(i, i + 5);
+    const have = await redis(['HMGET', FINAL(round.id), ...chunk]);
+    const todo = chunk.filter((_, j) => have?.[j] == null);
+    if (!todo.length) continue;
+    const [snaps, lates] = await Promise.all([redis(['HMGET', K.snap(round.id), ...todo]), redis(['HMGET', LATE(round.id), ...todo])]);
+    const lives = await Promise.all(todo.map((w) => balance(w)));
+    const set = [];
+    todo.forEach((w, j) => {
+      const fixed = BigInt(snaps?.[j] || lates?.[j] || 0);
+      const live = BigInt(lives[j] ?? 0);
+      set.push(w, (fixed < live ? fixed : live).toString());
+    });
+    await pipeline([['HSET', FINAL(round.id), ...set], ['EXPIRE', FINAL(round.id), 86400 * 400]]);
+    checked += todo.length;
+  }
+  await redis(['SET', FINAL_DONE(round.id), '1', 'EX', 86400 * 400]);
+  return { done: true, checked };
+}
+
+/** sum of snapshot weight per choice (plus fixed late weights in an open-door round; balance-checked weights once it closes) */
 export async function tally(round) {
   const votes = (await redis(['HGETALL', K.votes(round.id)])) || [];
   const pairs = [];
@@ -278,6 +316,10 @@ export async function tally(round) {
     if (weights.some((x) => !x)) {
       const late = await redis(['HMGET', LATE(round.id), ...pairs.map(([w]) => w)]);
       weights.forEach((x, i) => { if (!x && late?.[i]) weights[i] = late[i]; });
+    }
+    if (await redis(['GET', FINAL_DONE(round.id)])) {
+      const fin = await redis(['HMGET', FINAL(round.id), ...pairs.map(([w]) => w)]);
+      fin.forEach((x, i) => { weights[i] = x || null; });
     }
     pairs.forEach(([, choice], i) => {
       if (!CHOICES.includes(choice) || !weights[i]) return;
@@ -687,6 +729,8 @@ const MK = {
 /** a feed came in: remember who fed and how much, for bean back */
 export async function recordFeed(feed) {
   if (!hasRedis || !feed?.from) return;
+  // only fresh feeds count: an old transaction submitted late can't be counted into this round
+  if (feed.ts && Date.now() - Number(feed.ts) > 3 * 86400e3) return;
   const raw = feed.amountRaw ? String(feed.amountRaw) : String(Math.round(Number(feed.amount || 0) * (feed.kind === 'sol' ? 1e9 : 1)));
   await redis(['HINCRBY', feed.kind === 'sol' ? MK.fedSol : MK.fedTok, feed.from, raw]);
 }
@@ -919,6 +963,7 @@ export async function carryOut(round, winner, now = Date.now()) {
 
 export async function closeRound(round, now = Date.now()) {
   // bean back counts feeds since the last close: this round's ledger is frozen under its id
+  const check = await closeWeights(round);
   for (const k of [MK.fedTok, MK.fedSol]) { if (await redis(['EXISTS', k])) await redis(['RENAME', k, `${k}:${round.id}`]); }
   const t = await tally(round);
   const d = decide(t, round);
@@ -927,6 +972,7 @@ export async function closeRound(round, now = Date.now()) {
     winner: d.winner, why: d.why || null,
     totals: Object.fromEntries(Object.entries(t.totals).map(([k, v]) => [k, toUi(v, decimals)])),
     counts: t.counts, voters: t.voters, voted: toUi(t.voted, decimals),
+    ...(check.done && !check.skipped ? { balanceChecked: true } : {}),
   };
   result.outcome = d.winner ? await carryOut(round, d.winner, now).catch((e) => ({ done: false, why: `failed: ${String(e.message || e).slice(0, 160)}` })) : { done: false, why: d.why };
   const closed = { ...round, status: 'closed', closedAt: now, result };
@@ -1023,10 +1069,10 @@ export async function advance(now = Date.now(), opts = {}) {
 /** everything needed to re-check a round yourself: snapshot, votes with voter signatures, memo signatures */
 export async function roundRecord(id) {
   if (!/^r\d+$/.test(String(id))) return null;
-  const [snap, votes, sigs, vmemo, openSig, closeSig, venv, late] = await Promise.all([
+  const [snap, votes, sigs, vmemo, openSig, closeSig, venv, late, fin] = await Promise.all([
     redis(['HGETALL', `pode:gov:snap:${id}`]), redis(['HGETALL', `pode:gov:votes:${id}`]), redis(['HGETALL', `pode:gov:vsig:${id}`]),
     redis(['HGETALL', `pode:gov:vmemo:${id}`]), redis(['GET', `pode:gov:memo:${id}:open`]), redis(['GET', `pode:gov:memo:${id}:close`]),
-    redis(['HGETALL', `pode:gov:venv:${id}`]), redis(['HGETALL', LATE(id)]),
+    redis(['HGETALL', `pode:gov:venv:${id}`]), redis(['HGETALL', LATE(id)]), redis(['HGETALL', FINAL(id)]),
   ]);
   const obj = (f) => { const o = {}; for (let i = 0; i < (f || []).length; i += 2) o[f[i]] = f[i + 1]; return o; };
   const s = obj(snap); const v = obj(votes); const g = obj(sigs); const m = obj(vmemo); const e = obj(venv);
@@ -1038,6 +1084,8 @@ export async function roundRecord(id) {
     snapshot: Object.entries(s).map(([wallet, rawWeight]) => ({ wallet, rawWeight })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
     // open-door rounds only: wallets outside the snapshot that voted, weighted by their balance when they first voted
     lateWeights: Object.entries(obj(late)).map(([wallet, rawWeight]) => ({ wallet, rawWeight })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
+    // open-door rounds: each voter's weight at close = the smaller of their fixed weight and their balance then
+    closeWeights: Object.entries(obj(fin)).map(([wallet, rawWeight]) => ({ wallet, rawWeight })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
     votes: Object.entries(v).map(([wallet, choice]) => ({ wallet, choice, voterSignature: g[wallet] || null, ...(e[wallet] ? { signedEnvelope: e[wallet] } : {}), memo: m[wallet] || null })).sort((a, b) => (a.wallet < b.wallet ? -1 : 1)),
   };
 }

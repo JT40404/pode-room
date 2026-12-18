@@ -9,7 +9,7 @@
 // POST { notebookRemove: "<exact note>" } | { notebookWipe: true } | { forgetKey: "w:<wallet>" | "p:<wallet>" | "b:<browser id>" }
 // POST { airdropClose: true } -> close the current round
 import crypto from 'node:crypto';
-import { readJson, hasRedis, redis } from './_lib.js';
+import { readJson, hasRedis, redis, rateLimit, clientIp } from './_lib.js';
 import { POLICY, spendingActive, ledger, day } from './_treasury.js';
 import { BRAIN, paused, setPaused, runCouncil } from './_judgment.js';
 import { setRound, closeRound, getRound, AIRDROP } from './_airdrop.js';
@@ -25,6 +25,7 @@ function authorized(req) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  if (!(await rateLimit('admin', clientIp(req), 30))) return res.status(429).json({ error: 'slow down' });
   if (!authorized(req)) return res.status(401).json({ error: 'unauthorized' });
   if (!hasRedis) return res.status(503).json({ error: 'redis required' });
 
