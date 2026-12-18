@@ -65,6 +65,8 @@ export const GOV = {
   lockDays: Math.max(1, num('GOV_LOCK_DAYS', 90)),
   lockVenue: (process.env.GOV_LOCK_VENUE || 'lean').toLowerCase() === 'jupiter' ? 'jupiter' : 'lean',
   lp: (process.env.GOV_LP || 'on').toLowerCase() !== 'off', // offer 'add liquidity on Lean AMM' in new rounds
+  resetVotes: String(process.env.GOV_RESET_VOTES || '').trim(), // a round id: clear that round's votes once, same closing time, any holder can vote
+  lpToOpenRound: (process.env.GOV_LP_ADD_TO_OPEN || 'off').toLowerCase() === 'on', // also add it to the round that's voting now (once, on the record)
   // the lean lock's pool settings live only in the environment (keeper-only, no defaults in code)
   leanFeePct: envNum('GOV_LEAN_FEE_PCT', 0.05, 89),
   leanRangeMult: envNum('GOV_LEAN_RANGE_MULT', 1.1, 1000),
@@ -228,6 +230,26 @@ export async function setAnyHolder(on) {
   await redis(['SET', ANY_SEEDED, '1']);
   if (on) await redis(['SET', ANY(round.id), '1']); else await redis(['DEL', ANY(round.id)]);
   return { ok: true, round: round.id, anyHolder: !!on };
+}
+
+/**
+ * keeper reset of an open (test) round, at most once per round: every vote is cleared, the closing
+ * time stays the same, and any wallet holding PODE can vote (weight fixed at its first vote).
+ * the votes already written on-chain stay there; a memo marks the reset so the record adds up.
+ */
+export async function resetVotes(round, now = Date.now()) {
+  if (!round || round.status !== 'voting') return { reset: false, why: 'no vote is open' };
+  if ((await redis(['SET', `pode:gov:reset:${round.id}`, String(now), 'NX'])) !== 'OK') return { reset: false, why: 'already reset' };
+  await pipeline([
+    ['DEL', K.votes(round.id)], ['DEL', `pode:gov:vsig:${round.id}`], ['DEL', `pode:gov:venv:${round.id}`],
+    ['DEL', `pode:gov:changes:${round.id}`], ['DEL', LATE(round.id)], ['DEL', `pode:gov:vmemo:${round.id}`],
+    ['SET', ANY_SEEDED, '1'], ['SET', ANY(round.id), '1'],
+  ]);
+  const next = { ...round, votesResetAt: now };
+  await redis(['SET', K.cur, JSON.stringify(next)]);
+  await log({ type: 'gov_reset', round: round.id });
+  await enqueueMemo({ kind: 'reset', round: round.id, text: `council ${round.id} (test round): every vote so far is cleared. voting reopens for any wallet holding PODE. closes at the same time, ${new Date(round.endsAt).toISOString().slice(0, 16)}Z. vote memos before this one no longer count.` });
+  return { reset: true, round: round.id };
 }
 
 /** a wallet's PODE right now, across all its token accounts */
@@ -690,6 +712,17 @@ export async function advance(now = Date.now(), opts = {}) {
       await redis(['SET', K.cur, JSON.stringify(round)]);
     }
     if (round?.status === 'voting' && now >= round.endsAt) return { closed: await closeRound(round, now) };
+    if (round?.status === 'voting' && GOV.resetVotes === round.id) {
+      const r = await resetVotes(round, now);
+      if (r.reset) round = await current();
+    }
+    if (round?.status === 'voting' && GOV.lp && GOV.lpToOpenRound && !choicesOf(round).includes('lp')) {
+      // liquidity joins the open vote; the other options and their votes stay exactly as they were
+      round = { ...round, choices: [...choicesOf(round), 'lp'], lpAddedAt: now };
+      await redis(['SET', K.cur, JSON.stringify(round)]);
+      await log({ type: 'gov_option', round: round.id, option: 'lp' });
+      await enqueueMemo({ kind: 'option', round: round.id, text: `council ${round.id}: liquidity added as an option while voting is open. votes already cast stay as they are.` });
+    }
     if (round?.status === 'voting') return { voting: round.id };
     if (!opts.force) {
       const hold = await getHold(now);
@@ -749,6 +782,6 @@ export async function publicGov() {
 
 export function publicConfig() {
   // the lean lock's fee and range are keeper settings, kept off the public feed
-  const { leanFeePct: _f, leanRangeMult: _r, ...pub } = GOV;
+  const { leanFeePct: _f, leanRangeMult: _r, resetVotes: _v, lpToOpenRound: _o, ...pub } = GOV;
   return { ...pub, spendMode: POLICY.mode, sizeBands: AIRDROP.sizeBands, payTiers: AIRDROP.payTiers, minDays: AIRDROP.minDays, fullDays: AIRDROP.fullDays, maxMult: AIRDROP.maxMult };
 }
