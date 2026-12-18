@@ -111,6 +111,8 @@ export async function makeCall(round, now = Date.now(), { ask = askModel, metric
   const prompt = `Council round ${round.id} is open. Budget: ${Math.floor(round.budget).toLocaleString('en-US')} PODE. ${round.eligible ?? '?'} wallets can vote.
 Token health now: ${metricsLine(m)}.
 
+The wider Solana market (context only; your call is about PODE's long-term health, not price): ${(await (await import('./_eco.js')).ecoLine().catch(() => '')).slice(0, 900) || 'no ecosystem data yet.'}
+
 Your past calls:
 ${await pastCallsText()}
 

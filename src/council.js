@@ -142,6 +142,7 @@ export class Council {
     if (s.apprentice?.active) kids.push(this.apprenticeSection(s.apprentice, r));
     if (s.admin && s.apprentice?.queue) kids.push(this.adminQueue(s.apprentice.queue));
     if (s.admin && s.practice?.active) kids.push(this.practiceDesk(s.practice));
+    if (s.admin && s.eco?.active) kids.push(this.ecoDesk(s.eco, s.practice?.delegation || []));
     if (s.admin && s.preflight) kids.push(this.preflightBox(s.preflight, s.paused));
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
@@ -212,7 +213,7 @@ export class Council {
           await this.refresh();
         } catch (e) { this.ui.toast(e.message); }
       };
-      const roleName = { trader: 'trader', mm: 'market maker', dev: 'developer' }[q.role];
+      const roleName = { trader: 'trader', mm: 'market maker', dev: 'developer', majors: 'majors book', memes: 'memes book' }[q.role];
       const body = q.kind === 'lesson'
         ? [el('p', {}, el('b', { textContent: roleName ? `lesson · ${roleName}` : 'lesson · council' }), q.round ? ` (after ${q.round})` : ''), el('p', { textContent: q.text })]
         : [el('p', {}, el('b', { textContent: `idea · ${q.area}: ${q.title}` })), el('p', { className: 'pd-small', textContent: `problem: ${q.problem}` }), el('p', { className: 'pd-small', textContent: `proposal: ${q.proposal}` }), el('p', { className: 'pd-small ap-dim', textContent: `trade-off: ${q.tradeoff} · measure: ${q.measure}` })];
@@ -220,6 +221,48 @@ export class Council {
         el('div', { className: 'ap-acts' },
           el('button', { type: 'button', className: 'cn-btn', textContent: 'approve', on: { click: () => act('approve') } }),
           el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'reject', on: { click: () => act('reject') } }))));
+    }
+    return box;
+  }
+
+  /** keeper only: pode's read of the wider solana market, two paper books, and his delegation designs */
+  ecoDesk(e, designs) {
+    const $$ = (x) => `$${Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const vs = (a, b) => { const d = a - b; return `${d >= 0 ? '+' : '−'}${$$(Math.abs(d))}`; };
+    const box = el('div', { className: 'ap-box ap-admin' },
+      el('h3', { className: 'cn-h3', textContent: 'pode\'s ecosystem desk (only you see this)' }),
+      el('p', { className: 'pd-small ap-note', textContent: `the whole solana market and its mood, from free public data, plus two simulated books of ${$$(e.settings.startUsd)} each. no trades are ever sent. nothing here is public or said in chat.` }));
+    if (e.read?.text) box.append(el('div', { className: 'ap-idea' }, el('b', { textContent: `pode's market read · ${new Date(e.read.at).toLocaleDateString()}` }), el('p', { textContent: e.read.text })));
+    if (e.snapshot) {
+      const fg = e.snapshot.fearGreed;
+      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'sentiment: ' }), `${fg ? `fear & greed ${fg.value} (${fg.label})` : 'fear & greed n/a'} · paid boosts on solana: ${e.snapshot.paidBoosts?.solana ?? '?'} · x: ${e.snapshot.xConnected ? 'connected' : 'not connected (add X_BEARER_TOKEN in vercel to switch it on)'}${e.snapshot.network?.tps ? ` · network ~${e.snapshot.network.tps} tps` : ''}`),
+        el('details', { className: 'pd-small' }, el('summary', { textContent: 'today\'s data' }), el('p', { textContent: e.snapshot.text }), e.snapshot.errors?.length ? el('p', { className: 'ap-dim', textContent: `sources that failed: ${e.snapshot.errors.join('; ')}` }) : null));
+    }
+    const L = e.latest;
+    if (!L) {
+      box.append(el('p', { className: 'pd-small', textContent: 'the first ecosystem day hasn\'t run yet. it runs once a day (around 11:13pm your time).' }));
+    } else {
+      const sym = (id) => L.names?.[id] || id;
+      const wl = (w) => Object.entries(w).sort((a, b) => b[1] - a[1]).map(([id, p]) => `${sym(id)} ${p}%`).join(', ') || 'all cash';
+      box.append(
+        el('p', {}, el('b', { textContent: 'majors book ' }), `${$$(L.v.majors)} · vs holding SOL ${vs(L.v.majors, L.v.majorsBench)}`),
+        el('p', { className: 'pd-small', textContent: `${wl(L.majors.weights)}. "${L.majors.why}"` }),
+        el('p', {}, el('b', { textContent: 'memes book ' }), `${$$(L.v.memes)} · vs equal-weight basket ${vs(L.v.memes, L.v.memesBench)}`),
+        el('p', { className: 'pd-small', textContent: `${wl(L.memes.weights)}. "${L.memes.why}"` }),
+        el('p', { className: 'pd-small ap-dim', textContent: `day ${e.days}${L.readable ? '' : ' · today\'s answer was unreadable, so he held his positions'} · universes refresh weekly` }));
+      const rows = e.log.slice(0, 7).map((x) => el('tr', {}, ...[x.day.slice(5), $$(x.v.majors), $$(x.v.majorsBench), $$(x.v.memes), $$(x.v.memesBench), x.fearGreed ? String(x.fearGreed.value) : '?'].map((t) => el('td', { textContent: t }))));
+      box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'last 7 days' }),
+        el('table', { className: 'ap-table' }, el('tr', {}, ...['day', 'majors', 'SOL hold', 'memes', 'basket', 'f&g'].map((t) => el('th', { textContent: t }))), ...rows)));
+    }
+    const ls = Object.entries(e.lessons || {}).filter(([, v]) => v.length);
+    if (ls.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved book lessons' }), ...ls.map(([b, v]) => el('div', {}, el('b', { textContent: b }), el('ul', {}, ...v.map((t) => el('li', { textContent: t })))))));
+    for (const d of designs) {
+      const list = (label, xs) => (xs?.length ? [el('p', {}, el('b', { textContent: label })), el('ul', {}, ...xs.map((x) => el('li', { textContent: x })))] : []);
+      box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `delegation design: ${d.title} (${new Date(d.at).toLocaleDateString()})` }),
+        el('p', { textContent: d.summary }), ...list('how it works', d.mechanics),
+        d.attacks?.length ? el('div', {}, el('b', { textContent: 'attacks and fixes' }), el('ul', {}, ...d.attacks.map((a) => el('li', { textContent: `${a.attack} → ${a.mitigation}` })))) : null,
+        ...list('worth proving in lean', d.leanProperties), ...list('changes', d.spec?.changes), ...list('settings', d.spec?.settings), ...list('tests', d.spec?.tests),
+        d.spec?.rollout ? el('p', {}, el('b', { textContent: 'rollout: ' }), d.spec.rollout) : null, ...list('open questions', d.openQuestions)));
     }
     return box;
   }
