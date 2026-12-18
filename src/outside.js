@@ -5,7 +5,6 @@ import { mulberry32 } from './util.js';
 /*
   the outside: an endless, too-quiet meadow around pode's room.
   rolling green hills, a hard blue sky, fat white clouds, and nobody else.
-  a couple of empty rooms like his sit out on the hills. nobody lives in those.
   everything here is unlit (colors baked per vertex) so it stays bright and flat,
   the way a place looks when you're not sure you're supposed to be there.
 */
@@ -212,59 +211,13 @@ function clouds() {
   return group;
 }
 
-/** an empty room, exactly like his, out on the hills. the lights are off. */
-function emptyRoom(x, z, turn) {
-  const g = new THREE.Group();
-  const shell = new THREE.MeshBasicMaterial({ color: 0x4a2f17 });
-  const inner = new THREE.MeshBasicMaterial({ color: 0x7d7d82 });
-  const floor = new THREE.MeshBasicMaterial({ color: 0xb98a31 });
-  const add = (w, h, d, px, py, pz, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(px, py, pz); g.add(m); };
-  add(6.6, 0.3, 6.6, 0, -0.15, 0, [shell, shell, floor, shell, shell, shell]);
-  add(7.0, 3.2, 0.2, 0, 1.3, -3.4, [shell, shell, shell, shell, inner, shell]);
-  add(0.2, 3.2, 6.6, -3.4, 1.3, 0, [inner, shell, shell, shell, shell, shell]);
-  add(0.2, 3.2, 6.6, 3.4, 1.3, 0, [shell, inner, shell, shell, shell, shell]);
-  g.position.set(x, GROUND_Y + landHeight(x, z) + 0.3, z);
-  g.rotation.y = turn;
-  return g;
-}
-
-/** a line of fence posts that starts somewhere and stops somewhere, for no reason */
-function fence() {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x6b5a44 });
-  const post = new THREE.BoxGeometry(0.18, 1.3, 0.18);
-  const rail = new THREE.MeshBasicMaterial({ color: 0x7a6850 });
-  let prev = null;
-  for (let i = 0; i < 22; i++) {
-    const x = 26 + i * 4.2, z = -38 - i * 2.4 + Math.sin(i * 0.7) * 1.2;
-    const y = GROUND_Y + landHeight(x, z) + 0.6;
-    const p = new THREE.Mesh(post, mat);
-    p.position.set(x, y, z);
-    g.add(p);
-    if (prev) {
-      const a = prev, b = p.position;
-      const len = a.distanceTo(b);
-      const r = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.06), rail);
-      r.position.copy(a).add(b).multiplyScalar(0.5);
-      r.position.y += 0.3;
-      r.lookAt(b.x, r.position.y + (b.y - a.y) / 2, b.z);
-      r.rotateY(Math.PI / 2);
-      g.add(r);
-    }
-    prev = p.position.clone();
-  }
-  return g;
-}
-
 export class Outside {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'outside';
     this.sky = skyDome();
     this.clouds = clouds();
-    this.group.add(this.sky, terrain(), footprint(), this.clouds, fence());
-    // two empty rooms out there, facing different ways
-    this.group.add(emptyRoom(-110, -150, 0.5), emptyRoom(170, -300, -0.9));
+    this.group.add(this.sky, terrain(), footprint(), this.clouds);
     scene.add(this.group);
     // haze the far hills into the sky
     scene.fog = new THREE.Fog(0xb9d8f6, 160, 950);

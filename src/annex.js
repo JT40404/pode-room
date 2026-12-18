@@ -108,6 +108,24 @@ export class Annex {
     paper.repeat.set(3, 1);
 
     // walls along cell edges, chosen at random, with a clear-ish line straight out from the door
+    // so a camera tilted low enough can find him. he is never close.
+    const door = new THREE.Vector2(X0, zMid);
+    this.spots = [38, 50, 64].map((deg) => {
+      const a = THREE.MathUtils.degToRad(deg);
+      const dir = new THREE.Vector2(-Math.cos(a), -Math.sin(a));
+      return { at: door.clone().addScaledVector(dir, 15), end: door.clone().addScaledVector(dir, 19) };
+    });
+    const segDist = (p, a, b) => {
+      const ab = b.clone().sub(a), t = Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq()));
+      return p.distanceTo(a.clone().addScaledVector(ab, t));
+    };
+    const inSight = (x, z, along, pad) => {
+      for (let k = -2; k <= 2; k++) {
+        const p = new THREE.Vector2(x + (along === 'x' ? k : 0), z + (along === 'z' ? k : 0));
+        if (this.spots.some((sp) => segDist(p, door, sp.end) < pad)) return true;
+      }
+      return false;
+    };
     const walls = [];
     for (let i = 0; i < COLS; i++) {
       for (let j = -ROWS; j <= ROWS; j++) {
@@ -115,10 +133,10 @@ export class Annex {
         const z = zMid + j * CELL;
         const nearDoor = i < 3 && j >= -3 && j <= 1; // an open stretch right inside the door, so you can see a long way in
         // walls running away from the door (along x)
-        if (!nearDoor && j !== 0 && r() < 0.34) walls.push([x, z + CELL / 2, 0]);
+        if (!nearDoor && j !== 0 && r() < 0.34 && !inSight(x, z + CELL / 2, 'x', 1.7)) walls.push([x, z + CELL / 2, 0]);
         // walls across the view (along z); keep the long sightline down the middle mostly open
         const across = j === 0 ? r() < 0.06 && i > 5 : r() < 0.3;
-        if (!nearDoor && across) walls.push([x - CELL / 2, z, Math.PI / 2]);
+        if (!nearDoor && across && !inSight(x - CELL / 2, z, 'z', 1.7)) walls.push([x - CELL / 2, z, Math.PI / 2]);
       }
     }
     // the wall the door is set in, on this side: two pieces either side of the opening
@@ -142,17 +160,23 @@ export class Annex {
       inst.setMatrixAt(k, o.matrix);
     });
     S.add(inst);
+    this.blockers = [inst];
 
     // square pillars at some of the corners
     const pil = [];
-    for (let i = 1; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) if (r() < 0.22 && !(i < 3 && Math.abs(j) < 1)) pil.push([X0 - i * CELL, zMid + j * CELL + CELL / 2]);
+    for (let i = 1; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) if (r() < 0.22 && !(i < 3 && Math.abs(j) < 1) && !inSight(X0 - i * CELL, zMid + j * CELL + CELL / 2, '', 1.5)) pil.push([X0 - i * CELL, zMid + j * CELL + CELL / 2]);
     const pillars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, CEIL, 0.55), wallMat, pil.length);
     pil.forEach(([x, z], k) => { o.position.set(x, CEIL / 2, z); o.rotation.set(0, 0, 0); o.updateMatrix(); pillars.setMatrixAt(k, o.matrix); });
     S.add(pillars);
+    this.blockers.push(pillars);
 
     // fluorescent panels, one per cell, some of them out
     const lights = [];
-    for (let i = 0; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) lights.push([X0 - i * CELL - CELL / 2, zMid + j * CELL, r() < 0.07]);
+    for (let i = 0; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) {
+      const lx = X0 - i * CELL - CELL / 2, lz = zMid + j * CELL;
+      const overHim = this.spots.some((sp) => Math.hypot(sp.at.x - lx, sp.at.y - lz) < 3);
+      lights.push([lx, lz, overHim || r() < 0.07]);
+    }
     this.lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 0.55), stencilled(new THREE.MeshBasicMaterial({ color: 0xffffff })), lights.length);
     const on = new THREE.Color(0xfffbe2), off = new THREE.Color(0x8d8a78);
     lights.forEach(([x, z, dead], k) => {
@@ -167,9 +191,109 @@ export class Annex {
     // the one by the door is the one that flickers
     this.flickIdx = lights.findIndex(([x, z]) => Math.abs(x - (X0 - CELL * 1.5)) < 0.1 && Math.abs(z - zMid) < 0.1);
     S.add(this.lights);
+    this._buildFigure();
   }
 
-  update(dt) {
+    _buildFigure() {
+    const g = new THREE.Group();
+    const body = stencilled(new THREE.MeshBasicMaterial({ color: 0x0b0906 }));
+    const eye = stencilled(new THREE.MeshBasicMaterial({ color: 0xff1a0a, fog: false }));
+    const sphere = (r, x, y, z, sx = 1, sy = 1, sz = 1, mat = body) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      g.add(m);
+      return m;
+    };
+    sphere(0.8, 0, 0.78, 0, 1.15, 1.05, 0.95); // body
+    sphere(0.3, -0.36, 1.55, 0.2);
+    sphere(0.3, 0.36, 1.55, 0.2);
+    // arms that hang a little too long
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 1.0, 4, 8), body);
+      arm.position.set(sx * 0.98, 0.62, 0.1);
+      arm.rotation.z = sx * 0.12;
+      g.add(arm);
+    }
+    this.eyes = [sphere(0.1, -0.36, 1.6, 0.44, 1, 0.75, 0.5, eye), sphere(0.1, 0.36, 1.6, 0.44, 1, 0.75, 0.5, eye)];
+    // a faint red bloom around each eye, so they carry through the haze
+    const glowTex = canvasTexture(64, 64, (c) => {
+      const grd = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+      grd.addColorStop(0, 'rgba(255,40,20,0.9)');
+      grd.addColorStop(0.35, 'rgba(255,20,10,0.35)');
+      grd.addColorStop(1, 'rgba(255,0,0,0)');
+      c.fillStyle = grd;
+      c.fillRect(0, 0, 64, 64);
+    }, { nearest: false });
+    this.glows = this.eyes.map((e) => {
+      const s = new THREE.Sprite(stencilled(new THREE.SpriteMaterial({ map: glowTex, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })));
+      s.scale.set(0.75, 0.75, 1);
+      s.position.copy(e.position);
+      s.position.z += 0.05;
+      g.add(s);
+      return s;
+    });
+    g.scale.set(1.05, 1.22, 1.05);
+    this.fig = g;
+    this.spot = 1;
+    this.blinkT = 3;
+    this.moveT = 50 + Math.random() * 40;
+    this._place();
+    this.scene.add(g);
+  }
+
+  /** a point straight down your line of sight through the doorway, short of any wall */
+  _line(camera) {
+    const door = new THREE.Vector3(X0, 0, (DOOR.z0 + DOOR.z1) / 2);
+    const dir = new THREE.Vector3(door.x - camera.position.x, 0, door.z - camera.position.z);
+    if (dir.x >= -0.2) return null; // you're not looking through it from the room side
+    dir.normalize();
+    this._ray = this._ray || new THREE.Raycaster();
+    this._ray.set(new THREE.Vector3(door.x, 1.2, door.z), dir);
+    this._ray.far = 24;
+    const hit = this._ray.intersectObjects(this.blockers, false)[0];
+    const d = Math.max(7, Math.min(19, (hit ? hit.distance : 24) - 1.3));
+    return new THREE.Vector2(door.x + dir.x * d, door.z + dir.z * d);
+  }
+
+  _place() {
+    const sp = this.spots[this.spot];
+    this.fig.position.set(sp.at.x, 0, sp.at.y);
+  }
+
+  _eyes(open) {
+    for (const e of this.eyes) e.visible = open;
+    for (const s of this.glows) s.visible = open;
+  }
+
+  update(dt, camera) {
+    if (this.fig && camera) {
+      // he turns to face you. slowly.
+      const want = Math.atan2(camera.position.x - this.fig.position.x, camera.position.z - this.fig.position.z);
+      let d = want - this.fig.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.fig.rotation.y += d * (1 - Math.exp(-0.6 * dt));
+      this.fig.rotation.z = Math.sin(performance.now() / 1900) * 0.025;
+      this.blinkT -= dt;
+      if (this.blinkT <= 0) {
+        this._eyes(false);
+        if (this.blinkT < -0.18) {
+          this._eyes(true);
+          this.blinkT = 5 + Math.random() * 8;
+        }
+      }
+      // he wants to be where you're looking. when your line through the door moves,
+      // he blinks, and when his eyes open again he's standing back in it.
+      const seek = this._line(camera);
+      if (seek) {
+        const off = Math.hypot(seek.x - this.fig.position.x, seek.y - this.fig.position.z);
+        if (off > 1.2) {
+          this.lostT = (this.lostT || 0) + dt;
+          if (this.lostT > 0.7 && this.blinkT > 0) this.blinkT = 0; // start a blink
+          if (this.blinkT <= 0) { this.fig.position.set(seek.x, 0, seek.y); this.lostT = 0; }
+        } else this.lostT = 0;
+      }
+    }
     if (this.flickIdx < 0) return;
     this.flickT -= dt;
     if (this.flickT <= 0) {

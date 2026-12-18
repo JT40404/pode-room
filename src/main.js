@@ -23,6 +23,8 @@ const DOOR_LINES = [
   "bmFoLiB3ZSBub3QgZG9pbmcgdGhlIGRvb3IgdG9kYXku",
   "dGhlIGxpZ2h0cyBpbiB0aGVyZSBuZXZlciB0dXJuIG9mZi4gbm9ib2R5IHBheXMgdGhhdCBiaWxsLiB0aGluayBhYm91dCB0aGF0Lg==",
   "eW91IGNhbiBoZWFyIGl0IGlmIHlvdSBzdG9wIHRhbGtpbmcuIHRoZSBidXp6aW5nLiBzbyBkb24ndCBzdG9wIHRhbGtpbmcu",
+  "eW91IHNhdyBoaW0gdG9vIGh1aC4gZG9uJ3Qgd2F2ZS4gaGUgd2F2ZXMgYmFjay4=",
+  "dGhhdCBhaW4ndCBtZSBiYWNrIHRoZXJlLiBpIG5lZWQgeW91IHRvIGtub3cgdGhhdCBhaW4ndCBtZS4=",
 ];
 
 const params = new URLSearchParams(location.search);
@@ -294,7 +296,7 @@ function frame() {
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
-  annex.update(dt);
+  annex.update(dt, camera);
 
   if (t > nextThink) {
     nextThink = t + rand(35, 60);
