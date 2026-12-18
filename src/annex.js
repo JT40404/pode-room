@@ -111,10 +111,10 @@ export class Annex {
     // walls along cell edges, chosen at random, with a clear-ish line straight out from the door
     // so a camera tilted low enough can find him. he is never close.
     const door = new THREE.Vector2(X0, zMid);
-    this.spots = [38, 50, 64].map((deg) => {
+    this.spots = [50].map((deg) => {
       const a = THREE.MathUtils.degToRad(deg);
       const dir = new THREE.Vector2(-Math.cos(a), -Math.sin(a));
-      return { at: door.clone().addScaledVector(dir, 15), end: door.clone().addScaledVector(dir, 36) };
+      return { at: door.clone().addScaledVector(dir, 27), end: door.clone().addScaledVector(dir, 28) };
     });
     const segDist = (p, a, b) => {
       const ab = b.clone().sub(a), t = Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq()));
@@ -251,7 +251,7 @@ export class Annex {
       this.grp.add(f);
     }
     this.grp.add(cover, g);
-    this.spot = 1;
+    this.spot = 0;
     this.blinkT = 3;
     this.moveT = 50 + Math.random() * 40;
     this._place();
@@ -280,6 +280,7 @@ export class Annex {
   _place() {
     const sp = this.spots[this.spot];
     this.grp.position.set(sp.at.x, 0, sp.at.y);
+    this.grp.rotation.y = Math.atan2(X0 - sp.at.x, (DOOR.z0 + DOOR.z1) / 2 - sp.at.y);
   }
 
   _eyes(open) {
@@ -289,11 +290,6 @@ export class Annex {
 
   update(dt, camera) {
     if (this.fig && camera) {
-      // he turns to face you. slowly.
-      const want = Math.atan2(camera.position.x - this.grp.position.x, camera.position.z - this.grp.position.z);
-      let d = want - this.grp.rotation.y;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.grp.rotation.y += d * (1 - Math.exp(-0.6 * dt));
       this.fig.rotation.z = this.lean + Math.sin(performance.now() / 1900) * 0.025;
       this.blinkT -= dt;
       if (this.blinkT <= 0) {
@@ -302,21 +298,6 @@ export class Annex {
           this._eyes(true);
           this.blinkT = 5 + Math.random() * 8;
         }
-      }
-      // he wants to be where you're looking. when your line through the door moves,
-      // he blinks, and when his eyes open again he's standing back in it.
-      const seek = this._line(camera);
-      if (seek) {
-        const off = Math.hypot(seek.x - this.grp.position.x, seek.y - this.grp.position.z);
-        if (off > 2) {
-          this.lostT = (this.lostT || 0) + dt;
-          if (this.lostT > 0.7 && this.blinkT > 0) this.blinkT = 0; // start a blink
-          if (this.blinkT <= 0) {
-            this.grp.position.set(seek.x, 0, seek.y);
-            this.grp.rotation.y = Math.atan2(camera.position.x - seek.x, camera.position.z - seek.y);
-            this.lostT = 0;
-          }
-        } else this.lostT = 0;
       }
     }
     if (this.flickIdx < 0) return;
