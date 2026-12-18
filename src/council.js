@@ -175,6 +175,7 @@ export class Council {
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
       if (w === 'airdrop' && o.done) kids.push(el('button', { type: 'button', className: 'cn-btn', textContent: 'check my airdrop', on: { click: () => { this.close(); this.openAirdrop?.(); } } }));
       if (s.nextOpen) kids.push(el('p', { className: 'pd-small', textContent: `next round opens around ${new Date(s.nextOpen).toLocaleString()}.` }));
+      else if (s.held) kids.push(el('p', { className: 'pd-small', textContent: 'the next round is on hold for now. it will show up here when it opens.' }));
       kids.push(this.recordLine(r));
     }
 
@@ -187,6 +188,7 @@ export class Council {
     if (s.admin && s.apprentice?.queue) kids.push(this.adminQueue(s.apprentice.queue));
     if (s.admin && s.practice?.active) kids.push(this.practiceDesk(s.practice));
     if (s.admin && s.eco?.active) kids.push(this.ecoDesk(s.eco, s.practice?.delegation || []));
+    if (s.admin) kids.push(this.roundBox(s));
     if (s.admin && s.preflight) kids.push(this.preflightBox(s.preflight, s.paused));
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
@@ -312,6 +314,38 @@ export class Council {
   }
 
   /** keeper only: are the programs pode's wallet uses still the code that was approved? */
+  /** keeper only: hold the next council round, or start it now */
+  roundBox(s) {
+    const r = s.round;
+    const next = (r?.n || 0) + 1;
+    const hold = s.hold;
+    const box = el('div', { className: 'ap-box ap-admin' },
+      el('h3', { className: 'cn-h3', textContent: `round ${next}${hold ? ' · on hold until you start it' : ''}` }));
+    const post = async (body, okText) => {
+      try {
+        const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify(body) });
+        this.ui.toast(j.ok ? okText : (j.reason || j.error || 'didn\'t work'));
+        await this.refresh();
+      } catch (e) { this.ui.toast(e.message); }
+    };
+    if (hold) {
+      if (hold.note) box.append(el('p', { className: 'cn-howto', textContent: `reminder: ${hold.note}` }));
+      box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${new Date(hold.since).toLocaleString()}. the current vote still closes on time; nothing new opens until you press start. after that, rounds go back to every ${s.config?.everyDays || 7} days.` }));
+      const btn = el('button', { type: 'button', className: 'cn-btn', textContent: `start round ${next} now`, on: { click: () => {
+        if (!confirm(`open council round ${next} now? it snapshots holders and goes on-chain right away.`)) return;
+        btn.disabled = true;
+        post({ step: 'round-start' }, `round ${next} is open`);
+      } } });
+      if (r?.status === 'voting') { btn.disabled = true; box.append(el('p', { className: 'pd-small', textContent: `round ${r.n} is still voting, so this unlocks once it closes.` })); }
+      box.append(btn);
+    } else {
+      const note = el('input', { className: 'hd-in', placeholder: 'reminder for yourself (optional)', maxLength: 300 });
+      box.append(el('p', { className: 'pd-small ap-dim', textContent: s.nextOpen ? `next round opens on its own around ${new Date(s.nextOpen).toLocaleString()}.` : 'rounds open on their own every week.' }), note,
+        el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'hold the next round', on: { click: () => post({ step: 'round-hold', note: note.value }, 'next round on hold') } }));
+    }
+    return box;
+  }
+
   preflightBox(pf, paused) {
     const last = pf.last;
     const bad = (last?.results || []).filter((r) => r.status !== 'ok' && r.status !== 'baseline');

@@ -383,6 +383,38 @@ export async function closeRound(round, now = Date.now()) {
 
 /* ------------------------------------------------------------ the clock */
 
+/* ------------------------------------------------------------ hold
+ * The keeper can hold the council: the current vote still runs and closes, but no new round
+ * opens until the keeper starts one from the desk. The first hold is put in place automatically,
+ * with the reminder about Christmas, and after a start the weekly schedule carries on from there.
+ */
+const HOLD = 'pode:gov:hold';
+const HOLD_SEEDED = 'pode:gov:hold:seeded';
+export const FIRST_HOLD_NOTE = 'start round 2 after the christmas 3% unlock (dec 25), so the vote is on the bigger holdings.';
+
+export async function getHold(now = Date.now()) {
+  if (!(await redis(['GET', HOLD_SEEDED]))) {
+    await redis(['SET', HOLD, JSON.stringify({ note: FIRST_HOLD_NOTE, since: now, by: 'set up' })]);
+    await redis(['SET', HOLD_SEEDED, '1']);
+  }
+  const raw = await redis(['GET', HOLD]);
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+export async function setHold(note = '', now = Date.now()) {
+  const hold = { note: String(note || '').slice(0, 300), since: now, by: 'keeper' };
+  await redis(['SET', HOLD_SEEDED, '1']);
+  await redis(['SET', HOLD, JSON.stringify(hold)]);
+  return hold;
+}
+
+/** keeper pressed start: lift the hold and open the next round right away (if none is voting) */
+export async function startNow(now = Date.now(), opts = {}) {
+  await redis(['SET', HOLD_SEEDED, '1']);
+  await redis(['DEL', HOLD]);
+  return advance(now, { ...opts, force: true });
+}
+
 /**
  * Move the council along: close a vote that has ended, open the next one when it's due.
  * Safe to call often (cron, page loads); a short lock makes sure only one call acts.
@@ -400,8 +432,12 @@ export async function advance(now = Date.now(), opts = {}) {
     }
     if (round?.status === 'voting' && now >= round.endsAt) return { closed: await closeRound(round, now) };
     if (round?.status === 'voting') return { voting: round.id };
+    if (!opts.force) {
+      const hold = await getHold(now);
+      if (hold) return { held: true, hold };
+    }
     const last = round?.openedAt || 0;
-    if (now - last >= GOV.everyDays * DAY) return await openRound(now, opts);
+    if (opts.force || now - last >= GOV.everyDays * DAY) return await openRound(now, opts);
     return { next: last + GOV.everyDays * DAY };
   } finally {
     await redis(['DEL', K.busy]);
@@ -440,9 +476,11 @@ export async function publicGov() {
   }
   const { budgetRaw, totalWeightRaw, ...pub } = round;
   const [openMemo, closeMemo] = await Promise.all([redis(['GET', `pode:gov:memo:${round.id}:open`]), redis(['GET', `pode:gov:memo:${round.id}:close`])]);
+  const held = !!(await getHold());
   return {
     active: govActive(), config: publicConfig(), round: { ...pub, live, quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
-    nextOpen: round.status === 'closed' ? round.openedAt + GOV.everyDays * DAY : null,
+    held,
+    nextOpen: round.status === 'closed' && !held ? round.openedAt + GOV.everyDays * DAY : null,
     history: (await history(5)).map(({ budgetRaw: _b, totalWeightRaw: _t, ...h }) => h),
   };
 }
