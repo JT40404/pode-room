@@ -196,6 +196,7 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
     helpdesk.openFromLaptop();
   } else if (hit.kind === 'door') {
     ui.say(pick(DOOR_LINES), 4.5);
+    focusIn();
   } else if (hit.kind === 'floor' && hit.h.point.y > -0.01) {
     const b = room.dropBean(hit.h.point);
     if (b) {
@@ -314,6 +315,44 @@ function watchFrame(dt) {
   }
 }
 
+let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
+let focusSaved = null;
+const glideTo = (toP, toT, dur, done) => {
+  glide = { fromP: camera.position.clone(), fromT: controls.target.clone(), toP, toT, t: 0, dur, done };
+  controls.enabled = false;
+};
+function focusIn() {
+  if (glide || focusSaved) return;
+  const eye = annex.focusPoint(new THREE.Vector3());
+  // stand on the straight line from his eye through the middle of the doorway, a few steps back
+  const at = new THREE.Vector3(-HALF - 0.1, 1.3, (DOOR.z0 + DOOR.z1) / 2);
+  const toP = at.clone().addScaledVector(at.clone().sub(eye).normalize(), 6);
+  focusSaved = { p: camera.position.clone(), t: controls.target.clone() };
+  controls.maxPolarAngle = 1.75; // this view looks very slightly up, past the usual limit
+  glideTo(toP, at, 1.3, () => { controls.enabled = true; });
+}
+function focusOut() {
+  if (!focusSaved || glide) return;
+  const s = focusSaved;
+  focusSaved = null;
+  glideTo(s.p, s.t, 0.9, () => { controls.enabled = true; controls.maxPolarAngle = 1.45; });
+}
+controls.addEventListener('start', () => focusOut());
+const xBtn = document.getElementById('btn-x');
+xBtn?.addEventListener('click', () => {
+  if (focusSaved) return focusOut();
+  focusIn();
+  ui.say(pick(DOOR_LINES), 4.5);
+});
+function stepGlide(dt) {
+  if (!glide) return;
+  glide.t = Math.min(1, glide.t + dt / glide.dur);
+  const k = glide.t * glide.t * (3 - 2 * glide.t);
+  camera.position.lerpVectors(glide.fromP, glide.toP, k);
+  controls.target.lerpVectors(glide.fromT, glide.toT, k);
+  if (glide.t >= 1) { const d = glide.done; glide = null; d?.(); }
+}
+
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
@@ -321,6 +360,7 @@ function frame() {
   agent.update(dt);
   pode.update(dt, t, camera);
   room.update(dt, t, () => {});
+  stepGlide(dt);
   controls.update();
   // the further out you pull, the more the view lifts off the room and onto the hills and sky
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
