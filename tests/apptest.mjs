@@ -55,7 +55,7 @@ const M0 = { at: now0, marketCapUsd: 16000, holders: 131, bigHolders: 51, top10P
 const calls = [];
 const ask = async ({ messages, model }) => {
   const p = messages[0].content; calls.push({ model, p });
-  if (p.includes('Make your own call')) return 'sure:\n```json\n{"call":"lock","confidence":64,"reasoning":"market cap is under the first airdrop tier, so an airdrop could not pay. locking shows commitment without shrinking float.","forecast":{"holders":"up","top10Pct":"flat","medianHold":"up"}}\n```';
+  if (p.includes('Make your own call')) return 'sure:\n```json\n{"call":"lock","confidence":64,"reasoning":"market cap is under the first airdrop tier, so an airdrop could not pay. locking shows commitment without shrinking float.","forecast":{"holders":"up","top10Pct":"flat","medianHold":"up"},"prediction":{"winner":"lock","shares":{"airdrop":20,"burn":20,"lock":60},"turnoutPct":30,"reasoning":"holders here have leaned toward commitment over handouts in quiet weeks."}}\n```';
   if (p.includes('ONE short, reusable lesson')) return '{"lesson":"when market cap sits below the lowest tier, airdrop is not a real option; weigh only burn vs lock."}';
   if (p.includes('apprentice developer')) return JSON.stringify({ ideas: [
     { title: 'add a $10k airdrop tier', area: 'governance', problem: 'mcap $16k is below the $25k first tier, so airdrops cannot pay', proposal: 'add a $10k tier paying a small amount', tradeoff: 'smaller payouts', measure: 'share of rounds where airdrop is payable' },
@@ -75,6 +75,8 @@ assert(calls[0].model === 'claude-sonnet-5-5', 'calls use the stronger model');
 assert(calls[0].p.includes('$16,000') && calls[0].p.includes('131'), 'the call sees the token health numbers');
 const rec = JSON.parse(store.get('pode:app:call:r1'));
 assert(sha(rec.sealed) === rec.hash, 'published hash = sha256 of the sealed text');
+assert(JSON.parse(rec.sealed).prediction?.winner === 'lock' && JSON.parse(rec.sealed).prediction.turnoutPct === 30, 'his prediction of the vote is sealed inside the same fingerprint');
+assert(calls[0].p.includes('How holders voted in past rounds') && calls[0].p.includes('prediction'), 'the call prompt gives him past vote data and asks for a prediction');
 assert((store.get('pode:gov:memoq') || []).some((m) => JSON.parse(m).kind === 'callseal' && JSON.parse(m).text.includes(rec.hash)), 'sealed fingerprint queued as an on-chain memo');
 assert(!r.ideas, 'no ideas in the same run as a call (time limit)');
 r = await AP.runApprentice(now0 + 3600e3, deps);
@@ -83,18 +85,22 @@ pub = await AP.apprenticePublic();
 const pubStr = JSON.stringify(pub);
 assert(pub.calls[0].sealed && !pubStr.includes('lock') && !pubStr.includes('reasoning') && !pubStr.includes('sealedText'), 'nothing about the sealed call leaks before close');
 const line = await AP.apprenticeLine();
-assert(/sealed/.test(line) && /never say/.test(line) && !/lock/.test(line), 'chat context keeps the call secret');
+assert(/sealed/.test(line) && /never say/.test(line) && !/lock/.test(line) && /how you think holders will vote/.test(line), 'chat context keeps the call and the prediction secret');
 assert(r.ideas === 3, 'ideas come on the next run after the call');
 
 // 2. close + reveal (page-load "light" run, no model calls)
 const before = calls.length;
-store.set('pode:gov:current', JSON.stringify({ ...round, status: 'closed', closedAt: now0 + DAY, result: { winner: 'lock', totals: {} } }));
+store.set('pode:gov:current', JSON.stringify({ ...round, status: 'closed', closedAt: now0 + DAY, result: { winner: 'lock', totals: { airdrop: 2000, burn: 1000, lock: 7000 }, voted: 10000, voters: 5 }, totalWeight: 30000 }));
 r = await AP.runApprentice(now0 + DAY + 60e3, {}, { light: true });
 assert(r.revealed === 'r1' && calls.length === before, 'light run reveals without calling the model');
 pub = await AP.apprenticePublic();
 const c1 = pub.calls[0];
 assert(!c1.sealed && c1.call === 'lock' && c1.confidence === 64 && c1.score.matched === true, 'revealed call is scored against the holders (matched)');
 assert(sha(c1.sealedText) === c1.hash, 'anyone can verify the reveal against the sealed fingerprint');
+assert(c1.prediction.winner === 'lock' && c1.actual.shares.lock === 70 && c1.actual.turnoutPct === 33.3, 'the prediction is revealed next to the real tally (shares and turnout)');
+assert(c1.score.prediction.winnerRight === true && c1.score.prediction.shareMiss === 6.7 && c1.score.prediction.turnoutMiss === 3.3, 'the prediction is scored: winner right, 6.7 points off on shares, 3.3 on turnout');
+assert(pub.scorecard.predictions === 1 && pub.scorecard.predictionsRight === 1, 'his record counts predicted votes');
+assert((store.get('pode:gov:memoq') || []).some((m) => JSON.parse(m).kind === 'callreveal' && /predicted the vote: lock/.test(JSON.parse(m).text)), 'the on-chain reveal includes the prediction');
 assert((store.get('pode:gov:memoq') || []).some((m) => JSON.parse(m).kind === 'callreveal'), 'reveal queued as an on-chain memo');
 
 // 3. a week later: forecasts scored, lesson goes to the queue (not straight into use)

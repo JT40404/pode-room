@@ -46,6 +46,8 @@ c.getSignaturesForAddress = async (ata, { before }) => (before ? [] : byAta[ata.
 c.getParsedTransactions = async (sigs) => sigs.map((s) => { const { w, daysAgo } = txs.get(s); return { blockTime: now - daysAgo * D, meta: { err: null, preTokenBalances: [],
   postTokenBalances: [{ accountIndex: 0, mint: M, uiTokenAmount: { amount: String(BigInt(w.bal) * U) } }] }, transaction: { message: { accountKeys: [{ pubkey: new PublicKey(w.ata) }] } } }; });
 c.getLatestBlockhash = async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
+const sc = S.scanConn(); // wallet scans use their own connection
+for (const k of ['getAccountInfo', 'getTokenAccountBalance', 'getSignaturesForAddress', 'getParsedTransactions']) sc[k] = (...a) => c[k](...a);
 
 assert(A.AIRDROP.minHold === 1000000, 'holding floor is 1,000,000 tokens');
 assert(A.payTier(20000) === null && A.payTier(25000).usd === 5 && A.payTier(60000).usd === 10 && A.payTier(100000).usd === 25 && A.payTier(3e6).usd === 250, 'market-cap ladder: $25k→$5, $50k→$10, $100k→$25 ... $1M+→$250');

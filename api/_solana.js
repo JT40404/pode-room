@@ -25,6 +25,13 @@ export function conn() {
   return _conn;
 }
 
+let _scan;
+/** a connection for long read scans: it doesn't hammer the provider with its own retries; callers back off politely */
+export function scanConn() {
+  if (!_scan) _scan = new Connection(RPC, { commitment: 'confirmed', disableRetryOnRateLimit: true });
+  return _scan;
+}
+
 let _kp;
 /** Pode's own keypair (server only). null = read-only mode */
 export function podeKeypair() {

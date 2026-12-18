@@ -214,7 +214,7 @@ export class Council {
       const p = el('p', { className: 'ap-sealed' }, el('b', { textContent: `round ${r.n}: call sealed 🔒` }), ` · fingerprint ${cur.hash.slice(0, 12)}…`);
       const m = tx(cur.memos?.sealed, 'sealed on-chain ↗');
       if (m) p.append(' · ', m);
-      box.append(p, el('p', { className: 'pd-small', textContent: 'revealed when voting closes. he can\'t see the votes and can\'t change it.' }));
+      box.append(p, el('p', { className: 'pd-small', textContent: 'sealed inside: his own call, and his secret prediction of how holders will vote. both revealed when voting closes. he can\'t see the votes and can\'t change either.' }));
     } else if (r?.status === 'voting') {
       box.append(el('p', { className: 'pd-small', textContent: 'pode hasn\'t made his call for this round yet. he does it once a day while a vote is open.' }));
     }
@@ -230,6 +230,14 @@ export class Council {
         el('p', {}, el('b', { textContent: `${c.round}: ${c.call}` }), ` (${c.confidence}% sure) · ${verdict}`),
         el('p', { className: 'pd-small', textContent: `"${c.reasoning}"` }),
         el('p', { className: 'pd-small', textContent: `7-day forecast: ${fc}${f ? '' : ' · scored a week after close'}` }));
+      if (c.prediction) {
+        const pr = c.prediction, ac = c.actual || {}, ps = c.score?.prediction || {};
+        const sh = (x) => `airdrop ${x?.airdrop ?? '?'}% · burn ${x?.burn ?? '?'}% · lock ${x?.lock ?? '?'}%`;
+        const nm = (w) => (w === 'none' ? 'nothing passes' : `${w} wins`);
+        p.append(el('p', { className: 'ap-predict' }, el('b', { textContent: `his secret prediction: ${nm(pr.winner)} ${ps.winnerRight ? '✓' : '✗'}` })),
+          el('p', { className: 'pd-small', textContent: `he guessed ${sh(pr.shares)}, turnout ${pr.turnoutPct}%. actual: ${sh(ac.shares)}, turnout ${ac.turnoutPct ?? '?'}%${ps.shareMiss != null ? ` (off by ${ps.shareMiss} points on average)` : ''}.` }),
+          el('p', { className: 'pd-small', textContent: `"${pr.reasoning}"` }));
+      }
       const links = [tx(c.memos?.sealed, 'sealed ↗'), tx(c.memos?.revealed, 'revealed ↗'), el('a', { href: `/api/gov?record=${c.round}`, target: '_blank', rel: 'noopener', textContent: 'verify ↗' })].filter(Boolean);
       const lp = el('p', { className: 'pd-small' });
       links.forEach((l, i) => { if (i) lp.append(' · '); lp.append(l); });
@@ -237,7 +245,7 @@ export class Council {
       box.append(p);
     }
     const sc = a.scorecard || {};
-    if (sc.calls) box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'record: ' }), `matched holders ${sc.matched}/${sc.judged} · forecasts right ${sc.forecastsRight}/${sc.forecasts}`));
+    if (sc.calls) box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'record: ' }), `matched holders ${sc.matched}/${sc.judged}${sc.predictions ? ` · predicted the vote ${sc.predictionsRight}/${sc.predictions}` : ''} · forecasts right ${sc.forecastsRight}/${sc.forecasts}`));
     if (a.lessons?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `what he's learned (${a.lessons.length})` }), el('ul', {}, ...a.lessons.map((l) => el('li', { textContent: l.text })))));
     if (a.ideas?.length) {
       box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `pode's ideas, approved (${a.ideas.length})` }),

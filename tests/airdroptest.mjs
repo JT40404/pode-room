@@ -61,6 +61,9 @@ c.getParsedTransactions = async (sigs) => sigs.map((s) => { const { w, e } = txs
     postTokenBalances: [{ accountIndex: 0, mint: mint.toBase58(), uiTokenAmount: { amount: String(BigInt(post) * U) } }] },
     transaction: { message: { accountKeys: [{ pubkey: new PublicKey(w.ata) }] } } }; });
 c.getBalance = async () => 1e9;
+// wallet scans use their own connection; give it the same fake chain
+const sc = S.scanConn();
+for (const k of ['getAccountInfo', 'getTokenAccountBalance', 'getSignaturesForAddress', 'getParsedTransactions']) sc[k] = (...a) => c[k](...a);
 c.getLatestBlockhash = async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 });
 
 const chk = async (n) => A.checkWallet(W[n].pk);
@@ -131,4 +134,18 @@ assert(hr.code === 200 && hr.out.alreadyClaimed, 'pasted address (with spaces) w
   let last;
   for (let i = 0; i < 4; i++) { const x = res(); await handler({ method: 'POST', headers: { 'x-forwarded-for': '9.9.9.' + i }, body: { step: 'claim', wallet: W.og.pk } }, x); codes.push(x.code); last = x; if (i === 0) assert(x.code === 200 && !x.out.needsConnect && /already/.test(x.out.reason || ''), 'claim works from a pasted address (no sign-in); already-claimed wallet is told so'); }
   assert(codes[3] === 429, `per-wallet claim limit kicks in (${codes.join(',')})`);
+}
+
+// --- a busy chain reader (429s): back off and still answer, and never call a busy wallet empty
+{
+  const H = await import(root + '/api/_holding.js');
+  let n = 0;
+  const flaky = await H.withBackoff(async () => { n++; if (n < 3) throw new Error('429 Too Many Requests'); return 'ok'; }, 4, 1);
+  assert(flaky === 'ok' && n === 3, 'a rate-limited read is retried with backoff until it gets through');
+  const realBal = c.getTokenAccountBalance;
+  c.getTokenAccountBalance = async () => { throw new Error('429 Too Many Requests: Too Many Requests'); };
+  let threw = null;
+  try { await H.scanHolding(W.og.pk, 1n); } catch (e) { threw = e; }
+  assert(threw && /429/.test(threw.message), 'when the reader stays busy, the scan says so instead of reporting zero PODE');
+  c.getTokenAccountBalance = realBal;
 }
