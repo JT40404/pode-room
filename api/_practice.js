@@ -407,6 +407,8 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
 
     // retraining: one job a day, rotating, once there's a week of history
     const out = { day: today, v, trader: d.trader.pct, mm: d.mm.pct };
+    // optional private keeper desks (not part of the public repo) get a nightly turn too
+    try { const kd = await import('./_private/desks.js'); out.desks = await kd.nightly?.(m, now, { lean }); } catch (e) { if (!/Cannot find|not found/i.test(e.message)) out.desksError = e.message; }
     if (s.days >= 7) {
       const job = ['trader', 'mm', 'dev', 'proofs', 'delegation'][s.days % 7] || null; // days 7..11 / 14..18 ...
       const fullLog = [entry, ...log];

@@ -57,6 +57,8 @@ export default async function handler(req, res) {
         out.eco = await ecoAdmin().catch((e) => ({ active: false, error: e.message })); // keeper only, never public
         out.paused = await redis(['GET', 'pode:paused']).catch(() => null);
         out.hold = await getHold().catch(() => null); // the reminder note is keeper-only
+        // optional private keeper desks (not part of the public repo)
+        out.desks = await import('./_private/desks.js').then((d) => d.desks()).catch(() => null);
       }
       const w = walletOf(req.query?.wallet);
       if (w) out.me = await myVote(w);
@@ -85,6 +87,15 @@ export default async function handler(req, res) {
       const p = await redis(['GET', 'pode:paused']);
       if (pf.ok && p && String(p).startsWith('pre-flight')) await redis(['DEL', 'pode:paused']);
       return res.status(200).json({ ok: true, preflight: pf, paused: pf.ok && p?.startsWith?.('pre-flight') ? null : p });
+    }
+    if (b.step === 'desk') {
+      // keeper only: a private desk's form or button
+      const s = readSession(req.headers['x-pode-session']);
+      if (!isAdmin(s?.w)) return res.status(403).json({ error: 'admin only' });
+      if (!(await rateLimit('gov-admin', ip, 60))) return res.status(429).json({ error: 'slow down' });
+      const d = await import('./_private/desks.js').catch(() => null);
+      if (!d) return res.status(404).json({ error: 'no such desk' });
+      try { return res.status(200).json(await d.act(String(b.desk || ''), String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); }
     }
     if (b.step === 'anyholder') {
       // keeper only: open-door voting for the current round (testing)

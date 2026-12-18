@@ -1,5 +1,5 @@
 // runs every test file in this folder. usage: npm test
-import { readdirSync } from 'node:fs';
+import { readdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,10 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 let ok = 0, fail = 0;
-for (const f of readdirSync(here).filter((f) => f.endsWith('test.mjs')).sort()) {
+// plus any tests in tests/private (kept out of the public repo)
+const files = readdirSync(here).filter((f) => f.endsWith('test.mjs')).sort();
+if (existsSync(join(here, 'private'))) files.push(...readdirSync(join(here, 'private')).filter((f) => f.endsWith('test.mjs')).sort().map((f) => join('private', f)));
+for (const f of files) {
   const r = spawnSync(process.execPath, [join(here, f), root], { encoding: 'utf8', cwd: root });
   const out = `${r.stdout}${r.stderr}`;
   const passed = (out.match(/^ok\b/gm) || []).length;

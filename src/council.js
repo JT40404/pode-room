@@ -188,6 +188,7 @@ export class Council {
     if (s.apprentice?.active) kids.push(this.apprenticeSection(s.apprentice, r));
     if (s.admin && s.apprentice?.queue) kids.push(this.adminQueue(s.apprentice.queue));
     if (s.admin && s.practice?.active) kids.push(this.practiceDesk(s.practice));
+    if (s.admin && Array.isArray(s.desks)) for (const d of s.desks) kids.push(this.extraDesk(d));
     if (s.admin && s.eco?.active) kids.push(this.ecoDesk(s.eco, s.practice?.delegation || []));
     if (s.admin) kids.push(this.roundBox(s));
     if (s.admin && s.preflight) kids.push(this.preflightBox(s.preflight, s.paused));
@@ -391,6 +392,57 @@ export class Council {
     box.append(ul, el('p', { className: 'pd-small ap-dim', textContent: last ? `last check ${new Date(last.at).toLocaleString()}` : 'not checked yet' }),
       el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'check now', on: { click: () => post({ step: 'preflight-check' }) } }));
     return box;
+  }
+
+  /** keeper only: an optional extra desk, drawn from plain blocks the server sends */
+  extraDesk(d) {
+    const box = el('div', { className: 'ap-box ap-admin' }, el('h3', { className: 'cn-h3', textContent: d.title || d.id }));
+    const send = async (action, fields, out) => {
+      try {
+        const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'desk', desk: d.id, action, fields }) });
+        if (!j.ok) return this.ui.toast(j.reason || j.error || 'didn\'t work');
+        if (j.toast) this.ui.toast(j.toast);
+        if (j.blocks && out) { out.replaceChildren(...this.deskBlocks(j.blocks, send)); out.hidden = false; }
+        if (j.refresh) await this.refresh();
+      } catch (e) { this.ui.toast(e.message); }
+    };
+    box.append(...this.deskBlocks(d.blocks || [], send));
+    return box;
+  }
+
+  deskBlocks(blocks, send) {
+    const out = [];
+    for (const b of blocks) {
+      if (b.t === 'h') out.push(el('h4', { className: 'kd-h', textContent: b.text }));
+      else if (b.t === 'p') out.push(el('p', { className: { note: 'pd-small ap-note', dim: 'pd-small ap-dim', warn: 'cn-warn', howto: 'cn-howto' }[b.tone] || 'pd-small', textContent: b.text }));
+      else if (b.t === 'list') out.push(el('ol', { className: 'pd-small kd-list' }, ...(b.items || []).map((x) => el('li', { textContent: x }))));
+      else if (b.t === 'code') out.push(el('pre', { className: 'kd-code', textContent: b.text }));
+      else if (b.t === 'link') out.push(el('p', { className: 'pd-small' }, el('a', { href: b.href, target: '_blank', rel: 'noopener', textContent: b.text })));
+      else if (b.t === 'table') out.push(el('table', { className: 'ap-table kd-table' }, el('tr', {}, ...(b.head || []).map((t) => el('th', { textContent: t }))), ...(b.rows || []).map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: String(c) }))))));
+      else if (b.t === 'details') { const dd = el('details', { className: 'pd-small', open: !!b.open }, el('summary', { textContent: b.summary })); dd.append(...this.deskBlocks(b.blocks || [], send)); out.push(dd); }
+      else if (b.t === 'button') out.push(el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: b.label, on: { click: () => { if (b.confirm && !confirm(b.confirm)) return; send(b.action, b.fields || {}); } } }));
+      else if (b.t === 'form') {
+        const result = el('div', { className: 'kd-result', hidden: true });
+        const inputs = {};
+        const form = el('form', { className: 'kd-form' });
+        for (const f of b.fields || []) {
+          let input;
+          if (f.type === 'select') { input = el('select', { className: 'hd-in' }, ...(f.options || []).map((o) => el('option', { value: o.value, textContent: o.label }))); input.value = f.value ?? ''; }
+          else input = el('input', { className: 'hd-in', type: f.type === 'number' ? 'number' : 'text', step: 'any', placeholder: f.placeholder || '', value: f.value ?? '' });
+          inputs[f.name] = input;
+          form.append(el('label', { className: 'kd-field' }, el('span', { textContent: f.label }), input));
+        }
+        const btn = el('button', { type: 'submit', className: 'cn-btn', textContent: b.submit || 'go' });
+        form.append(btn);
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          btn.disabled = true;
+          try { await send(b.action, Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])), result); } finally { btn.disabled = false; }
+        });
+        out.push(form, result);
+      }
+    }
+    return out;
   }
 
   /** keeper only: pode's simulated trading / market-making desk and developer specs */
