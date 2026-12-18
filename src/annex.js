@@ -22,44 +22,91 @@ function stencilled(mat) {
   return mat;
 }
 
-const wallpaperTex = () => canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#c8b663';
-  g.fillRect(0, 0, 128, 128);
-  // faint stripes and a little repeating mark, the pattern you stop seeing after a minute
-  for (let x = 0; x < 128; x += 16) { g.fillStyle = 'rgba(120,100,30,0.12)'; g.fillRect(x, 0, 3, 128); }
-  g.fillStyle = 'rgba(120,100,30,0.18)';
-  for (let y = 8; y < 128; y += 32) for (let x = 8; x < 128; x += 16) {
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 3, y + 5); g.lineTo(x, y + 10); g.lineTo(x - 3, y + 5); g.closePath(); g.fill();
+// mono-yellow wallpaper: pale stripes, a small diamond motif, a brown baseboard, old water stains.
+// one tile covers a wall from floor to ceiling, so the baseboard sits at the bottom of every face
+const wallpaperTex = () => canvasTexture(256, 256, (g) => {
+  g.fillStyle = '#d8c86a';
+  g.fillRect(0, 0, 256, 256);
+  // light from the panels above: brighter near the top, a little dingier near the floor
+  const lit = g.createLinearGradient(0, 0, 0, 256);
+  lit.addColorStop(0, 'rgba(255,250,205,0.28)');
+  lit.addColorStop(0.6, 'rgba(255,250,205,0)');
+  lit.addColorStop(1, 'rgba(90,75,20,0.18)');
+  g.fillStyle = lit;
+  g.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 21) { g.fillStyle = 'rgba(150,125,40,0.16)'; g.fillRect(x, 0, 5, 256); g.fillStyle = 'rgba(255,245,190,0.18)'; g.fillRect(x + 9, 0, 3, 256); }
+  g.fillStyle = 'rgba(140,115,35,0.22)';
+  for (let y = 10; y < 230; y += 26) for (let x = 10 + ((y / 26) % 2) * 10; x < 256; x += 21) {
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4, y + 6); g.lineTo(x, y + 12); g.lineTo(x - 4, y + 6); g.closePath(); g.fill();
   }
-  // water stains low on the wall
   const r = mulberry32(8);
-  for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(110,90,30,0.08)'; g.beginPath(); g.ellipse(r() * 128, 110 + r() * 18, 10 + r() * 20, 6 + r() * 10, 0, 0, Math.PI * 2); g.fill(); }
+  for (let i = 0; i < 7; i++) {
+    const x = r() * 256, w = 14 + r() * 30;
+    const st = g.createLinearGradient(0, 160, 0, 240);
+    st.addColorStop(0, 'rgba(120,95,25,0)');
+    st.addColorStop(1, 'rgba(120,95,25,0.22)');
+    g.fillStyle = st;
+    g.fillRect(x, 160 + r() * 40, w, 80);
+  }
+  g.fillStyle = '#6e5527'; // baseboard
+  g.fillRect(0, 240, 256, 16);
+  g.fillStyle = 'rgba(255,240,180,0.35)';
+  g.fillRect(0, 240, 256, 2);
 }, { repeat: [1, 1], nearest: false });
 
-const carpetTex = () => canvasTexture(128, 128, (g) => {
+// damp mustard carpet. one tile = one cell, with the pool of light from that cell's panel in the middle
+const carpetTex = (cols, rows) => canvasTexture(256, 256, (g) => {
   const r = mulberry32(21);
-  g.fillStyle = '#9a8a4a';
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1800; i++) {
+  g.fillStyle = '#a3914c';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 6000; i++) {
     const v = r();
-    g.fillStyle = v < 0.5 ? 'rgba(80,68,28,0.35)' : 'rgba(190,175,110,0.25)';
-    g.fillRect(r() * 128, r() * 128, 1.5, 1.5);
+    g.fillStyle = v < 0.5 ? 'rgba(90,75,30,0.3)' : 'rgba(205,190,120,0.25)';
+    g.fillRect(r() * 256, r() * 256, 1.5, 1.5);
   }
-}, { repeat: [60, 60], nearest: false });
+  // damp patches
+  for (let i = 0; i < 3; i++) {
+    const x = r() * 256, y = r() * 256, rad = 20 + r() * 40;
+    const d = g.createRadialGradient(x, y, 2, x, y, rad);
+    d.addColorStop(0, 'rgba(70,58,20,0.28)');
+    d.addColorStop(1, 'rgba(70,58,20,0)');
+    g.fillStyle = d;
+    g.fillRect(0, 0, 256, 256);
+  }
+  const pool = g.createRadialGradient(128, 128, 8, 128, 128, 150);
+  pool.addColorStop(0, 'rgba(255,248,200,0.5)');
+  pool.addColorStop(0.45, 'rgba(255,245,190,0.22)');
+  pool.addColorStop(1, 'rgba(255,245,190,0)');
+  g.fillStyle = pool;
+  g.fillRect(0, 0, 256, 256);
+}, { repeat: [cols, rows], nearest: false });
 
-const ceilingTex = () => canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#d9d2ad';
+// drop-ceiling tiles, four per cell
+const ceilingTex = (cols, rows) => canvasTexture(128, 128, (g) => {
+  g.fillStyle = '#e3dcb4';
   g.fillRect(0, 0, 128, 128);
   const r = mulberry32(33);
-  for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(150,140,100,0.25)'; g.fillRect(r() * 128, r() * 128, 1, 1); }
-  g.fillStyle = '#a79f7c';
-  g.fillRect(0, 0, 128, 3); g.fillRect(0, 0, 3, 128);
-}, { repeat: [80, 80], nearest: false });
+  for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(150,140,100,0.25)'; g.fillRect(r() * 128, r() * 128, 1, 1); }
+  g.fillStyle = '#b2a983';
+  for (const k of [0, 64]) { g.fillRect(0, k, 128, 3); g.fillRect(k, 0, 3, 128); }
+  g.fillStyle = 'rgba(150,120,50,0.18)';
+  g.beginPath(); g.ellipse(90, 30, 14, 9, 0.4, 0, Math.PI * 2); g.fill(); // one stained tile
+}, { repeat: [cols, rows], nearest: false });
+
+// the soft glare under a lit panel, so the ceiling reads as lit from the doorway
+const glareTex = () => canvasTexture(128, 64, (g) => {
+  const grd = g.createRadialGradient(64, 32, 4, 64, 32, 64);
+  grd.addColorStop(0, 'rgba(255,252,225,0.75)');
+  grd.addColorStop(0.4, 'rgba(255,248,205,0.25)');
+  grd.addColorStop(1, 'rgba(255,248,205,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 64);
+}, { nearest: false });
 
 export class Annex {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0x6f6230, 13, 52);
+    this.scene.fog = new THREE.Fog(0xcbb961, 12, 46); // it fades into yellow, not dark
     this.flicker = 0;
     this.flickT = 3;
     this._build();
@@ -89,14 +136,17 @@ export class Annex {
     wipe.frustumCulled = false;
     S.add(wipe);
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(span + 20, width + 20), stencilled(new THREE.MeshBasicMaterial({ map: carpetTex() })));
+    // floor and ceiling edges sit on cell boundaries, so one texture tile lines up with one cell
+    const fx = COLS + 6, fz = ROWS * 2 + 7;
+    const fcx = X0 - COLS * CELL / 2;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fx * CELL, fz * CELL), stencilled(new THREE.MeshBasicMaterial({ map: carpetTex(fx, fz) })));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(cx, 0.001, zMid);
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(span + 20, width + 20), stencilled(new THREE.MeshBasicMaterial({ map: ceilingTex() })));
+    floor.position.set(fcx, 0.001, zMid);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(fx * CELL, fz * CELL), stencilled(new THREE.MeshBasicMaterial({ map: ceilingTex(fx, fz) })));
     ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(cx, CEIL, zMid);
+    ceil.position.set(fcx, CEIL, zMid);
     // a shell around everything, so past the fog there is only more fog
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(span + 40, CEIL + 2, width + 40), stencilled(new THREE.MeshBasicMaterial({ color: 0x6f6230, side: THREE.BackSide })));
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(span + 40, CEIL + 2, width + 40), stencilled(new THREE.MeshBasicMaterial({ color: 0xcbb961, side: THREE.BackSide })));
     shell.position.set(cx, CEIL / 2, zMid);
     S.add(floor, ceil, shell);
 
@@ -134,9 +184,9 @@ export class Annex {
         const z = zMid + j * CELL;
         const nearDoor = i < 3 && j >= -3 && j <= 1; // an open stretch right inside the door, so you can see a long way in
         // walls running away from the door (along x)
-        if (!nearDoor && j !== 0 && r() < 0.34 && !inSight(x, z + CELL / 2, 'x', 1.7)) walls.push([x, z + CELL / 2, 0]);
+        if (!nearDoor && j !== 0 && r() < 0.42 && !inSight(x, z + CELL / 2, 'x', 1.7)) walls.push([x, z + CELL / 2, 0]);
         // walls across the view (along z); keep the long sightline down the middle mostly open
-        const across = j === 0 ? r() < 0.06 && i > 5 : r() < 0.3;
+        const across = j === 0 ? r() < 0.06 && i > 5 : r() < 0.38;
         if (!nearDoor && across && !inSight(x - CELL / 2, z, 'z', 1.7)) walls.push([x - CELL / 2, z, Math.PI / 2]);
       }
     }
@@ -192,6 +242,12 @@ export class Annex {
     // the one by the door is the one that flickers
     this.flickIdx = lights.findIndex(([x, z]) => Math.abs(x - (X0 - CELL * 1.5)) < 0.1 && Math.abs(z - zMid) < 0.1);
     S.add(this.lights);
+    // glare just under each lit panel (one draw call for all of them)
+    const lit = lights.filter((l) => !l[2]);
+    const glare = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 1.8),
+      stencilled(new THREE.MeshBasicMaterial({ map: glareTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true })), lit.length);
+    lit.forEach(([x, z], k) => { o.position.set(x, CEIL - 0.02, z); o.rotation.set(Math.PI / 2, 0, 0); o.updateMatrix(); glare.setMatrixAt(k, o.matrix); });
+    S.add(glare);
     this._buildFigure();
   }
 
