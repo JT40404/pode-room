@@ -10,7 +10,7 @@ pode is a chubby green spotted character who lives in a little 3D room on the in
 |---|---|
 | **The room** | three.js toon room: pode, the plant (born in these conditions), the glass table, a laptop. Mobile + desktop, no-3D fallback, a lullaby. |
 | **pode's mind** | Claude via the Anthropic API. One shared pode for everyone, memory per visitor (Upstash), signed replies. |
-| **The council** | Every 7 days 2% of pode's PODE goes up for a vote: **airdrop, burn or lock** (Jupiter Lock, 90 days). Snapshot of 1M+ holders, token-weighted, 48h, 5% quorum. Every open, vote (with the voter's own signature) and result is a pode-signed memo on Solana. |
+| **The council** | Every 7 days part of pode's holdings goes up for a vote: **airdrop, burn or lock** (Jupiter Lock, 90 days). Snapshot of 1M+ holders, token-weighted, 48h, 5% quorum. Every open, vote (with the voter's own signature) and result is a pode-signed memo on Solana. |
 | **Airdrops** | Sized by market-cap tier × hold-time multiplier × holding band. Check and claim by pasting an address. Tokens only ever go to the qualifying wallet. |
 | **Proven rules** | The core council and airdrop rules are proven in Lean 4: [`lean/PodeCouncil.lean`](lean/PodeCouncil.lean). The JavaScript is tested against the same model. |
 | **pode's laptop** | Launch a pump.fun coin paired to PODE (dry IT help-desk flow), plan a **fair launch raising PODE** on [Lean Client](https://leanclient.app), or **inspect** any token or fair launch. |

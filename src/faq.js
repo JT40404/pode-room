@@ -47,7 +47,7 @@ function sections(g, launch, chain) {
     // ------------------------------------------------ the short version
     out.push({ open: true, q: 'the 30-second version', a: [
       [
-        `pode has a wallet full of PODE. every ${n(c.everyDays)} days, ${n(c.roundPct, 1)}% of it goes up for a vote.`,
+        `pode has a wallet full of PODE. every ${n(c.everyDays)} days, part of pode's holdings goes up for a vote. the exact amount is shown when each round opens.`,
         `if you hold at least ${min} PODE when a vote opens, you get a say. the more you hold, the more your vote counts.`,
         'you pick one of three things: airdrop it to holders, burn it, or lock it away for a while.',
         'voting needs your wallet connected (a free signature). getting an airdrop only needs your address pasted.',
