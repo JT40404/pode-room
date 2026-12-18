@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { Pode } from './pode.js';
 import { Room, DOOR, HALF } from './room.js';
-import { KNOWLEDGE_BOMBS } from './brain.js';
+import { KNOWLEDGE_BOMBS, withLesson } from './brain.js';
 import { Outside } from './outside.js';
 import { Annex } from './annex.js';
 import { Agent } from './agent.js';
@@ -377,7 +377,7 @@ function frame() {
     nextThink = t + rand(35, 60);
     if (document.visibilityState === 'visible' && agent.activity !== 'sleep' && agent.activity !== 'talk') {
       // now and then, a knowledge bomb instead of a fresh thought (no shuffle repeats until the list runs out)
-      if (Math.random() < 0.3) agent.onThought({ say: nextBomb(), action: 'none' }, false);
+      if (Math.random() < 0.3) agent.onThought({ say: withLesson(nextBomb()), action: 'none' }, false);
       else brain.think(agent.snapshot()).then((r) => r && agent.onThought(r, false)); // idle thoughts aren't signed on-chain any more, so no "signed by pode" label
     }
   }
