@@ -28,6 +28,7 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
   if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
   if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
   if (cmd === 'HDEL') { const h = hash(a[0]); let n = 0; for (const k of a.slice(1)) n += h.delete(k) ? 1 : 0; return n; }
+  if (cmd === 'HSETNX') { const h = hash(a[0]); if (h.has(a[1])) return 0; h.set(a[1], String(a[2])); return 1; }
   if (cmd === 'HGET') return store.get(a[0])?.get?.(a[1]) ?? null;
   if (cmd === 'HMGET') return a.slice(1).map((f) => store.get(a[0])?.get?.(f) ?? null);
   if (cmd === 'HGETALL') return [...(store.get(a[0]) || new Map())].flat();
@@ -55,7 +56,7 @@ c.getBalance = async () => 1e9;
 c.getTokenAccountBalance = async () => ({ value: { amount: podeTokens.toString(), decimals: 6 } });
 c.getLatestBlockhash = async () => ({ blockhash: '11111111111111111111111111111111', lastValidBlockHeight: 1 });
 
-const KP = { a: Keypair.generate(), b: Keypair.generate(), small: Keypair.generate(), late: Keypair.generate() };
+const KP = { a: Keypair.generate(), b: Keypair.generate(), small: Keypair.generate(), late: Keypair.generate(), empty: Keypair.generate() };
 const W = Object.fromEntries(Object.entries(KP).map(([k, v]) => [k, v.publicKey]));
 const nacl = req('tweetnacl');
 const sign = (who, round, choice) => bs58.encode(nacl.sign.detached(new TextEncoder().encode(G.voteMessage(round, W[who].toBase58(), choice)), KP[who].secretKey));
@@ -77,7 +78,8 @@ assert(gpaArgs.prog.equals(TOKEN_2022_PROGRAM_ID) && gpaArgs.cfg.filters[0].memc
 
 // --- open
 const t0 = Date.UTC(2027, 0, 4, 12);
-store.set('pode:gov:hold:seeded', '1'); // the council is already running (the hold is tested at round 2)
+store.set('pode:gov:hold:seeded', '1');
+store.set('pode:gov:anyholder:seeded', '1'); // open-door voting is tested on its own further down // the council is already running (the hold is tested at round 2)
 let r = await G.advance(t0);
 const round = r.opened;
 assert(round && round.status === 'voting' && round.budget === 2_000_000, 'pode opens a round on his own: budget = 2% of his 100M = 2M');
@@ -226,6 +228,34 @@ r = await G.advance(t0 + 28 * 86400e3);
 const cur5 = await G.current();
 rr = res(); await govApi({ method: 'POST', headers: { 'x-forwarded-for': '1.1.1.1', 'x-pode-session': Sess.makeSession({ w: W.a.toBase58() }) }, body: { step: 'vote', choice: 'lock', signature: sign('a', cur5, 'lock') } }, rr);
 assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connected holder can vote');
+
+// --- open-door test round: any holder, any amount, any holding time
+{
+  const balances = { [W.small.toBase58()]: 500_000n * U, [W.empty.toBase58()]: 0n };
+  c.getParsedTokenAccountsByOwner = async (owner) => ({ value: [{ account: { data: { parsed: { info: { tokenAmount: { amount: String(balances[owner.toBase58()] ?? 0n) } } } } } }] });
+  const cur = await G.current();
+  let v = await vote('small', 'airdrop', t0 + 28 * 86400e3 + 10);
+  assert(!v.ok, 'normally a wallet below the minimum at snapshot time cannot vote');
+  store.delete('pode:gov:anyholder:seeded');
+  assert(await G.anyHolder(cur), 'the round voting when this shipped is switched to open door, once, automatically');
+  const me = await G.myVote(W.small.toBase58());
+  assert(me.eligible && me.weightAtVote && me.openDoor, 'open door: a small holder is told they can vote, weight set when they vote');
+  v = await vote('small', 'airdrop', t0 + 28 * 86400e3 + 20);
+  assert(v.ok && v.weight === 500_000, 'open door: 500k PODE (below the 1M minimum, held for no time) votes with its balance as weight');
+  balances[W.small.toBase58()] = 90_000_000n * U;
+  v = await vote('small', 'burn', t0 + 28 * 86400e3 + 30);
+  assert(v.ok && v.weight === 500_000, 'weight is fixed at the first vote: buying more after voting changes nothing');
+  v = await vote('empty', 'burn', t0 + 28 * 86400e3 + 40);
+  assert(!v.ok && /any PODE/.test(v.reason), 'open door still needs some PODE in the wallet');
+  const t = await G.tally(cur);
+  assert(t.voters === 2 && t.totals.burn === 500_000n * U, 'the tally counts the open-door vote at its fixed weight');
+  const rec = await G.roundRecord(cur.id);
+  assert(rec.lateWeights.length === 1 && rec.lateWeights[0].rawWeight === String(500_000n * U) && rec.snapshot.every((x) => x.wallet !== W.small.toBase58()), 'the record lists open-door weights separately; the snapshot is untouched');
+  const off = await G.setAnyHolder(false);
+  balances[W.empty.toBase58()] = 3_000_000n * U;
+  v = await vote('empty', 'burn', t0 + 28 * 86400e3 + 50);
+  assert(off.ok && !v.ok, 'with the door closed again, wallets outside the snapshot are refused');
+}
 
 // --- airdrop sizing: holding-amount bands on the lowest balance
 process.env.AIRDROP_MODE = 'tiers';
