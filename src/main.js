@@ -25,6 +25,7 @@ const DOOR_LINES = [
   "eW91IGNhbiBoZWFyIGl0IGlmIHlvdSBzdG9wIHRhbGtpbmcuIHRoZSBidXp6aW5nLiBzbyBkb24ndCBzdG9wIHRhbGtpbmcu",
   "eW91IHNhdyBoaW0gdG9vIGh1aC4gZG9uJ3Qgd2F2ZS4gaGUgd2F2ZXMgYmFjay4=",
   "dGhhdCBhaW4ndCBtZSBiYWNrIHRoZXJlLiBpIG5lZWQgeW91IHRvIGtub3cgdGhhdCBhaW4ndCBtZS4=",
+  "eW91IGtlZXAga25vY2tpbmcgbGlrZSB0aGF0LCBpdCdzIGdvbm5hIGFuc3dlci4=",
 ];
 
 const params = new URLSearchParams(location.search);
@@ -195,8 +196,8 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
     sound.boop();
     helpdesk.openFromLaptop();
   } else if (hit.kind === 'door') {
-    ui.say(pick(DOOR_LINES), 4.5);
-    focusIn();
+    const now = performance.now();
+    if (now - lastDoorTap < 450) { lastDoorTap = 0; focusIn(); } else { lastDoorTap = now; ui.say(pick(DOOR_LINES), 4.5); }
   } else if (hit.kind === 'floor' && hit.h.point.y > -0.01) {
     const b = room.dropBean(hit.h.point);
     if (b) {
@@ -315,6 +316,7 @@ function watchFrame(dt) {
   }
 }
 
+let lastDoorTap = 0;
 let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
 let focusSaved = null;
 const glideTo = (toP, toT, dur, done) => {
@@ -338,12 +340,7 @@ function focusOut() {
   glideTo(s.p, s.t, 0.9, () => { controls.enabled = true; controls.maxPolarAngle = 1.45; });
 }
 controls.addEventListener('start', () => focusOut());
-const xBtn = document.getElementById('btn-x');
-xBtn?.addEventListener('click', () => {
-  if (focusSaved) return focusOut();
-  focusIn();
-  ui.say(pick(DOOR_LINES), 4.5);
-});
+
 function stepGlide(dt) {
   if (!glide) return;
   glide.t = Math.min(1, glide.t + dt / glide.dur);
