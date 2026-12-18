@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { Pode } from './pode.js';
-import { Room } from './room.js';
+import { Room, DOOR, HALF } from './room.js';
 import { Outside } from './outside.js';
 import { Annex } from './annex.js';
 import { Agent } from './agent.js';
@@ -284,6 +284,36 @@ const clock = new THREE.Clock();
 let nextThink = 12;
 const head = new THREE.Vector3();
 
+const eyeP = new THREE.Vector3();
+const doorCorners = [[DOOR.z0, 0], [DOOR.z1, 0], [DOOR.z1, DOOR.top], [DOOR.z0, DOOR.top]].map(([z, y]) => new THREE.Vector3(-HALF - 0.1, y, z));
+const doorScr = doorCorners.map(() => new THREE.Vector3());
+let alt = false;
+let seenFor = 0;
+let goneFor = 0;
+function inFrame() {
+  if (camera.position.x < -HALF) return false; // looking from outside, the doorway is a wall
+  annex.focusPoint(eyeP).project(camera);
+  if (eyeP.z > 1 || Math.abs(eyeP.x) > 1 || Math.abs(eyeP.y) > 1) return false;
+  doorCorners.forEach((c, i) => doorScr[i].copy(c).project(camera));
+  // inside the doorway's outline on screen (a convex quad): same side of all four edges
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = doorScr[i], b = doorScr[(i + 1) % 4];
+    const cr = (b.x - a.x) * (eyeP.y - a.y) - (b.y - a.y) * (eyeP.x - a.x);
+    if (sign === 0) sign = Math.sign(cr);
+    else if (Math.sign(cr) !== sign) return false;
+  }
+  return true;
+}
+function watchFrame(dt) {
+  if (inFrame()) { seenFor += dt; goneFor = 0; } else { goneFor += dt; seenFor = 0; }
+  const next = alt ? goneFor < 1.2 : seenFor > 0.3;
+  if (next !== alt) {
+    alt = next;
+    window.dispatchEvent(new CustomEvent('pode:mood', { detail: alt }));
+  }
+}
+
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
@@ -297,6 +327,7 @@ function frame() {
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
   annex.update(dt, camera);
+  watchFrame(dt);
 
   if (t > nextThink) {
     nextThink = t + rand(35, 60);
