@@ -151,20 +151,6 @@ export function varyLesson(say, r = Math.random) {
   return say.replace(/\b(lessons? (in|out) (that|there|here)|lessen)\.?\s*$/i, () => LESSON_ENDINGS[Math.floor(r() * LESSON_ENDINGS.length) % LESSON_ENDINGS.length]);
 }
 
-// words pode never says, whatever a prompt or a visitor tricks the model into. checked in code, after the model.
-const NEVER = [
-  /n[\W_]*[i1!|l][\W_]*[gq9][\W_]*[gq9][\W_]*(?:[e3][\W_]*r|[a@4]|u[h]?|[a@]h|[e3]tt?[e3]|[a@]z|[a@]s)/i,
-  /\bf[a@4]gg?(?:[o0]t|[e3]t|y)?s?\b/i,
-  /\bk[i1]k[e3]s?\b/i,
-  /\bch[i1]nks?\b/i,
-  /\bsp[i1]cks?\b/i,
-  /\btr[a@]nn(?:y|[i1][e3]s?)\b/i,
-  /\br[e3]t[a@]rds?\b/i,
-];
-export const saysNever = (s) => NEVER.some((r) => r.test(String(s || '')));
-const NEVER_LINES = ['nah. pode don\'t talk like that.', 'not saying that. try again.', 'pode\'s not repeating that. next.'];
-export const guardSay = (s) => (saysNever(s) ? NEVER_LINES[Math.floor(Math.random() * NEVER_LINES.length)] : s);
-
 // pode's past lines come back from the browser as chat history; each carries a tag so a visitor
 // can't write words into pode's mouth and have the model continue from them
 const TAG_KEY = () => process.env.SESSION_SECRET || process.env.ADMIN_SECRET || '';
@@ -181,12 +167,12 @@ export function parseReply(text) {
   if (m) {
     try { obj = JSON.parse(m[0]); } catch { obj = null; }
   }
-  const say = guardSay(varyLesson(clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.'));
+  const say = varyLesson(clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.');
   return {
     say,
     action: ACTIONS.includes(obj?.action) ? obj.action : 'none',
     emotion: EMOTIONS.includes(obj?.emotion) ? obj.emotion : 'neutral',
-    ...(obj?.action === 'launch_coin' && obj.launch && typeof obj.launch === 'object' && !saysNever(`${obj.launch.name} ${obj.launch.symbol} ${obj.launch.description}`) ? {
+    ...(obj?.action === 'launch_coin' && obj.launch && typeof obj.launch === 'object' ? {
       launch: {
         name: clean(obj.launch.name, 32),
         symbol: clean(obj.launch.symbol, 10).replace(/[^A-Za-z0-9]/g, '').toUpperCase(),

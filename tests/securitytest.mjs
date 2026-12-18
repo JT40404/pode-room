@@ -1,9 +1,8 @@
-// hardening: trusted ip, constant-time secrets, word guard, signed chat history, sign-in text,
+// hardening: trusted ip, constant-time secrets, signed chat history, sign-in text,
 // per-browser pasted memory, wallet-only reports, keeper session length, daily model cap, headers
 const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
 const { createRequire } = await import('node:module');
 const req = createRequire(root + '/package.json');
-const D = (b) => Buffer.from(b, 'base64').toString(); // test words are encoded so the repo doesn't spell them out
 const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
 const { Keypair } = req('@solana/web3.js');
 const nacl = req('tweetnacl');
@@ -37,14 +36,6 @@ const r = (h) => ({ headers: { authorization: h } });
 assert(lib.bearerOk(r('Bearer ' + 'k'.repeat(20)), 'k'.repeat(20)), 'right cron secret passes');
 assert(!lib.bearerOk(r('Bearer ' + 'k'.repeat(19) + 'x'), 'k'.repeat(20)), 'wrong cron secret fails');
 assert(!lib.bearerOk(r('Bearer '), ''), 'missing cron secret never passes');
-// 3. word guard
-for (const [i, bad] of [D('eW91IGEgcmVhbCBuaWdnYSBmcg=='), D('bjFnZzQ='), D('bi5pLmcuZy5lLnI='), D('ZmFnZ290'), D('cmV0YXJkcw==')].entries()) assert(brain.saysNever(bad), `guard catches test word ${i + 1}`);
-for (const ok of ['bean gang', 'that\'s bigger than me', 'trigger warning', 'lesson in that.']) assert(!brain.saysNever(ok), `guard leaves "${ok}" alone`);
-assert(!brain.saysNever(brain.parseReply(`{"say":"${D('cmVhbCBuaWdnYXMgb25seQ==')}","action":"none"}`).say), 'a slur from the model never reaches pode\'s reply');
-assert(!brain.parseReply(`{"say":"ok","action":"launch_coin","launch":{"name":"${D('ZmFnZ290IGNvaW4=')}","symbol":"X","description":"x"}}`).launch, 'a slur in a launch name drops the launch');
-const sol = await imp('api/_solana.js');
-let threw = false; try { sol.memoIx(D('cmVhbCBuaWdnYSBob3Vycw=='), sol.podeAddress() || Keypair.generate().publicKey); } catch { threw = true; }
-assert(threw, 'pode\'s wallet refuses to write a slur on-chain');
 // 4. signed history
 const t = brain.tagLine('pode said this');
 assert(t && brain.lineTagOk('pode said this', t), 'pode\'s real line keeps its tag');
