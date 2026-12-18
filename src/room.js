@@ -17,6 +17,8 @@ const DESK_TOP_Y = 0.78;
 // under the window on the back wall
 const DESK_POS = new THREE.Vector3(0.15, 0, -HALF + DESK_HALF.z + 0.03);
 const MAX_BEANS = 14;
+// the doorway in the left wall (z range along the wall, height from the floor)
+export const DOOR = { z0: -1.8, z1: -0.3, top: 2.3 };
 
 function plankTex() {
   return canvasTexture(256, 256, (g) => {
@@ -107,8 +109,23 @@ export class Room {
     // walls: back + left gray, right wood (like the reference)
     const back = box(T + 0.4, WALL_H, 0.2, [shellMat, shellMat, shellMat, shellMat, wallMat, shellMat], 0.03);
     back.position.set(0, WALL_H / 2 - 0.3, -HALF - 0.1);
-    const left = box(0.2, WALL_H, T, [wallMat, shellMat, shellMat, shellMat, shellMat, shellMat], 0.03);
-    left.position.set(-HALF - 0.1, WALL_H / 2 - 0.3, 0);
+    const leftPiece = (z0, z1, y0, y1) => {
+      const w = z1 - z0, h = y1 - y0;
+      const mat = wallMat.clone();
+      mat.map = wallMat.map.clone();
+      mat.map.repeat.set(2.5 * w / T, 1.5 * h / WALL_H);
+      mat.map.needsUpdate = true;
+      const m = box(0.2, h, w, [mat, shellMat, shellMat, shellMat, shellMat, shellMat], 0.03);
+      m.position.set(-HALF - 0.1, (y0 + y1) / 2, (z0 + z1) / 2);
+      return m;
+    };
+    const D = DOOR;
+    const left = leftPiece(-HALF, D.z0, -0.3, WALL_H - 0.3);
+    const leftB = leftPiece(D.z1, HALF, -0.3, WALL_H - 0.3);
+    const lintel = leftPiece(D.z0, D.z1, D.top, WALL_H - 0.3);
+    for (const w of [leftB, lintel]) w.castShadow = false;
+    G.add(leftB, lintel);
+    this._buildDoorway(shellMat);
     const right = box(0.2, WALL_H, T, [shellMat, woodMat, shellMat, shellMat, shellMat, shellMat], 0.03);
     right.position.set(HALF + 0.1, WALL_H / 2 - 0.3, 0);
     for (const w of [back, left, right]) w.castShadow = false;
@@ -119,9 +136,11 @@ export class Room {
     const trim = toon(0x5b4a3a);
     const bb1 = box(T, 0.14, 0.05, trim, 0.012);
     bb1.position.set(0, 0.07, -HALF + 0.025);
-    const bb2 = box(0.05, 0.14, T, trim, 0.012);
-    bb2.position.set(-HALF + 0.025, 0.07, 0);
-    G.add(bb1, bb2);
+    const bb2 = box(0.05, 0.14, DOOR.z0 + HALF, trim, 0.012);
+    bb2.position.set(-HALF + 0.025, 0.07, (DOOR.z0 - HALF) / 2);
+    const bb3 = box(0.05, 0.14, HALF - DOOR.z1, trim, 0.012);
+    bb3.position.set(-HALF + 0.025, 0.07, (DOOR.z1 + HALF) / 2);
+    G.add(bb1, bb2, bb3);
 
     // a little window glow on the back wall (warm light leaking in)
     const win = new THREE.Group();
@@ -140,6 +159,42 @@ export class Room {
     this._buildShelf();
     this._buildTable();
     this._buildDesk();
+  }
+
+  _buildDoorway(shellMat) {
+    const G = this.group;
+    const D = DOOR;
+    const w = D.z1 - D.z0;
+    const zc = (D.z0 + D.z1) / 2;
+    const trim = toon(0x5b4a3a);
+    // a plain painted frame, like any office door
+    const jambA = box(0.26, D.top, 0.08, trim, 0.012);
+    jambA.position.set(-HALF - 0.1, D.top / 2, D.z0 + 0.04);
+    const jambB = jambA.clone();
+    jambB.position.z = D.z1 - 0.04;
+    const head = box(0.26, 0.08, w, trim, 0.012);
+    head.position.set(-HALF - 0.1, D.top - 0.04, zc);
+    // the threshold strip where the planks stop and the carpet starts
+    const sill = box(0.24, 0.02, w, toon(0x6e5a3a), 0);
+    sill.position.set(-HALF - 0.1, 0.01, zc);
+    G.add(jambA, jambB, head, sill);
+    this.doorway = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, D.top),
+      new THREE.MeshBasicMaterial({
+        colorWrite: false, depthWrite: false,
+        stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+      }),
+    );
+    this.doorway.rotation.y = Math.PI / 2; // faces into the room
+    this.doorway.position.set(-HALF - 0.1, D.top / 2, zc);
+    this.doorway.renderOrder = 5;
+    G.add(this.doorway);
+    // from outside, the hole is just wall. this face only exists when you look at it from the meadow.
+    const outerMat = new THREE.MeshBasicMaterial({ color: 0x4a2f17 });
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(w, D.top + 0.3), outerMat);
+    outer.rotation.y = -Math.PI / 2;
+    outer.position.set(-HALF - 0.205, (D.top - 0.3) / 2, zc);
+    G.add(outer);
   }
 
   _buildPlant() {
