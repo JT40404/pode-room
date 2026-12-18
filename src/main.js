@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import './style.css';
+import { Pode } from './pode.js';
+import { Room } from './room.js';
+import { Agent } from './agent.js';
+import { Brain, World } from './brain.js';
+import { Chain } from './chain.js';
+import { Airdrop } from './airdrop.js';
+import { Identity } from './identity.js';
+import { HelpDesk } from './helpdesk.js';
+import { Council } from './council.js';
+import { UI } from './ui.js';
+import { Sound } from './audio.js';
+import { rand, safeStorage } from './util.js';
+
+const params = new URLSearchParams(location.search);
+if (params.has('embed')) document.body.classList.add('embed');
+
+/* ---------------------------------------------------------------- renderer */
+const host = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.appendChild(renderer.domElement);
+
+const REF_ASPECT = 1.5;
+const BASE_DIST = 9.6;
+const PIXEL_LEVELS = [1, 2, 3]; // css px per rendered px
+let pixelIdx = Number(safeStorage('pode:pixel') ?? 1);
+if (!(pixelIdx in PIXEL_LEVELS)) pixelIdx = 1;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+camera.position.set(0, 4.3, 8.6);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.85, 0);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minAzimuthAngle = -1.05;
+controls.maxAzimuthAngle = 1.05;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = 1.38;
+controls.minDistance = 4.5;
+controls.maxDistance = 16;
+
+/* ---------------------------------------------------------------- lights */
+scene.add(new THREE.HemisphereLight(0xfff2d6, 0x7a5a2a, 1.6));
+const sun = new THREE.DirectionalLight(0xfff0d0, 1.7);
+sun.position.set(-3, 7, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -4.8, right: 4.8, top: 4.8, bottom: -4.8, near: 1, far: 22 });
+sun.shadow.bias = -0.0008;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffe7a0, 0.5);
+fill.position.set(4, 3, 6);
+scene.add(fill);
+
+/* ---------------------------------------------------------------- world */
+const room = new Room();
+scene.add(room.group);
+const pode = new Pode();
+pode.root.position.set(0, 0, 0.3);
+scene.add(pode.root);
+
+const ui = new UI();
+const sound = new Sound();
+const brain = new Brain();
+const world = new World();
+const agent = new Agent({ pode, room, ui, camera, sound, world });
+const chain = new Chain({ ui, agent, room, sound, brain });
+const identity = new Identity({ brain, ui, agent });
+// one disconnect for the whole room (the bar under the chat and the pode-on-solana panel)
+window.podeDisconnect = () => identity.clear();
+window.addEventListener('pode:disconnect', () => chain.reset());
+window.addEventListener('pode:signedin', (e) => { if (e.detail.from === 'panel') identity.adopt(e.detail); else chain.adopt(e.detail); });
+// a sign-in restored from an earlier visit shows in the panel too
+if (identity.verified) chain.adopt({ wallet: identity.wallet, holder: false });
+chain.init().then((ok) => {
+  if (!ok) return;
+  const airdrop = new Airdrop({ chain, ui, agent, identity, brain });
+  new Council({ ui, agent, identity, brain, openAirdrop: () => airdrop.open() });
+});
+const helpdesk = new HelpDesk({
+  speak: (text, secs) => ui.say(text, secs),
+  desk: { open: () => agent.deskOpen(), close: () => agent.deskClose(), type: (l) => agent.deskType(l) },
+  toast: (t) => ui.toast(t),
+  onLaunched: (d) => agent.onLaunched(d),
+});
+
+world.load().then((s) => {
+  if (!world.enabled) return;
+  ui.setStats(s);
+  try {
+    if (!sessionStorage.getItem('pode:visited')) {
+      sessionStorage.setItem('pode:visited', '1');
+      world.event('visit');
+    }
+  } catch { /* storage blocked */ }
+});
+
+/* ---------------------------------------------------------------- sizing */
+function resize() {
+  const w = host.clientWidth;
+  const h = host.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const px = PIXEL_LEVELS[pixelIdx];
+  const pr = px === 1 ? dpr : 1 / px;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h);
+  renderer.domElement.classList.toggle('pixel', px > 1);
+  pode.setPixelRatio(pr);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  // narrow / portrait screens: back the camera up so more of the box fits
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const squeeze = Math.max(1, Math.tan(Math.atan(t * REF_ASPECT)) / (t * Math.min(camera.aspect, REF_ASPECT)));
+  const dist = BASE_DIST * Math.pow(squeeze, 0.53);
+  if (Math.abs(dist - lastFit) > 0.01) {
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    camera.position.copy(controls.target).addScaledVector(dir, dist);
+    controls.maxDistance = Math.max(14, dist * 1.4);
+    lastFit = dist;
+  }
+}
+let lastFit = 0;
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------------------------------------------------------------- input */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let down = null;
+
+function pickAt(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.floor], true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o) {
+      if (o === pode.root) return { kind: 'pode', h };
+      if (o === room.plant) return { kind: 'plant', h };
+      if (o === room.laptop) return { kind: 'laptop', h };
+      if (o === room.floor) return { kind: 'floor', h };
+      o = o.parent;
+    }
+  }
+  return null;
+}
+
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
+});
+renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (!down) return;
+  const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
+  const quick = performance.now() - down.t < 450;
+  down = null;
+  if (moved > 6 || !quick) return;
+  const hit = pickAt(ev);
+  if (!hit) return;
+  ui.hideHint();
+  if (hit.kind === 'pode') {
+    agent.onPoke();
+    pokeCount++;
+  } else if (hit.kind === 'plant') {
+    room.wigglePlant();
+    agent.onPlant();
+  } else if (hit.kind === 'laptop') {
+    sound.boop();
+    helpdesk.openFromLaptop();
+  } else if (hit.kind === 'floor' && hit.h.point.y > -0.01) {
+    const b = room.dropBean(hit.h.point);
+    if (b) {
+      sound.boop();
+      agent.onBean(b);
+    } else {
+      ui.say('that\'s enough beans. pode is not a landfill.', 2.5, true);
+    }
+  }
+});
+// his eyes follow your cursor: a point along the ray from the camera through the mouse
+const cursorWorld = new THREE.Vector3();
+let cursorFresh = 0;
+window.addEventListener('pointermove', (ev) => {
+  agent.onInput();
+  const r = renderer.domElement.getBoundingClientRect();
+  const v = new THREE.Vector3(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1, 0.5).unproject(camera);
+  cursorWorld.copy(camera.position).add(v.sub(camera.position).normalize().multiplyScalar(2.5));
+  agent.cursorTarget = cursorWorld;
+  cursorFresh = performance.now();
+}, { passive: true });
+window.addEventListener('keydown', () => agent.onInput(), { passive: true });
+window.addEventListener('pointerdown', () => agent.onInput(), { passive: true });
+setInterval(() => { if (performance.now() - cursorFresh > 4000) agent.cursorTarget = null; }, 1000);
+
+let lastHover = 0;
+renderer.domElement.addEventListener('pointermove', (ev) => {
+  const now = performance.now();
+  if (now - lastHover < 80 || ev.buttons) return;
+  lastHover = now;
+  const hit = pickAt(ev);
+  renderer.domElement.style.cursor = hit && hit.kind !== 'floor' ? 'pointer' : hit ? 'cell' : 'grab';
+});
+
+// batch poke counts so we don't hammer the api
+let pokeCount = 0;
+setInterval(() => {
+  if (pokeCount > 0) {
+    pokeCount = 0;
+    world.event('poke').then((s) => s && ui.setStats(s));
+  }
+}, 8000);
+
+/* ---------------------------------------------------------------- chat */
+let offlineNoted = false;
+ui.form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = ui.input.value.trim().slice(0, 500);
+  if (!msg) return;
+  ui.input.value = '';
+  ui.hideHint();
+  if (helpdesk.wantsText) { helpdesk.answer(msg); ui.input.focus(); return; }
+  const addr = msg.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
+  if (addr && /\b(inspect|check|scan|safe|rug|legit|audit)\b/i.test(msg)) { helpdesk.openInspect(addr); return; }
+  ui.setThinking(true);
+  const reply = await brain.chat(msg, agent.snapshot());
+  ui.setThinking(false);
+  if (reply.offline && !offlineNoted) {
+    offlineNoted = true;
+    ui.toast('pode\'s brain is offline right now, so he\'s using his phrasebook. (site owner: add ANTHROPIC_API_KEY in vercel.)');
+  }
+  if (reply.action === 'launch_coin') helpdesk.open(reply.launch || {}, reply.say);
+  else agent.onReply(reply, chain.verify(reply.signed));
+  nextThink = clock.elapsedTime + rand(30, 50);
+  ui.input.focus();
+});
+
+/* ---------------------------------------------------------------- toggles */
+const soundBtn = document.getElementById('btn-sound');
+const pixelBtn = document.getElementById('btn-pixel');
+const renderToggles = () => {
+  soundBtn.textContent = `sound: ${sound.enabled ? 'on' : 'off'}`;
+  pixelBtn.textContent = `pixels: ${['off', 'on', 'chunky'][pixelIdx]}`;
+};
+soundBtn.addEventListener('click', () => { sound.toggle(); renderToggles(); });
+pixelBtn.addEventListener('click', () => {
+  pixelIdx = (pixelIdx + 1) % PIXEL_LEVELS.length;
+  safeStorage('pode:pixel', String(pixelIdx));
+  resize();
+  renderToggles();
+});
+renderToggles();
+
+/* ---------------------------------------------------------------- loop */
+const clock = new THREE.Clock();
+let nextThink = 12;
+const head = new THREE.Vector3();
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  agent.update(dt);
+  pode.update(dt, t, camera);
+  room.update(dt, t, () => {});
+  controls.update();
+
+  if (t > nextThink) {
+    nextThink = t + rand(35, 60);
+    if (document.visibilityState === 'visible' && agent.activity !== 'sleep' && agent.activity !== 'talk') {
+      brain.think(agent.snapshot()).then((r) => r && agent.onThought(r, false)); // idle thoughts aren't signed on-chain any more, so no "signed by pode" label
+    }
+  }
+
+  let shook = null;
+  if (room.shake > 0) {
+    shook = camera.position.clone();
+    const k = room.shake * room.shake * 0.12;
+    camera.position.x += (Math.random() - 0.5) * k;
+    camera.position.y += (Math.random() - 0.5) * k;
+  }
+  renderer.render(scene, camera);
+  if (shook) camera.position.copy(shook);
+  ui.update(camera, pode.headWorld(head), host.clientWidth, host.clientHeight);
+}
+renderer.setAnimationLoop(frame);
+
+// handy for debugging from the console
+window.pode = { agent, pode, room, brain, chain, scene, camera, renderer, frame, helpdesk };

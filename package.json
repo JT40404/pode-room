@@ -1,0 +1,36 @@
+{
+  "name": "pode-room",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "new-wallet": "node scripts/new-wallet.mjs",
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "@meteora-ag/met-lock-sdk": "^1.0.1",
+    "@pump-fun/pump-sdk": "^4.3.1",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@solflare-wallet/sdk": "^1.4.2",
+    "@vercel/functions": "^4.0.3",
+    "@wallet-standard/app": "^1.1.1",
+    "bs58": "^6.0.0",
+    "three": "^0.170.0",
+    "tweetnacl": "^1.0.3"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  },
+  "overrides": {
+    "rpc-websockets": {
+      "uuid": "^11.1.0"
+    }
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

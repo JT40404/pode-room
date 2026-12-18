@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pode♪</title>
+<style>
+/* VOICE: a 2000s Japanese imageboard that only cares about one toad
+   IDEA: the Futaba frameset (menu frame + board frame), with Pode as the OP
+   PICTURE: Pode himself, big, plus a hand-scrawled MS Paint "pode" logo
+   COLOUR and TYPE: Futaba cream #ffffee, maroon #800000, post pink #f0e0d6, toad green; plain serif/MS PGothic
+   LAYOUT: 120px menu column + board; stacks to a top menu row under 600px */
+:root{color-scheme:light;--bg:#ffffee;--ink:#800000;--post:#f0e0d6;--name:#117743;--subj:#cc1105;--link:#0000ee;--rule:#d9bfb7}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "MS PGothic","Osaka","Times New Roman",serif;overflow-x:clip}
+a{color:var(--link)}a:visited{color:#551a8b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{display:grid;grid-template-columns:120px minmax(0,1fr);min-height:100vh}
+.menu{background:#ffffee;border-right:2px inset #c8b8a8;padding:10px 8px;font-size:14px}
+.menu b{display:block;background:#eeaa88;color:#800000;padding:2px 4px;margin:10px 0 4px;font-size:13px}
+.menu a{display:block;padding:3px 2px;text-decoration:underline}
+.menu .mini{font-size:13px;color:#707070;margin-top:16px}
+@media(max-width:600px){.wrap{grid-template-columns:1fr}.menu{border-right:0;border-bottom:2px inset #c8b8a8;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.menu b{display:none}.menu a{display:inline}.menu .mini{margin:0;width:100%}}
+</style>
+<div class="wrap">
+<nav class="menu">
+  <div style="text-align:center;font-weight:bold">pode<br>ちゃん♪</div>
+  <b>掲示板</b>
+  <a href="https://x.com/podetoken" target="_blank" rel="noopener">pode @ main</a>
+  <a href="https://www.tiktok.com/@podetoad" target="_blank" rel="noopener">pode @ tiktok</a>
+  <a href="https://pump.fun/coin/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump" target="_blank" rel="noopener">pode @ pump.fun</a>
+  <a href="https://x.com/podetoken/status/2129379064473346412" target="_blank" rel="noopener">pode article</a>
+  <a href="/room/"><b style="all:unset;color:#cc1105;font-weight:bold">pode's room (3D)</b></a>
+  <a href="#paint"><b style="all:unset;color:#cc1105;font-weight:bold">pode paint</b></a>
+  <a href="#reply">post a reply</a>
+  <a href="#rules">ルール / rules</a>
+  <b>二次元裏</b>
+  <a href="#thread">toads</a>
+  <a href="#thread">more toads</a>
+  <a href="#thread">pode again</a>
+  <div class="mini">podeちゃんは生まれたばかりの掲示板です。応援して下さいね☆</div>
+</nav>
+
+<main style="padding:10px clamp(10px,2.5vw,28px) 40px">
+<style>
+.logo{display:block;width:min(460px,100%);height:auto;margin:6px auto 0}
+.tw path{transform-box:fill-box;transform-origin:center;animation:tw 1.9s ease-in-out infinite}
+.tw path:nth-child(even){stroke-width:2}
+@keyframes tw{0%,100%{opacity:.15;transform:scale(.4) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(45deg)}}
+.tag{text-align:center;margin:2px 0 8px;font-size:14px}
+hr{border:0;border-top:1px solid var(--rule);margin:12px 0}
+.op{overflow:hidden}
+.fileinfo{font-size:13px;margin-bottom:4px}
+.big{float:left;margin:2px 22px 12px 0;width:min(520px,100%);cursor:zoom-in;border:0;padding:0;background:none}
+.big img{display:block;width:100%;height:auto;border:1px solid #b88;image-rendering:pixelated}
+.big.full{width:100%;float:none;cursor:zoom-out}
+.subj{color:var(--subj);font-weight:bold}.nm{color:var(--name);font-weight:bold}
+.meta{font-size:14px}
+blockquote{margin:12px 0 12px 32px;font-size:16px}
+.gt{color:#789922}
+.hint{font-size:13px;color:#707070}
+@media(max-width:600px){.big{float:none;margin:4px 0 10px}blockquote{margin-left:10px}}
+</style>
+
+<div class="ca"><span>CA:</span> <code id="ca">8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump</code> <button type="button" id="cab">copy</button></div>
+<style>
+.ca{text-align:center;font-size:11px;color:#707070;display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap}
+.ca code{font-size:11px;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;color:#800000;cursor:text}
+.ca button{font:11px Tahoma,Arial,sans-serif;background:#eee;border:1px outset #ccc;padding:1px 6px;cursor:pointer;min-height:20px}
+.ca button:active{border-style:inset}
+</style>
+<script>
+{const b=document.getElementById('cab'),t=document.getElementById('ca').textContent;
+b.addEventListener('click',async()=>{let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}catch(_){try{const r=document.createRange();r.selectNodeContents(document.getElementById('ca'));const s=getSelection();s.removeAllRanges();s.addRange(r);ok=document.execCommand('copy');}catch(_){}}
+b.textContent=ok?'copied!':'selected – press ctrl+c';setTimeout(()=>b.textContent='copy',1800);});}
+</script>
+<svg class="logo" viewBox="0 0 460 170" role="img" aria-label="pode" shape-rendering="crispEdges">
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <g stroke="#ffe23a" stroke-width="22" opacity=".9">
+      <path id="L" d="M42 52 L44 61 L43 90 L45 121 L44 158 M44 62 L57 53 L74 51 L88 57 L95 71 L93 88 L83 99 L66 103 L50 99 L44 92
+        M150 54 L132 57 L121 68 L117 86 L122 104 L136 113 L155 112 L168 101 L172 83 L167 66 L156 56 L146 54
+        M268 20 L270 44 L268 73 L271 98 L269 117 M268 66 L255 57 L237 56 L222 64 L215 81 L219 100 L233 112 L250 113 L263 105 L269 96
+        M310 86 L338 84 L362 85 L366 79 L360 64 L346 56 L326 56 L311 65 L303 83 L306 101 L318 112 L338 116 L356 111 L368 102"/>
+    </g>
+    <use href="#L" stroke="#000" stroke-width="9" transform="translate(-2,-1)"/>
+    <g stroke="#ffe23a" stroke-width="3" class="tw">
+      <path style="animation-delay:0s" d="M402 30 v26 M389 43 h26 M396.1 37.1 l11.7 11.7 M407.9 37.1 l-11.7 11.7"/>
+      <path style="animation-delay:0.7s" d="M418 108 v16 M410 116 h16 M414.4 112.4 l7.2 7.2 M421.6 112.4 l-7.2 7.2"/>
+      <path style="animation-delay:1.3s" d="M14 20 v14 M7 27 h14 M10.8 23.9 l6.3 6.3 M17.1 23.9 l-6.3 6.3"/>
+      <path style="animation-delay:0.35s" d="M196 148 v14 M189 155 h14 M192.8 151.8 l6.3 6.3 M199.2 151.8 l-6.3 6.3"/>
+      <path style="animation-delay:1.0s" d="M440 64 v12 M434 70 h12 M437.3 67.3 l5.4 5.4 M442.7 67.3 l-5.4 5.4"/>
+      <path style="animation-delay:1.6s" d="M100 8 v12 M94 14 h12 M97.3 11.3 l5.4 5.4 M102.7 11.3 l-5.4 5.4"/>
+      <path style="animation-delay:0.5s" d="M330 15 v14 M323 22 h14 M326.9 18.9 l6.3 6.3 M333.1 18.9 l-6.3 6.3"/>
+      <path style="animation-delay:1.15s" d="M300 145 v10 M295 150 h10 M297.8 147.8 l4.5 4.5 M302.2 147.8 l-4.5 4.5"/>
+    </g>
+    <path d="M390 150 L398 146 M402 158 L412 152 M420 148 L430 150" stroke="#6b4a2b" stroke-width="7"/>
+  </g>
+</svg>
+<p class="tag">— 生まれたばかりのpodeの掲示板です。 / the official board of pode —</p>
+<hr>
+<div id="tv">
+<p style="margin:0 0 10px">★ new: <a href="/room/">visit pode in his room</a> (talk to him, feed him beans) ★<br>★ <a href="#paint">draw on pode in MS Paint</a> ★</p>
+<section id="thread" class="op">
+  <div class="fileinfo">画像タイトル：<a href="#thread">pode.webp</a>-(1024x1024, glowing) <span class="hint">click to enlarge</span></div>
+  <button class="big" id="big" type="button" aria-label="Enlarge picture of Pode"><img src="pode.webp" alt="Pode, a round green spotted toad with yellow eyes, glowing gold on a wooden floor next to a potted plant" width="1024" height="1024"></button>
+  <div class="meta"><input type="checkbox" aria-label="select post"> <span class="subj">pode</span> <span class="nm">としあき</span> 26/12/05(土)19:42:00 No.<span>1190777</span> <a href="#reply">返信</a></div>
+  <blockquote>
+    pode was born in these conditions
+  </blockquote>
+</section>
+
+<div><span class="ar" style="float:left;margin-right:4px;color:#e0bfb7">…</span><div class="rp" style="display:table;background:var(--post);margin:4px 0 4px 18px;padding:4px 10px 6px;max-width:calc(100% - 18px)">
+  <div class="meta"><input type="checkbox" aria-label="select post"> <span class="nm">としあき</span> 26/12/05(土)19:42:48 No.1209777</div>
+  <div class="fileinfo">動画：<a href="#vid">sword.mp4</a>-(1:15, with sound)</div>
+  <video id="vid" controls playsinline preload="metadata" poster="sword.jpg" style="display:block;width:min(560px,100%);height:auto;aspect-ratio:4/3;background:#000;border:1px solid #b88;margin:4px 0 0 18px"><source src="sword.mp4" type="video/mp4"></video>
+  <blockquote style="margin:10px 0 6px 18px">one life, it's worth an attempt</blockquote>
+</div></div>
+<div id="replies"></div>
+<p class="hint" style="clear:both">replies are written for fun; anything you post below stays in your browser only.</p>
+<hr>
+
+<style>
+.rp{display:table;background:var(--post);margin:4px 0 4px 18px;padding:4px 10px 6px;max-width:calc(100% - 18px)}
+.rp blockquote{margin:6px 0 6px 18px}
+.ar{float:left;margin-right:4px;color:#e0bfb7}
+form{background:#eeaa88;padding:10px;max-width:520px;margin:18px auto 0;border:1px solid #c88}
+form .row{display:grid;grid-template-columns:5em minmax(0,1fr);gap:6px;align-items:center;margin-bottom:6px}
+form label{font-weight:bold;font-size:14px}
+input[type=text],textarea{font:16px/1.4 inherit;font-family:inherit;width:100%;padding:6px;border:1px solid #a77;background:#fff;min-height:40px}
+textarea{min-height:90px;resize:vertical}
+.btn{font:inherit;font-size:16px;min-height:44px;padding:4px 16px;background:#eee;border:2px outset #ccc;cursor:pointer}
+.btn:active{border-style:inset}
+:focus-visible{outline:2px dashed #800000;outline-offset:2px}
+#rules{font-size:14px;max-width:520px;margin:14px auto 0}
+#rules li{margin:2px 0}
+footer{text-align:center;font-size:13px;margin-top:22px;color:#707070}
+</style>
+
+<form id="reply" autocomplete="off">
+  <div class="row"><label for="nm">おなまえ</label><input type="text" id="nm" placeholder="としあき"></div>
+  <div class="row"><label for="tx">コメント</label><textarea id="tx" placeholder="say something to pode"></textarea></div>
+  <div style="text-align:right"><button class="btn" type="submit">返信する</button></div>
+</form>
+
+<ul id="rules">
+  <li>be nice to pode.</li>
+  <li>do not ask pode where the beans came from.</li>
+  <li>pode is always glowing. this is normal.</li>
+</ul>
+</div>
+
+<section id="paint" hidden>
+<style>
+#paint h2{font-size:22px;margin:0 0 4px;color:var(--subj)}
+.pg{display:grid;grid-template-columns:minmax(0,640px);gap:16px;align-items:start;margin-top:10px}
+.win{background:#c0c0c0;border:2px outset #fff;font:13px/1.3 Tahoma,"MS Sans Serif",Arial,sans-serif;color:#000;max-width:640px}
+.tb{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;padding:3px 6px;display:flex;justify-content:space-between}
+.tb i{font-style:normal;background:#c0c0c0;color:#000;border:1px outset #fff;width:16px;text-align:center;line-height:14px;margin-left:2px}
+.mb{display:flex;flex-wrap:wrap;gap:2px;padding:3px}
+.mb button,.wb{font:13px Tahoma,Arial,sans-serif;background:#c0c0c0;border:2px outset #fff;padding:3px 8px;min-height:30px;cursor:pointer;color:#000}
+.mb button:active,.wb:active{border-style:inset}
+.pb{display:grid;grid-template-columns:62px minmax(0,1fr);gap:4px;padding:0 4px}
+.tools{display:grid;grid-template-columns:repeat(2,28px);gap:2px;align-content:start}
+.tools button{width:28px;height:28px;padding:0;background:#c0c0c0;border:2px outset #fff;display:grid;place-items:center;cursor:pointer;color:#000}
+.tools button.on{border-style:inset;background:#e0e0e0}
+.tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.opt[hidden]{display:none}.opt{border:2px inset #fff;margin-top:4px;padding:3px;display:grid;gap:2px}
+.opt button{width:auto;height:22px;border:1px solid transparent;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.opt button.on{background:#000080;color:#fff}
+.opt input{width:100%;font-size:16px;padding:2px;min-height:30px}
+.opt select{font-size:14px;width:100%}
+.well{background:#808080;padding:6px;border:2px inset #fff;overflow:auto}
+.stage{position:relative;width:min(512px,100%);aspect-ratio:1;background:#fff;margin:0 auto}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#v{touch-action:none;cursor:crosshair}
+.pal{display:flex;gap:6px;padding:6px 4px;align-items:center;flex-wrap:wrap}
+.cur{position:relative;width:34px;height:34px;border:2px inset #fff;background:#c0c0c0;flex:none}
+.cur span{position:absolute;width:15px;height:15px;border:1px solid #000}
+#c1{left:4px;top:4px;z-index:1}#c2{right:4px;bottom:4px}
+.sw{display:grid;grid-template-columns:repeat(14,18px);gap:1px}
+.sw button{width:18px;height:18px;border:2px inset #fff;padding:0;cursor:pointer}
+.sb{border-top:1px solid #808080;padding:3px 6px;display:flex;justify-content:space-between;gap:8px}
+@media(max-width:600px){.pb{grid-template-columns:minmax(0,1fr)}.tools{grid-template-columns:repeat(auto-fill,40px)}.tools button{width:40px;height:40px}.opt{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}.opt button{height:34px}.sw{grid-template-columns:repeat(14,minmax(0,1fr));width:100%}.sw button{width:100%;height:26px}}
+#outimg{display:block;width:min(256px,100%);margin:8px auto 0;border:1px solid #b88}
+</style>
+<h2>pode paint</h2>
+<p class="meta" style="margin:0">draw on pode like it's 1998. the <b>stamp</b> tool has pode eyes, spots, sparkles, beans and a glow ring.</p>
+
+<div class="pg">
+<div class="win">
+  <div class="tb"><span>untitled - Paint</span><span style="display:flex"><i>_</i><i>□</i><i>×</i></span></div>
+  <div class="mb">
+    <button type="button" id="bUndo">Undo</button>
+    <button type="button" id="bRedo">Redo</button>
+    <button type="button" id="bClear">Clear drawing</button>
+    <button type="button" id="bSave" style="font-weight:bold">Save picture</button>
+  </div>
+  <div class="pb">
+    <div><div class="tools" id="tools"></div><div class="opt" id="opt"></div></div>
+    <div class="well"><div class="stage" id="stage"><canvas id="b" width="512" height="512"></canvas><canvas id="p" width="512" height="512"></canvas><canvas id="v" width="512" height="512"></canvas></div></div>
+  </div>
+  <div class="pal">
+    <div class="cur" title="left click / right click colours"><span id="c1"></span><span id="c2"></span></div>
+    <div class="sw" id="sw"></div>
+    <input type="color" id="cust" value="#3e7a2e" aria-label="custom colour" style="width:40px;height:34px;padding:0;border:2px inset #fff">
+  </div>
+  <div class="sb"><span id="stat">Pencil</span><span id="xy"></span></div>
+</div>
+
+<div id="outwrap"></div>
+</div>
+</section>
+<footer>- <a href="#thread">pode</a> + <a href="#thread">futaba style</a> -<br>dev: <a href="https://x.com/GIGA_JT" target="_blank" rel="noopener">@GIGA_JT</a></footer>
+</main>
+</div>
+
+<script>
+{
+const seed=[
+ ["名無し","26/12/05(土)19:43:11","<span class=\"gt\">&gt;pode was born in these conditions</span><br>and he glows anyway",1264114],
+ ["beanholder","26/12/05(土)19:44:02","one plant. a wooden floor. a few beans. that's all he had",1310228],
+ ["the plant","26/12/05(土)19:44:48","the plant was there. the plant saw everything",1379502],
+ ["ケロ助","26/12/05(土)19:45:37","those beans were his first meal",1510640],
+ ["toadwatcher","26/12/05(土)19:45:59","<span class=\"gt\">&gt;his first meal</span><br>no. he's saving them",1558961],
+ ["conditions enjoyer","26/12/05(土)19:46:40","been here since he was born. not going anywhere",1753562],
+ ["沼の住人","26/12/05(土)19:47:20","you don't pick the conditions. the conditions pick pode",1892661]
+];
+let n=1892661;
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const row=(nm,t,html,no)=>`<div><span class="ar">…</span><div class="rp"><div class="meta"><input type="checkbox" aria-label="select post"> <span class="nm">${nm}</span> ${t} No.${no}</div><blockquote>${html}</blockquote></div></div>`;
+const box=document.getElementById('replies');
+box.innerHTML=seed.map(r=>row(r[0],r[1],r[2],r[3])).join('');
+const big=document.getElementById('big');
+big.addEventListener('click',()=>big.classList.toggle('full'));
+const day=['日','月','火','水','木','金','土'];
+const p2=x=>String(x).padStart(2,'0');
+document.getElementById('reply').addEventListener('submit',e=>{
+  e.preventDefault();
+  const tx=document.getElementById('tx'),nm=document.getElementById('nm');
+  const v=tx.value.trim();if(!v)return;
+  const d=new Date();
+  const t=`${p2(d.getFullYear()%100)}/${p2(d.getMonth()+1)}/${p2(d.getDate())}(${day[d.getDay()]})${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  const body=esc(v).split('\n').map(l=>l.startsWith('&gt;')?`<span class="gt">${l}</span>`:l).join('<br>');
+  box.insertAdjacentHTML('beforeend',row(esc(nm.value.trim()||'としあき'),t,body,(n+=1+Math.floor(Math.random()*400))));
+  tx.value='';
+});
+}
+</script>
+<script>
+{
+const S=512,$=id=>document.getElementById(id);
+const tv=$('tv'),pf=$('paint');
+let ready=false;
+function route(){const on=location.hash==='#paint';tv.hidden=on;pf.hidden=!on;if(on&&!ready){ready=true;init();}}
+addEventListener('hashchange',route);route();
+
+function init(){
+const B=$('b').getContext('2d'),P=$('p').getContext('2d',{willReadFrequently:true}),V=$('v').getContext('2d'),vc=$('v');
+const pode=new Image();pode.src='pode.webp';
+let tool='pencil',size=1,fillMode=0,stamp='eye',pri='#000000',sec='#ffffff';
+const undo=[],redo=[];
+const ic={
+ pencil:'<path d="M3 13l1-3 7-7 2 2-7 7zM3 13l3-1"/>',brush:'<path d="M9 2l5 5-5 4-4-4zM5 9c-3 0-2 4-4 5 3 1 6 0 6-3"/>',
+ eraser:'<path d="M2 11l6-6 5 5-4 4H5zM5 8l5 5"/>',spray:'<path d="M6 7h5v8H6zM8 7V5h1v2"/><path d="M12 2h1M14 4h1M12 5h1M14 1h1" stroke-width="1.2"/>',
+ fill:'<path d="M3 8l5-5 6 6-5 5zM3 8h11M14 10v3"/>',picker:'<path d="M12 2l2 2-8 8-3 1 1-3zM10 3l3 3"/>',
+ line:'<path d="M2 14L14 2"/>',rect:'<path d="M2 4h12v9H2z"/>',ellipse:'<ellipse cx="8" cy="8.5" rx="6" ry="4.5"/>',
+ text:'<path d="M3 3h10M8 3v11M6 14h4"/>',stamp:'<path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>'};
+const names={pencil:'Pencil',brush:'Brush',eraser:'Eraser (erases your drawing only)',spray:'Airbrush',fill:'Fill with colour',picker:'Pick colour',line:'Line',rect:'Rectangle',ellipse:'Ellipse',text:'Text',stamp:'Pode stamp'};
+const sizes={pencil:[2,4,8,12],brush:[4,9,16,26],eraser:[8,16,28,46],spray:[12,20,30,44],line:[2,4,7,11],rect:[2,4,7,11],ellipse:[2,4,7,11],text:[20,30,44,64],stamp:[.6,1,1.5,2.2]};
+$('tools').innerHTML=Object.keys(ic).map(k=>`<button type="button" data-t="${k}" title="${names[k]}" aria-label="${names[k]}"><svg viewBox="0 0 16 16">${ic[k]}</svg></button>`).join('');
+const pal=['#000000','#808080','#800000','#808000','#008000','#008080','#000080','#800080','#808040','#004040','#0080ff','#004080','#8000ff','#804000','#ffffff','#c0c0c0','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffff80','#00ff80','#80ffff','#8080ff','#ff0080','#ff8040'];
+$('sw').innerHTML=pal.map(c=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="colour ${c}"></button>`).join('');
+const paintCur=()=>{$('c1').style.background=pri;$('c2').style.background=sec};paintCur();
+$('sw').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){pri=c;paintCur();}});
+$('sw').addEventListener('contextmenu',e=>{const c=e.target.dataset.c;if(c){e.preventDefault();sec=c;paintCur();}});
+$('cust').addEventListener('input',e=>{pri=e.target.value;paintCur();});
+$('c2').addEventListener('click',()=>{[pri,sec]=[sec,pri];paintCur();});
+
+function opts(){
+ const o=$('opt');let h='';
+ if(sizes[tool]&&tool!=='text'&&tool!=='stamp')h+=sizes[tool].map((s,i)=>`<button type="button" data-s="${i}" class="${i===size?'on':''}" aria-label="size ${i+1}"><span style="display:block;background:currentColor;width:${Math.min(40,6+i*8)}px;height:${Math.min(i*2+1,7)}px"></span></button>`).join('');
+ if(tool==='rect'||tool==='ellipse')h+=['outline','outline + fill','fill'].map((s,i)=>`<button type="button" data-f="${i}" class="${i===fillMode?'on':''}" style="font-size:11px">${s}</button>`).join('');
+ if(tool==='text')h+=`<input type="text" id="txt" value="pode" aria-label="text to place"><select id="tsz" aria-label="text size">${sizes.text.map((s,i)=>`<option value="${i}"${i===size?' selected':''}>${s}px</option>`).join('')}</select>`;
+ if(tool==='stamp')h+=`<select id="stp" aria-label="stamp">${[['eye','pode eye'],['spot','spot'],['sparkle','sparkle'],['rock','bean'],['glow','glow ring']].map(([k,n])=>`<option value="${k}"${k===stamp?' selected':''}>${n}</option>`).join('')}</select>`+sizes.stamp.map((s,i)=>`<button type="button" data-s="${i}" class="${i===size?'on':''}" style="font-size:11px">${['S','M','L','XL'][i]}</button>`).join('');
+ o.innerHTML=h;o.hidden=!h;
+}
+$('opt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s)size=+b.dataset.s;if(b.dataset.f)fillMode=+b.dataset.f;opts();});
+$('opt').addEventListener('change',e=>{if(e.target.id==='tsz')size=+e.target.value;if(e.target.id==='stp')stamp=e.target.value;});
+function pick(t){tool=t;for(const b of document.querySelectorAll('#tools button'))b.classList.toggle('on',b.dataset.t===t);$('stat').textContent=names[t];if(size>3)size=1;opts();}
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.t);});
+pick('pencil');
+
+/* ---------- base layer ---------- */
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+function cover(c,img,n){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,m=Math.min(w,h);c.drawImage(img,(w-m)/2,(h-m)/2,m,m,0,0,n,n);}
+function base(){
+ B.clearRect(0,0,S,S);B.imageSmoothingEnabled=true;
+ if(pode.complete)cover(B,pode,S);
+}
+function dot(c,x,y,rr,col){c.fillStyle=col;c.beginPath();c.arc(x,y,rr,0,7);c.fill();}
+function sparkle(c,x,y,s,col){c.fillStyle=col;const w=Math.max(2,s/5);c.fillRect(x-s,y-w/2,2*s,w);c.fillRect(x-w/2,y-s,w,2*s);c.fillRect(x-s*.45,y-s*.45,w,w);c.fillRect(x+s*.45-w,y+s*.45-w,w,w);c.fillRect(x+s*.45-w,y-s*.45,w,w);c.fillRect(x-s*.45,y+s*.45-w,w,w);}
+function rock(c,x,y,s){c.save();c.translate(x,y);c.rotate(.25);c.fillStyle='#7a4f2c';c.strokeStyle='#3d2612';c.lineWidth=Math.max(2,s/6);c.beginPath();c.ellipse(0,0,s,s*.58,0,0,7);c.fill();c.stroke();c.strokeStyle='rgba(40,22,8,.7)';c.lineWidth=Math.max(1.5,s/9);c.beginPath();c.moveTo(-s*.15,-s*.2);c.quadraticCurveTo(s*.05,0,-s*.1,s*.25);c.stroke();c.fillStyle='rgba(255,230,190,.22)';c.beginPath();c.ellipse(-s*.45,-s*.18,s*.28,s*.13,0,0,7);c.fill();c.restore();}
+function eye(c,x,y,s){c.lineWidth=Math.max(2,s/6);c.strokeStyle='#000';c.fillStyle='#f5d90a';c.beginPath();c.arc(x,y,s,0,7);c.fill();c.stroke();dot(c,x,y,s*.32,'#000');}
+function ring(c,x,y,s){const r=rnd(Math.round(x*7+y));['#fff6b0','#ffd400','#ffb300'].forEach((col,k)=>{c.beginPath();for(let t=0;t<=6.3;t+=.2){const rr=s*(1+k*.08)*(1+(r()-.5)*.08);c.lineTo(x+rr*Math.cos(t),y+rr*Math.sin(t)*1.1);}c.closePath();c.strokeStyle=col;c.lineWidth=k===1?4:2.5;c.stroke();});}
+pode.onload=base;if(pode.complete)base();
+
+/* ---------- paint layer ---------- */
+const snap=()=>{undo.push(P.getImageData(0,0,S,S));if(undo.length>40)undo.shift();redo.length=0;};
+$('bUndo').addEventListener('click',()=>{if(!undo.length)return;redo.push(P.getImageData(0,0,S,S));P.putImageData(undo.pop(),0,0);});
+$('bRedo').addEventListener('click',()=>{if(!redo.length)return;undo.push(P.getImageData(0,0,S,S));P.putImageData(redo.pop(),0,0);});
+$('bClear').addEventListener('click',()=>{snap();P.clearRect(0,0,S,S);});
+addEventListener('keydown',e=>{if(pf.hidden||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();$(e.shiftKey?'bRedo':'bUndo').click();}if(k==='y'){e.preventDefault();$('bRedo').click();}});
+
+const pos=e=>{const r=vc.getBoundingClientRect();return[Math.round((e.clientX-r.left)*S/r.width),Math.round((e.clientY-r.top)*S/r.height)];};
+const comp=()=>{const c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,S,S);x.drawImage($('b'),0,0);x.drawImage($('p'),0,0);return c;};
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+function sq(x,y,col,s,erase){if(erase)P.clearRect(Math.round(x-s/2),Math.round(y-s/2),s,s);else{P.fillStyle=col;P.fillRect(Math.round(x-s/2),Math.round(y-s/2),s,s);}}
+function bres(x0,y0,x1,y1,f){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(let g=0;g<4000;g++){f(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}}
+function flood(x,y,col){
+ const cd=comp().getContext('2d').getImageData(0,0,S,S).data,pd=P.getImageData(0,0,S,S),q=pd.data,[R,G,Bl]=hex(col);
+ const i0=y*S+x,tr=cd[4*i0],tg=cd[4*i0+1],tb=cd[4*i0+2],seen=new Uint8Array(S*S),st=[i0];
+ while(st.length){const i=st.pop();if(seen[i])continue;seen[i]=1;
+  if(Math.abs(cd[4*i]-tr)>44||Math.abs(cd[4*i+1]-tg)>44||Math.abs(cd[4*i+2]-tb)>44)continue;
+  q[4*i]=R;q[4*i+1]=G;q[4*i+2]=Bl;q[4*i+3]=255;const xx=i%S;
+  if(xx>0)st.push(i-1);if(xx<S-1)st.push(i+1);if(i>=S)st.push(i-S);if(i<S*S-S)st.push(i+S);}
+ P.putImageData(pd,0,0);
+}
+function shape(c,t,x0,y0,x1,y1,col,col2){
+ c.lineWidth=sizes[t][size];c.strokeStyle=col;c.fillStyle=col2;c.lineCap='square';c.lineJoin='miter';c.beginPath();
+ if(t==='line'){c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();return;}
+ if(t==='rect')c.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0));
+ else c.ellipse((x0+x1)/2,(y0+y1)/2,Math.abs(x1-x0)/2,Math.abs(y1-y0)/2,0,0,7);
+ if(fillMode===2){c.fillStyle=col;c.fill();return;}
+ if(fillMode===1)c.fill();c.stroke();
+}
+let down=false,lx=0,ly=0,sx0=0,sy0=0,col='#000',col2='#fff',sprayT=0;
+function spray(){const s=sizes.spray[size];P.fillStyle=col;for(let k=0;k<Math.round(s*.9);k++){const t=Math.random()*7,rr=Math.random()*s;P.fillRect(Math.round(lx+Math.cos(t)*rr),Math.round(ly+Math.sin(t)*rr),2,2);}}
+vc.addEventListener('contextmenu',e=>e.preventDefault());
+vc.addEventListener('pointerdown',e=>{
+ e.preventDefault();const[x,y]=pos(e),alt=e.button===2;col=alt?sec:pri;col2=alt?pri:sec;lx=sx0=x;ly=sy0=y;
+ if(tool==='picker'){const d=comp().getContext('2d').getImageData(x,y,1,1).data,h='#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('');if(alt)sec=h;else pri=h;paintCur();pick('pencil');return;}
+ snap();
+ if(tool==='fill'){flood(Math.min(S-1,Math.max(0,x)),Math.min(S-1,Math.max(0,y)),col);return;}
+ if(tool==='text'){const t=($('txt')?.value||'').trim();if(!t){$('stat').textContent='Type some text in the box first';undo.pop();return;}P.fillStyle=col;P.textBaseline='top';P.font=`bold ${sizes.text[size]}px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive`;P.fillText(t,x,y);return;}
+ if(tool==='stamp'){const k=sizes.stamp[size];({eye:()=>eye(P,x,y,22*k),spot:()=>dot(P,x,y,9*k,'rgba(88,56,28,.9)'),sparkle:()=>sparkle(P,x,y,16*k,col==='#000000'?'#ffe24a':col),rock:()=>rock(P,x,y,18*k),glow:()=>ring(P,x,y,70*k)})[stamp]();return;}
+ down=true;vc.setPointerCapture(e.pointerId);
+ if(tool==='pencil'||tool==='eraser')sq(x,y,col,sizes[tool][size],tool==='eraser');
+ if(tool==='brush'){P.fillStyle=col;dot(P,x,y,sizes.brush[size]/2,col);}
+ if(tool==='spray'){spray();sprayT=setInterval(spray,35);}
+});
+vc.addEventListener('pointermove',e=>{
+ const[x,y]=pos(e);$('xy').textContent=`${Math.max(0,x)}, ${Math.max(0,y)}`;if(!down)return;
+ if(tool==='pencil'||tool==='eraser'){const s=sizes[tool][size];bres(lx,ly,x,y,(a,b)=>sq(a,b,col,s,tool==='eraser'));}
+ else if(tool==='brush'){P.strokeStyle=col;P.lineWidth=sizes.brush[size];P.lineCap=P.lineJoin='round';P.beginPath();P.moveTo(lx,ly);P.lineTo(x,y);P.stroke();}
+ else if(tool==='line'||tool==='rect'||tool==='ellipse'){V.clearRect(0,0,S,S);shape(V,tool,sx0,sy0,x,y,col,col2);}
+ lx=x;ly=y;
+});
+const end=e=>{if(!down)return;down=false;clearInterval(sprayT);
+ if(tool==='line'||tool==='rect'||tool==='ellipse'){V.clearRect(0,0,S,S);const[x,y]=pos(e);shape(P,tool,sx0,sy0,x,y,col,col2);}};
+vc.addEventListener('pointerup',end);vc.addEventListener('pointercancel',end);
+vc.addEventListener('pointerleave',()=>{$('xy').textContent='';});
+
+/* ---------- save ---------- */
+let dl=null;
+const getDl=async()=>{if(dl)return dl;if(!window.claude)return null;try{dl=await window.claude?.use?.('downloads');}catch(_){dl=null;}return dl;};
+setTimeout(getDl,50);
+function fallback(c){const w=$('outwrap');w.innerHTML='<p class="hint" style="margin-top:12px">right-click or long-press the picture to save it:</p>';const im=new Image();im.id='outimg';im.alt='your pode drawing';im.src=c.toDataURL('image/png');w.appendChild(im);}
+$('bSave').addEventListener('click',async()=>{
+ const c=comp();const blob=await new Promise(r=>c.toBlob(r,'image/png'));const d=await getDl();
+ if(!window.claude&&blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pode-paint.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);$('stat').textContent='Saved pode-paint.png';return;}
+ if(!d||!blob){fallback(c);return;}
+ try{await d.save({filename:'pode-paint.png',data:blob});$('stat').textContent='Saved pode-paint.png';}
+ catch(err){const k=err&&err.code;if(k==='declined')$('stat').textContent='Save cancelled';else if(k==='rate_limited')$('stat').textContent='One sec, try again';else fallback(c);}
+});
+}
+}
+</script>
+</body>
+</html>

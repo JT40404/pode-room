@@ -1,0 +1,66 @@
+{
+  "framework": "vite",
+  "installCommand": "npm install",
+  "buildCommand": "vite build",
+  "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/tick",
+      "schedule": "17 15 * * *"
+    },
+    {
+      "path": "/api/practice",
+      "schedule": "43 4 * * *"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/room",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/room/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/room/index.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/proofs/(.*)\\.lean",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/tick.js": {
+      "maxDuration": 120
+    },
+    "api/practice.js": {
+      "maxDuration": 120
+    }
+  }
+}
