@@ -122,6 +122,8 @@ function renderForm() {
   }
   const subject = el('input', { type: 'text', maxLength: 80, placeholder: 'optional' });
   const text = el('textarea', { maxLength: 2000, placeholder: '>be pode' });
+  const preview = el('div', { className: 'tpreview', hidden: true });
+  text.addEventListener('input', () => { const v = text.value; preview.hidden = !/(^|\n)\s*>/.test(v); if (!preview.hidden) preview.replaceChildren(el('span', { className: 'hint', textContent: 'preview: ' }), body(v, TID)); });
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
   const prev = el('img', { className: 'preview', hidden: true, alt: '' });
   const fileNote = el('p', { className: 'note', textContent: me.images ? 'images are shrunk, stripped of hidden data, and checked by pode before they appear. gifs post as a still.' : 'images aren\'t switched on yet. text replies only for now.' });
@@ -135,7 +137,7 @@ function renderForm() {
   const btn = el('button', { type: 'submit', textContent: isReply ? '返信する · post reply' : 'スレッドを立てる · start thread' });
   const form = el('form', { className: 'pf' }, title,
     isReply ? null : el('div', { className: 'row' }, el('label', { textContent: '題名' }), subject),
-    el('div', { className: 'row' }, el('label', { textContent: 'コメント' }), text),
+    el('div', { className: 'row' }, el('label', { textContent: 'コメント' }), el('div', {}, text, preview)),
     el('div', { className: 'row' }, el('label', { textContent: '添付File' }), el('div', {}, file, prev, fileNote)),
     el('div', { className: 'sub' }, el('span', { className: 'hint', textContent: isReply ? '' : 'a new thread needs an image.' }), btn));
   form.addEventListener('submit', async (ev) => {
@@ -147,7 +149,7 @@ function renderForm() {
       const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'post', thread: TID, subject: subject.value, text: text.value, image: pendingImage?.url || null }) });
       if (!j.ok) { toast(j.reason || 'didn\'t post'); return; }
       if (!isReply) { location.href = `/b/?t=${j.tid}`; return; }
-      text.value = ''; file.value = ''; pendingImage = null; prev.hidden = true;
+      text.value = ''; file.value = ''; pendingImage = null; prev.hidden = true; preview.hidden = true;
       await load();
       document.getElementById(`p${j.no}`)?.scrollIntoView({ block: 'center' });
     } catch (e) { toast(e.message); } finally { btn.disabled = false; btn.textContent = isReply ? '返信する · post reply' : 'スレッドを立てる · start thread'; }
@@ -164,12 +166,15 @@ function futabaDate(ms) {
   return `${p(d.getFullYear() % 100)}/${p(d.getMonth() + 1)}/${p(d.getDate())}(${DAYS[d.getDay()]})${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/** greentext: the line starts with '>' (after any spaces) and isn't a >>No. quote */
+export const isGreen = (line) => /^\s*>(?!>\d)/.test(line);
+
 /** greentext and >>quotes, built as nodes (never innerHTML) */
 function body(text, tid) {
   const bq = el('blockquote');
   const lines = String(text || '').split('\n');
   lines.forEach((line, i) => {
-    const span = el('span', { className: /^>(?!>\d)/.test(line) ? 'gt' : '' });
+    const span = el('span', { className: isGreen(line) ? 'gt' : '' });
     let last = 0;
     for (const m of line.matchAll(/>>(\d{1,10})/g)) {
       span.append(line.slice(last, m.index));
