@@ -30,7 +30,11 @@ export const short = (w) => `${String(w).slice(0, 4)}…${String(w).slice(-4)}`;
 /** works out who's talking and which drawer to use */
 export function identify({ session, pasted, visitor }) {
   if (session?.w && B58.test(session.w)) return { key: `w:${session.w}`, kind: 'verified', wallet: session.w, holder: !!session.holder };
-  if (pasted && B58.test(String(pasted))) return { key: `p:${pasted}`, kind: 'pasted', wallet: String(pasted) };
+  if (pasted && B58.test(String(pasted))) {
+    // a pasted address proves nothing, so its memory belongs to this browser alone
+    if (!(visitor && VISITOR.test(String(visitor)))) return null;
+    return { key: `p:${pasted}:${visitor}`, kind: 'pasted', wallet: String(pasted) };
+  }
   if (visitor && VISITOR.test(String(visitor))) return { key: `b:${visitor}`, kind: 'browser' };
   return null;
 }
@@ -189,6 +193,6 @@ export async function notebookWipe() {
   await redis(['DEL', 'pode:notebook']);
 }
 export async function forgetKey(key) {
-  if (!/^(w|p|b):[A-Za-z0-9-]{8,64}$/.test(String(key))) throw new Error('bad key');
+  if (!/^(w|p|b):[A-Za-z0-9-]{8,64}(:[A-Za-z0-9-]{8,64})?$/.test(String(key))) throw new Error('bad key');
   await redis(['DEL', `pode:mem:${key}`]);
 }

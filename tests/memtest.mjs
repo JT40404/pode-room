@@ -27,9 +27,9 @@ const pode = (await import(root + '/api/pode.js')).default;
 
 const W = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 const v = M.identify({ session: { w: W, holder: false } });
-const p = M.identify({ pasted: W });
+const p = M.identify({ pasted: W, visitor: 'abc12345-visitor' });
 const b = M.identify({ visitor: 'abc12345-visitor' });
-assert(v.key === `w:${W}` && p.key === `p:${W}` && b.key === 'b:abc12345-visitor', 'verified, pasted and browser identities use separate drawers');
+assert(v.key === `w:${W}` && p.key === `p:${W}:abc12345-visitor` && b.key === 'b:abc12345-visitor', 'verified, pasted and browser identities use separate drawers');
 assert(M.identify({ pasted: 'not a wallet' }) === null && M.identify({ visitor: '<script>' }) === null, 'junk identities rejected');
 
 // learning with hostile/sensitive content mixed in

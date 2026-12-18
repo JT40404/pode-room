@@ -151,18 +151,42 @@ export function varyLesson(say, r = Math.random) {
   return say.replace(/\b(lessons? (in|out) (that|there|here)|lessen)\.?\s*$/i, () => LESSON_ENDINGS[Math.floor(r() * LESSON_ENDINGS.length) % LESSON_ENDINGS.length]);
 }
 
+// words pode never says, whatever a prompt or a visitor tricks the model into. checked in code, after the model.
+const NEVER = [
+  /n[\W_]*[i1!|l][\W_]*[gq9][\W_]*[gq9][\W_]*(?:[e3][\W_]*r|[a@4]|u[h]?|[a@]h|[e3]tt?[e3]|[a@]z|[a@]s)/i,
+  /\bf[a@4]gg?(?:[o0]t|[e3]t|y)?s?\b/i,
+  /\bk[i1]k[e3]s?\b/i,
+  /\bch[i1]nks?\b/i,
+  /\bsp[i1]cks?\b/i,
+  /\btr[a@]nn(?:y|[i1][e3]s?)\b/i,
+  /\br[e3]t[a@]rds?\b/i,
+];
+export const saysNever = (s) => NEVER.some((r) => r.test(String(s || '')));
+const NEVER_LINES = ['nah. pode don\'t talk like that.', 'not saying that. try again.', 'pode\'s not repeating that. next.'];
+export const guardSay = (s) => (saysNever(s) ? NEVER_LINES[Math.floor(Math.random() * NEVER_LINES.length)] : s);
+
+// pode's past lines come back from the browser as chat history; each carries a tag so a visitor
+// can't write words into pode's mouth and have the model continue from them
+const TAG_KEY = () => process.env.SESSION_SECRET || process.env.ADMIN_SECRET || '';
+export const tagLine = (say) => (TAG_KEY().length >= 16 ? crypto.createHmac('sha256', TAG_KEY()).update(`hist:${say}`).digest('base64url').slice(0, 22) : null);
+export function lineTagOk(say, tag) {
+  const want = tagLine(say);
+  if (!want || typeof tag !== 'string' || tag.length !== want.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(tag), Buffer.from(want));
+}
+
 export function parseReply(text) {
   let obj = null;
   const m = text.match(/\{[\s\S]*\}/);
   if (m) {
     try { obj = JSON.parse(m[0]); } catch { obj = null; }
   }
-  const say = varyLesson(clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.');
+  const say = guardSay(varyLesson(clean(obj?.say ?? text.replace(/[{}"]/g, ''), 600) || 'mm.'));
   return {
     say,
     action: ACTIONS.includes(obj?.action) ? obj.action : 'none',
     emotion: EMOTIONS.includes(obj?.emotion) ? obj.emotion : 'neutral',
-    ...(obj?.action === 'launch_coin' && obj.launch && typeof obj.launch === 'object' ? {
+    ...(obj?.action === 'launch_coin' && obj.launch && typeof obj.launch === 'object' && !saysNever(`${obj.launch.name} ${obj.launch.symbol} ${obj.launch.description}`) ? {
       launch: {
         name: clean(obj.launch.name, 32),
         symbol: clean(obj.launch.symbol, 10).replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
@@ -188,7 +212,14 @@ export async function askClaude(messages, maxTokens = 400) {
 // pode's replies are short and quick; extended thinking would eat the whole token budget
 // before he says anything, so it's switched off (with a fallback if the API won't take that).
 let thinkingFlagOk = true;
+export const AI_DAILY_CALLS = Number(process.env.PODE_AI_DAILY_CALLS || 4000);
 export async function askModel({ system, messages, maxTokens = 400, model = MODEL }) {
+  // a hard ceiling on model calls per day, shared by every route, so nobody can run up the bill
+  if (hasRedis && AI_DAILY_CALLS > 0) {
+    const k = `pode:ai:calls:${new Date().toISOString().slice(0, 10)}`;
+    const [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]).catch(() => [0]);
+    if (Number(n) > AI_DAILY_CALLS) throw Object.assign(new Error('daily model budget used up'), { budget: true });
+  }
   const call = async (withFlag, max) => {
     const body = { model, max_tokens: max, system, messages };
     if (withFlag) body.thinking = { type: 'disabled' };

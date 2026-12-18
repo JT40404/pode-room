@@ -104,7 +104,15 @@ export async function walletTokenBalance(owner) {
   return toUi(raw, mi.decimals);
 }
 
+// same list as the chat guard in _brain.js (kept here so this file has no brain import)
+const NEVER_ONCHAIN = [
+  /n[\W_]*[i1!|l][\W_]*[gq9][\W_]*[gq9][\W_]*(?:[e3][\W_]*r|[a@4]|u[h]?|[a@]h|[e3]tt?[e3]|[a@]z|[a@]s)/i,
+  /\bf[a@4]gg?(?:[o0]t|[e3]t|y)?s?\b/i, /\bk[i1]k[e3]s?\b/i, /\bch[i1]nks?\b/i, /\bsp[i1]cks?\b/i, /\btr[a@]nn(?:y|[i1][e3]s?)\b/i, /\br[e3]t[a@]rds?\b/i,
+];
+
 export function memoIx(text, signer) {
+  // anything pode's own wallet writes on-chain passes the never-say check first (it's permanent)
+  if (signer && podeAddress()?.equals?.(signer) && NEVER_ONCHAIN.some((r) => r.test(String(text)))) throw new Error('memo refused by pode\'s word guard');
   return new TransactionInstruction({
     programId: MEMO_PROGRAM_ID,
     keys: signer ? [{ pubkey: signer, isSigner: true, isWritable: false }] : [],

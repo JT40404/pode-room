@@ -135,6 +135,6 @@ export default async function handler(req, res) {
     if (e instanceof NeedsSetupError) return res.status(409).json({ error: e.message, needsSetup: true });
     console.error('launch', b.step, e);
     const m = String(e?.message || e);
-    return res.status(502).json({ error: /metadata|image/i.test(m) ? m : 'pode couldn\'t reach pump.fun or solana. try again in a minute.', detail: m.slice(0, 200) });
+    return res.status(502).json({ error: /metadata|image/i.test(m) ? m.slice(0, 160) : 'pode couldn\'t reach pump.fun or solana. try again in a minute.' });
   }
 }

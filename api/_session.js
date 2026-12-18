@@ -16,9 +16,13 @@ export function makeNonce() {
   return `${n}.${hmac('nonce:' + n)}`;
 }
 
+export const SITE = 'www.podechan.com';
 export function signInMessage(wallet, nonce) {
-  return `pode's room wants to know it's you.\n\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing.`;
+  return `pode's room wants to know it's you.\n\nsite: ${SITE}\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on ${SITE}.`;
 }
+// the text before the site line was added; still accepted for a while so open tabs keep working
+const oldSignInMessage = (wallet, nonce) => `pode's room wants to know it's you.\n\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing.`;
+const OLD_TEXT_UNTIL = Date.parse('2027-01-08T00:00:00Z');
 
 function verifyNonce(nonce) {
   const parts = String(nonce).split('.');
@@ -31,11 +35,12 @@ function verifyNonce(nonce) {
 
 export function verifySignIn({ wallet, nonce, signature, signed }) {
   if (!verifyNonce(nonce)) return false;
-  return verifyWalletSig(signInMessage(wallet, nonce), wallet, signature, signed);
+  if (verifyWalletSig(signInMessage(wallet, nonce), wallet, signature, signed)) return true;
+  return Date.now() < OLD_TEXT_UNTIL && verifyWalletSig(oldSignInMessage(wallet, nonce), wallet, signature, signed);
 }
 
-export function makeSession(payload) {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + SESSION_TTL })).toString('base64url');
+export function makeSession(payload, ttl = SESSION_TTL) {
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + Math.min(ttl, SESSION_TTL) })).toString('base64url');
   return `${body}.${hmac('s:' + body)}`;
 }
 

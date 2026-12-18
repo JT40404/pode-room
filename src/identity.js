@@ -7,7 +7,7 @@ const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 // must match api/_session.js exactly
 const signInMessage = (wallet, nonce) =>
-  `pode's room wants to know it's you.\n\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing.`;
+  `pode's room wants to know it's you.\n\nsite: www.podechan.com\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on www.podechan.com.`;
 
 export function visitorId() {
   let id = safeStorage('pode:visitor');

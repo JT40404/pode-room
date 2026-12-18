@@ -12,7 +12,7 @@ export const solscanAccount = (a) => `https://solscan.io/account/${a}`;
 
 // must match api/_session.js exactly
 const signInMessage = (wallet, nonce) =>
-  `pode's room wants to know it's you.\n\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing.`;
+  `pode's room wants to know it's you.\n\nsite: www.podechan.com\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on www.podechan.com.`;
 const REPLY_PREFIX = 'pode-signed-reply-v1\n';
 
 async function post(url, body, headers = {}) {

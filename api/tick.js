@@ -7,12 +7,11 @@ import { advance as advanceGov, flushMemos } from './_gov.js';
 import { dailyMetrics } from './_metrics.js';
 import { runApprentice } from './_apprentice.js';
 import { preflight, TREASURY_PROGRAMS } from './_preflight.js';
-import { redis } from './_lib.js';
+import { redis, bearerOk } from './_lib.js';
 import { log } from './_treasury.js';
 
 export default async function handler(req, res) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'unauthorized' });
+  if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
   const out = {};
   try { out.chain = (await chainState({ force: true })).enabled; } catch (e) { out.chainError = e.message; }
   if (process.env.ANTHROPIC_API_KEY) {

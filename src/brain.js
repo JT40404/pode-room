@@ -147,7 +147,7 @@ export class Brain {
     } catch {
       reply = { ...localReply(message), offline: true };
     }
-    this.history.push({ role: 'user', text: message }, { role: 'pode', text: reply.say });
+    this.history.push({ role: 'user', text: message }, { role: 'pode', text: reply.say, tag: reply.tag });
     this.history = this.history.slice(-32);
     return reply;
   }
