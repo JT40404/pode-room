@@ -1,6 +1,7 @@
 // Pode's lullaby: loops quietly while someone's in the room.
 // Browsers only allow sound after the visitor interacts, so it starts on the first click, tap or key.
 // On by default; the "music" button turns it off (remembered). Pauses while the tab is hidden.
+// The room can switch the mood ('pode:mood'); tracks crossfade.
 import { safeStorage } from './util.js';
 
 const TRACKS = {
