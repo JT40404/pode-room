@@ -80,7 +80,7 @@ function sections(g, launch, chain) {
       { steps: [
         `hold at least ${min} PODE in your wallet before a round opens. pode checks every wallet the moment it opens.`,
         'click "connect wallet" in the bar under the chat box. pick your wallet (phantom, solflare, jupiter, backpack...). it asks you to sign a message: that\'s free and sends nothing.',
-        'click the "council" button in the "pode on solana" box at the top right.',
+        'while a vote is open, a yellow "council vote open" banner sits at the top left, under "how it works". click it (or the "council" button in the "pode on solana" box).',
         'press "vote airdrop", "vote burn" or "vote lock". your wallet asks you to sign once more. still free, still sends nothing.',
         'done. you\'ll see "your vote ✓". changed your mind? press another option any time before voting closes.',
       ] },

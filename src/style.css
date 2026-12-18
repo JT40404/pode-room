@@ -409,3 +409,13 @@ a.hd-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .jr-when { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b4a2a; }
 .jr-lab { font-size: 11px; color: #6b4a2a; margin-top: 4px; }
 .jr-item ul { margin: 2px 0; padding-left: 18px; font-size: 13px; }
+
+/* where to vote: the banner under "how it works", and the council button, loud while a vote is open */
+#vote-banner { pointer-events: auto; position: relative; z-index: 5; touch-action: manipulation; display: block; margin: 0 0 6px; font: inherit; font-size: 14px; font-weight: 700; background: #ffd81c; color: var(--maroon); border: 2px solid var(--maroon); padding: 6px 12px; cursor: pointer; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4); max-width: calc(100vw - 32px); text-align: left; animation: pd-pulse 2.4s ease-in-out infinite; }
+#vote-banner:hover { background: #fff0a0; }
+#vote-banner.done { background: #eef7e6; border-color: #5c8a3a; color: #2f6b1f; font-weight: 600; font-size: 12.5px; animation: none; }
+#vote-banner[hidden] { display: none; }
+#btn-council.cn-live { background: #ffd81c; color: var(--maroon); font-weight: 700; border: 2px solid var(--maroon); animation: pd-pulse 2.4s ease-in-out infinite; }
+@keyframes pd-pulse { 0%, 100% { box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4), 0 0 0 0 rgba(255, 216, 28, 0.0); } 50% { box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4), 0 0 0 6px rgba(255, 216, 28, 0.45); } }
+@media (prefers-reduced-motion: reduce) { #vote-banner, #btn-council.cn-live { animation: none; } }
+@media (max-width: 520px) { #vote-banner { font-size: 13px; padding: 5px 9px; } }

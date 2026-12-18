@@ -48,7 +48,12 @@ export class Council {
     this.el.addEventListener('click', (e) => { if (e.target === this.el) this.close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.el.hidden) this.close(); });
     this.btn.addEventListener('click', () => this.open());
+    // the banner under "how it works": impossible to miss while a vote is open
+    this.banner = $('#vote-banner');
+    this.banner?.addEventListener('click', () => this.open());
     this.refresh().catch(() => {});
+    setInterval(() => this.renderCallouts(), 60_000); // keep the countdown fresh
+    setInterval(() => { if (this.el.hidden) this.refresh().catch(() => {}); }, 5 * 60_000); // catch rounds opening/closing
     // the 30s refresh skips while you're typing a review note, so it doesn't wipe it
     setInterval(() => { if (!this.el.hidden && ![...this.el.querySelectorAll('.ap-input')].some((i) => i.value || i === document.activeElement)) this.refresh().catch(() => {}); }, 30_000);
   }
@@ -59,10 +64,49 @@ export class Council {
     const q = this.wallet ? `?wallet=${encodeURIComponent(this.wallet)}` : '';
     this.state = await api(`/api/gov${q}`, this.brain?.session ? { headers: { 'x-pode-session': this.brain.session } } : {});
     this.btn.hidden = !this.state.active;
-    const r = this.state.round;
-    this.btn.textContent = r?.status === 'voting' ? `council: vote (${left(r.endsAt - Date.now())})` : 'council';
+    this.renderCallouts();
+    this.nudge();
     if (!this.el.hidden) this.render();
     return this.state;
+  }
+
+  /** the council button and the top banner, loud while a vote is open */
+  renderCallouts() {
+    const s = this.state;
+    const r = s?.round;
+    const voting = !!s?.active && r?.status === 'voting' && r.endsAt > Date.now();
+    const mine = s?.me?.choice;
+    this.btn.textContent = voting ? (mine ? `council: you voted ${mine} ✓` : `🗳 council: vote now (${left(r.endsAt - Date.now())})`) : 'council';
+    this.btn.classList.toggle('cn-live', voting && !mine);
+    if (!this.banner) return;
+    this.banner.hidden = !voting;
+    if (!voting) return;
+    this.banner.classList.toggle('done', !!mine);
+    this.banner.textContent = mine
+      ? `✓ you voted ${mine} in round ${r.n} · ${left(r.endsAt - Date.now())}`
+      : `🗳 council vote open · round ${r.n} · ${left(r.endsAt - Date.now())} · vote here`;
+  }
+
+  /** pode points visitors at the vote, once per visit per round. he never says how to vote */
+  nudge() {
+    const r = this.state?.round;
+    if (!this.state?.active || r?.status !== 'voting' || this.state?.me?.choice || this.nudged) return;
+    let seen = null;
+    try { seen = sessionStorage.getItem('pode:nudged'); } catch { /* ignore */ }
+    if (seen === r.id) return;
+    this.nudged = true;
+    try { sessionStorage.setItem('pode:nudged', r.id); } catch { /* ignore */ }
+    setTimeout(() => {
+      if (!this.el.hidden) return;
+      this.agent?.start?.('talk', {
+        say: [
+          `council's in session. round ${r.n}. the yellow button up top. pode doesn't tell you how to vote. just that you can.`,
+          `round ${r.n} vote is open. hit the yellow button up top if you hold. pode's not picking for you.`,
+          `holders: the council's open. yellow button, top left. airdrop, burn or lock. your call, not mine.`,
+        ][Math.floor(Math.random() * 3)],
+        emotion: 'neutral', then: 'look_at_visitor',
+      });
+    }, 9000);
   }
 
   async open() {
