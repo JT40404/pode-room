@@ -2,8 +2,7 @@
 import { hasRedis, redis, pipeline } from './_lib.js';
 import {
   chainEnabled, podeAddress, MINT, SYMBOL, parseFeed, recentPodeSignatures,
-  podeBalances, mintActivity, mintInfo,
-} from './_solana.js';
+  podeBalances, mintActivity, mintInfo, walletTokenBalance, conn } from './_solana.js';
 import { onFeed, ledger, publicPolicy } from './_treasury.js';
 import { publicAirdrop } from './_airdrop.js';
 
@@ -97,6 +96,27 @@ async function scanIncoming() {
   }
 }
 
+/** the dev's wallet, shown publicly: balances and any Lean pools the keeper marked as the dev's */
+export const DEV_WALLET = (process.env.PODE_DEV_WALLET || '').trim() || null;
+async function devState() {
+  if (!DEV_WALLET) return null;
+  const { PublicKey } = await import('@solana/web3.js');
+  const [sol, token] = await Promise.all([
+    conn().getBalance(new PublicKey(DEV_WALLET)).then((l) => l / 1e9).catch(() => null),
+    walletTokenBalance(DEV_WALLET).catch(() => null),
+  ]);
+  let pools = [];
+  if (hasRedis) {
+    const f = (await redis(['HGETALL', 'pode:dev:pools']).catch(() => [])) || [];
+    for (let i = 0; i < f.length; i += 2) {
+      const p = JSON.parse(f[i + 1]);
+      const snap = JSON.parse((await redis(['GET', `pode:kd:lean:snap:${f[i]}`]).catch(() => null)) || 'null');
+      pools.push({ pool: f[i], venue: p.venue || 'lean', addedAt: p.addedAt, podeReserve: snap?.parsed?.podeReserve ?? null, otherReserve: snap?.parsed?.otherReserve ?? null, otherToken: p.otherToken || 'SOL', readAt: snap?.at ?? null });
+    }
+  }
+  return { wallet: DEV_WALLET, sol, token, pools };
+}
+
 async function buildState() {
   const [bal, activity, mi] = await Promise.all([podeBalances(), mintActivity().catch(() => null), mintInfo()]);
   await scanIncoming().catch((e) => console.error('scan', e.message));
@@ -117,6 +137,7 @@ async function buildState() {
     policy: publicPolicy(),
     airdrop: await publicAirdrop(),
     holderMin: Number(process.env.PODE_HOLDER_MIN || 1),
+    dev: await devState().catch(() => null),
     updatedAt: Date.now(),
   };
 }

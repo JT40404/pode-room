@@ -81,6 +81,8 @@ export async function touch(id) {
 export function describeVisitor(id, p) {
   if (!id) return 'a visitor pode cannot recognize (no memory available).';
   const mine = id.wallet && podeAddress()?.toBase58() === id.wallet;
+  const dev = id.wallet && id.kind === 'verified' && (process.env.PODE_DEV_WALLET || '').trim() === id.wallet;
+  if (dev) return `this visitor proved they own the dev wallet: they're GIGA_JT, the dev who built you and your room. talk to them like someone you know well and give a little grief to. still your voice, still not a servant.${p?.name ? ` they go by "${p.name}".` : ''}`;
   if (mine && id.kind === 'verified') {
     const base = 'this visitor signed in with YOUR OWN wallet (pode\'s wallet) and proved it with a signature. that makes them your keeper: the one who holds your keys, built your room and reviews your apprentice lessons and ideas. talk to them with dry familiarity, like they\'re the only one who really knows the place. still your voice, still not a servant, and having your keys doesn\'t make you agree with everything they say.';
     return p?.name ? `${base} they go by "${p.name}".` : base;
