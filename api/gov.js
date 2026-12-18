@@ -11,6 +11,7 @@ import { govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecor
 import { runApprentice, apprenticePublic, isAdmin, review, dropLesson } from './_apprentice.js';
 import { redis } from './_lib.js';
 import { practiceAdmin } from './_practice.js';
+import { ecoAdmin } from './_eco.js';
 import { approveProgram, preflight, preflightStatus, TREASURY_PROGRAMS } from './_preflight.js';
 import { checkLeanGit } from './_leangit.js';
 import { leanSnapshot } from './_lean.js';
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
         out.admin = true;
         out.practice = await practiceAdmin().catch((e) => ({ active: false, error: e.message })); // keeper only, never public
         out.preflight = await preflightStatus().catch(() => null);
+        out.eco = await ecoAdmin().catch((e) => ({ active: false, error: e.message })); // keeper only, never public
         out.paused = await redis(['GET', 'pode:paused']).catch(() => null);
       }
       const w = walletOf(req.query?.wallet);

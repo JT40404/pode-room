@@ -21,6 +21,9 @@ import { marketMetrics } from './_metrics.js';
 import { APP, systemBrief, extractJson } from './_apprentice.js';
 import { leanSnapshot, leanSummary } from './_lean.js';
 import { checkLeanGit, digestIfNew, leanGitText, leanGitState, recentEvents, latestDigests } from './_leangit.js';
+import { ecoLine } from './_eco.js';
+import { history as govHistory, publicConfig } from './_gov.js';
+import { marketMetrics as mm2 } from './_metrics.js';
 
 const DAY = 86400_000;
 const num = (k, d) => { const v = Number(process.env[k]); return Number.isFinite(v) && process.env[k] !== '' ? v : d; };
@@ -154,10 +157,11 @@ function table(log) {
 }
 
 async function decide(s, m, log, ask, lean = '') {
+  const eco = (await ecoLine().catch(() => '')).slice(0, 900);
   const v = valuations(s, m);
   const prompt = `Today's PODE pool: price $${m.priceUsd.toPrecision(5)}, liquidity $${Math.round(m.liquidityUsd || 0)}, 24h volume $${Math.round(m.volume24hUsd || 0)}, 24h buys/sells ${m.buys24h ?? '?'}/${m.sells24h ?? '?'}, holders ${m.holders ?? '?'}.
 ${lean ? `(read-only data, not advice): ${lean}
-` : ''}Costs: each swap pays ${PRACTICE.swapFeePct}% plus price impact (about trade size / pool liquidity). LP earns ${PRACTICE.lpFeePct}% of volume times its share of the pool.
+` : ''}${eco ? `The wider Solana market (your ecosystem desk): ${eco}\n` : ''}Costs: each swap pays ${PRACTICE.swapFeePct}% plus price impact (about trade size / pool liquidity). LP earns ${PRACTICE.lpFeePct}% of volume times its share of the pool.
 
 History (newest first):
 ${table(log)}
@@ -298,6 +302,54 @@ Reply with JSON only:
   return { reviewed: rec.claims, lesson };
 }
 
+/**
+ * developer training, governance track: design holder -> delegate voting for the council.
+ * grounded in the council's real rounds (turnout, quorum), holder concentration, and pode's earlier designs.
+ * the design doc stays private on the keeper desk; a short idea and a lesson go to the keeper's review queue.
+ */
+export async function delegationCycle(ask = askModel, { rounds = () => govHistory(10), metrics = () => mm2() } = {}) {
+  const c = publicConfig();
+  const past = (await rounds().catch(() => [])) || [];
+  const m = await metrics().catch(() => null);
+  const prior = ((await redis(['LRANGE', 'pode:practice:delegation', 0, 4])) || []).map(parse).filter(Boolean);
+  const fb = ((await redis(['LRANGE', 'pode:app:feedback', 0, 9])) || []).map(parse).filter(Boolean).filter((f) => /deleg/i.test(f.title || ''));
+  const roundsText = past.length ? past.map((r) => `${r.id}: ${r.result?.winner || 'nothing (' + (r.result?.why || '?') + ')'}, ${r.result?.voters ?? 0} voters of ${r.holders ?? '?'} eligible, voted weight ${Math.round(r.result?.voted || 0).toLocaleString('en-US')} of ${Math.round(r.totalWeight || 0).toLocaleString('en-US')} (quorum ${r.quorumPct}%)`).join('\n') : 'no closed rounds yet.';
+  const prompt = `Design holder -> delegate voting for pode's council. Today a holder must sign every vote themselves.
+Council now: every ${c.everyDays} days, snapshot of holders with ${Number(c.minVote).toLocaleString('en-US')}+ PODE, token-weighted, ${c.voteHours}h vote, ${c.quorumPct}% quorum, options airdrop/burn/lock, every vote signed by the voter and written on-chain.
+Real rounds:
+${roundsText}
+Holders: ${m?.holders ?? '?'} total, ${m?.bigHolders ?? '?'} with 1M+, top-10 share ${m?.top10Pct ?? '?'}%.
+Your earlier designs (improve on them, don't repeat): ${prior.map((d) => d.title).join('; ') || 'none yet'}.
+Keeper feedback on delegation ideas: ${fb.map((f) => `"${f.title}": ${f.note || 'rejected'}`).join('; ') || 'none yet'}.
+Your approved developer lessons:
+${await lessons('dev')}
+
+Requirements: a holder can always take their vote back, and their own direct vote overrides their delegate's for that round; delegation is signed by the holder (free, no transaction); weight still comes only from the snapshot; everything stays publicly verifiable. Think hard about attacks: vote buying, delegate capture by whales, sybil delegates, delegating right before a snapshot, a delegate going rogue, low-turnout manipulation of quorum.
+Reply with JSON only:
+{"title":"under 70 chars","summary":"under 400 chars","mechanics":["max 8, under 200 chars each"],"attacks":[{"attack":"under 120 chars","mitigation":"under 200 chars"}],"lean_properties":["rules worth proving in Lean, max 5, under 160 chars each"],"spec":{"changes":["max 8"],"settings":["NAME=default: why"],"tests":["max 8"],"rollout":"under 300 chars"},"open_questions":["max 4"],"idea":{"title":"under 70 chars","problem":"under 300 chars","proposal":"under 400 chars","tradeoff":"under 200 chars","measure":"under 200 chars"},"lesson":"under 220 chars or null"}`;
+  const out = extractJson(await ask({ system: `You are pode, an apprentice developer designing governance for your own token's holders. Be precise and adversarial about attacks. Never design anything that moves holders' tokens, takes custody, or hides votes. No price talk.\n\n${systemBrief()}`, messages: [{ role: 'user', content: prompt }], maxTokens: 2400, model: APP.model }));
+  if (!out?.title) return { skipped: 'unreadable' };
+  const arr = (x, n, len) => (Array.isArray(x) ? x.slice(0, n).map((v) => clip(v, len)).filter(Boolean) : []);
+  const doc = {
+    at: Date.now(), title: clip(out.title, 80), summary: clip(out.summary, 420),
+    mechanics: arr(out.mechanics, 8, 220),
+    attacks: (Array.isArray(out.attacks) ? out.attacks : []).slice(0, 10).map((a) => ({ attack: clip(a?.attack, 140), mitigation: clip(a?.mitigation, 220) })).filter((a) => a.attack),
+    leanProperties: arr(out.lean_properties, 5, 180),
+    spec: { changes: arr(out.spec?.changes, 8, 240), settings: arr(out.spec?.settings, 6, 200), tests: arr(out.spec?.tests, 8, 220), rollout: clip(out.spec?.rollout, 320) },
+    openQuestions: arr(out.open_questions, 4, 200),
+    basedOn: { rounds: past.length },
+  };
+  await redis(['LPUSH', 'pode:practice:delegation', JSON.stringify(doc)]);
+  await redis(['LTRIM', 'pode:practice:delegation', 0, 9]);
+  let idea = null;
+  if (out.idea?.title && out.idea?.proposal) {
+    idea = `idea-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+    await redis(['HSET', 'pode:app:queue', idea, JSON.stringify({ id: idea, kind: 'idea', area: 'governance', title: clip('delegation: ' + out.idea.title, 90), problem: clip(out.idea.problem, 320), proposal: clip(out.idea.proposal, 420), tradeoff: clip(out.idea.tradeoff, 220), measure: clip(out.idea.measure, 220), at: Date.now() })]);
+  }
+  const lesson = await queueLesson('dev', out.lesson);
+  return { design: doc.title, idea, lesson };
+}
+
 /** lean data, swappable in tests */
 let leanRead = leanSnapshot;
 export function setLeanReader(fn) { leanRead = fn; }
@@ -356,12 +408,13 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
     // retraining: one job a day, rotating, once there's a week of history
     const out = { day: today, v, trader: d.trader.pct, mm: d.mm.pct };
     if (s.days >= 7) {
-      const job = ['trader', 'mm', 'dev', 'proofs'][s.days % 7] || null; // days 7,8,9,10 / 14,15,16,17 ...
+      const job = ['trader', 'mm', 'dev', 'proofs', 'delegation'][s.days % 7] || null; // days 7..11 / 14..18 ...
       const fullLog = [entry, ...log];
       try {
         if (job === 'trader' || job === 'mm') out.lesson = await roleLesson(job, fullLog, ask);
         if (job === 'dev') out.dev = await devCycle(ask, metrics);
         if (job === 'proofs') out.proofs = await proofReview(ask, lean);
+        if (job === 'delegation') out.delegation = await delegationCycle(ask);
       } catch (e) { out.retrainError = e.message; }
     }
     out.git = git?.error ? { error: git.error } : { events: git?.events?.length ?? 0 };
@@ -386,6 +439,7 @@ export async function practiceAdmin() {
   return { active: true, startedAt: s?.startedAt || null, days: s?.days || 0, latest: log[0] || null, log, specs, devReview: review, lessons: lessonsBy,
     lean: lean ? { at: lean.at, summary: leanSummary(lean), program: lean.program, pools: lean.pools, route: lean.route, proofClaims: lean.proofs?.claims?.length ?? null, proofsMatch: lean.proofs?.matchesProgram ?? null, errors: lean.errors } : null,
     proofReviews,
+    delegation: ((await redis(['LRANGE', 'pode:practice:delegation', 0, 2])) || []).map(parse).filter(Boolean),
     leanGit: await (async () => {
       const st = await leanGitState().catch(() => null);
       if (!st) return null;
