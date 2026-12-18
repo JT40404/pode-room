@@ -9,6 +9,7 @@ export default defineConfig({
       input: {
         board: resolve(__dirname, 'index.html'),
         room: resolve(__dirname, 'room/index.html'),
+        b: resolve(__dirname, 'b/index.html'),
       },
     },
   },

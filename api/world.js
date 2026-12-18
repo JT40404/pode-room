@@ -13,6 +13,8 @@ async function readStats() {
 }
 
 export default async function handler(req, res) {
+  // /api/board is rewritten here (the site is at its route limit): the image board lives in _board.js
+  if (req.query?.mod === 'board') return (await import('./_board.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');
   if (!hasRedis) return res.status(200).json({ enabled: false });
   try {

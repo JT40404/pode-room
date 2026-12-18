@@ -69,6 +69,15 @@
     },
     "api/practice.js": {
       "maxDuration": 120
+    },
+    "api/world.js": {
+      "maxDuration": 60
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/board",
+      "destination": "/api/world?mod=board"
+    }
+  ]
 }
