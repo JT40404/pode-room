@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { Pode } from './pode.js';
 import { Room, DOOR, HALF } from './room.js';
+import { KNOWLEDGE_BOMBS } from './brain.js';
 import { Outside } from './outside.js';
 import { Annex } from './annex.js';
 import { Agent } from './agent.js';
@@ -350,6 +351,12 @@ function stepGlide(dt) {
   if (glide.t >= 1) { const d = glide.done; glide = null; d?.(); }
 }
 
+let bombBag = [];
+function nextBomb() {
+  if (!bombBag.length) bombBag = KNOWLEDGE_BOMBS.slice().sort(() => Math.random() - 0.5);
+  return bombBag.pop();
+}
+
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
@@ -369,7 +376,9 @@ function frame() {
   if (t > nextThink) {
     nextThink = t + rand(35, 60);
     if (document.visibilityState === 'visible' && agent.activity !== 'sleep' && agent.activity !== 'talk') {
-      brain.think(agent.snapshot()).then((r) => r && agent.onThought(r, false)); // idle thoughts aren't signed on-chain any more, so no "signed by pode" label
+      // now and then, a knowledge bomb instead of a fresh thought (no shuffle repeats until the list runs out)
+      if (Math.random() < 0.3) agent.onThought({ say: nextBomb(), action: 'none' }, false);
+      else brain.think(agent.snapshot()).then((r) => r && agent.onThought(r, false)); // idle thoughts aren't signed on-chain any more, so no "signed by pode" label
     }
   }
 
