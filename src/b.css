@@ -33,6 +33,8 @@ hr { border: 0; border-top: 1px solid var(--rule); margin: 12px 0; clear: both; 
 .meta { font-size: 14px; }
 .subj { color: var(--subj); font-weight: bold; } .nm { color: var(--name); font-weight: bold; }
 .pid { font-size: 13px; }
+/* the name · time · ID · No. row stays on one line on screens wide enough for it */
+@media (min-width: 700px) { .meta { white-space: nowrap; } .meta .act, .meta .flag { white-space: normal; } }
 .meta a.no { color: inherit; text-decoration: none; }
 .meta .act { font-size: 12px; margin-left: 4px; }
 .meta .act a { cursor: pointer; }
@@ -217,3 +219,5 @@ select.onchain { font-size: 13px; }
 .standings li { margin: 2px 0; }
 
 .ftypes { font-size: 11px; color: #707070; margin-left: 4px; white-space: nowrap; }
+html.pode-has-ticker .broom { top: 26px; }
+@media (max-width: 760px) { html.pode-has-ticker .broom { top: auto; } }

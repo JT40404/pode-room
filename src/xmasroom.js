@@ -276,6 +276,11 @@ export class XmasRoom {
         for (const l of this.legs) l.pivot.rotation.z = Math.sin(t * 11 + l.ph) * 0.6;
         this.deer.forEach((d, i) => { d.position.y = 0.9 + Math.sin(t * 6 + i) * 0.08; });
         this.sleighLights.forEach((l, i) => { const k = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 4 + i * 1.3)); l.mat.color.copy(l.base).multiplyScalar(k); });
+        // sleigh bells: shaken in time with the gallop, fading in and out with the pass, panned with the sleigh
+        if (this.onJingle && t >= (F.nextJingle || 0)) {
+          F.nextJingle = t + 0.11 + Math.random() * 0.09 + (Math.random() < 0.12 ? 0.25 : 0);
+          this.onJingle(Math.pow(Math.sin(Math.PI * u), 1.5), (u - 0.5) * 1.6);
+        }
       } else this.sleigh.visible = false;
     }
     // the hat rides with the peeker (whose spot outside.update set this frame), nudged toward you

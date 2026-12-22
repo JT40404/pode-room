@@ -1,0 +1,27 @@
+.mt { max-width: 980px; margin: 0 auto; display: grid; gap: 18px; grid-template-columns: 1fr; }
+@media (min-width: 820px) { .mt { grid-template-columns: 1fr 1fr; } .mt-info { grid-column: 1 / -1; } }
+.mt-gallery { position: relative; aspect-ratio: 1; border: 3px double var(--ink); background: var(--post); overflow: hidden; }
+.mt-gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s; }
+.mt-gallery img.on { opacity: 1; }
+.mt-box { background: var(--post); padding: 14px 16px; border: 1px solid var(--rule); }
+.mt-dev { background: #fff6d0; border: 1px dashed var(--ink); padding: 4px 8px; font-size: 13px; margin: 0 0 8px; }
+.mt-count { font-size: 22px; } .mt-count b { color: var(--subj); }
+.mt-bar { height: 12px; background: #fffdf3; border: 1px solid var(--ink); margin: 6px 0 10px; }
+.mt-bar i { display: block; height: 100%; width: 0; background: var(--name); transition: width .6s; }
+.mt-when { font-weight: bold; min-height: 1.5em; margin: 6px 0; }
+.mt-buttons { display: grid; gap: 8px; }
+.mt-btn { min-height: 48px; font: inherit; font-size: 17px; font-weight: bold; color: var(--ink); background: #fffdf3; border: 2px solid var(--ink); cursor: pointer; }
+.mt-btn:hover:not(:disabled) { background: #ffe9d6; }
+.mt-btn:disabled { opacity: .5; cursor: default; }
+.mt-small { font-size: 13px; margin: 6px 0 0; }
+.mt-status { min-height: 1.5em; margin: 10px 0 0; }
+.mt-status.err { color: var(--subj); font-weight: bold; }
+.mt-result { margin-top: 12px; text-align: center; }
+.mt-result img { width: 100%; max-width: 360px; border: 3px double var(--ink); display: block; margin: 0 auto 6px; }
+.mt-info { font-size: 15px; } .mt-info h2 { color: var(--subj); font-size: 18px; margin: 0 0 4px; }
+
+.mt-link { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; cursor: pointer; font: inherit; }
+.mt-held { margin-top: 8px; }
+.mt-held-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.mt-held-grid a { display: block; text-align: center; font-size: 13px; color: var(--ink); text-decoration: none; }
+.mt-held-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--rule); display: block; margin-bottom: 2px; }

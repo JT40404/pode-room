@@ -90,6 +90,7 @@ scene.add(pode.root);
 
 const ui = new UI();
 const sound = new Sound();
+if (xmasRoom) xmasRoom.onJingle = (level, pan) => { if (!document.hidden) sound.jingle(level, pan); };
 const brain = new Brain();
 const world = new World();
 const agent = new Agent({ pode, room, ui, camera, sound, world });

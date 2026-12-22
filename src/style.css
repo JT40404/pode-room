@@ -486,3 +486,41 @@ a.cn-btn, a.cn-btn:visited { color: #ffffee; text-decoration: none; display: inl
 
 .cn-steps { margin: 6px 0 6px 22px; padding: 0; font-size: 15px; line-height: 1.45; }
 .cn-steps li { margin: 2px 0; }
+
+/* the $pode ticker tape (public/js/ticker.js) sits across the top: move the room's top-pinned pieces below it */
+html.pode-has-ticker body { padding-top: 0 !important; }
+html.pode-has-ticker #stage { top: 26px; }
+html.pode-has-ticker #hud { top: 40px; }
+html.pode-has-ticker #toggles, html.pode-has-ticker .music-float { top: 40px; }
+html.pode-has-ticker #sidecol { top: 74px; }
+html.pode-has-ticker #airdrop, html.pode-has-ticker #faq, html.pode-has-ticker #council, html.pode-has-ticker #wallets,
+html.pode-has-ticker #journal, html.pode-has-ticker #feedqr, html.pode-has-ticker #cn-ask { top: 26px; }
+
+/* side boxes as small icon buttons: closed = a 34px square icon, open = the full box with its name */
+#sidecol { width: auto !important; align-items: flex-end; pointer-events: none; }
+#sidecol > details { pointer-events: auto; }
+#sidecol > details:not([open]) { width: 34px; height: 34px; box-sizing: border-box; overflow: hidden; }
+#sidecol > details:not([open]) > summary { padding: 0; width: 30px; height: 30px; display: grid; place-items: center; background: var(--cream); }
+#sidecol > details:not([open]) > summary:hover { background: var(--tan); }
+#sidecol > details:not([open]) .sb-name { display: none; }
+#sidecol > details > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
+#sidecol > details > summary::-webkit-details-marker { display: none; }
+#sidecol > details[open] { width: 290px; }
+#sidecol > details[open] > summary::after { content: "×"; margin-left: auto; font-size: 16px; line-height: 1; }
+.sb-ico { width: 22px; height: 22px; flex: none; display: block; }
+@media (max-width: 600px) {
+  #sidecol > details[open] { width: min(300px, calc(100vw - 16px)); }
+  #sidecol > details:not([open]) { width: 32px; height: 32px; }
+  #sidecol > details:not([open]) > summary { width: 28px; height: 28px; }
+  .sb-ico { width: 20px; height: 20px; }
+}
+
+/* top-left: no "what pode is doing" box, and smaller "how it works" + council banner */
+#hud #status { display: none !important; }
+#btn-faq { font-size: 11px; padding: 2px 7px; margin: 2px 0 3px; box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35); }
+#vote-banner { font-size: 12px; padding: 3px 8px; border-width: 1px; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4); margin: 0 0 4px; }
+#vote-banner.done { font-size: 11px; }
+@media (max-width: 600px) {
+  #btn-faq { font-size: 10.5px; padding: 1px 6px; }
+  #vote-banner { font-size: 11px; padding: 2px 7px; max-width: calc(100vw - 70px); }
+}

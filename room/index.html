@@ -17,7 +17,8 @@
     <meta property="og:description" content="pode lives in a little glowing box. say hi, poke him, drop a bean." />
     <meta name="theme-color" content="#2a1c0e" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='58' r='38' fill='%2357943d' stroke='%23111' stroke-width='5'/><circle cx='33' cy='30' r='13' fill='%23ffd81c' stroke='%23111' stroke-width='5'/><circle cx='67' cy='30' r='13' fill='%23ffd81c' stroke='%23111' stroke-width='5'/><circle cx='33' cy='30' r='4' fill='%23111'/><circle cx='67' cy='30' r='4' fill='%23111'/></svg>" />
-  </head>
+  <script src="/js/ticker.js" defer></script>
+</head>
   <body>
     <div id="stage"></div>
 
@@ -38,8 +39,8 @@
     </div>
 
     <div id="sidecol">
-    <details id="chainbox" open hidden>
-      <summary>pode on solana</summary>
+    <details id="chainbox" hidden>
+      <summary title="pode on solana" aria-label="pode on solana"><img class="sb-ico" src="/icons/sb-chain.svg" alt="" width="22" height="22"><span class="sb-name">pode on solana</span></summary>
       <div class="cb-row">wallet <a id="pode-addr" target="_blank" rel="noopener"></a> <button id="copy-addr" type="button">copy</button></div>
       <div id="chain-bal" class="cb-row"></div>
       <div id="chain-act" class="cb-row"></div>
@@ -52,15 +53,15 @@
       <button id="btn-council" type="button" hidden>council</button>
     </details>
     <details id="practicebox" class="sidebox" hidden>
-      <summary>pode's practice desk</summary>
+      <summary title="pode's practice desk" aria-label="pode's practice desk"><img class="sb-ico" src="/icons/sb-practice.svg" alt="" width="22" height="22"><span class="sb-name">pode's practice desk</span></summary>
       <div class="sb-body"></div>
     </details>
     <details id="ecobox" class="sidebox" hidden>
-      <summary>pode's ecosystem desk</summary>
+      <summary title="pode's ecosystem desk" aria-label="pode's ecosystem desk"><img class="sb-ico" src="/icons/sb-eco.svg" alt="" width="22" height="22"><span class="sb-name">pode's ecosystem desk</span></summary>
       <div class="sb-body"></div>
     </details>
     <details id="scoutbox" class="sidebox" hidden>
-      <summary>pode's scout book</summary>
+      <summary title="pode's scout book" aria-label="pode's scout book"><img class="sb-ico" src="/icons/sb-scout.svg" alt="" width="22" height="22"><span class="sb-name">pode's scout book</span></summary>
       <div class="sb-body"></div>
     </details>
     </div>

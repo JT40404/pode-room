@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mint a pode - podechan</title>
+<meta name="description" content="777 podes. mint one with SOL or $pode.">
+<meta property="og:title" content="mint a pode">
+<meta property="og:description" content="777 podes. mint one with SOL or $pode.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.podechan.org/mint/">
+<meta property="og:image" content="https://www.podechan.org/mint/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="eight podes from the 777 collection">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@podetoken">
+<meta name="twitter:title" content="mint a pode">
+<meta name="twitter:description" content="777 podes. mint one with SOL or $pode.">
+<meta name="twitter:image" content="https://www.podechan.org/mint/card.jpg">
+<script src="/js/ticker.js" defer></script>
+<link rel="stylesheet" href="/src/b.css">
+<link rel="stylesheet" href="/src/mint.css">
+</head>
+<body>
+<header class="bh">
+  <nav class="bnav">[<a href="/">/b/ board</a> / <a href="/room/">pode's room</a> / <a href="/podemap/">podemap</a> / <a href="https://x.com/podetoken" target="_blank" rel="noopener">pode @ x</a>]</nav>
+  <h1 class="btitle"><img src="/icon-192.png" alt="" width="44" height="44"> mint a pode</h1>
+  <p class="bsub">777 podes. each one is random: you find out which pode you got after it mints.</p>
+</header>
+<hr>
+<main class="mt">
+  <div class="mt-gallery" id="gallery" aria-hidden="true"></div>
+  <section class="mt-box" id="box">
+    <p id="cluster" class="mt-dev" hidden>devnet test: nothing here is real money</p>
+    <div class="mt-count"><b id="minted">–</b> / <span id="total">777</span> minted</div>
+    <div class="mt-bar"><i id="bar"></i></div>
+    <p id="when" class="mt-when"></p>
+    <div class="mt-buttons">
+      <button type="button" id="paySol" class="mt-btn" disabled>mint for – SOL</button>
+      <button type="button" id="payPode" class="mt-btn" disabled>mint for – $pode</button>
+    </div>
+    <p class="mt-small" id="limit"></p>
+    <p class="mt-small" id="mine"></p>
+    <p id="status" class="mt-status" role="status" aria-live="polite"></p>
+    <div id="result" class="mt-result" hidden></div>
+    <p class="mt-small"><button type="button" id="showMine" class="mt-link" hidden>see the podes in my wallet</button></p>
+    <div id="held" class="mt-held" hidden></div>
+  </section>
+  <section class="mt-info">
+    <h2>how it works</h2>
+    <ul>
+      <li>pick a payment: SOL or $pode. your wallet shows the exact amount before you approve.</li>
+      <li>you get one random pode per mint, up to the per-wallet limit.</li>
+      <li>7 of the 777 are one-of-ones.</li>
+      <li>each mint also costs a small network fee (about 0.003 SOL) for the pode itself.</li>
+      <li>this page never asks for your secret phrase or private key. nobody from pode will either.</li>
+    </ul>
+  </section>
+</main>
+<hr>
+<footer class="bfoot">- <a href="/">podechan</a> -<br><span class="pi-mark">[pode industries]</span></footer>
+<script type="module" src="/src/mint.js"></script>
+</body>
+</html>

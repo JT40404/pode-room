@@ -75,7 +75,15 @@ export class UI {
     this.chain = chain;
     const box = $('#chainbox');
     box.hidden = false;
-    if (window.matchMedia('(max-width: 600px)').matches) box.open = false;
+    // phones: the side boxes are icons, and opening one closes the others so they never cover the room
+    if (!this._sideAccordion) {
+      this._sideAccordion = true;
+      document.querySelectorAll('#sidecol > details').forEach((d) => d.addEventListener('toggle', () => {
+        if (d.open && window.matchMedia('(max-width: 600px)').matches) {
+          document.querySelectorAll('#sidecol > details[open]').forEach((o) => { if (o !== d) o.open = false; });
+        }
+      }));
+    }
     const row = $('#feed-row');
     row.replaceChildren();
     const add = (kind, amount) => {

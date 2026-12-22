@@ -297,8 +297,9 @@ function postNode(p, { inIndex = false, replies = 0, arch = false } = {}) {
       const hat = p.op && new Date().getMonth() === 11 ? el('img', { className: 'xmas-hat', src: '/xmashat.svg', alt: '', draggable: false }) : null;
       const btn = el('button', { type: 'button', className: 'thumb', title: 'click to expand' }, hat, img);
       btn.addEventListener('click', () => { const full = btn.classList.toggle('full'); img.src = full ? p.img.url : p.img.thumb; img.removeAttribute('width'); img.removeAttribute('height'); });
-      parts.push(el('div', { className: 'fileinfo' }, '画像ファイル名：', el('a', { href: p.img.url, target: '_blank', rel: 'noopener', textContent: `${p.no}.webp` }), `-(${p.img.w}x${p.img.h}, ${p.img.kb}KB)`));
-      if (p.op) parts.push(meta, btn); else parts.push(btn, meta);
+      const file = el('div', { className: 'fileinfo' }, '画像ファイル名：', el('a', { href: p.img.url, target: '_blank', rel: 'noopener', textContent: `${p.no}.webp` }), `-(${p.img.w}x${p.img.h}, ${p.img.kb}KB)`);
+      // opening posts: file line, then the name/time/No. row. replies: that row first, across the top, so it never squeezes beside the image
+      if (p.op) parts.push(file, meta, btn); else parts.push(meta, file, btn);
     } else parts.push(meta);
     parts.push(body(p.text, p.tid));
   }

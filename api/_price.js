@@ -42,6 +42,11 @@ async function dexscreener(mint) {
     volume24h: mine.reduce((s, p) => s + (Number(p.volume?.h24) || 0), 0),
     buys24h: mine.reduce((s, p) => s + (Number(p.txns?.h24?.buys) || 0), 0),
     sells24h: mine.reduce((s, p) => s + (Number(p.txns?.h24?.sells) || 0), 0),
+    // from the deepest pair: price change and its address (for the live chart)
+    change1hPct: Number.isFinite(Number(mine[0].priceChange?.h1)) ? Number(mine[0].priceChange.h1) : null,
+    change24hPct: Number.isFinite(Number(mine[0].priceChange?.h24)) ? Number(mine[0].priceChange.h24) : null,
+    pairAddress: mine[0].pairAddress || null,
+    dex: mine[0].dexId || null,
   };
 }
 
@@ -70,6 +75,10 @@ export async function getMarket({ fresh = false } = {}) {
     buys24h: ds?.buys24h ?? null,
     sells24h: ds?.sells24h ?? null,
     solPerPode: ds?.solPerPode ?? null,
+    change1hPct: ds?.change1hPct ?? null,
+    change24hPct: ds?.change24hPct ?? null,
+    pairAddress: ds?.pairAddress ?? null,
+    dex: ds?.dex ?? null,
     sources: { jupiter: jp, dexscreener: ds?.price ?? null },
     at: Date.now(),
   };

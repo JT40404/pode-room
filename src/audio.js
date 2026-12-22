@@ -16,6 +16,36 @@ export class Sound {
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
   }
+  /** one shake of sleigh bells: a few small metallic chimes, quiet. level 0..1, pan -1 (left) .. 1 (right) */
+  jingle(level = 1, pan = 0) {
+    const c = this._ctx();
+    if (!c || c.state !== 'running' || level <= 0.01) return;
+    if (!this._bellBus) {
+      this._bellBus = c.createGain(); this._bellBus.gain.value = 0.5;
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
+      this._bellBus.connect(hp); hp.connect(c.destination);
+    }
+    const out = c.createStereoPanner ? c.createStereoPanner() : null;
+    if (out) { out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this._bellBus); }
+    const dest = out || this._bellBus;
+    const hits = 2 + Math.floor(Math.random() * 3);
+    for (let h = 0; h < hits; h++) {
+      const t = c.currentTime + h * (0.035 + Math.random() * 0.03);
+      const f = 2300 + Math.random() * 1400; // each little bell a slightly different pitch
+      const g = c.createGain();
+      const peak = 0.05 * level * (0.6 + Math.random() * 0.4);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22 + Math.random() * 0.12);
+      g.connect(dest);
+      // inharmonic partials make it read as a bell rather than a beep
+      for (const [mul, amp] of [[1, 1], [2.76, 0.5], [5.4, 0.25]]) {
+        const o = c.createOscillator(); const a = c.createGain();
+        o.type = 'sine'; o.frequency.value = f * mul; a.gain.value = amp;
+        o.connect(a); a.connect(g); o.start(t); o.stop(t + 0.4);
+      }
+    }
+  }
   toggle() {
     this.enabled = !this.enabled;
     safeStorage('pode:sound', this.enabled ? 'on' : 'off');
