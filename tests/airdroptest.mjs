@@ -89,9 +89,9 @@ assert(!(await A.checkWallet(pode.publicKey.toBase58())).eligible, "pode's own w
 let r = await A.claim(W.og.pk);
 assert(!r.ok && /no airdrop round/.test(r.reason), 'no claims without an open round');
 const res = () => { const x = { setHeader() {}, status(c) { x.code = c; return x; }, json(j) { x.out = j; return x; } }; return x; };
-let ar = res(); await admin({ method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(20) }, body: { airdropRound: { id: 'drop-1', budget: 2000 } } }, ar);
+let ar = res(); await admin({ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + 'a'.repeat(20) }, body: { airdropRound: { id: 'drop-1', budget: 2000 } } }, ar);
 assert(ar.code === 200 && ar.out.airdrop.round.open, 'owner opens a round via /api/admin');
-ar = res(); await admin({ method: 'POST', headers: { authorization: 'Bearer nope' }, body: { airdropRound: { id: 'x', budget: 1e9 } } }, ar);
+ar = res(); await admin({ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer nope' }, body: { airdropRound: { id: 'x', budget: 1e9 } } }, ar);
 assert(ar.code === 401, 'strangers cannot open rounds');
 
 r = await A.claim(W.og.pk);
@@ -123,16 +123,16 @@ store.delete('pode:paused');
 const led = await T.ledger(10);
 assert(led.filter((l) => l.type === 'airdrop').length === 3, 'every airdrop is in the public ledger');
 // endpoint validation
-let hr = res(); await handler({ method: 'POST', headers: {}, body: { step: 'check', wallet: 'not-a-wallet' } }, hr);
+let hr = res(); await handler({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { step: 'check', wallet: 'not-a-wallet' } }, hr);
 assert(hr.code === 400, 'bad pasted address rejected');
-hr = res(); await handler({ method: 'POST', headers: {}, body: { step: 'check', wallet: '  ' + W.og.pk + ' ' } }, hr);
+hr = res(); await handler({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { step: 'check', wallet: '  ' + W.og.pk + ' ' } }, hr);
 assert(hr.code === 200 && hr.out.alreadyClaimed, 'pasted address (with spaces) works and shows already claimed');
 
 // claiming by paste: no sign-in needed; payout can only go to the pasted wallet; per-wallet rate limit
 {
   const codes = [];
   let last;
-  for (let i = 0; i < 4; i++) { const x = res(); await handler({ method: 'POST', headers: { 'x-forwarded-for': '9.9.9.' + i }, body: { step: 'claim', wallet: W.og.pk } }, x); codes.push(x.code); last = x; if (i === 0) assert(x.code === 200 && !x.out.needsConnect && /already/.test(x.out.reason || ''), 'claim works from a pasted address (no sign-in); already-claimed wallet is told so'); }
+  for (let i = 0; i < 4; i++) { const x = res(); await handler({ method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '9.9.9.' + i }, body: { step: 'claim', wallet: W.og.pk } }, x); codes.push(x.code); last = x; if (i === 0) assert(x.code === 200 && !x.out.needsConnect && /already/.test(x.out.reason || ''), 'claim works from a pasted address (no sign-in); already-claimed wallet is told so'); }
   assert(codes[3] === 429, `per-wallet claim limit kicks in (${codes.join(',')})`);
 }
 
@@ -146,6 +146,6 @@ assert(hr.code === 200 && hr.out.alreadyClaimed, 'pasted address (with spaces) w
   c.getTokenAccountBalance = async () => { throw new Error('429 Too Many Requests: Too Many Requests'); };
   let threw = null;
   try { await H.scanHolding(W.og.pk, 1n); } catch (e) { threw = e; }
-  assert(threw && /429/.test(threw.message), 'when the reader stays busy, the scan says so instead of reporting zero PODE');
+  assert(threw && /429/.test(threw.message), 'when the reader stays busy, the scan says so instead of reporting zero pode');
   c.getTokenAccountBalance = realBal;
 }

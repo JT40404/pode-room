@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 56" width="64" height="56">
+  <!-- an original little santa hat for the board's december threads -->
+  <path d="M8 44 C14 26 24 12 40 8 C50 6 56 12 57 22 C55 18 51 16 47 18 C40 22 36 32 34 44 Z" fill="#d8262c" stroke="#7a1015" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M40 9 C49 7 55 12 57 21" fill="none" stroke="#f2555a" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+  <rect x="3" y="40" width="40" height="11" rx="5.5" fill="#fbfbf4" stroke="#b9b9a8" stroke-width="1.2"/>
+  <path d="M8 44 q4 -2 8 0 q4 2 8 0 q4 -2 8 0 q4 2 8 0" fill="none" stroke="#dcdccb" stroke-width="1.2"/>
+  <circle cx="56" cy="25" r="6.5" fill="#fbfbf4" stroke="#b9b9a8" stroke-width="1.2"/>
+</svg>

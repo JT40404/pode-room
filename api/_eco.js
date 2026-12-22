@@ -1,4 +1,4 @@
-// Pode's ecosystem desk (PRIVATE, keeper only; nothing here is shown publicly or said in chat).
+// pode's ecosystem desk (PRIVATE, keeper only; nothing here is shown publicly or said in chat).
 //
 //  1. ANALYTICS + SENTIMENT, daily, from free public data:
 //     - SOL and Solana-native majors (CoinGecko), the Solana memecoin sector (CoinGecko category)
@@ -6,7 +6,7 @@
 //     - DexScreener paid boosts on Solana (count and spend only: an "attention for sale" gauge; names are never stored)
 //     - Solana network activity (TPS, priority fees) from pode's own RPC
 //     - X (Twitter) post counts, only if X_BEARER_TOKEN is set (needs a paid X API plan); otherwise skipped
-//     Pode writes a short private "market read" from it.
+//     pode writes a short private "market read" from it.
 //  2. TWO PAPER BOOKS, $10,000 each, SIMULATED (no trades are ever sent):
 //     - majors: SOL + the top Solana-native majors by volume. benchmark: just holding SOL
 //     - memes: the top Solana memecoins by volume. benchmark: an equal-weight basket of the same coins
@@ -46,7 +46,7 @@ async function getJson(url, { fetchImpl = fetch, headers = {}, timeoutMs = 10000
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'pode-room (podechan.com)', ...headers }, signal: ctl.signal });
+    const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'pode-room (podechan.org)', ...headers }, signal: ctl.signal });
     if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`);
     return await r.json();
   } finally { clearTimeout(t); }
@@ -106,7 +106,7 @@ async function networkStats(rpc) {
 async function xCounts(get) {
   const token = process.env.X_BEARER_TOKEN;
   if (!token) return null;
-  const queries = { solana: '(solana OR $SOL) -is:retweet', memecoins: '(memecoin OR memecoins) solana -is:retweet', pode: '($PODE OR podechan) -is:retweet' };
+  const queries = { solana: '(solana OR $SOL) -is:retweet', memecoins: '(memecoin OR memecoins) solana -is:retweet', pode: '($pode OR podechan) -is:retweet' };
   const out = {};
   for (const [k, q] of Object.entries(queries)) {
     const j = await get(`https://api.x.com/2/tweets/counts/recent?granularity=day&query=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
@@ -116,7 +116,7 @@ async function xCounts(get) {
   return out;
 }
 
-/** a compact text version for prompts (pode's market read, his council calls, his PODE desk) */
+/** a compact text version for prompts (pode's market read, his council calls, his pode desk) */
 export function snapshotText(s) {
   if (!s) return 'no ecosystem data today.';
   const p = (v) => (v == null ? '?' : `${v > 0 ? '+' : ''}${Number(v).toFixed(1)}%`);
@@ -128,7 +128,7 @@ export function snapshotText(s) {
     s.sentiment?.trending?.length ? `trending searches: ${s.sentiment.trending.slice(0, 7).map((t) => t.symbol + (t.solana ? '*' : '')).join(', ')} (* = solana).` : null,
     s.sentiment?.paidBoosts ? `paid dexscreener boosts on solana right now: ${s.sentiment.paidBoosts.solana} (paid attention, not demand).` : null,
     s.network?.tps ? `network: ~${s.network.tps} tps, median priority fee ${s.network.medianPriorityFee ?? '?'} micro-lamports.` : null,
-    s.sentiment?.x ? `x posts today vs average: solana ${s.sentiment.x.solana?.today}/${s.sentiment.x.solana?.prior}, memecoins ${s.sentiment.x.memecoins?.today}/${s.sentiment.x.memecoins?.prior}, $PODE ${s.sentiment.x.pode?.today}/${s.sentiment.x.pode?.prior}.` : 'x sentiment: not connected.',
+    s.sentiment?.x ? `x posts today vs average: solana ${s.sentiment.x.solana?.today}/${s.sentiment.x.solana?.prior}, memecoins ${s.sentiment.x.memecoins?.today}/${s.sentiment.x.memecoins?.prior}, $pode ${s.sentiment.x.pode?.today}/${s.sentiment.x.pode?.prior}.` : 'x sentiment: not connected.',
   ].filter(Boolean).join(' ');
 }
 
@@ -206,7 +206,7 @@ export function pickUniverse(snap) {
 
 /* ------------------------------------------------------------ the daily run */
 
-const VOICE = 'You are pode, practicing market analysis and portfolio management in a SIMULATION. Nothing you write is shown publicly, sent as a trade, or advice to anyone. Be disciplined: you are scored against simple benchmarks, and matching the benchmark is fine. Sentiment is context, not a signal by itself; paid boosts are paid attention, not demand.';
+const VOICE = 'You are pode, practicing market analysis and portfolio management in a SIMULATION. What you write is shown publicly on your ecosystem desk, clearly labelled as practice with pretend money; it is never sent as a trade and never advice to anyone, so never tell anyone to buy or sell. Be disciplined: you are scored against simple benchmarks, and matching the benchmark is fine. Sentiment is context, not a signal by itself; paid boosts are paid attention, not demand. Always write your own name and your token as "pode" (and $pode), lowercase, even at the start of a sentence.';
 
 async function lessons(b) {
   const l = ((await redis(['LRANGE', K.lessons(b), 0, 9])) || []).map(parse).filter(Boolean);
@@ -329,7 +329,7 @@ Reply with JSON only:
   }
 }
 
-/** one line of ecosystem context for pode's other prompts (council calls, the PODE desk) */
+/** one line of ecosystem context for pode's other prompts (council calls, the pode desk) */
 export async function ecoLine() {
   if (!hasRedis) return '';
   const [snap, read] = await Promise.all([redis(['GET', K.snap]).then(parse), redis(['GET', K.read]).then(parse)]);

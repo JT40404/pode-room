@@ -2,150 +2,185 @@
   Pode's council rules, machine-checked in Lean 4 (core only, no extra libraries).
 
   This file models the rules in pode's server code (api/_gov.js and api/_airdrop.js) and proves
-  properties about them. The model is written to match the JavaScript line for line; the JavaScript
-  is also tested against the same properties (tools/rulestest.mjs). What is NOT covered here:
-  the server, the database, the network, signatures, or the solana programs pode calls.
+  properties about them. The server's JavaScript is tested against this same model on 50,000
+  random cases per rule (tests/rulestest.mjs). What is NOT covered here: the server, the database,
+  the network, signatures, the solana programs pode calls, or whether a voter is a real person.
 
   What is proven:
-    1. no votes, or turnout below quorum, means nothing happens
-    2. a winner always has strictly more weight than every other option
+    1. no votes, or turnout below what's needed, means nothing happens
+    2. a winner is on the round's ballot and has strictly more than every other option on it
     3. a tie at the top means nothing happens
-    4. each vote adds exactly the voter's snapshot weight to exactly one option;
-       a wallet with no snapshot weight changes nothing
-    5. a round's budget is never more than a quarter of pode's wallet (and never more than the wallet)
-    6. airdrop claims, in any order and any amounts, never pay out more than the round's budget,
+    4. each vote adds exactly the voter's weight to exactly one option, and turnout is the sum
+       of those weights; a voter with no weight changes nothing
+    5. one-vote-per-person rounds: every voter counts exactly 1, so turnout is the number of voters
+    6. open-door rounds, checked at close: nobody counts for more than they voted with or more
+       than they hold at close, so PODE moved between wallets mid-round is only counted once
+    7. a round's budget, plus anything rolled over from earlier rounds, is never more than a
+       quarter of pode's wallet
+    8. airdrop claims, in any order and any amounts, never pay out more than the round's budget,
        and no single claim pays more than its computed amount
 -/
 namespace Pode
 
-/-! ## 1-3. deciding a round -/
+/-! ## the ballot -/
 
+/-- every option the council knows (JS: CHOICES). a round's ballot is a list of some of them. -/
 inductive Choice where
-  | airdrop
-  | burn
-  | lock
+  | airdrop | burn | lock | lp | keep | beanback | mainpool | drip | bounty
   deriving DecidableEq, Repr
 
-structure Tally where
-  airdrop : Nat
-  burn : Nat
-  lock : Nat
-  deriving Repr
+/-! ## 1-3. deciding a round -/
 
-def Tally.get (t : Tally) : Choice → Nat
-  | .airdrop => t.airdrop
-  | .burn => t.burn
-  | .lock => t.lock
+/-- `c` beats every other option on the ballot -/
+def beatsAll (t : Choice → Nat) (ballot : List Choice) (c : Choice) : Bool :=
+  ballot.all (fun c' => c' == c || Nat.blt (t c') (t c))
 
-def Tally.voted (t : Tally) : Nat := t.airdrop + t.burn + t.lock
+/-- JS `decide`: no votes or below what's needed: nothing. otherwise the option on the ballot with
+    strictly the most wins; if the top is shared, nothing.
+    `need` is `total * quorumBps / 10000` in wallet rounds and the voter count in question rounds. -/
+def outcome (t : Choice → Nat) (ballot : List Choice) (voted need : Nat) : Option Choice :=
+  if voted = 0 ∨ voted < need then none else ballot.find? (beatsAll t ballot)
 
-/-- quorum: `total * quorumBps / 10000` (JS: totalWeightRaw * round(quorumPct * 100) / 10000n) -/
-def need (total quorumBps : Nat) : Nat := total * quorumBps / 10000
+/-- wallet rounds: the quorum is a share of all the weight that could vote -/
+def walletNeed (total quorumBps : Nat) : Nat := total * quorumBps / 10000
 
-/-- JS `decide`: no votes or below quorum: nothing. otherwise the heaviest option wins, a tie at the top: nothing. -/
-def decide (t : Tally) (total quorumBps : Nat) : Option Choice :=
-  if t.voted = 0 ∨ t.voted < need total quorumBps then none
-  else if t.burn < t.airdrop ∧ t.lock < t.airdrop then some .airdrop
-  else if t.airdrop < t.burn ∧ t.lock < t.burn then some .burn
-  else if t.airdrop < t.lock ∧ t.burn < t.lock then some .lock
-  else none
+theorem no_votes_nothing_happens (t : Choice → Nat) (ballot : List Choice) (need : Nat) :
+    outcome t ballot 0 need = none := by
+  simp [outcome]
 
-theorem no_votes_nothing_happens (t : Tally) (total quorumBps : Nat) (h : t.voted = 0) :
-    decide t total quorumBps = none := by
-  simp [decide, h]
+theorem below_quorum_nothing_happens (t : Choice → Nat) (ballot : List Choice) (voted need : Nat)
+    (h : voted < need) : outcome t ballot voted need = none := by
+  simp [outcome, h]
 
-theorem below_quorum_nothing_happens (t : Tally) (total quorumBps : Nat)
-    (h : t.voted < need total quorumBps) : decide t total quorumBps = none := by
-  simp [decide, h]
+/-- question rounds: fewer voters than the quorum (GOV_QUORUM_VOTERS) means nothing happens -/
+theorem too_few_voters_nothing_happens (t : Choice → Nat) (ballot : List Choice) (voters quorumVoters : Nat)
+    (h : voters < quorumVoters) : outcome t ballot voters quorumVoters = none :=
+  below_quorum_nothing_happens t ballot voters quorumVoters h
 
-theorem winner_is_strictly_heaviest (t : Tally) (total quorumBps : Nat) (c : Choice)
-    (h : decide t total quorumBps = some c) : ∀ c', c' ≠ c → t.get c' < t.get c := by
-  intro c' hne
-  unfold decide at h
-  by_cases h0 : t.voted = 0 ∨ t.voted < need total quorumBps
-  · rw [if_pos h0] at h
-    cases h
-  · rw [if_neg h0] at h
-    by_cases h1 : t.burn < t.airdrop ∧ t.lock < t.airdrop
-    · rw [if_pos h1] at h
-      have hc := Option.some.inj h
-      subst hc
-      cases c' with
-      | airdrop => exact absurd rfl hne
-      | burn => exact h1.1
-      | lock => exact h1.2
-    · rw [if_neg h1] at h
-      by_cases h2 : t.airdrop < t.burn ∧ t.lock < t.burn
-      · rw [if_pos h2] at h
-        have hc := Option.some.inj h
-        subst hc
-        cases c' with
-        | airdrop => exact h2.1
-        | burn => exact absurd rfl hne
-        | lock => exact h2.2
-      · rw [if_neg h2] at h
-        by_cases h3 : t.airdrop < t.lock ∧ t.burn < t.lock
-        · rw [if_pos h3] at h
-          have hc := Option.some.inj h
-          subst hc
-          cases c' with
-          | airdrop => exact h3.1
-          | burn => exact h3.2
-          | lock => exact absurd rfl hne
-        · rw [if_neg h3] at h
-          cases h
+theorem winner_is_on_the_ballot (t : Choice → Nat) (ballot : List Choice) (voted need : Nat) (c : Choice)
+    (h : outcome t ballot voted need = some c) : c ∈ ballot := by
+  unfold outcome at h
+  split at h
+  · cases h
+  · exact List.mem_of_find?_eq_some h
 
-theorem tie_at_top_nothing_happens (t : Tally) (total quorumBps : Nat) (a b : Choice)
-    (hab : a ≠ b) (htie : t.get a = t.get b) (htop : ∀ c, t.get c ≤ t.get a) :
-    decide t total quorumBps = none := by
-  cases hd : decide t total quorumBps with
+theorem winner_is_strictly_heaviest (t : Choice → Nat) (ballot : List Choice) (voted need : Nat) (c : Choice)
+    (h : outcome t ballot voted need = some c) : ∀ c' ∈ ballot, c' ≠ c → t c' < t c := by
+  intro c' hm hne
+  unfold outcome at h
+  split at h
+  · cases h
+  · have hp : beatsAll t ballot c = true := List.find?_some h
+    unfold beatsAll at hp
+    have hc' := (List.all_eq_true.mp hp) c' hm
+    have hneq : (c' == c) = false := by simp [hne]
+    rw [hneq, Bool.false_or] at hc'
+    exact Nat.le_of_ble_eq_true hc'
+
+theorem tie_at_top_nothing_happens (t : Choice → Nat) (ballot : List Choice) (voted need : Nat)
+    (a b : Choice) (ha : a ∈ ballot) (hb : b ∈ ballot) (hab : a ≠ b) (htie : t a = t b)
+    (htop : ∀ c ∈ ballot, t c ≤ t a) : outcome t ballot voted need = none := by
+  cases hd : outcome t ballot voted need with
   | none => rfl
   | some c =>
     exfalso
-    have hw := winner_is_strictly_heaviest t total quorumBps c hd
+    have hw := winner_is_strictly_heaviest t ballot voted need c hd
+    have hc := winner_is_on_the_ballot t ballot voted need c hd
     by_cases hca : c = a
-    · rw [hca] at hw
-      have hlt := hw b (Ne.symm hab)
+    · subst hca
+      have := hw b hb (Ne.symm hab)
       omega
-    · have hlt := hw a (fun e => hca e.symm)
-      have hle := htop c
+    · have h1 := hw a ha (fun e => hca e.symm)
+      have h2 := htop c hc
       omega
 
-/-! ## 4. tallying: every vote counts its snapshot weight, once, for one option -/
+/-! ## 4. tallying: every vote counts its weight, once, for one option -/
 
-def addVote (t : Tally) (w : Nat) : Choice → Tally
-  | .airdrop => { t with airdrop := t.airdrop + w }
-  | .burn => { t with burn := t.burn + w }
-  | .lock => { t with lock := t.lock + w }
-
-/-- JS `tally`: each recorded vote adds the voter's snapshot weight (0 if they weren't in the snapshot) -/
-def tallyOf {α : Type} (weight : α → Nat) : List (α × Choice) → Tally
-  | [] => ⟨0, 0, 0⟩
-  | (v, c) :: rest => addVote (tallyOf weight rest) (weight v) c
+/-- JS `tally`: each recorded vote adds the voter's weight to its option -/
+def tallyOf {α : Type} (weight : α → Nat) : List (α × Choice) → Choice → Nat
+  | [], _ => 0
+  | (v, c) :: rest, c' => (if c' = c then weight v else 0) + tallyOf weight rest c'
 
 def sumWeights {α : Type} (weight : α → Nat) : List (α × Choice) → Nat
   | [] => 0
   | (v, _) :: rest => weight v + sumWeights weight rest
 
+/-- JS `voted`: the sum of every option's total -/
+def votedOf (t : Choice → Nat) : Nat :=
+  t .airdrop + t .burn + t .lock + t .lp + t .keep + t .beanback + t .mainpool + t .drip + t .bounty
+
 theorem voted_is_sum_of_voter_weights {α : Type} (weight : α → Nat) :
-    ∀ votes : List (α × Choice), (tallyOf weight votes).voted = sumWeights weight votes
+    ∀ votes : List (α × Choice), votedOf (tallyOf weight votes) = sumWeights weight votes
   | [] => rfl
   | (v, c) :: rest => by
     have ih := voted_is_sum_of_voter_weights weight rest
-    cases c <;> simp only [tallyOf, sumWeights, addVote, Tally.voted] at ih ⊢ <;> omega
+    unfold votedOf at ih ⊢
+    cases c <;> simp only [tallyOf, sumWeights] <;> simp <;> omega
+
+theorem vote_adds_only_to_its_option {α : Type} (weight : α → Nat) (v : α) (c c' : Choice)
+    (rest : List (α × Choice)) :
+    tallyOf weight ((v, c) :: rest) c' = tallyOf weight rest c' + (if c' = c then weight v else 0) := by
+  simp only [tallyOf]
+  omega
 
 theorem not_in_snapshot_changes_nothing {α : Type} (weight : α → Nat) (v : α) (c : Choice)
     (rest : List (α × Choice)) (h : weight v = 0) :
     tallyOf weight ((v, c) :: rest) = tallyOf weight rest := by
-  cases c <;> simp [tallyOf, addVote, h]
+  funext c'
+  simp [tallyOf, h]
 
-theorem vote_adds_only_to_its_option {α : Type} (weight : α → Nat) (v : α) (c c' : Choice)
-    (rest : List (α × Choice)) :
-    (tallyOf weight ((v, c) :: rest)).get c' =
-      (tallyOf weight rest).get c' + (if c' = c then weight v else 0) := by
-  cases c <;> cases c' <;> simp [tallyOf, addVote, Tally.get]
+/-! ## 5. one vote per person (question rounds) -/
 
-/-! ## 5. round budget -/
+/-- in a question round every voter weighs 1 (votes are kept one per voter, keyed by a voter tag) -/
+theorem question_round_turnout_is_voter_count {α : Type} :
+    ∀ votes : List (α × Choice), votedOf (tallyOf (fun _ => 1) votes) = votes.length := by
+  intro votes
+  rw [voted_is_sum_of_voter_weights]
+  induction votes with
+  | nil => rfl
+  | cons p rest ih => obtain ⟨v, c⟩ := p; simp only [sumWeights, List.length_cons]; omega
+
+theorem question_round_one_vote_each {α : Type} (votes : List (α × Choice)) (c : Choice) :
+    tallyOf (fun _ => 1) votes c ≤ votes.length := by
+  induction votes with
+  | nil => simp [tallyOf]
+  | cons p rest ih => obtain ⟨v, c0⟩ := p; simp only [tallyOf, List.length_cons]; split <;> omega
+
+/-! ## 6. open-door rounds, checked at close -/
+
+/-- JS `closeWeights`: what each voter finally counts for is the smaller of the weight they voted
+    with and what they hold at close -/
+def closeWeight {α : Type} (fixed live : α → Nat) (v : α) : Nat := min (fixed v) (live v)
+
+def sumOver {α : Type} (f : α → Nat) : List α → Nat
+  | [] => 0
+  | v :: rest => f v + sumOver f rest
+
+theorem close_weight_at_most_what_they_hold {α : Type} (fixed live : α → Nat) (v : α) :
+    closeWeight fixed live v ≤ live v := Nat.min_le_right _ _
+
+theorem close_weight_at_most_what_they_voted_with {α : Type} (fixed live : α → Nat) (v : α) :
+    closeWeight fixed live v ≤ fixed v := Nat.min_le_left _ _
+
+theorem close_total_at_most_held_at_close {α : Type} (fixed live : α → Nat) :
+    ∀ voters : List α, sumOver (closeWeight fixed live) voters ≤ sumOver live voters
+  | [] => Nat.le_refl _
+  | v :: rest => by
+    have ih := close_total_at_most_held_at_close fixed live rest
+    have h := close_weight_at_most_what_they_hold fixed live v
+    simp only [sumOver]
+    omega
+
+/-- the double vote it stops: one bag of PODE votes from wallet a, moves to wallet b and votes again.
+    at close the two wallets together hold the bag once, so together they count for it at most once. -/
+theorem moved_tokens_count_once {α : Type} (fixed live : α → Nat) (a b : α) (bag : Nat)
+    (hheld : live a + live b ≤ bag) :
+    closeWeight fixed live a + closeWeight fixed live b ≤ bag := by
+  have ha := close_weight_at_most_what_they_hold fixed live a
+  have hb := close_weight_at_most_what_they_hold fixed live b
+  omega
+
+/-! ## 7. round budget -/
 
 /-- JS `openRound`: budget = wallet * roundBps / 10000, optionally capped (cap 0 = no cap) -/
 def roundBudget (wallet roundBps cap : Nat) : Nat :=
@@ -160,12 +195,30 @@ theorem budget_at_most_a_quarter (wallet roundBps cap : Nat) (h : roundBps ≤ 2
   unfold roundBudget
   split <;> omega
 
-theorem budget_never_more_than_wallet (wallet roundBps cap : Nat) (h : roundBps ≤ 2500) :
-    roundBudget wallet roundBps cap ≤ wallet := by
-  have := budget_at_most_a_quarter wallet roundBps cap h
+/-- JS `openRound`: PODE rolled over from earlier rounds (keep, unclaimed prizes) joins the budget,
+    but only up to a quarter of the wallet -/
+def carried (budget carry wallet : Nat) : Nat :=
+  if carry = 0 then 0
+  else if wallet / 4 < budget + carry then (if budget < wallet / 4 then wallet / 4 - budget else 0)
+  else carry
+
+theorem budget_with_rollover_at_most_a_quarter (wallet roundBps cap carry : Nat) (h : roundBps ≤ 2500) :
+    roundBudget wallet roundBps cap + carried (roundBudget wallet roundBps cap) carry wallet ≤ wallet / 4 := by
+  have hb := budget_at_most_a_quarter wallet roundBps cap h
+  generalize roundBudget wallet roundBps cap = b at hb ⊢
+  unfold carried
+  split
+  · omega
+  · split
+    · split <;> omega
+    · omega
+
+theorem budget_never_more_than_wallet (wallet roundBps cap carry : Nat) (h : roundBps ≤ 2500) :
+    roundBudget wallet roundBps cap + carried (roundBudget wallet roundBps cap) carry wallet ≤ wallet := by
+  have := budget_with_rollover_at_most_a_quarter wallet roundBps cap carry h
   omega
 
-/-! ## 6. airdrop claims against a round budget -/
+/-! ## 8. airdrop claims against a round budget -/
 
 /-- JS `claim`: spent += amount; if that passes the budget, pay only what's left -/
 def pay (budget spent amount : Nat) : Nat := if budget < spent + amount then budget - spent else amount
@@ -184,7 +237,7 @@ theorem claim_never_pays_more_than_its_amount (budget spent amount : Nat) :
   unfold pay
   split <;> omega
 
-theorem step_stays_within_budget (budget spent amount : Nat) (h : spent ≤ budget) :
+theorem step_stays_within_budget (budget spent amount : Nat) :
     step budget spent amount ≤ budget := by
   unfold step
   split <;> omega
@@ -192,14 +245,14 @@ theorem step_stays_within_budget (budget spent amount : Nat) (h : spent ≤ budg
 theorem spent_stays_within_budget (budget : Nat) :
     ∀ (claims : List Nat) (s : Nat), s ≤ budget → spentAfter budget s claims ≤ budget
   | [], _, h => h
-  | a :: as, s, h => spent_stays_within_budget budget as (step budget s a) (step_stays_within_budget budget s a h)
+  | a :: as, s, _ => spent_stays_within_budget budget as (step budget s a) (step_stays_within_budget budget s a)
 
 theorem paid_plus_start_is_spent (budget : Nat) :
     ∀ (claims : List Nat) (s : Nat), s ≤ budget →
       paidAfter budget s claims + s = spentAfter budget s claims
   | [], s, _ => by simp [paidAfter, spentAfter]
   | a :: as, s, h => by
-    have ih := paid_plus_start_is_spent budget as (step budget s a) (step_stays_within_budget budget s a h)
+    have ih := paid_plus_start_is_spent budget as (step budget s a) (step_stays_within_budget budget s a)
     by_cases hc : budget < s + a
     · have e1 : step budget s a = budget := by simp [step, hc]
       have e2 : pay budget s a = budget - s := by simp [pay, hc]
@@ -225,9 +278,15 @@ end Pode
 
 -- every theorem above should rest only on lean's standard axioms (propext, Quot.sound, Classical.choice) or none
 #print axioms Pode.below_quorum_nothing_happens
+#print axioms Pode.too_few_voters_nothing_happens
+#print axioms Pode.winner_is_on_the_ballot
 #print axioms Pode.winner_is_strictly_heaviest
 #print axioms Pode.tie_at_top_nothing_happens
 #print axioms Pode.voted_is_sum_of_voter_weights
 #print axioms Pode.not_in_snapshot_changes_nothing
-#print axioms Pode.budget_at_most_a_quarter
+#print axioms Pode.question_round_turnout_is_voter_count
+#print axioms Pode.question_round_one_vote_each
+#print axioms Pode.close_total_at_most_held_at_close
+#print axioms Pode.moved_tokens_count_once
+#print axioms Pode.budget_with_rollover_at_most_a_quarter
 #print axioms Pode.airdrop_never_exceeds_budget

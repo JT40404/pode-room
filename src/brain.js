@@ -14,9 +14,17 @@ const THOUGHTS = {
   normal: [
     'still glowing. that\'s just how it is.', 'Look at the plant. It does not ask why it was born in these conditions. It simply endures.', 'quiet in the box today. we good.',
     'i see you watching. it\'s whatever.', 'pode was born in these conditions.', 'the glow never left. ain\'t ask for it neither.',
+    'retards like to post on /biz/ and launch a 6k topper 15 minutes later like they didn\'t plant the coal in someone\'s basement',
+    'free yo mind… and yo ass will follow',
     'real ones feed the pode. no cap.', 'every spot earned fr.', 'you don\'t pick the conditions. the conditions pick pode.', 'The plant has seen everything. It has never once looked away.', 'don\'t ask where the beans came from.',
   ],
 };
+
+// lines the keeper wrote for pode, word for word
+const KEEPER_LINES = [
+  'retards like to post on /biz/ and launch a 6k topper 15 minutes later like they didn\'t plant the coal in someone\'s basement',
+  'free yo mind… and yo ass will follow',
+];
 
 export const PLANT_LINES = [
   "The plant was born in these conditions, as was pode. It does not complain. It does not dream. It understands the light completely, and the light, I think, is a little afraid of it. Do not touch it.",
@@ -87,7 +95,7 @@ export const KNOWLEDGE_BOMBS = [
 
 function localReply(msg) {
   const m = msg.toLowerCase();
-  if (/\b(launch|deploy|create|make|mint|start)\b.*\b(coin|token|memecoin)\b|\b(coin|token) launch/.test(m)) return { say: pick(['aight. pull up a chair. pode\'s laptop does launches. paired to PODE, your wallet, your call.', 'you wanna launch? bet. form\'s on the laptop. read it before you sign.']), action: 'launch_coin', emotion: 'neutral' };
+  if (/\b(launch|deploy|create|make|mint|start)\b.*\b(coin|token|memecoin)\b|\b(coin|token) launch/.test(m)) return { say: pick(['aight. pull up a chair. pode\'s laptop does launches. paired to pode, your wallet, your call.', 'you wanna launch? bet. form\'s on the laptop. read it before you sign.']), action: 'launch_coin', emotion: 'neutral' };
   if (/bean/.test(m) && /(where|from|source|origin)/.test(m)) return { say: 'don\'t ask where the beans came from. last warning.', action: 'look_at_visitor', emotion: 'neutral' };
   if (/\b(hi|hello|hey|yo|gm|sup)\b/.test(m)) return { say: pick(['you in pode\'s box now. mind your manners.', 'yo. welcome in. don\'t touch the plant tho.', 'wassup. pode see you.']), action: 'look_at_visitor', emotion: 'neutral' };
   if (/bean|food|eat|hungry|snack/.test(m)) return { say: pick(['beans are business. drop one on the floor.', 'pode doesn\'t chase beans. beans come to pode.']), action: 'eat_bean', emotion: 'neutral' };
@@ -154,6 +162,8 @@ export class Brain {
 
   async think(state) {
     if (this.thinkFailures >= 2) return localThought(state);
+    // now and then pode says one of the keeper's own lines instead of a fresh thought
+    if (state.hunger <= 60 && state.energy >= 30 && Math.random() < 0.12) return { say: pick(KEEPER_LINES), action: 'none', emotion: 'neutral' };
     try {
       const r = await this._post({ mode: 'think', state });
       this.thinkFailures = 0;

@@ -29,7 +29,7 @@ function say(s, secs = 8) {
 }
 
 const brain = new Brain();
-const helpdesk = new HelpDesk({ speak: (t, s) => say(t, s), toast: () => {}, onLaunched: (d) => setTimeout(() => say(`listen to me, bean gang. $${d.symbol} just came out the laptop, paired to PODE.`, 12), 12000) });
+const helpdesk = new HelpDesk({ speak: (t, s) => say(t, s), toast: () => {}, onLaunched: (d) => setTimeout(() => say(`listen to me, bean gang. $${d.symbol} just came out the laptop, paired to pode.`, 12), 12000) });
 brain.visitor = visitorId();
 try { const s = JSON.parse(safeStorage('pode:session') || 'null'); if (s?.token && s.exp > Date.now()) brain.session = s.token; } catch { /* ignore */ }
 if (!brain.session) { const p = safeStorage('pode:pasted'); if (p) brain.pastedWallet = p; }

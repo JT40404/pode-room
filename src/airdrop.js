@@ -25,10 +25,12 @@ export class Airdrop {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.el.hidden) this.close(); });
     $('#pd-form').addEventListener('submit', (e) => { e.preventDefault(); this.check(); });
     $('#pd-use-wallet').addEventListener('click', () => this.useConnected());
+    $('#pd-use-wallet').hidden = !this.identity?.wallet;
     $('#pd-claim').addEventListener('click', () => this.claim());
   }
 
   open() {
+    $('#pd-use-wallet').hidden = !this.identity?.wallet;
     const s = this.chain.state;
     const a = s?.airdrop;
     const p = a?.params;
@@ -42,7 +44,7 @@ export class Airdrop {
     } else if (p) {
       $('#pd-rules').textContent = `hold at least ${n(p.minHold)} ${s.symbol} for ${p.minDays}+ days without dipping below that. you get ${p.ratePct}% of your LOWEST balance during that time, times 1x → ${p.maxMult}x as you approach ${p.fullDays} days (max ${n(a?.perWalletMax ?? p.perWalletMax)} per wallet${a?.priceUsd && p.perWalletMaxUsd ? `, about ${usd(p.perWalletMaxUsd)}` : ''}). buying more right before checking adds nothing. moving tokens to a new wallet restarts its clock.`;
     }
-    const known = this.identity?.wallet || this.chain.wallet;
+    const known = this.identity?.wallet;
     if (known && !$('#pd-wallet').value) $('#pd-wallet').value = known;
     this.el.hidden = false;
     $('#pd-wallet').focus();
@@ -50,7 +52,6 @@ export class Airdrop {
   close() { this.el.hidden = true; }
 
   async useConnected() {
-    if (!this.identity?.wallet) await this.identity?.connect();
     if (!this.identity?.wallet) return;
     $('#pd-wallet').value = this.identity.wallet;
     this.check();
@@ -84,7 +85,7 @@ export class Airdrop {
   }
 
   render(r) {
-    const sym = this.chain.state?.symbol || 'PODE';
+    const sym = this.chain.state?.symbol || 'pode';
     const rows = [
       ['wallet', short(r.wallet)],
       ['holds now', r.current !== undefined ? `${n(r.current)} ${sym}` : '—'],
@@ -131,7 +132,7 @@ export class Airdrop {
     try {
       const r = await post({ step: 'claim', wallet: r0.wallet }, this.brain?.session);
       if (r.ok) {
-        const sym = this.chain.state?.symbol || 'PODE';
+        const sym = this.chain.state?.symbol || 'pode';
         $('#pd-claim').hidden = true;
         $('#pd-status').textContent = r.dryrun ? `test mode: pode would have sent ${n(r.amount)} ${sym}.` : `sent ${n(r.amount)} ${sym}.`;
         if (r.sig) this.ui.toast(`pode airdropped ${n(r.amount)} ${sym} to ${short(r0.wallet)}`, solscanTx(r.sig));

@@ -1,7 +1,8 @@
-// Pode's spending rules. The AI never decides anything here: amounts,
+// pode's spending rules. The AI never decides anything here: amounts,
 // recipients and limits are all fixed by these env settings and enforced in code.
 //
-// PODE_SPEND_MODE   off (default) | dryrun (log what would happen) | live
+// PODE_SPEND_MODE   off (default) | dryrun (log what would happen) | keeper (queue it; the keeper signs
+//                   each action in their own wallet, the site never holds the key) | live (site signs)
 // Everything below defaults to 0 = never.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import {
@@ -13,7 +14,7 @@ import crypto from 'node:crypto';
 const num = (k, d = 0) => (Number.isFinite(Number(process.env[k])) && process.env[k] !== '' ? Number(process.env[k]) : d);
 
 export const POLICY = {
-  mode: ['dryrun', 'live'].includes((process.env.PODE_SPEND_MODE || '').toLowerCase()) ? process.env.PODE_SPEND_MODE.toLowerCase() : 'off',
+  mode: ['dryrun', 'keeper', 'live'].includes((process.env.PODE_SPEND_MODE || '').toLowerCase()) ? process.env.PODE_SPEND_MODE.toLowerCase() : 'off',
   // rules = fixed per-feed rules below. judgment = pode decides at his bean council (api/_judgment.js)
   style: (process.env.PODE_SPEND_STYLE || 'rules').toLowerCase() === 'judgment' ? 'judgment' : 'rules',
   burnPctOfFeed: Math.min(num('PODE_BURN_PCT_OF_FEED'), 100), // % of each token feed pode burns
@@ -24,10 +25,22 @@ export const POLICY = {
   rewardMaxPerWalletPerDay: num('PODE_REWARD_MAX_PER_WALLET_PER_DAY', 1), // rewards per wallet per day
   maxPerTx: num('PODE_SPEND_MAX_PER_TX'), // hard cap for any single burn/reward, tokens
   solReserve: num('PODE_SOL_RESERVE', 0.02), // never spend if pode's SOL for fees is below this
+  keepPctSupply: Math.min(Math.max(0, num('PODE_KEEP_PCT_SUPPLY', 0.33)), 100), // pode always keeps at least this % of total supply (0.33%)
 };
 
+/** the pode pode must never go under: PODE_KEEP_PCT_SUPPLY of total supply (raw units) */
+export const floorRaw = (supplyRaw) => (BigInt(supplyRaw || 0) * BigInt(Math.round(POLICY.keepPctSupply * 100))) / 10000n;
+
+/** how much pode pode can still move without going under his floor (raw units) */
+export function spendableRaw(bal, alreadyPlannedRaw = 0n) {
+  const left = BigInt(bal.tokenRaw) - floorRaw(bal.supplyRaw) - alreadyPlannedRaw;
+  return left > 0n ? left : 0n;
+}
+
+const MOVES_PODE = new Set(['burn', 'reward', 'airdrop', 'lock', 'lp', 'mainpool', 'drip', 'bounty', 'beanback']);
+
 /** spending only ever runs with shared counters (redis) and a signing key */
-export const spendingActive = () => POLICY.mode !== 'off' && hasRedis && canSign();
+export const spendingActive = () => POLICY.mode !== 'off' && hasRedis && (POLICY.mode === 'keeper' ? !!podeAddress() : canSign());
 
 export const day = () => new Date().toISOString().slice(0, 10);
 
@@ -72,9 +85,30 @@ export async function execute(kind, ixs, { amount, to, feedSig, reason, extraSig
     }
     extra = { ...extra, preflight: why }; // test mode: record that live would have been blocked
   }
+  // the floor: pode never goes under PODE_KEEP_PCT_SUPPLY of total supply, whatever asked for this
+  if (MOVES_PODE.has(kind) && Number(amount) > 0) {
+    const bal = await podeBalances().catch((e) => { if (POLICY.mode !== 'dryrun') throw new Error(`couldn't read pode's wallet to check his floor: ${e.message}`); return null; });
+    if (!bal) extra = { ...extra, floor: 'unchecked (wallet unreadable)' };
+    else {
+    const { decimals } = await mintInfo();
+    const planned = POLICY.mode === 'keeper' ? await import('./_keeperq.js').then((m) => m.plannedRaw(decimals)).catch(() => 0n) : 0n;
+    if (toRaw(amount, decimals) > spendableRaw(bal, planned)) {
+      const why = `floor: pode keeps at least ${POLICY.keepPctSupply}% of supply (${Math.floor(toUi(floorRaw(bal.supplyRaw), decimals)).toLocaleString('en-US')} pode). this would go under it.`;
+      if (POLICY.mode !== 'dryrun') { await log({ type: 'floor_block', kind, amount, to, reason, ts }); throw new Error(why); }
+      extra = { ...extra, floor: why }; // test mode: record that live would have been blocked
+    }
+    }
+  }
   if (POLICY.mode === 'dryrun') {
     await log({ type: kind, amount, to, feedSig, reason, dryrun: true, ts, ...extra });
     return { type: kind, amount, to, reason, dryrun: true, ts, ...extra };
+  }
+  if (POLICY.mode === 'keeper') {
+    // pode never signs: the plan waits for the keeper, who signs it in their own wallet
+    const { enqueue } = await import('./_keeperq.js');
+    const q = await enqueue(kind, ixs, { amount, to, feedSig, reason, extra }, extraSigners);
+    await log({ type: kind, amount, to, feedSig, reason, queued: q.id, ts, ...extra });
+    return { type: kind, amount, to, reason, queued: q.id, ts, ...extra };
   }
   const bal = await podeBalances();
   if (bal.sol < POLICY.solReserve) throw new Error('sol reserve too low');

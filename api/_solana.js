@@ -1,19 +1,19 @@
 // Everything that touches Solana on the server.
 import {
   Connection, Keypair, PublicKey, Transaction, TransactionInstruction,
-  SystemProgram, ComputeBudgetProgram, LAMPORTS_PER_SOL,
+  ComputeBudgetProgram, LAMPORTS_PER_SOL,
 } from '@solana/web3.js';
 import {
   getAssociatedTokenAddressSync, getMint, createTransferCheckedInstruction,
-  createBurnCheckedInstruction, createAssociatedTokenAccountIdempotentInstruction,
+  createBurnCheckedInstruction,
   TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID,
 } from '@solana/spl-token';
 import bs58 from 'bs58';
 
 export const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
-export const SYMBOL = process.env.PODE_TOKEN_SYMBOL || 'PODE';
+export const SYMBOL = (process.env.PODE_TOKEN_SYMBOL || 'pode').toLowerCase(); // always lowercase
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
-const PRIORITY_MICROLAMPORTS = Number(process.env.PODE_PRIORITY_FEE || 0);
+export const PRIORITY_MICROLAMPORTS = Number(process.env.PODE_PRIORITY_FEE || 0);
 
 export const MINT = (() => {
   try { return process.env.PODE_MINT ? new PublicKey(process.env.PODE_MINT.trim()) : null; } catch { return null; }
@@ -33,14 +33,23 @@ export function scanConn() {
 }
 
 let _kp;
-/** Pode's own keypair (server only). null = read-only mode */
+/** kill switch: PODE_WALLETS_OFF=1 takes pode's wallet and the dev wallet off the site (no address shown, nothing signed). the key stays where it is. */
+export const WALLETS_OFF = ['1', 'true', 'on', 'yes'].includes(String(process.env.PODE_WALLETS_OFF || '').trim().toLowerCase());
+/** pode's own keypair (server only). null = read-only mode */
 export function podeKeypair() {
   if (_kp !== undefined) return _kp;
+  if (WALLETS_OFF) return (_kp = null);
   const s = (process.env.PODE_SECRET_KEY || '').trim();
   if (!s) return (_kp = null);
   try {
     const bytes = s.startsWith('[') ? Uint8Array.from(JSON.parse(s)) : bs58.decode(s);
     _kp = Keypair.fromSecretKey(bytes);
+    // if PODE_PUBLIC_KEY names a different wallet, the stored key is an old one: don't use it (read-only until the new key is set)
+    const want = (process.env.PODE_PUBLIC_KEY || '').trim();
+    if (want && _kp.publicKey.toBase58() !== want) {
+      console.error('PODE_SECRET_KEY is for a different wallet than PODE_PUBLIC_KEY. ignoring it.');
+      _kp = null;
+    }
   } catch (e) {
     console.error('PODE_SECRET_KEY could not be read');
     _kp = null;
@@ -49,6 +58,7 @@ export function podeKeypair() {
 }
 
 export function podeAddress() {
+  if (WALLETS_OFF) return null;
   const k = podeKeypair();
   if (k) return k.publicKey;
   try { return process.env.PODE_PUBLIC_KEY ? new PublicKey(process.env.PODE_PUBLIC_KEY.trim()) : null; } catch { return null; }
@@ -92,6 +102,7 @@ export async function podeBalances() {
     tokenRaw,
     token: toUi(tokenRaw, mi.decimals),
     supply: toUi(mi.supplyRaw, mi.decimals),
+    supplyRaw: BigInt(mi.supplyRaw),
   };
 }
 
@@ -151,32 +162,6 @@ export async function rewardIx(recipient, amountRaw) {
   const exists = await conn().getAccountInfo(to);
   if (!exists) return null;
   return createTransferCheckedInstruction(await podeAta(), MINT, to, podeAddress(), amountRaw, decimals, [], programId);
-}
-
-/**
- * Unsigned transaction for a visitor to feed pode. The visitor's own wallet
- * signs and sends it, so pode's server never touches their keys.
- */
-export async function buildFeedTx({ wallet, kind, amount, note }) {
-  const payer = new PublicKey(wallet);
-  const pode = podeAddress();
-  const c = conn();
-  const ixs = [];
-  if (kind === 'sol') {
-    ixs.push(SystemProgram.transfer({ fromPubkey: payer, toPubkey: pode, lamports: Math.round(amount * LAMPORTS_PER_SOL) }));
-  } else {
-    const { programId, decimals } = await mintInfo();
-    const src = getAssociatedTokenAddressSync(MINT, payer, true, programId);
-    const dst = await podeAta();
-    if (!(await c.getAccountInfo(dst))) ixs.push(createAssociatedTokenAccountIdempotentInstruction(payer, dst, pode, MINT, programId));
-    ixs.push(createTransferCheckedInstruction(src, MINT, dst, payer, toRaw(amount, decimals), decimals, [], programId));
-  }
-  const memo = `pode:bean${note ? ' ' + String(note).replace(/\s+/g, ' ').slice(0, 60) : ''}`;
-  ixs.push(memoIx(memo, payer));
-  const tx = new Transaction().add(...ixs);
-  tx.feePayer = payer;
-  tx.recentBlockhash = (await c.getLatestBlockhash('confirmed')).blockhash;
-  return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString('base64');
 }
 
 /**

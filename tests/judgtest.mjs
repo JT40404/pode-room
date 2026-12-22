@@ -101,9 +101,9 @@ assert(/paused/.test(r5.skipped), 'stays paused until owner resumes');
 
 // admin auth
 const res = () => { const r = { setHeader() {}, status(c) { r.code = c; return r; }, json(j) { r.out = j; return r; } }; return r; };
-let r = res(); await admin({ method: 'POST', headers: { authorization: 'Bearer wrong' }, body: { resume: true } }, r);
+let r = res(); await admin({ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' }, body: { resume: true } }, r);
 assert(r.code === 401 && (await J.paused()), 'admin rejects bad secret');
-r = res(); await admin({ method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(20) }, body: { resume: true } }, r);
+r = res(); await admin({ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + 'a'.repeat(20) }, body: { resume: true } }, r);
 assert(r.code === 200 && !(await J.paused()), 'owner can resume');
 
 // rules-style per-feed spending is off in judgment mode

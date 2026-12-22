@@ -45,7 +45,7 @@ assert(!brain.lineTagOk('anything', undefined), 'an untagged line is not pode\'s
 const w = ADMIN.publicKey.toBase58();
 const nonce = sess.makeNonce();
 const sign = (txt) => bs58.encode(nacl.sign.detached(Buffer.from(txt), ADMIN.secretKey));
-assert(sess.signInMessage(w, nonce).includes('site: www.podechan.com'), 'sign-in text names the site');
+assert(sess.signInMessage(w, nonce).includes('site: www.podechan.org'), 'sign-in text names the site');
 assert(sess.verifySignIn({ wallet: w, nonce, signature: sign(sess.signInMessage(w, nonce)) }), 'new sign-in text verifies');
 assert(!sess.verifySignIn({ wallet: w, nonce: nonce.replace(/.$/, (c) => (c === 'a' ? 'b' : 'a')), signature: sign(sess.signInMessage(w, nonce)) }), 'tampered nonce fails');
 // 6. keeper sessions are short
@@ -61,12 +61,12 @@ assert(mem.identify({ pasted: w }) === null, 'a pasted wallet with no browser id
 for (let i = 0; i < 3; i++) await brain.askModel({ system: 's', messages: [{ role: 'user', content: 'hi' }] });
 let capped = false; try { await brain.askModel({ system: 's', messages: [{ role: 'user', content: 'hi' }] }); } catch (e) { capped = !!e.budget; }
 assert(capped && anthropicCalls === 3, 'model calls stop at the daily cap');
-// 9. reports need a wallet
+// 9. reports are anonymous now, but rate-limited per connection
 const board = (await imp('api/_board.js')).default;
 const resp = () => { const o = { code: 0, body: null, setHeader() {}, status(c) { o.code = c; return o; }, json(j) { o.body = j; return o; } }; return o; };
 const out = resp();
-await board({ method: 'POST', headers: { 'x-real-ip': '9.9.9.9' }, query: {}, body: { step: 'report', no: 1 } }, out);
-assert(out.body?.needsConnect && !out.body.ok, 'an anonymous report is refused');
+await board({ method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': '9.9.9.9' }, query: {}, body: { step: 'report', no: 1 } }, out);
+assert(!out.body?.needsConnect && out.code !== 500, 'an anonymous report is handled without asking anyone to connect a wallet');
 // 10. headers
 const v = JSON.parse((await import('node:fs')).readFileSync(root + '/vercel.json', 'utf8'));
 const all = v.headers.find((h) => h.source === '/(.*)')?.headers || [];
@@ -75,7 +75,39 @@ assert(/script-src 'self'(;|$)/.test(csp) && !/script-src[^;]*unsafe/.test(csp),
 assert(/frame-ancestors 'none'/.test(csp) && all.some((h) => h.key === 'X-Frame-Options'), 'the site can\'t be framed (no clickjacking)');
 assert(all.some((h) => h.key === 'Strict-Transport-Security'), 'https is enforced');
 const fs = await import('node:fs');
-for (const f of ['index.html', 'room/index.html', 'b/index.html', 'public/podemap/index.html']) {
+for (const f of ['index.html', 'room/index.html', 'public/paint/index.html', 'public/podemap/index.html']) {
   const html = fs.readFileSync(`${root}/${f}`, 'utf8');
   assert(!/<script>(?!\s*<\/script>)/.test(html) && !/\son[a-z]+="/.test(html), `${f} has no inline scripts or handlers`);
+}
+{
+  const fs2 = await import('node:fs');
+  const home = fs2.readFileSync(`${root}/index.html`, 'utf8');
+  const vj = JSON.parse(fs2.readFileSync(`${root}/vercel.json`, 'utf8'));
+  assert(home.includes('/src/b.js') && home.includes('x.com/i/chat/group_join/') && !/sword|these conditions/.test(home), 'the main page is the live board, links the X chat, and has no old fake posts');
+  assert(vj.redirects.some((r) => r.source === '/b/' && r.destination === '/'), '/b/ forwards to the main page');
+}
+{
+  // pode's floor: by default he always keeps 0.33% of supply
+  const fs3 = await import('node:fs');
+  const tre = fs3.readFileSync(`${root}/api/_treasury.js`, 'utf8');
+  assert(/num\('PODE_KEEP_PCT_SUPPLY', 0\.33\)/.test(tre), 'pode keeps at least 0.33% of supply unless the keeper sets otherwise');
+}
+{
+  // the archive page is the board page in archive mode: they must stay the same apart from the title
+  const fs4 = await import('node:fs');
+  const strip = (s) => s.replace(/<title>[^<]*<\/title>/, '');
+  assert(strip(fs4.readFileSync(`${root}/index.html`, 'utf8')) === strip(fs4.readFileSync(`${root}/archive/index.html`, 'utf8')), 'the archive page matches the board page (copy index.html to archive/index.html after header changes)');
+}
+
+// --- other websites can't make a visitor's browser post, vote or report
+{
+  const { readJson } = await import('../api/_lib.js');
+  const body = '{"step":"post","text":"hi"}';
+  assert(Object.keys(readJson({ method: 'POST', headers: { 'content-type': 'text/plain' }, body })).length === 0, 'a text/plain post (what another website can send without asking) is ignored');
+  assert(Object.keys(readJson({ method: 'POST', headers: {}, body })).length === 0, 'a post with no content type is ignored');
+  assert(readJson({ method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body }).step === 'post', 'a real json post still works');
+  assert(readJson({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { step: 'vote' } }).step === 'vote', 'an already-parsed json body still works');
+  const fs = await import('node:fs');
+  const ign = fs.readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8');
+  for (const f of ['.env.local', 'solana-later.env', '*.env', 'tests/private']) assert(ign.includes(f), `${f} is never uploaded to vercel`);
 }

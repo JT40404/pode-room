@@ -1,10 +1,10 @@
-// Pode's practice desk: daily retraining for three roles. ALL SIMULATED. No trade is ever sent.
+// pode's practice desk: daily retraining for three roles. ALL SIMULATED. No trade is ever sent.
 // Private: only the keeper (PODE_ADMIN_WALLETS) sees it. Not public, not in chat.
 //
 //  TRADER        a paper book that starts at $1,000 cash. Each day pode picks what share of it to hold
-//                in PODE (0-100%). Rebalancing pays a swap fee plus price impact from the pool's real
-//                liquidity. Judged against simply holding PODE and against staying in cash.
-//  MARKET MAKER  a paper liquidity position in PODE's real pool (constant product, like pump's AMM).
+//                in pode (0-100%). Rebalancing pays a swap fee plus price impact from the pool's real
+//                liquidity. Judged against simply holding pode and against staying in cash.
+//  MARKET MAKER  a paper liquidity position in pode's real pool (constant product, like pump's AMM).
 //                Each day pode picks what share of $1,000 to keep in the pool. It earns its share of the
 //                pool's real daily volume x the LP fee, and suffers impermanent loss as the price moves.
 //                Judged against a 50/50 hold (no pool) and against staying fully in the pool.
@@ -60,7 +60,7 @@ export function swapCost(usd, liquidityUsd, feePct = PRACTICE.swapFeePct) {
   return a * (feePct / 100 + impact);
 }
 
-/** trader: move the book to `targetPct` in PODE at `price`; returns the new book */
+/** trader: move the book to `targetPct` in pode at `price`; returns the new book */
 export function rebalanceTrader(book, targetPct, price, liquidityUsd) {
   const value = book.cash + book.tokens * price;
   const want = Math.max(0, Math.min(100, targetPct)) / 100 * value;
@@ -116,7 +116,7 @@ export function newState(m, now) {
   return {
     startedAt: now, startPrice: m.priceUsd,
     trader: { cash: PRACTICE.startUsd, tokens: 0, pct: 0 },
-    traderHoldTokens: PRACTICE.startUsd / m.priceUsd, // benchmark: all in PODE on day one
+    traderHoldTokens: PRACTICE.startUsd / m.priceUsd, // benchmark: all in pode on day one
     mm: { cash: PRACTICE.startUsd, k: 0, fees: 0, pct: 0 },
     mmHold: { cash: half, tokens: half / m.priceUsd }, // benchmark: 50/50, never in the pool
     mmPassiveK: lpL(PRACTICE.startUsd, m.priceUsd), // benchmark: fully in the pool from day one
@@ -143,11 +143,13 @@ export function valuations(s, m) {
 
 /* ------------------------------------------------------------ prompts */
 
-const VOICE = 'You are pode practicing trading, market making and development in a SIMULATION. No real trades happen; nothing you say is shown publicly or is advice to anyone. Be disciplined and honest: you are scored against simple benchmarks, and doing nothing is often right. Reason from the data given, not hype.';
+const VOICE = 'You are pode practicing trading, market making and development in a SIMULATION. No real trades happen. Your desk is shown publicly, labelled as practice with pretend money, so never tell anyone to buy or sell; nothing you say is advice. Be disciplined and honest: you are scored against simple benchmarks, and doing nothing is often right. Reason from the data given, not hype. Always write your own name and your token as "pode" (and $pode), lowercase, even at the start of a sentence.';
 
 async function lessons(role) {
   const l = ((await redis(['LRANGE', K.lessons(role), 0, 9])) || []).map(parse).filter(Boolean);
-  return l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none approved yet)';
+  const approved = l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none approved yet)';
+  const { selfNotesText } = await import('./_selfnotes.js');
+  return `${approved}\nNotes you wrote yourself from your own results as this role (use them, trust them less than approved ones):\n${await selfNotesText(role)}`;
 }
 
 function table(log) {
@@ -159,14 +161,14 @@ function table(log) {
 async function decide(s, m, log, ask, lean = '') {
   const eco = (await ecoLine().catch(() => '')).slice(0, 900);
   const v = valuations(s, m);
-  const prompt = `Today's PODE pool: price $${m.priceUsd.toPrecision(5)}, liquidity $${Math.round(m.liquidityUsd || 0)}, 24h volume $${Math.round(m.volume24hUsd || 0)}, 24h buys/sells ${m.buys24h ?? '?'}/${m.sells24h ?? '?'}, holders ${m.holders ?? '?'}.
+  const prompt = `Today's pode pool: price $${m.priceUsd.toPrecision(5)}, liquidity $${Math.round(m.liquidityUsd || 0)}, 24h volume $${Math.round(m.volume24hUsd || 0)}, 24h buys/sells ${m.buys24h ?? '?'}/${m.sells24h ?? '?'}, holders ${m.holders ?? '?'}.
 ${lean ? `(read-only data, not advice): ${lean}
 ` : ''}${eco ? `The wider Solana market (your ecosystem desk): ${eco}\n` : ''}Costs: each swap pays ${PRACTICE.swapFeePct}% plus price impact (about trade size / pool liquidity). LP earns ${PRACTICE.lpFeePct}% of volume times its share of the pool.
 
 History (newest first):
 ${table(log)}
 
-TRADER book now: $${v.trader} (${s.trader.pct}% in PODE). Benchmarks: hold-PODE $${v.traderHold}, cash $${v.traderCash}.
+TRADER book now: $${v.trader} (${s.trader.pct}% in pode). Benchmarks: hold-pode $${v.traderHold}, cash $${v.traderCash}.
 Your approved trader lessons:
 ${await lessons('trader')}
 
@@ -195,6 +197,7 @@ async function queueLesson(role, text) {
   if (!t) return null;
   const id = `lesson-${role}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
   await redis(['HSET', 'pode:app:queue', id, JSON.stringify({ id, kind: 'lesson', role, text: t, at: Date.now() })]);
+  await (await import('./_selfnotes.js')).addSelfNote({ id, text: t, role }); // used from that role's next decision on
   return id;
 }
 
@@ -204,7 +207,7 @@ export async function roleLesson(role, log, ask = askModel) {
   const first = week[week.length - 1];
   const last = week[0];
   const facts = role === 'trader'
-    ? `trader went $${first.v.trader} -> $${last.v.trader}; hold-PODE $${first.v.traderHold} -> $${last.v.traderHold}; cash stays $${PRACTICE.startUsd}. daily allocations and reasons: ${week.slice().reverse().map((e) => `${e.day} ${e.traderPct}% (${e.traderWhy})`).join('; ')}`
+    ? `trader went $${first.v.trader} -> $${last.v.trader}; hold-pode $${first.v.traderHold} -> $${last.v.traderHold}; cash stays $${PRACTICE.startUsd}. daily allocations and reasons: ${week.slice().reverse().map((e) => `${e.day} ${e.traderPct}% (${e.traderWhy})`).join('; ')}`
     : `market maker went $${first.v.mm} -> $${last.v.mm}; 50/50 hold $${first.v.mmHold} -> $${last.v.mmHold}; always-in-pool $${first.v.mmPassive} -> $${last.v.mmPassive}; fees this week $${round2(week.reduce((a, e) => a + (e.feeToday || 0), 0))}. daily pool share and reasons: ${week.slice().reverse().map((e) => `${e.day} ${e.mmPct}% (${e.mmWhy})`).join('; ')}`;
   const prompt = `Your last ${week.length} days as the ${ROLES[role]} (simulated):
 ${facts}
@@ -315,7 +318,7 @@ export async function delegationCycle(ask = askModel, { rounds = () => govHistor
   const fb = ((await redis(['LRANGE', 'pode:app:feedback', 0, 9])) || []).map(parse).filter(Boolean).filter((f) => /deleg/i.test(f.title || ''));
   const roundsText = past.length ? past.map((r) => `${r.id}: ${r.result?.winner || 'nothing (' + (r.result?.why || '?') + ')'}, ${r.result?.voters ?? 0} voters of ${r.holders ?? '?'} eligible, voted weight ${Math.round(r.result?.voted || 0).toLocaleString('en-US')} of ${Math.round(r.totalWeight || 0).toLocaleString('en-US')} (quorum ${r.quorumPct}%)`).join('\n') : 'no closed rounds yet.';
   const prompt = `Design holder -> delegate voting for pode's council. Today a holder must sign every vote themselves.
-Council now: every ${c.everyDays} days, snapshot of holders with ${Number(c.minVote).toLocaleString('en-US')}+ PODE, token-weighted, ${c.voteHours}h vote, ${c.quorumPct}% quorum, options airdrop/burn/lock, every vote signed by the voter and written on-chain.
+Council now: every ${c.everyDays} days, snapshot of holders with ${Number(c.minVote).toLocaleString('en-US')}+ pode, token-weighted, ${c.voteHours}h vote, ${c.quorumPct}% quorum, options airdrop/burn/lock, every vote signed by the voter and written on-chain.
 Real rounds:
 ${roundsText}
 Holders: ${m?.holders ?? '?'} total, ${m?.bigHolders ?? '?'} with 1M+, top-10 share ${m?.top10Pct ?? '?'}%.
@@ -435,10 +438,15 @@ export async function practiceAdmin() {
   const specs = ((await redis(['LRANGE', K.specs, 0, 4])) || []).map(parse).filter(Boolean);
   const review = parse(await redis(['GET', 'pode:practice:devreview']));
   const lessonsBy = {};
-  for (const r of Object.keys(ROLES)) lessonsBy[r] = ((await redis(['LRANGE', K.lessons(r), 0, 9])) || []).map(parse).filter(Boolean).map((l) => l.text);
+  const lessonDates = {};
+  for (const r of Object.keys(ROLES)) {
+    const ls = ((await redis(['LRANGE', K.lessons(r), 0, 9])) || []).map(parse).filter(Boolean);
+    lessonsBy[r] = ls.map((l) => l.text);
+    lessonDates[r] = ls.map((l) => ({ written: l.at || null, kept: l.reviewedAt || null }));
+  }
   const lean = await leanRead().catch(() => null); // cached copy from the daily run
   const proofReviews = ((await redis(['LRANGE', 'pode:practice:proofreviews', 0, 2])) || []).map(parse).filter(Boolean);
-  return { active: true, startedAt: s?.startedAt || null, days: s?.days || 0, latest: log[0] || null, log, specs, devReview: review, lessons: lessonsBy,
+  return { active: true, startedAt: s?.startedAt || null, days: s?.days || 0, latest: log[0] || null, log, specs, devReview: review, lessons: lessonsBy, lessonDates,
     lean: lean ? { at: lean.at, summary: leanSummary(lean), program: lean.program, pools: lean.pools, route: lean.route, proofClaims: lean.proofs?.claims?.length ?? null, proofsMatch: lean.proofs?.matchesProgram ?? null, errors: lean.errors } : null,
     proofReviews,
     delegation: ((await redis(['LRANGE', 'pode:practice:delegation', 0, 2])) || []).map(parse).filter(Boolean),

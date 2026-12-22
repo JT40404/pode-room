@@ -1,13 +1,13 @@
 // Who's visiting: a random browser id (always), plus optionally a wallet,
 // either verified (connect + sign a free message) or just pasted (unverified).
-import { safeStorage } from './util.js';
+import { safeStorage, keeperMode } from './util.js';
 import { chooseWallet, currentWallet, forgetWallet, disconnectWallet, signText } from './wallets.js';
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 // must match api/_session.js exactly
 const signInMessage = (wallet, nonce) =>
-  `pode's room wants to know it's you.\n\nsite: www.podechan.com\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on www.podechan.com.`;
+  `pode's room wants to know it's you.\n\nsite: www.podechan.org\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on www.podechan.org.`;
 
 export function visitorId() {
   let id = safeStorage('pode:visitor');
@@ -26,7 +26,9 @@ export class Identity {
     // restore a verified session (12h) or a pasted wallet
     try {
       const s = JSON.parse(safeStorage('pode:session') || 'null');
-      if (s?.token && s.exp > Date.now()) {
+      // visitors don't sign in anymore: an old sign-in from before is dropped (the keeper's stays)
+      if (s?.token && !s.pode && !keeperMode()) { localStorage.removeItem('pode:session'); }
+      else if (s?.token && s.exp > Date.now()) {
         this.wallet = s.wallet;
         this.verified = true;
         this.isPode = !!s.pode;
@@ -37,9 +39,9 @@ export class Identity {
       const p = safeStorage('pode:pasted');
       if (p && B58.test(p)) { this.wallet = p; brain.pastedWallet = p; }
     }
+    this.keeper = keeperMode();
     this.$('#id-connect').addEventListener('click', () => this.connect());
     this.$('#id-paste').addEventListener('click', () => this.togglePaste(true));
-    this.$('#id-safe')?.addEventListener('click', () => window.podeFaq?.open('wallet'));
     this.$('#id-paste-form').addEventListener('submit', (e) => { e.preventDefault(); this.paste(this.$('#id-paste-input').value); });
     this.$('#id-cancel').addEventListener('click', () => this.togglePaste(false));
     this.$('#id-clear').addEventListener('click', () => this.clear());
@@ -55,8 +57,9 @@ export class Identity {
         : `pode knows you as ${short(this.wallet)}${this.verified ? ' ✓' : ' (pasted, unverified)'}`
       : 'pode remembers you by this browser';
     st.title = 'pode remembers conversations. say "forget me" anytime.';
-    this.$('#id-connect').hidden = this.verified;
-    if (this.$('#id-safe')) this.$('#id-safe').hidden = this.verified;
+    // visitors never connect a wallet here: paste only. the keeper's private link shows sign-in
+    this.$('#id-connect').hidden = this.verified || !this.keeper;
+    if (this.$('#id-connect')) this.$('#id-connect').textContent = 'keeper sign-in';
     this.$('#id-paste').hidden = has;
     this.$('#id-clear').hidden = !has;
     this.$('#id-clear').textContent = this.verified ? 'disconnect' : 'clear';
@@ -89,17 +92,6 @@ export class Identity {
   }
 
   /** the panel signed a wallet in: remember it here too (same session) */
-  adopt({ wallet, session, pode }) {
-    this.wallet = wallet;
-    this.verified = true;
-    this.isPode = !!pode;
-    this.brain.session = session;
-    this.brain.pastedWallet = null;
-    safeStorage('pode:session', JSON.stringify({ token: session, wallet, pode: this.isPode, exp: Date.now() + 11.5 * 3600 * 1000 }));
-    try { localStorage.removeItem('pode:pasted'); } catch { /* ignore */ }
-    this.render();
-  }
-
   /** disconnect (connected wallet) or clear (pasted address): the room forgets the wallet */
   clear() {
     const was = this.verified ? 'connected' : this.wallet ? 'pasted' : null;

@@ -1,10 +1,11 @@
-// Launch a pump.fun coin paired to PODE.
+// Launch a pump.fun coin paired to pode.
 // GET                          -> { enabled, pair, podeWallet, modes, maxBuyPode }
 // POST { step:'meta', ... }    -> { uri }                 (image + details to pump.fun's ipfs)
 // POST { step:'build', ... }   -> { tx, summary }         (unsigned v0 tx, already dry-run on chain)
 // POST { step:'send', tx }     -> { signature }           (fully signed tx relayed to solana)
 // POST { step:'done', ... }    -> { ok, url }             (checks the coin on chain, records it)
 import { PublicKey, VersionedTransaction } from '@solana/web3.js';
+import { WALLETS_OFF } from './_solana.js';
 import { rateLimit, clientIp, readJson, hasRedis, pipeline, redis } from './_lib.js';
 import {
   launchEnabled, cleanLaunch, cleanUri, uploadMetadata, buildLaunch, simulate, explainFailure,
@@ -16,7 +17,7 @@ const isPreview = process.env.VERCEL_ENV === 'preview';
 const pk = (v) => { try { return new PublicKey(String(v)); } catch { return null; } };
 const SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
-// preview deployments only: pick a real PODE holder so a dry run can be tested without anyone's wallet
+// preview deployments only: pick a real pode holder so a dry run can be tested without anyone's wallet
 async function probeWallet() {
   const conn = connection();
   const big = await conn.getTokenLargestAccounts(PODE_MINT);
@@ -26,7 +27,7 @@ async function probeWallet() {
     if (!owner || !PublicKey.isOnCurve(new PublicKey(owner).toBytes())) continue;
     if ((await conn.getBalance(new PublicKey(owner))) > 0.1e9) return owner;
   }
-  throw new Error('no funded PODE holder found for the probe');
+  throw new Error('no funded pode holder found for the probe');
 }
 
 export default async function handler(req, res) {
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
   const ip = clientIp(req);
   if (req.method === 'GET') {
     return res.status(200).json({
-      enabled: launchEnabled(), pair: PODE_MINT.toBase58(), podeWallet: PODE_WALLET.toBase58(),
+      enabled: launchEnabled(), pair: PODE_MINT.toBase58(), podeWallet: WALLETS_OFF ? null : PODE_WALLET.toBase58(),
       modes: FEE_MODES, maxBuyPode: Number(process.env.PODE_LAUNCH_MAX_BUY || 50_000_000),
       // without the lookup table only 100% pode / 100% holders launches with no first buy fit in a transaction
       ready: { split: altConfigured(), firstBuy: altConfigured() },
@@ -72,7 +73,7 @@ export default async function handler(req, res) {
         if (altSim.ok || probing) { built = alt; sim = altSim; }
       }
       const summary = {
-        pair: 'PODE', feeMode: built.feeMode, creator: built.creator, tokensOut: built.tokensOut,
+        pair: 'pode', feeMode: built.feeMode, creator: built.creator, tokensOut: built.tokensOut,
         fees: { pode: 'all creator fees go to pode', split: '50% pode / 50% you, locked forever', holders: 'all creator fees go to holders' }[built.feeMode],
       };
       if (probing) return res.status(200).json({ probe: wallet, sim, summary });

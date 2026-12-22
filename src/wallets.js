@@ -230,7 +230,7 @@ export function safetyNote() {
       el('li', { textContent: 'it is not a transaction. it costs nothing, approves nothing and can\'t move your tokens.' }),
       el('li', { textContent: 'the message starts with "pode\'s room wants to know it\'s you." if your wallet shows a transaction or asks to approve spending instead, reject it.' }),
       el('li', { textContent: 'nobody here will ever ask for your secret phrase or private key.' })),
-    el('p', { className: 'wl-dim', textContent: 'you only need to connect to vote. checking and claiming airdrops just needs your address pasted.' }));
+    el('p', { className: 'wl-dim', textContent: 'you don\'t need to connect to vote: council votes are sent from your own wallet app. checking and claiming airdrops just needs your address pasted.' }));
 }
 
 function el(tag, props = {}, ...kids) {

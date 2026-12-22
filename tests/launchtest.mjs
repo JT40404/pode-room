@@ -43,7 +43,7 @@ for (const mode of ['pode', 'holders', 'split']) {
     const ATA = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
     const nAta = after.findIndex((x) => x !== ATA);
     const feeProg = after.slice(nAta);
-    assert(nAta === 3 && feeProg.length === 2 && feeProg.every((x) => x === sdkm.PUMP_FEE_PROGRAM_ID.toBase58()), 'split: create, then 3 PODE accounts, then fee-sharing config, then the one-time share update, same tx');
+    assert(nAta === 3 && feeProg.length === 2 && feeProg.every((x) => x === sdkm.PUMP_FEE_PROGRAM_ID.toBase58()), 'split: create, then 3 pode accounts, then fee-sharing config, then the one-time share update, same tx');
     // shares: decode update_fee_shares_v2 data for 2 x (pubkey,u16)
     const upd = Buffer.from(b.tx.message.compiledInstructions.at(-1).data);
     const hex = upd.toString('hex');

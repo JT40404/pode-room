@@ -76,22 +76,13 @@ export class UI {
     const box = $('#chainbox');
     box.hidden = false;
     if (window.matchMedia('(max-width: 600px)').matches) box.open = false;
-    $('#btn-wallet').addEventListener('click', () => {
-      const btn = $('#btn-wallet');
-      if (!chain.wallet) return chain.connect();
-      if (btn.dataset.confirm) { delete btn.dataset.confirm; return window.podeDisconnect?.(); }
-      btn.dataset.confirm = '1';
-      btn.dataset.label = btn.textContent;
-      btn.textContent = 'disconnect? click again';
-      setTimeout(() => { if (btn.dataset.confirm) { delete btn.dataset.confirm; btn.textContent = btn.dataset.label; } }, 3500);
-    });
     const row = $('#feed-row');
     row.replaceChildren();
     const add = (kind, amount) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = `${amount.toLocaleString('en-US')} ${kind === 'sol' ? 'SOL' : state.symbol}`;
-      btn.addEventListener('click', () => chain.feed(kind, amount));
+      btn.addEventListener('click', () => chain.feedQR(kind, amount));
       row.append(btn);
     };
     state.presets.token.forEach((a) => add('token', a));
@@ -108,24 +99,6 @@ export class UI {
 
   renderChain(s) {
     const n = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: d });
-    const dev = s.dev;
-    const dr = $('#dev-row');
-    if (dr && dev?.wallet) {
-      dr.hidden = false;
-      const a = document.createElement('a');
-      a.href = `https://solscan.io/account/${dev.wallet}`; a.target = '_blank'; a.rel = 'noopener';
-      a.textContent = `${dev.wallet.slice(0, 4)}…${dev.wallet.slice(-4)}`;
-      const parts = [document.createTextNode('dev wallet '), a];
-      if (dev.token != null) parts.push(document.createTextNode(` · ${n(dev.token)} ${s.symbol}${dev.sol != null ? ` · ${n(dev.sol, 3)} SOL` : ''}`));
-      for (const p of dev.pools || []) {
-        const pl = document.createElement('a');
-        pl.href = `https://solscan.io/account/${p.pool}`; pl.target = '_blank'; pl.rel = 'noopener';
-        pl.textContent = `lean pool ${p.pool.slice(0, 4)}…${p.pool.slice(-4)}`;
-        parts.push(document.createTextNode(' · '), pl);
-        if (p.podeReserve != null) parts.push(document.createTextNode(` (${n(p.podeReserve)} ${s.symbol}${p.otherReserve != null ? ` + ${n(p.otherReserve, 3)} ${p.otherToken}` : ''})`));
-      }
-      dr.replaceChildren(...parts);
-    }
     $('#chain-bal').textContent = `${n(s.balances.sol, 3)} SOL · ${n(s.balances.token)} ${s.symbol}`;
     $('#chain-act').textContent = s.activity ? `pond: ${s.activity.level} (${s.activity.txLast10m} tx / 10 min)` : 'pond: ?';
     const dl = $('#diary-last');
@@ -153,8 +126,8 @@ export class UI {
       dl.hidden = false;
       dl.dataset.label = `last diary entry${d.ts ? ` · ${when(d.ts)}` : ''}`;
       dl.textContent = d.text;
-      dl.title = 'read it on solscan';
-      dl.href = `https://solscan.io/tx/${d.sig}`;
+      if (d.sig) { dl.title = 'read it on solscan'; dl.href = `https://solscan.io/tx/${d.sig}`; }
+      else { dl.title = 'saved on the site (not on-chain)'; dl.removeAttribute('href'); }
     }
     const pol = s.policy;
     if (pol?.style === 'judgment' && pol.mode !== 'off') {
@@ -164,21 +137,6 @@ export class UI {
     $('#chain-policy').textContent = pol?.mode && pol.mode !== 'off'
       ? `box rules${pol.mode === 'dryrun' ? ' (test mode)' : ''}: ${pol.burnPctOfFeed ? `burns ${pol.burnPctOfFeed}% of token beans` : ''}${pol.burnPctOfFeed && pol.rewardOneIn ? ' · ' : ''}${pol.rewardOneIn ? `1 in ${pol.rewardOneIn} feeders gets beans back` : ''}`
       : '';
-  }
-
-  resetWallet() {
-    const btn = $('#btn-wallet');
-    delete btn.dataset.confirm;
-    btn.textContent = 'connect wallet';
-    btn.classList.remove('holder');
-    btn.title = '';
-  }
-
-  setWallet(addr, info) {
-    const btn = $('#btn-wallet');
-    btn.title = 'click to disconnect';
-    btn.textContent = `${addr.slice(0, 4)}…${addr.slice(-4)}${info?.holder ? ' · bean friend ✓' : ''}`;
-    btn.classList.toggle('holder', !!info?.holder);
   }
 
   /** the last week of pode's diary */

@@ -211,13 +211,46 @@ function clouds() {
   return group;
 }
 
+/*
+  someone behind the big hill. a flat cut-out that always faces you, set just past the crest.
+  each frame it rises or sinks to the hill's skyline as seen from where you are, so only the
+  top of the head and the eyes ever clear it, from any angle you look.
+*/
+const PEEK_AT = new THREE.Vector2(-40, -330).multiplyScalar(1 + 16 / 332); // just behind the peak
+const PEEK_H = 18;      // world units, top of the hair to chin
+const PEEK_SHOW = 0.68; // how much clears the skyline: hair, forehead and eyes
+function peeker() {
+  const tex = new THREE.TextureLoader().load('/over.webp');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.04, fog: false }));
+  s.scale.set(PEEK_H * (384 / 514), PEEK_H, 1);
+  s.name = 'over';
+  s.visible = false;
+  return s;
+}
+const _d = new THREE.Vector2();
+/** height of the skyline toward the peeker, as seen from the camera (world y right at the peeker) */
+function skylineAt(cam) {
+  _d.set(PEEK_AT.x - cam.x, PEEK_AT.y - cam.z);
+  const dist = _d.length();
+  let best = -Infinity;
+  for (let i = 1; i <= 48; i++) {
+    const t = i / 48;
+    const d = dist * t;
+    const y = GROUND_Y + landHeight(cam.x + _d.x * t, cam.z + _d.y * t);
+    best = Math.max(best, (y - cam.y) / d);
+  }
+  return cam.y + best * dist;
+}
+
 export class Outside {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'outside';
     this.sky = skyDome();
     this.clouds = clouds();
-    this.group.add(this.sky, terrain(), footprint(), this.clouds);
+    this.over = peeker();
+    this.group.add(this.sky, terrain(), footprint(), this.clouds, this.over);
     scene.add(this.group);
     // haze the far hills into the sky
     scene.fog = new THREE.Fog(0xb9d8f6, 160, 950);
@@ -226,6 +259,10 @@ export class Outside {
   update(dt, camera) {
     // the dome follows the camera so you never reach the edge of the sky
     this.sky.position.copy(camera.position);
+    // only from the front, where the hill is between you and him
+    const p = camera.position;
+    this.over.visible = p.z > -2;
+    if (this.over.visible) this.over.position.set(PEEK_AT.x, skylineAt(p) + PEEK_H * (PEEK_SHOW - 0.5), PEEK_AT.y);
     for (const s of this.clouds.children) {
       const u = s.userData;
       u.a += u.speed * dt;

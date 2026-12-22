@@ -1,18 +1,67 @@
 {
   "file": "PodeCouncil.lean",
-  "sha256": "1518b4fbafc36d361becbd5bc8665b7da140c8819271eba7c0722770ab31f01c",
+  "sha256": "0fd98d1ab02f1296c17af540567e4b912d2d082012a9b8510d79c1b0e61580d1",
   "lean": "leanprover/lean4:v4.36.0 (core only, no extra libraries)",
   "checked": "2026-12-18",
-  "result": "all theorems accepted (exit 0, no errors)",
+  "result": "all theorems accepted (exit 0, no errors, no warnings, no sorry)",
   "axioms": {
-    "below_quorum_nothing_happens": ["propext"],
-    "winner_is_strictly_heaviest": [],
-    "tie_at_top_nothing_happens": ["propext", "Quot.sound"],
-    "voted_is_sum_of_voter_weights": ["propext", "Quot.sound"],
-    "not_in_snapshot_changes_nothing": ["propext"],
-    "budget_at_most_a_quarter": ["propext", "Quot.sound"],
-    "airdrop_never_exceeds_budget": ["propext", "Quot.sound"]
+    "below_quorum_nothing_happens": [
+      "propext"
+    ],
+    "too_few_voters_nothing_happens": [
+      "propext"
+    ],
+    "winner_is_on_the_ballot": [
+      "propext"
+    ],
+    "winner_is_strictly_heaviest": [
+      "propext",
+      "Quot.sound"
+    ],
+    "tie_at_top_nothing_happens": [
+      "propext",
+      "Quot.sound"
+    ],
+    "voted_is_sum_of_voter_weights": [
+      "propext",
+      "Quot.sound"
+    ],
+    "not_in_snapshot_changes_nothing": [
+      "propext",
+      "Quot.sound"
+    ],
+    "question_round_turnout_is_voter_count": [
+      "propext",
+      "Quot.sound"
+    ],
+    "question_round_one_vote_each": [
+      "propext",
+      "Quot.sound"
+    ],
+    "close_total_at_most_held_at_close": [
+      "propext",
+      "Quot.sound"
+    ],
+    "moved_tokens_count_once": [
+      "propext",
+      "Quot.sound"
+    ],
+    "budget_with_rollover_at_most_a_quarter": [
+      "propext",
+      "Quot.sound"
+    ],
+    "airdrop_never_exceeds_budget": [
+      "propext",
+      "Quot.sound"
+    ]
   },
-  "scope": "proves properties of a model of pode's council rules. the server's JavaScript is tested against the same model on 50,000 random cases per rule. not covered: the server, database, network, signatures, or the solana programs pode calls.",
+  "covers": [
+    "nine-option ballots",
+    "wallet rounds (weighted) and one-vote-per-person rounds",
+    "the open-door balance check at close",
+    "rolled-over budgets",
+    "airdrop claims"
+  ],
+  "scope": "proves properties of a model of pode's council rules. the server's JavaScript is tested against the same model in tests/rulestest.mjs: 50,000 random cases each for deciding rounds, claims and budgets, and 3,000 stored rounds each for tallies and the close check. not covered: the server, database, network, signatures, the solana programs pode calls, or whether a voter is a real person.",
   "check_it_yourself": "install lean (elan), then: lean PodeCouncil.lean"
 }

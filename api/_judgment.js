@@ -1,4 +1,4 @@
-// Pode's "bean council": he decides on his own whether to reward kind feeders,
+// pode's "bean council": he decides on his own whether to reward kind feeders,
 // burn some beans, or hold. The model is free to choose; code is what makes it safe.
 //
 // Safeguards (all enforced here, never by the prompt):

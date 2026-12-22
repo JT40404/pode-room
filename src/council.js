@@ -1,6 +1,9 @@
-// Pode's council: holders vote on what each round does (airdrop / burn / lock / liquidity).
-// Weight = PODE held when the round opened. Voting needs a connected wallet;
+// pode's council: holders vote on what each round does (airdrop / burn / lock / liquidity).
+// Weight = pode held when the round opened. Holders vote from their own wallet app (a tiny send with the vote in the memo), never by connecting;
 // a pasted wallet can see its weight but not vote.
+import { visitorId } from './identity.js';
+import { chooseWallet, currentWallet } from './wallets.js';
+
 const $ = (s) => document.querySelector(s);
 const n = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: d });
 const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '');
@@ -21,28 +24,44 @@ const left = (ms) => {
 };
 
 const CHOICES = {
-  airdrop: { label: 'airdrop', what: (r) => `the ${n(r.budget)} PODE goes to holders. claims sized by market cap, hold time and how much you hold.` },
-  burn: { label: 'burn', what: (r) => `pode burns ${n(r.budget)} PODE. gone for good.` },
-  lock: { label: 'lock', what: (r) => (r.lockVenue === 'lean' ? `pode locks ${n(r.budget)} PODE for ${r.lockDays} days. nobody can touch it early, pode included.` : `pode locks ${n(r.budget)} PODE in Jupiter Lock for ${r.lockDays} days. nobody can touch it early, pode included.`) },
-  lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} PODE as liquidity. the pool's trading fees go to pode.` },
-  keep: { label: 'keep', what: (r) => `nothing moves. the ${n(r.budget)} PODE rolls into the next round, so that one's bigger.` },
-  beanback: { label: 'bean back', what: (r) => `the ${n(r.budget)} PODE goes back to everyone who fed pode a golden bean since the last round, split by how much they fed.` },
-  mainpool: { label: 'deepen the pool', what: (r) => `pode adds ${n(r.budget)} PODE to PODE's main trading pool, with matching SOL, so trades move the price less.` },
-  drip: { label: 'drip', what: (r) => `the ${n(r.budget)} PODE goes to holders like an airdrop, but paid out a little each day instead of all at once.` },
-  bounty: { label: 'bounty', what: (r) => `a ${n(r.budget)} PODE contest on /b/. post an entry, holders vote, the top entries get paid.` },
+  airdrop: { label: 'airdrop', what: (r) => `the pode is split among the wallets in this round's snapshot, by how much each holds and how long. works at any market cap.` },
+  burn: { label: 'burn', what: () => 'pode burns the pode he is holding. burned pode is gone forever, so there are fewer left.' },
+  lock: { label: 'lock', what: (r) => `pode locks it away for ${r.lockDays} days. nobody can touch it until then, not even pode.` },
+  lp: { label: 'liquidity', what: (r) => `pode adds ${n(r.budget)} pode as liquidity. the pool's trading fees go to pode.` },
+  keep: { label: 'keep', what: (r) => `nothing moves. the ${n(r.budget)} pode rolls into the next round, so that one's bigger.` },
+  beanback: { label: 'bean back', what: (r) => `the ${n(r.budget)} pode goes back to everyone who fed pode a golden bean since the last round, split by how much they fed.` },
+  mainpool: { label: 'deepen the pool', what: (r) => `pode adds ${n(r.budget)} pode to pode's main trading pool (pode/PUMP on PumpSwap), with the matching PUMP, so trades move the price less.` },
+  drip: { label: 'airdrop / drip', what: () => 'pode shares it with holders, a little each day. the more pode you hold, the bigger your share.' },
+  buyburn: { label: 'buyback & burn', unit: 'sol', what: () => 'pode uses his SOL to buy pode, then burns it.' },
+  buykeep: { label: 'buyback & keep', unit: 'sol', what: (r) => `pode spends SOL (up to ${r.solBudget != null ? `${n(r.solBudget, 3)} SOL, everything above his fee reserve` : 'what he holds above his fee reserve'}) buying pode, and keeps it for later rounds.` },
+  bounty: { label: 'bounty for /b/ posts', what: () => 'pode runs a contest on the board. people post, and the best posts win the prize.' },
+  podepick: { label: "pode's pick", what: (r, tr) => `let pode decide. his own call for this round, sealed before you can see it, is what happens. the code sets the size from his earned trust level${tr ? `: right now level ${tr.level} (${tr.name}), so ${tr.pct}% of the pot` : ''}. amounts typed for this option don't apply.` },
 };
+// options that share one spot on the ballot (the server adds their votes together)
+const GROUPS = { burn: { label: 'buyback and/or burn', members: ['burn', 'buyburn'], what: () => 'make pode rarer. pode can burn the pode he has, or use his SOL to buy more and burn that. pick either one.' } };
+const SUB = { burn: 'burn what he has', buyburn: 'buy, then burn' };
+const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].members.includes(k)) || k;
+const grouped = (list) => { const out = []; for (const k of list) { const g = groupOf(k); if (!out.includes(g)) out.push(g); } return out; };
 // rounds keep the options they opened with (round 1 had three)
 const choicesOf = (r) => (Array.isArray(r?.choices) && r.choices.length ? r.choices.filter((k) => CHOICES[k]) : ['airdrop', 'burn', 'lock']);
 const RESULT = {
-  airdrop: (o) => `airdrop won · ${n(o.amount)} PODE opened for claims`,
-  burn: (o) => `burn won · ${n(o.amount)} PODE burned`,
-  keep: (o) => `keep won · ${n(o.amount)} PODE rolled into the next round`,
-  beanback: (o) => (o.wallets ? `bean back won · ${n(o.amount)} PODE to ${n(o.wallets)} wallets that fed pode` : `bean back won · nobody fed pode, so it rolled into the next round`),
-  mainpool: (o) => `deepen the pool won · ${n(o.amount)} PODE added to PODE's main pool`,
-  drip: (o) => `drip won · ${n(o.amount)} PODE opened for claims, paid out a little each day`,
-  bounty: (o) => `bounty won · a ${n(o.amount)} PODE contest on /b/${o.endsAt ? ` until ${new Date(o.endsAt).toLocaleDateString()}` : ''}`,
-  lp: (o) => `liquidity won · ${n(o.amount)} PODE added as liquidity`,
-  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}` : `lock won · ${n(o.amount)} PODE locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
+  airdrop: (o) => `airdrop won · ${n(o.amount)} pode opened for claims`,
+  burn: (o) => `burn won · ${n(o.amount)} pode burned`,
+  keep: (o) => `keep won · ${n(o.amount)} pode rolled into the next round`,
+  beanback: (o) => (o.wallets ? `bean back won · ${n(o.amount)} pode to ${n(o.wallets)} wallets that fed pode` : `bean back won · nobody fed pode, so it rolled into the next round`),
+  mainpool: (o) => `deepen the pool won · ${n(o.amount)} pode added to pode's main pool`,
+  drip: (o) => `drip won · ${n(o.amount)} pode opened for claims, paid out a little each day`,
+  bounty: (o) => `bounty won · a ${n(o.amount)} pode contest on /b/${o.endsAt ? ` until ${new Date(o.endsAt).toLocaleDateString()}` : ''}`,
+  lp: (o) => `liquidity won · ${n(o.amount)} pode added as liquidity`,
+  buyburn: (o) => (o.sol != null ? `buyback & burn won · ${n(o.sol, 3)} SOL buys pode, then it's burned` : 'buyback & burn won'),
+  buykeep: (o) => (o.sol != null ? `buyback & keep won · ${n(o.sol, 3)} SOL buys pode for pode's wallet` : 'buyback & keep won'),
+  podepick: (o, res) => {
+    const p = res?.podePick;
+    if (!p?.call) return `pode's pick won · ${p?.why || 'he had no sealed call'}, so nothing moved`;
+    const inner = RESULT[p.call] ? RESULT[p.call](o).replace(/^[^·]*won · /, '') : p.call;
+    return `pode's pick won · he chose ${CHOICES[p.call]?.label || p.call}${p.call !== 'keep' ? ` at ${p.pct}% of the pot (trust level ${p.level})` : ''} · ${inner}`;
+  },
+  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}` : `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
 };
 
 async function api(path, opts = {}) {
@@ -51,6 +70,12 @@ async function api(path, opts = {}) {
   if (!r.ok) { const e = new Error(j.error || `request failed (${r.status})`); e.needsConnect = j.needsConnect; throw e; }
   return j;
 }
+
+/** "round 2", or "round 2 (testing)" while we're still testing */
+/** "dec 19, 2026 · 9:19 pm" in the viewer's time zone, for every idea and lesson */
+const stamp = (ms) => (ms ? new Date(ms).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).toLowerCase() : null);
+const stamps = (written, kept) => [written ? `written ${stamp(written)}` : '', kept ? `kept ${stamp(kept)}` : ''].filter(Boolean).join(' · ');
+const roundName = (r) => `round ${r.n}${r.testing ? ' (testing)' : ''}`;
 
 export class Council {
   constructor({ ui, agent, identity, brain, openAirdrop }) {
@@ -69,16 +94,21 @@ export class Council {
     setInterval(() => this.renderCallouts(), 60_000); // keep the countdown fresh
     setInterval(() => { if (this.el.hidden) this.refresh().catch(() => {}); }, 5 * 60_000); // catch rounds opening/closing
     // the 30s refresh skips while you're typing a review note, so it doesn't wipe it
-    setInterval(() => { if (!this.el.hidden && ![...this.el.querySelectorAll('.ap-input')].some((i) => i.value || i === document.activeElement)) this.refresh().catch(() => {}); }, 30_000);
+    setInterval(() => { if (!this.el.hidden && ![...this.el.querySelectorAll('.ap-input, .cn-answer')].some((i) => i === document.activeElement || (i.classList.contains('ap-input') && i.value))) this.refresh().catch(() => {}); }, 30_000);
   }
 
   get wallet() { return this.identity?.wallet || null; }
 
   async refresh() {
-    const q = this.wallet ? `?wallet=${encodeURIComponent(this.wallet)}` : '';
+    const qs = new URLSearchParams();
+    if (this.wallet) qs.set('wallet', this.wallet);
+    const vid = visitorId();
+    if (vid) qs.set('v', vid);
+    const q = qs.toString() ? `?${qs}` : '';
     this.state = await api(`/api/gov${q}`, this.brain?.session ? { headers: { 'x-pode-session': this.brain.session } } : {});
     this.btn.hidden = !this.state.active;
     this.renderCallouts();
+    this.renderDesks();
     this.nudge();
     if (!this.el.hidden) this.render();
     return this.state;
@@ -96,9 +126,12 @@ export class Council {
     this.banner.hidden = !voting;
     if (!voting) return;
     this.banner.classList.toggle('done', !!mine);
-    this.banner.textContent = mine
-      ? `✓ you voted ${mine} in round ${r.n} · ${left(r.endsAt - Date.now())}`
-      : `🗳 council vote open · round ${r.n} · ${left(r.endsAt - Date.now())} · vote here`;
+    const t = left(r.endsAt - Date.now());
+    // a long line for big screens, a short one for phones (so it never runs under the "pode on solana" box)
+    const long = mine ? `✓ you voted ${mine} in ${roundName(r)} · ${t}` : `🗳 council vote open · ${roundName(r)} · ${t} · vote here`;
+    const short = mine ? `✓ voted · ${t}` : `🗳 vote open · ${t}`;
+    this.banner.replaceChildren(el('span', { className: 'vb-long', textContent: long }), el('span', { className: 'vb-short', textContent: short }));
+    this.banner.setAttribute('aria-label', long);
   }
 
   /** pode points visitors at the vote, once per visit per round. he never says how to vote */
@@ -114,8 +147,8 @@ export class Council {
       if (!this.el.hidden) return;
       this.agent?.start?.('talk', {
         say: [
-          `council's in session. round ${r.n}. the yellow button up top. pode doesn't tell you how to vote. just that you can.`,
-          `round ${r.n} vote is open. hit the yellow button up top if you hold. pode's not picking for you.`,
+          `council's in session. ${roundName(r)}. the yellow button up top. pode doesn't tell you how to vote. just that you can.`,
+          `${roundName(r)} vote is open. hit the yellow button up top if you hold. pode's not picking for you.`,
           `holders: the council's open. yellow button, top left. ${choicesOf(r).map((k) => CHOICES[k].label).join(', ').replace(/, ([^,]*)$/, ' or $1')}. your call, not mine.`,
         ][Math.floor(Math.random() * 3)],
         emotion: 'neutral', then: 'look_at_visitor',
@@ -142,7 +175,7 @@ export class Council {
     const r = s.round;
     const kids = [];
     if (!s.active) { this.body.replaceChildren(el('p', { className: 'pd-small', textContent: 'the council isn\'t running right now.' })); return; }
-    if (s.config?.spendMode !== 'live') kids.push(el('p', { className: 'cn-test', textContent: 'test mode: votes count and results are recorded, but pode\'s wallet doesn\'t send anything yet.' }));
+    if (s.config?.spendMode !== 'live') kids.push(el('p', { className: 'cn-test', textContent: 'test mode: votes count, but pode doesn\'t really send anything yet.' }));
 
     if (!r) {
       kids.push(el('p', { className: 'pd-small', textContent: 'no round has opened yet. pode opens one on his own; check back soon.' }));
@@ -150,43 +183,50 @@ export class Council {
       const me = s.me;
       const lv = r.live || { totals: {}, counts: {}, voted: 0 };
       const turnout = r.totalWeight ? (lv.voted / r.totalWeight) * 100 : 0;
-      kids.push(el('p', { className: 'cn-head' },
-        el('b', { textContent: `round ${r.n}` }), ` · ${n(r.budget)} PODE up for a vote · ${left(r.endsAt - Date.now())}`));
-      if (s.openDoor) kids.push(el('p', { className: 'cn-howto', textContent: `test round: any wallet holding any PODE can vote this time, no minimum and no holding time. the ${n(r.holders)} wallets in the snapshot count what they held when the round opened; everyone else counts what they hold when they first vote.` }));
-      else kids.push(el('p', { className: 'pd-small', textContent: `${n(r.holders)} wallets can vote: everyone who held ${n(s.config.minVote)}+ PODE when this round opened. votes count by how much PODE you held then.` }));
-      if (!this.identity?.verified) {
-        kids.push(el('div', { className: 'cn-howto' },
-          el('b', { textContent: 'how to vote' }),
-          el('ol', {},
-            el('li', { textContent: 'connect your wallet (the bar under the chat box, or any "connect to vote" button below)' }),
-            el('li', { textContent: 'press the option you want' }),
-            el('li', { textContent: 'sign in your wallet. it\'s free and sends nothing' })),
-          el('a', { href: '#', textContent: 'full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } })));
-      }
+      kids.push(el('p', { className: 'cn-head' }, el('b', { textContent: roundName(r) }), ` · ${left(r.endsAt - Date.now())}`));
+      kids.push(el('p', {}, `pode has about ${n(r.budget)} pode to use this round. holders decide what he does with it.`));
+      kids.push(el('ol', { className: 'cn-steps' },
+        el('li', { textContent: 'pick one of the choices below.' }),
+        el('li', { textContent: 'scan the code with your wallet app, or tap "open in my wallet app" on your phone.' }),
+        el('li', { textContent: 'approve the tiny send (0.000001 SOL). that\'s your vote.' })));
+      kids.push(el('p', { className: 'pd-small', textContent: 'no wallet? tap "vote here" on a choice. those votes count too, just a little less.' }));
       const choices = el('div', { className: 'cn-choices' });
-      for (const k of choicesOf(r)) {
+      const onBallot = choicesOf(r);
+      for (const k of grouped(onBallot)) {
+        const grp = GROUPS[k] && GROUPS[k].members.filter((m) => onBallot.includes(m)).length > 1 ? GROUPS[k] : null;
         const c = CHOICES[k];
-        const w = lv.totals[k] || 0;
-        const pct = lv.voted ? (w / lv.voted) * 100 : 0;
-        const mine = me?.choice === k;
+        const members = grp ? grp.members.filter((m) => onBallot.includes(m)) : [k];
+        const w = members.reduce((a, m) => a + (lv.totals[m] || 0), 0);
+        const cnt = members.reduce((a, m) => a + (lv.counts[m] || 0), 0);
+        const hpct = lv.voted ? (w / lv.voted) * 100 : 0;
+        const pct = lv.blended?.[k] ?? hpct; // holders 75%, site poll 25% (holders alone until someone votes in the poll)
+        const mine = members.includes(me?.choice);
+        const pollN = members.reduce((a, m) => a + (lv.poll?.counts?.[m] || 0), 0);
+        const siteMine = members.includes(s.meq?.choice);
+        const picks = grp
+          ? el('div', { className: 'cn-sub' }, ...members.map((m) => el('div', { className: 'cn-subrow' }, el('span', { textContent: `${SUB[m] || CHOICES[m]?.label || m} ` }), this.pickButton(m, me))))
+          : el('div', {}, this.pickButton(k, me));
         choices.append(el('div', { className: `cn-choice${mine ? ' mine' : ''}` },
-          el('div', { className: 'cn-top' }, el('b', { textContent: c.label }), el('span', { textContent: `${pct.toFixed(0)}% · ${n(lv.counts[k] || 0)} voters` })),
+          el('div', { className: 'cn-top' }, el('b', { textContent: grp ? grp.label : c.label }), el('span', { textContent: `${pct.toFixed(0)}% of the vote` })),
           el('div', { className: 'cn-bar' }, el('i', { style: `width:${pct.toFixed(1)}%` })),
-          el('p', { className: 'pd-small', textContent: c.what(r) }),
-          (k === 'airdrop' || k === 'drip') && s.market?.airdropCanPay === false
-            ? el('p', { className: 'cn-warn', textContent: `heads up: airdrops only pay once PODE's market cap reaches $${n(s.market.firstTierMcap)} (it's about $${n(s.market.marketCapUsd)} now). if ${k} wins before then, nothing is sent.` })
-            : null,
-          this.voteButton(k, me)));
+          el('p', { className: 'pd-small', textContent: grp ? grp.what(r) : c.what(r, s.apprentice?.scorecard?.trust, s.duties) }),
+          picks,
+          el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: siteMine ? 'your vote here ✓' : 'vote here (no wallet)', disabled: siteMine, on: { click: () => this.siteVote(members[0]) } })));
       }
       kids.push(choices);
-      kids.push(el('p', { className: 'pd-small', textContent: `${turnout.toFixed(1)}% of all voting power has voted so far. at least ${r.quorumPct}% has to vote for the result to count; otherwise, or on a tie, nothing happens.` }));
+      if (s.voteTo) kids.push(this.txVoteBox(r, s));
+      else kids.push(el('p', { className: 'cn-warn', textContent: 'voting from a wallet app isn\'t available right now. check back soon.' }));
+      kids.push(el('p', { className: 'pd-small', textContent: `the vote only counts if enough people take part: at least ${r.quorumPct}% of all voting power. so far: ${turnout.toFixed(1)}%. if it doesn't get there, or it's a tie, nothing happens and pode keeps it.` }));
       kids.push(this.meLine(me));
       kids.push(this.recordLine(r));
     } else {
       const o = r.result?.outcome || {};
       const w = r.result?.winner;
-      kids.push(el('p', { className: 'cn-head' }, el('b', { textContent: `round ${r.n} closed` }), ` · ${w ? RESULT[w](o) : `nothing happened (${r.result?.why || 'no result'})`}`, w === 'bounty' && o.tid ? el('a', { href: `/b/?t=${o.tid}`, textContent: ' → the contest' }) : null));
+      kids.push(el('p', { className: 'cn-head' }, el('b', { textContent: `${roundName(r)} closed` }), ` · ${w ? RESULT[w](o, r.result) : `nothing happened (${r.result?.why || 'no result'})`}`, w === 'bounty' && o.tid ? el('a', { href: `/?t=${o.tid}`, textContent: ' → the contest' }) : null));
       if (w && !o.done) kids.push(el('p', { className: 'pd-small', textContent: o.why || '' }));
+      const pc = r.result?.poll?.counts || {};
+      const pt = Object.entries(pc).sort((a, b) => b[1] - a[1]);
+      if (pt.length) kids.push(el('p', { className: 'pd-small cn-poll', textContent: `site poll (25% of the result, ${n(r.result.poll.voters)} ${r.result.poll.voters === 1 ? 'vote' : 'votes'}): ${pt.map(([k, v]) => `${CHOICES[k]?.label || k} ${n(v)}`).join(' · ')}` }));
       if (o.dryrun) kids.push(el('p', { className: 'pd-small', textContent: 'test mode: recorded, not sent.' }));
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
       if (w === 'airdrop' && o.done) kids.push(el('button', { type: 'button', className: 'cn-btn', textContent: 'check my airdrop', on: { click: () => { this.close(); this.openAirdrop?.(); } } }));
@@ -195,25 +235,32 @@ export class Council {
       kids.push(this.recordLine(r));
     }
 
+    const more = [];
     const past = (s.history || []).filter((h) => h.id !== r?.id || r?.status === 'closed').slice(0, 5);
     if (past.length) {
-      kids.push(el('h3', { className: 'cn-h3', textContent: 'past rounds' }));
-      kids.push(el('ul', { className: 'cn-hist' }, ...past.map((h) => el('li', { textContent: `round ${h.n}: ${h.result?.winner ? RESULT[h.result.winner](h.result.outcome || {}) : `nothing (${h.result?.why})`}` }))));
+      more.push(el('h3', { className: 'cn-h3', textContent: 'past rounds' }));
+      more.push(el('ul', { className: 'cn-hist' }, ...past.map((h) => {
+        const tally = Object.entries(h.result?.totals || {}).filter(([, v]) => Number(v) > 0).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${CHOICES[k]?.label || k} ${n(v)}`).join(' · ');
+        return el('li', { textContent: `${roundName(h)}${h.closedEarly ? ' (closed early)' : ''}: ${h.result?.winner ? RESULT[h.result.winner](h.result.outcome || {}, h.result) : `nothing (${h.result?.why})`}${h.closedEarly && tally ? `. votes: ${tally}` : ''}` });
+      })));
     }
-    if (s.apprentice?.active) kids.push(this.apprenticeSection(s.apprentice, r));
+    const dn = this.dutyNotes(s, r);
+    if (dn) more.push(dn);
+    if (s.apprentice?.active) more.push(this.apprenticeSection(s.apprentice, r));
+    if (more.length) kids.push(el('details', { className: 'cn-more' }, el('summary', { textContent: 'more: past rounds, pode\'s notes and his calls' }), ...more));
     if (s.admin && s.apprentice?.queue) kids.push(this.adminQueue(s.apprentice.queue));
-    if (s.admin && s.practice?.active) kids.push(this.practiceDesk(s.practice));
     if (s.admin && Array.isArray(s.desks)) for (const d of s.desks) kids.push(this.extraDesk(d));
-    if (s.admin && s.eco?.active) kids.push(this.ecoDesk(s.eco, s.practice?.delegation || []));
     if (s.admin) kids.push(this.roundBox(s));
     if (s.admin && s.preflight) kids.push(this.preflightBox(s.preflight, s.paused));
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
       el('ul', {},
-        el('li', { textContent: `every ${c.everyDays} days, part of pode's holdings goes up for a vote. the amount is shown when each round opens, and it's never more than a quarter of his wallet.` }),
-        el('li', { textContent: `anyone holding ${n(c.minVote)}+ PODE when a round opens can vote. votes count by how much they held then.` }),
-        el('li', { textContent: `voting lasts ${c.voteHours} hours and is free. the most-supported option wins if at least ${c.quorumPct}% of voting power voted.` }),
-        el('li', { textContent: `airdrop: shared to qualifying holders (claim within ${c.claimDays} days). burn: destroyed for good. lock: ${c.lockVenue === 'lean' ? `locked for ${c.lockDays} days` : `locked ${c.lockDays} days, then back to pode's wallet`}.${c.lp ? ' liquidity: added to a pool.' : ''}${(c.ballot || []).includes('keep') ? ' keep: rolls into the next round. bean back: to the wallets that fed pode. deepen the pool: added to PODE\'s main pool. drip: an airdrop paid out daily. bounty: a /b/ contest holders vote on.' : ''}` })),
+        el('li', { textContent: `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
+        el('li', { textContent: `pode always keeps a little for himself (${c.keepPctSupply ?? 1}% of all pode). everything else he holds is what you vote on.` }),
+        el('li', { textContent: 'people who hold pode vote from their wallet app. the more pode you hold, the more your vote counts.' }),
+        el('li', { textContent: 'anyone can also vote here without a wallet. those votes make up a quarter of the result.' }),
+        el('li', { textContent: `the choice with the most support wins, as long as at least ${c.quorumPct}% of voting power voted.` }),
+        r?.testing ? el('li', { textContent: 'right now we\'re testing: any pode holder can vote, and pode doesn\'t really send anything yet.' }) : null),
       el('a', { href: '#', textContent: 'read the full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } }),
       ' · ',
       el('a', { href: '/proofs/PodeCouncil.lean', target: '_blank', rel: 'noopener', textContent: 'these rules are proven in Lean ↗' })));
@@ -221,11 +268,40 @@ export class Council {
   }
 
   /** pode's practice calls: sealed while voting, revealed and scored after. they change nothing */
+  /** what pode wrote as the council's host: his announcement, his take on the result, the ballot he proposes */
+  dutyNotes(s, r) {
+    const d = s.duties;
+    if (!d) return null;
+    const box = el('div', { className: 'ap-box' }, el('h3', { className: 'cn-h3', textContent: 'from pode, running the council' }));
+    let any = false;
+    const note = d.notes?.[r?.id];
+    if (r?.status === 'voting' && note?.open) { box.append(el('p', { textContent: note.open.text })); any = true; }
+    const lastId = Object.keys(d.notes || {}).find((id) => d.notes[id]?.close);
+    if (lastId) { box.append(el('p', {}, el('b', { textContent: `on ${lastId}: ` }), d.notes[lastId].close.text)); any = true; }
+    if (r?.ballotBy === 'pode') { box.append(el('p', { className: 'pd-small', textContent: `this round's options were picked by pode${r.ballotWhy ? `: "${r.ballotWhy}"` : '.'}` })); any = true; }
+    if (d.next) {
+      const when = new Date(d.next.appliesAfter).toLocaleString();
+      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: d.next.vetoed ? 'his proposed ballot (vetoed by the keeper): ' : 'his proposed ballot for the next round: ' }),
+        d.next.choices.map((k) => CHOICES[k]?.label || k).join(', '), d.next.why ? ` · "${d.next.why}"` : '', d.next.vetoed ? '' : ` · used from ${when} unless the keeper vetoes it`));
+      if (s.admin && !d.next.vetoed) box.append(el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'veto his ballot', on: { click: async () => {
+        try {
+          const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'ballotveto' }) });
+          this.ui.toast(j.ok ? 'vetoed: the next round uses your list' : j.reason || 'didn\'t work');
+          await this.refresh();
+        } catch (e) { this.ui.toast(e.message); }
+      } } }));
+      any = true;
+    }
+    return any ? box : null;
+  }
+
   apprenticeSection(a, r) {
     const tx = (sig, label) => (sig ? el('a', { href: `https://solscan.io/tx/${sig}`, target: '_blank', rel: 'noopener', textContent: label }) : null);
     const box = el('div', { className: 'ap-box' },
       el('h3', { className: 'cn-h3', textContent: 'pode\'s practice calls' }),
-      el('p', { className: 'pd-small ap-note', textContent: 'pode is an apprentice. each round he makes his own call, sealed until voting closes. it doesn\'t count and changes nothing; holders and code decide. it\'s how he earns a track record.' }));
+      el('p', { className: 'pd-small ap-note', textContent: 'pode is an apprentice. each round he makes his own call, sealed until voting closes. it only counts if holders vote "pode\'s pick"; then his call is what happens, at a size his trust level allows. holders and code decide the rest.' }));
+    const tr = a.scorecard?.trust;
+    if (tr) box.append(el('p', { className: 'pd-small' }, el('b', { textContent: `trust level ${tr.level} · ${tr.name}` }), `${(this.state?.config?.ballot || []).includes('podepick') ? ` · "pode's pick" can move ${tr.pct}% of the pot` : ''} · accuracy ${tr.accuracy}% over ${tr.rounds} scored ${tr.rounds === 1 ? 'round' : 'rounds'}${tr.next ? ` · next level (${tr.next.name}) needs ${tr.next.needRounds}+ rounds at ${tr.next.needAccuracy}%+` : ''}. worked out by code from his predictions and forecasts, and it drops if he gets worse.`));
     const cur = (a.calls || []).find((c) => c.round === r?.id);
     if (cur?.sealed) {
       const p = el('p', { className: 'ap-sealed' }, el('b', { textContent: `round ${r.n}: call sealed 🔒` }), ` · fingerprint ${cur.hash.slice(0, 12)}…`);
@@ -263,10 +339,10 @@ export class Council {
     }
     const sc = a.scorecard || {};
     if (sc.calls) box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'record: ' }), `matched holders ${sc.matched}/${sc.judged}${sc.predictions ? ` · predicted the vote ${sc.predictionsRight}/${sc.predictions}` : ''} · forecasts right ${sc.forecastsRight}/${sc.forecasts}`));
-    if (a.lessons?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `what he's learned (${a.lessons.length})` }), el('ul', {}, ...a.lessons.map((l) => el('li', { textContent: l.text })))));
+    if (a.lessons?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `what he's learned (${a.lessons.length})` }), el('ul', {}, ...a.lessons.map((l) => el('li', {}, l.text, stamps(l.at, l.reviewedAt) ? el('span', { className: 'ap-dim', textContent: ` (${stamps(l.at, l.reviewedAt)})` }) : null)))));
     if (a.ideas?.length) {
       box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `pode's ideas, approved (${a.ideas.length})` }),
-        ...a.ideas.map((i) => el('div', { className: 'ap-idea' }, el('b', { textContent: i.title }), el('p', { textContent: i.proposal }), i.measure ? el('p', { className: 'ap-dim', textContent: `how we'd know: ${i.measure}` }) : null))));
+        ...a.ideas.map((i) => el('div', { className: 'ap-idea' }, el('b', { textContent: i.title }), stamps(i.at, i.reviewedAt) ? el('p', { className: 'pd-small ap-dim', textContent: stamps(i.at, i.reviewedAt) }) : null, el('p', { textContent: i.proposal }), i.measure ? el('p', { className: 'ap-dim', textContent: `how we'd know: ${i.measure}` }) : null))));
     }
     return box;
   }
@@ -288,7 +364,7 @@ export class Council {
       const body = q.kind === 'lesson'
         ? [el('p', {}, el('b', { textContent: roleName ? `lesson · ${roleName}` : 'lesson · council' }), q.round ? ` (after ${q.round})` : ''), el('p', { textContent: q.text })]
         : [el('p', {}, el('b', { textContent: `idea · ${q.area}: ${q.title}` })), el('p', { className: 'pd-small', textContent: `problem: ${q.problem}` }), el('p', { className: 'pd-small', textContent: `proposal: ${q.proposal}` }), el('p', { className: 'pd-small ap-dim', textContent: `trade-off: ${q.tradeoff} · measure: ${q.measure}` })];
-      box.append(el('div', { className: 'ap-call' }, ...body, note,
+      box.append(el('div', { className: 'ap-call' }, ...body, q.at ? el('p', { className: 'pd-small ap-dim', textContent: `written ${stamp(q.at)}` }) : null, note,
         el('div', { className: 'ap-acts' },
           el('button', { type: 'button', className: 'cn-btn', textContent: 'approve', on: { click: () => act('approve') } }),
           el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'reject', on: { click: () => act('reject') } }))));
@@ -297,21 +373,43 @@ export class Council {
   }
 
   /** keeper only: pode's read of the wider solana market, two paper books, and his delegation designs */
-  ecoDesk(e, designs) {
+  /** pode's two desks live in their own dropdowns under "pode on solana". they're only rebuilt when the data changes,
+   * so a dropdown (and anything opened inside it) stays open while people read and scroll */
+  renderDesks() {
+    const s = this.state || {};
+    const put = (id, data, build) => {
+      const box = document.getElementById(id);
+      if (!box) return;
+      if (!data?.active) { box.hidden = true; return; }
+      box.hidden = false;
+      const key = JSON.stringify(data);
+      if (box.dataset.key === key) return;
+      box.dataset.key = key;
+      const body = box.querySelector('.sb-body');
+      const built = build();
+      const kids = [...built.childNodes].filter((k) => k.tagName !== 'H3');
+      body.replaceChildren(el('p', { className: 'cn-warn', textContent: 'practice only, with pretend money. no trades are ever sent, and none of this is advice or a signal to buy or sell anything.' }), ...kids);
+    };
+    put('practicebox', s.practice, () => this.practiceDesk(s.practice, s.admin));
+    put('ecobox', s.eco, () => this.ecoDesk(s.eco, s.practice?.delegation || [], s.admin));
+    put('scoutbox', s.scout, () => this.scoutDesk(s.scout, s.admin));
+  }
+
+  ecoDesk(e, designs, admin = true) {
     const $$ = (x) => `$${Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const vs = (a, b) => { const d = a - b; return `${d >= 0 ? '+' : '−'}${$$(Math.abs(d))}`; };
     const box = el('div', { className: 'ap-box ap-admin' },
-      el('h3', { className: 'cn-h3', textContent: 'pode\'s ecosystem desk (only you see this)' }),
-      el('p', { className: 'pd-small ap-note', textContent: `the whole solana market and its mood, from free public data, plus two simulated books of ${$$(e.settings.startUsd)} each. no trades are ever sent. nothing here is public or said in chat.` }));
+      el('h3', { className: 'cn-h3', textContent: 'pode\'s ecosystem desk' }),
+      el('p', { className: 'pd-small ap-note', textContent: `the whole solana market and its mood, from free public data, plus two simulated books of ${$$(e.settings.startUsd)} each. no trades are ever sent.` }));
     if (e.read?.text) box.append(el('div', { className: 'ap-idea' }, el('b', { textContent: `pode's market read · ${new Date(e.read.at).toLocaleDateString()}` }), el('p', { textContent: e.read.text })));
     if (e.snapshot) {
       const fg = e.snapshot.fearGreed;
-      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'sentiment: ' }), `${fg ? `fear & greed ${fg.value} (${fg.label})` : 'fear & greed n/a'} · paid boosts on solana: ${e.snapshot.paidBoosts?.solana ?? '?'} · x: ${e.snapshot.xConnected ? 'connected' : 'not connected (add X_BEARER_TOKEN in vercel to switch it on)'}${e.snapshot.network?.tps ? ` · network ~${e.snapshot.network.tps} tps` : ''}`),
+      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'sentiment: ' }), `${fg ? `fear & greed ${fg.value} (${fg.label})` : 'fear & greed n/a'} · paid boosts on solana: ${e.snapshot.paidBoosts?.solana ?? '?'} ${admin ? ` · x: ${e.snapshot.xConnected ? 'connected' : 'not connected (add X_BEARER_TOKEN in vercel to switch it on)'}` : ''}${e.snapshot.network?.tps ? ` · network ~${e.snapshot.network.tps} tps` : ''}`),
         el('details', { className: 'pd-small' }, el('summary', { textContent: 'today\'s data' }), el('p', { textContent: e.snapshot.text }), e.snapshot.errors?.length ? el('p', { className: 'ap-dim', textContent: `sources that failed: ${e.snapshot.errors.join('; ')}` }) : null));
     }
     const L = e.latest;
     if (!L) {
-      box.append(el('p', { className: 'pd-small', textContent: 'the first ecosystem day hasn\'t run yet. it runs once a day (around 11:13pm your time).' }));
+      box.append(el('p', { className: 'pd-small', textContent: 'the first ecosystem day hasn\'t run yet. it runs once a day (around 11:13pm central).' }));
     } else {
       const sym = (id) => L.names?.[id] || id;
       const wl = (w) => Object.entries(w).sort((a, b) => b[1] - a[1]).map(([id, p]) => `${sym(id)} ${p}%`).join(', ') || 'all cash';
@@ -335,6 +433,35 @@ export class Council {
         ...list('worth proving in lean', d.leanProperties), ...list('changes', d.spec?.changes), ...list('settings', d.spec?.settings), ...list('tests', d.spec?.tests),
         d.spec?.rollout ? el('p', {}, el('b', { textContent: 'rollout: ' }), d.spec.rollout) : null, ...list('open questions', d.openQuestions)));
     }
+    return box;
+  }
+
+  /** the scout book: small coins pode finds himself. coin names, reasons and the short list only for the keeper */
+  scoutDesk(sc, admin = false) {
+    const $$ = (x) => `$${Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const vs = (a, b) => { const d = a - b; return `${d >= 0 ? '+' : '−'}${$$(Math.abs(d))}`; };
+    const box = el('div', { className: 'ap-box ap-admin' },
+      el('h3', { className: 'cn-h3', textContent: 'pode\'s scout book' }),
+      el('p', { className: 'pd-small ap-note', textContent: `pode hunts for his own small solana coins: every ${sc.rules?.everyHours || 4} hours, code screens trending and new pairs (real liquidity, a lower market cap, both buyers and sellers, no mint or freeze authority) and pode picks up to ${sc.rules?.maxCoins} of them, at most ${sc.rules?.maxWeight}% each. ${$$(sc.startUsd)} of pretend money, priced with fees and price impact; a coin that dies counts as zero.${admin ? '' : ' which coins he holds stays private, so this never reads as a call.'}` }));
+    const L = sc.latest;
+    if (!L) { box.append(el('p', { className: 'pd-small', textContent: 'the first scout run hasn\'t happened yet. it runs every 4 hours.' })); return box; }
+    box.append(el('p', {}, el('b', { textContent: 'scout book ' }), `${$$(L.v)} · vs holding SOL ${vs(L.v, L.bench)}`),
+      el('p', { className: 'pd-small', textContent: `${L.coins} ${L.coins === 1 ? 'coin' : 'coins'} · ${L.cashPct}% cash · ${L.screen?.passed ?? 0} of ${L.screen?.screened ?? 0} pairs passed the screen this run${L.writtenOff ? ` · ${L.writtenOff} written off` : ''} · run ${sc.runs}` }));
+    if (admin) {
+      const sym = (id) => L.names?.[id] || id.slice(0, 6);
+      const held = Object.entries(L.weights || {}).sort((a, b) => b[1] - a[1]);
+      box.append(el('p', { className: 'pd-small', textContent: held.length ? held.map(([id, p]) => `${sym(id)} ${p}%`).join(', ') : 'all cash' }));
+      if (L.why) box.append(el('p', { className: 'pd-small', textContent: `"${L.why}"${L.watch ? ` · sells if: ${L.watch}` : ''}` }));
+      if (L.trades?.length) box.append(el('p', { className: 'pd-small ap-dim', textContent: `trades: ${L.trades.map((t) => `${t.usd > 0 ? 'bought' : 'sold'} ${t.symbol} ${$$(Math.abs(t.usd))} (cost ${t.costPct}%)`).join(' · ')}` }));
+      if (held.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'held coins (mint addresses)' }), el('ul', {}, ...held.map(([id]) => el('li', { textContent: `${sym(id)} · ${L.mints?.[id] || '?'}` })))));
+      if (L.shortList?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'this run\'s short list' }), el('ul', {}, ...L.shortList.map((r) => el('li', { textContent: `${r.symbol} · mcap $${Math.round(r.mcap / 1e3)}k · last hour ${r.spike}x its daily pace · ${r.ch24}% 24h${r.isNew ? ' · new pair' : ''}` })))));
+      const fails = Object.entries(L.screen?.failed || {}).sort((a, b) => b[1] - a[1]);
+      if (fails.length) box.append(el('p', { className: 'pd-small ap-dim', textContent: `screened out: ${fails.map(([w, n]) => `${w} ${n}`).join(' · ')}${L.screen?.errors?.length ? ` · data errors: ${L.screen.errors.join('; ')}` : ''}` }));
+      if (sc.lessons?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved scout lessons' }), el('ul', {}, ...sc.lessons.map((t) => el('li', { textContent: t })))));
+    }
+    const rows = (sc.log || []).slice(0, 8).map((x) => el('tr', {}, ...[new Date(x.at).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric' }), $$(x.v), $$(x.bench), `${x.coins}`, `${x.cashPct}%`].map((t) => el('td', { textContent: t }))));
+    box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'recent runs' }),
+      el('table', { className: 'ap-table' }, el('tr', {}, ...['run', 'book', 'SOL hold', 'coins', 'cash'].map((t) => el('th', { textContent: t }))), ...rows)));
     return box;
   }
 
@@ -435,6 +562,16 @@ export class Council {
       else if (b.t === 'link') out.push(el('p', { className: 'pd-small' }, el('a', { href: b.href, target: '_blank', rel: 'noopener', textContent: b.text })));
       else if (b.t === 'table') out.push(el('table', { className: 'ap-table kd-table' }, el('tr', {}, ...(b.head || []).map((t) => el('th', { textContent: t }))), ...(b.rows || []).map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: String(c) }))))));
       else if (b.t === 'details') { const dd = el('details', { className: 'pd-small', open: !!b.open }, el('summary', { textContent: b.summary })); dd.append(...this.deskBlocks(b.blocks || [], send)); out.push(dd); }
+      else if (b.t === 'sign') {
+        const age = b.age ? ` · planned ${new Date(b.age).toLocaleString()}` : '';
+        out.push(el('div', { className: 'kq-row' },
+          el('p', { className: 'pd-small', textContent: `${b.label}${b.status === 'sent' ? ' · sent, waiting for confirmation' : ''}${age}` }),
+          b.reason ? el('p', { className: 'pd-small ap-dim', textContent: b.reason }) : null,
+          b.error ? el('p', { className: 'cn-warn', textContent: b.error }) : null,
+          el('button', { type: 'button', className: 'cn-btn', textContent: 'review & sign', on: { click: () => this.keeperSign([b.id]) } }),
+          el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'reject', on: { click: () => this.keeperReject(b.id) } })));
+      }
+      else if (b.t === 'signall') out.push(el('button', { type: 'button', className: 'cn-btn', textContent: b.label, on: { click: () => this.keeperSign(b.ids || []) } }));
       else if (b.t === 'button') out.push(el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: b.label, on: { click: () => { if (b.confirm && !confirm(b.confirm)) return; send(b.action, b.fields || {}); } } }));
       else if (b.t === 'form') {
         const result = el('div', { className: 'kd-result', hidden: true });
@@ -460,20 +597,59 @@ export class Council {
     return out;
   }
 
+  /** keeper only: pode builds the transactions, the keeper's wallet signs them, pode checks and sends */
+  async keeperSign(ids) {
+    if (!ids.length || this.kqBusy) return;
+    this.kqBusy = true;
+    const post = (body) => api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'kq', ...body }) });
+    const b64 = (u8) => { let s = ''; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
+    const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    try {
+      let p = currentWallet();
+      if (!p?.publicKey) { p = await chooseWallet(); if (!p) return; await p.connect(); }
+      const j = await post(ids.length > 1 ? { action: 'buildmany', ids } : { action: 'build', id: ids[0] });
+      if (!j.ok) return this.ui.toast(j.reason || j.error || 'couldn\'t build it');
+      const { VersionedTransaction } = await import('@solana/web3.js');
+      const txs = j.built.map((x) => VersionedTransaction.deserialize(unb64(x.tx)));
+      const payer = txs[0].message.staticAccountKeys[0].toBase58();
+      if (p.publicKey.toString() !== payer) return this.ui.toast(`switch your wallet to pode's wallet (${payer.slice(0, 4)}…${payer.slice(-4)}) first. it's the one that signs.`);
+      const lines = j.built.map((x) => `• ${x.item.kind}${x.item.amount != null ? ` ${Number(x.item.amount).toLocaleString('en-US')} pode` : ''}${x.item.to ? ` → ${x.item.to}` : ''}${x.simulation.ok ? '' : `\n   ⚠ simulation failed: ${x.simulation.err}`}`);
+      const failed = j.built.some((x) => !x.simulation.ok);
+      if (!confirm(`pode wants pode's wallet to sign:\n\n${lines.join('\n')}\n\n${failed ? 'one or more simulations FAILED: signing will likely fail too.\n\n' : ''}your wallet will show the details next. sign?`)) return;
+      let signed;
+      if (txs.length > 1 && p.signAllTransactions) signed = await p.signAllTransactions(txs);
+      else { signed = []; for (const t of txs) signed.push(await p.signTransaction(t)); }
+      const r = await post({ action: 'submit', signed: signed.map((t, i) => ({ id: j.built[i].id, tx: b64(t.serialize()) })) });
+      const ok = (r.results || []).filter((x) => x.ok).length;
+      const bad = (r.results || []).filter((x) => !x.ok);
+      this.ui.toast(bad.length ? `${ok} sent. ${bad.length} not: ${bad[0].reason}` : `${ok} sent${(r.results || []).every((x) => x.confirmed) ? ' and confirmed' : '. confirming…'}`);
+      await this.refresh();
+    } catch (e) {
+      this.ui.toast(/reject|cancel|denied/i.test(e.message) ? 'cancelled in your wallet. nothing was sent.' : e.message);
+    } finally { this.kqBusy = false; }
+  }
+
+  async keeperReject(id) {
+    if (!confirm('reject this action? it won\'t be offered again.')) return;
+    const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'kq', action: 'reject', id }) }).catch((e) => ({ ok: false, reason: e.message }));
+    this.ui.toast(j.ok ? 'rejected' : j.reason || 'didn\'t work');
+    if (j.ok) await this.refresh();
+  }
+
   /** keeper only: pode's simulated trading / market-making desk and developer specs */
-  practiceDesk(p) {
+  practiceDesk(p, admin = true) {
     const $$ = (x) => `$${Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const box = el('div', { className: 'ap-box ap-admin' },
-      el('h3', { className: 'cn-h3', textContent: 'pode\'s practice desk (only you see this)' }),
-      el('p', { className: 'pd-small ap-note', textContent: `simulated with real PODE pool data. no trades are sent. each book started at ${$$(p.settings.startUsd)}; swaps cost ${p.settings.swapFeePct}% + price impact, the pool pays ${p.settings.lpFeePct}% of volume to LPs (assumed).` }));
+      el('h3', { className: 'cn-h3', textContent: 'pode\'s practice desk' }),
+      el('p', { className: 'pd-small ap-note', textContent: `simulated with real pode pool data. no trades are sent. each book started at ${$$(p.settings.startUsd)}; swaps cost ${p.settings.swapFeePct}% + price impact, the pool pays ${p.settings.lpFeePct}% of volume to LPs (assumed).` }));
     const L = p.latest;
     if (!L) {
-      box.append(el('p', { className: 'pd-small', textContent: 'first practice day hasn\'t run yet. it runs once a day (around 10:43pm your time).' }));
+      box.append(el('p', { className: 'pd-small', textContent: 'first practice day hasn\'t run yet. it runs once a day (around 10:43pm central).' }));
       return box;
     }
     const vs = (a, b) => { const d = a - b; return `${d >= 0 ? '+' : '−'}${$$(Math.abs(d))}`; };
     box.append(
-      el('p', {}, el('b', { textContent: 'trader ' }), `${$$(L.v.trader)} · ${L.traderPct}% in PODE · vs holding PODE ${vs(L.v.trader, L.v.traderHold)} · vs cash ${vs(L.v.trader, L.v.traderCash)}`),
+      el('p', {}, el('b', { textContent: 'trader ' }), `${$$(L.v.trader)} · ${L.traderPct}% in pode · vs holding pode ${vs(L.v.trader, L.v.traderHold)} · vs cash ${vs(L.v.trader, L.v.traderCash)}`),
       el('p', { className: 'pd-small', textContent: `today: "${L.traderWhy}" (${L.traderConf}% sure)` }),
       el('p', {}, el('b', { textContent: 'market maker ' }), `${$$(L.v.mm)} · ${L.mmPct}% in the pool · fees so far ${$$(L.v.mmFees)} · vs 50/50 hold ${vs(L.v.mm, L.v.mmHold)} · vs always-in-pool ${vs(L.v.mm, L.v.mmPassive)}`),
       el('p', { className: 'pd-small', textContent: `today: "${L.mmWhy}" · pool vs hold, before fees: ${L.v.ilPct}%` }),
@@ -488,7 +664,7 @@ export class Council {
         el('p', {}, el('b', { textContent: 'rollout: ' }), sp.rollout), el('p', {}, el('b', { textContent: 'rollback: ' }), sp.rollback)));
     }
     if (p.lean) {
-      const lb = el('details', { className: 'pd-small' }, el('summary', { textContent: `(read-only) · ${p.lean.pools?.count ? `${p.lean.pools.count} PODE pool(s)` : 'no PODE pools'} · program ${p.lean.program ? (p.lean.program.frozen ? 'frozen' : 'upgradeable') : '?'}` }),
+      const lb = el('details', { className: 'pd-small' }, el('summary', { textContent: `(read-only) · ${p.lean.pools?.count ? `${p.lean.pools.count} pode pool(s)` : 'no pode pools'} · program ${p.lean.program ? (p.lean.program.frozen ? 'frozen' : 'upgradeable') : '?'}` }),
         el('p', { textContent: p.lean.summary }),
         el('p', { className: 'ap-dim', textContent: `read ${new Date(p.lean.at).toLocaleString()}. pode only calls lean's read tools: no wallet, no transactions.${p.lean.errors?.length ? ` some reads failed: ${p.lean.errors.join('; ')}` : ''}` }));
       box.append(lb);
@@ -514,9 +690,89 @@ export class Council {
     if (p.devReview?.text) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'developer: review of his past ideas' }), el('p', { textContent: p.devReview.text })));
     const names = { trader: 'trader', mm: 'market maker', dev: 'developer' };
     const ls = Object.entries(p.lessons || {}).filter(([, v]) => v.length);
-    if (ls.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved role lessons' }), ...ls.map(([r, v]) => el('div', {}, el('b', { textContent: names[r] }), el('ul', {}, ...v.map((t) => el('li', { textContent: t })))))));
+    const when = (r, i) => { const d = p.lessonDates?.[r]?.[i]; const t = d ? stamps(d.written, d.kept) : ''; return t ? ` (${t})` : ''; };
+    if (ls.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved role lessons' }), ...ls.map(([r, v]) => el('div', {}, el('b', { textContent: names[r] }), el('ul', {}, ...v.map((t, i) => el('li', { textContent: `${t}${when(r, i)}` })))))));
     return box;
   }
+
+  /** one vote per person: answer pode's question, no wallet */
+
+
+  /** vote without connecting: a Solana Pay request (QR / wallet link) whose memo is the vote.
+   * the site never hands the wallet a transaction: the QR only says "send this tiny amount to this address with this note",
+   * and the wallet builds the transaction itself. */
+  txVoteBox(r, s) {
+    const opts = choicesOf(r);
+    if (!this.txChoice || !opts.includes(this.txChoice)) this.txChoice = opts[0];
+    if (!this.txTo) this.txTo = 'pode';
+    const out = el('div', { className: 'cn-txv-out' });
+    const short = (a) => `${a.slice(0, 8)}…${a.slice(-5)}`;
+    const draw = () => {
+      out.replaceChildren();
+      const self = this.txTo === 'self';
+      let to = s.voteTo;
+      if (self) {
+        const w = String(this.txSelf || '').trim();
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)) { out.append(el('p', { className: 'pd-small', textContent: 'type your wallet address above (it\'s public, like an account number) and the QR shows up.' })); return; }
+        to = w;
+      }
+      const memo = `pode vote ${r.id} ${this.txChoice}`;
+      const sol = ((s.txVoteLamports || 1000) / 1e9).toFixed(9).replace(/0+$/, '');
+      const url = `solana:${to}?amount=${sol}&memo=${encodeURIComponent(memo)}&label=${encodeURIComponent('pode council')}&message=${encodeURIComponent(`vote ${this.txChoice} in ${r.id}`)}`;
+      const qr = el('div', { className: 'cn-qr' });
+      import('qrcode-generator').then(({ default: qrcode }) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(() => {});
+      out.append(
+        el('div', { className: 'cn-txv-row' }, qr,
+          el('div', { className: 'cn-wallet-mock' },
+            el('p', { className: 'cn-mock-h', textContent: 'your wallet should show exactly this:' }),
+            el('p', { className: 'cn-mock-big', textContent: `send ${sol} SOL` }),
+            el('p', { textContent: `to ${short(to)}${self ? ' (that\'s you)' : ' (pode)'}` }),
+            el('p', { className: 'cn-mock-memo', textContent: `memo: ${memo}` }),
+            el('p', { className: 'pd-small ap-dim', textContent: 'plus the normal network fee (about 0.000005 SOL).' }))),
+        el('p', { className: 'cn-warn', textContent: 'if your wallet shows anything else (tokens, NFTs, an "approve" or "sign" request, a bigger amount, or a different address), reject it. that isn\'t us.' }),
+        el('div', {}, el('a', { href: url, className: 'cn-btn', textContent: 'open in my wallet app' }), ' ',
+          el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'copy memo', on: { click: () => navigator.clipboard?.writeText(memo).then(() => this.ui.toast('memo copied'), () => {}) } })),
+        el('p', { className: 'pd-small', textContent: `you don't type anything. scan the code with your wallet app (phantom, solflare, jupiter and others) or tap the button on your phone, then approve. ${sol} SOL is a tiny fraction of a cent.` }),
+        self
+          ? el('p', { className: 'pd-small', textContent: 'sending to yourself: the SOL goes from your wallet back to your wallet, so nothing leaves it. pode can\'t see it on his own, so press "i sent it" below afterwards.' })
+          : el('p', { className: 'pd-small ap-dim', textContent: `pode's only wallet is ${s.voteTo}. it's also at the bottom of podechan.org and on pode's X. check it matches before you approve.` }));
+    };
+    const pick = el('select', { className: 'cn-answer', on: { change: (e) => { this.txChoice = e.target.value; draw(); } } },
+      ...opts.map((k) => el('option', { value: k, textContent: SUB[k] || CHOICES[k]?.label || k, selected: k === this.txChoice })));
+    const selfIn = el('input', { type: 'text', className: 'cn-answer', placeholder: 'your wallet address', autocomplete: 'off', value: this.txSelf || '', on: { input: (e) => { this.txSelf = e.target.value; draw(); } } });
+    const selfRow = el('label', { className: 'cn-q', hidden: this.txTo !== 'self' }, el('b', { textContent: 'your wallet address' }), selfIn);
+    const radio = (val, label) => el('label', { className: 'cn-radio' }, el('input', { type: 'radio', name: 'cn-txto', value: val, checked: this.txTo === val,
+      on: { change: () => { this.txTo = val; selfRow.hidden = val !== 'self'; sentBtn.hidden = val !== 'self'; draw(); } } }), ` ${label}`);
+    const post = (body) => api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'txvote', ...body }) }).catch((e) => ({ ok: false, reason: e.message }));
+    const said = (j) => { this.ui.toast(j.ok ? `counted: ${SUB[j.choice] || CHOICES[j.choice]?.label || j.choice}` : j.reason || 'not counted'); if (j.ok) this.refresh(); };
+    const sentBtn = el('button', { type: 'button', className: 'cn-btn', hidden: this.txTo !== 'self', textContent: 'i sent it: count my vote', on: { click: async () => said(await post({ wallet: String(this.txSelf || '').trim() })) } });
+    const paste = el('input', { type: 'text', className: 'cn-answer', placeholder: 'paste your transaction link or signature', autocomplete: 'off' });
+    const check = el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'check my vote', on: { click: async () => { const sig = paste.value.trim(); if (sig) said(await post({ sig })); } } });
+    draw();
+    this.txBox = el('div', { className: 'cn-txv' },
+      el('h3', { className: 'cn-h3', textContent: 'send your vote' }),
+      el('p', { className: 'pd-small', textContent: 'this site never asks your wallet to sign anything. the code just says "send this tiny amount, with this note", and your wallet shows you all of it before you approve.' }),
+      el('label', { className: 'cn-q' }, el('b', { textContent: 'your pick' }), pick),
+      el('div', { className: 'cn-q' }, el('b', { textContent: 'send it to' }),
+        radio('pode', 'pode\'s wallet (counted automatically)'),
+        radio('self', 'my own wallet (nothing leaves it)')),
+      selfRow,
+      out,
+      sentBtn,
+      el('p', { className: 'pd-small', textContent: 'sent it to pode? it shows up within a minute. or paste the transaction here:' }), paste, check);
+    this.txPick = pick;
+    return this.txBox;
+  }
+
+  /** "asking X pode" under each choice */
+  askLine(lv, k) {
+    const a = lv.amounts?.[k];
+    if (a == null) return null;
+    if (a?.sol != null) return el('p', { className: 'pd-small cn-ask', textContent: `its voters are asking for: ${n(a.sol, 3)} SOL` });
+    return el('p', { className: 'pd-small cn-ask', textContent: a === 'all' ? `its voters are asking for: all of the ${CHOICES[k]?.unit === 'sol' ? 'SOL pot' : 'pot'}` : `its voters are asking for: ${n(a)} pode` });
+  }
+
+
 
   /** links to the round's on-chain memos and its full public record */
   recordLine(r) {
@@ -527,72 +783,54 @@ export class Council {
     return p;
   }
 
-  voteButton(choice, me) {
-    const verified = this.identity?.verified;
-    if (!verified) return el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'connect to vote', on: { click: () => this.connectThenVote(choice) } });
-    if (me && !me.eligible) return el('button', { type: 'button', className: 'cn-btn', disabled: true, textContent: 'no vote this round' });
-    return el('button', { type: 'button', className: 'cn-btn', textContent: me?.choice === choice ? 'your vote ✓' : `vote ${choice}`, disabled: me?.choice === choice, on: { click: () => this.vote(choice) } });
+  /** the site poll: no wallet. pode's question pops up first (like a captcha), the same one /b/ asks before posting */
+  siteVote(choice) {
+    const send = async (answer) => {
+      try {
+        const r = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'sitevote', choice, answer, visitor: visitorId() }) });
+        if (!r.ok) { if (r.wrong) { try { localStorage.removeItem('pode:banswer'); } catch { /* fine */ } return ask(true); } return this.ui.toast(r.reason || 'vote didn\'t count'); }
+        try { localStorage.setItem('pode:banswer', answer); } catch { /* fine */ }
+        this.ui.toast(r.same ? `you already voted ${choice} in the site poll` : `site poll: you voted ${choice}. the site poll counts for 25% of the result; holders count for 75%.`);
+        await this.refresh();
+      } catch (e) { this.ui.toast(String(e?.message || e)); }
+    };
+    const ask = (wrong = false) => {
+      document.getElementById('cn-ask')?.remove();
+      const input = el('input', { type: 'text', className: 'cn-answer', maxLength: 80, placeholder: 'your answer', autocomplete: 'off' });
+      const close = () => wrap.remove();
+      const go = (e) => { e?.preventDefault(); const a = input.value.trim(); if (!a) return input.focus(); close(); send(a); };
+      const wrap = el('div', { id: 'cn-ask', on: { click: (e) => { if (e.target === wrap) close(); } } },
+        el('form', { className: 'pd-card cn-ask-card', on: { submit: go } },
+          el('button', { type: 'button', className: 'wl-close', textContent: '×', on: { click: close } }),
+          el('b', { textContent: `before you vote ${choice}` }),
+          el('p', { className: 'pd-small', textContent: wrong ? 'that\'s not it. what was pode born in?' : 'pode asks: what was pode born in?' }),
+          input,
+          el('div', { className: 'cn-ask-btns' }, el('button', { type: 'submit', className: 'cn-btn', textContent: 'vote' }))));
+      document.body.append(wrap);
+      input.focus();
+    };
+    let saved = '';
+    try { saved = localStorage.getItem('pode:banswer') || ''; } catch { /* fine */ }
+    if (saved) send(saved); else ask();
+  }
+
+  /** choose an option for the wallet-app vote: fills in the QR below and scrolls to it */
+  pickButton(choice, me) {
+    const voted = me?.choice === choice;
+    const picked = this.txChoice === choice;
+    return el('button', { type: 'button', className: `cn-btn${picked ? '' : ' cn-quiet'}`, textContent: voted ? 'your vote ✓' : picked ? 'picked ✓ · scan the code below' : 'pick this', on: { click: () => {
+      this.txChoice = choice;
+      this.render();
+      setTimeout(() => this.txBox?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+    } } });
   }
 
   meLine(me) {
-    if (!this.wallet) return el('p', { className: 'pd-small', textContent: 'connect or paste your wallet in the bar below the chat to see your voting weight.' });
+    if (!this.wallet) return el('p', { className: 'pd-small', textContent: 'paste your wallet in the bar below the chat to see your voting weight and your vote.' });
     if (!me) return el('p', { className: 'pd-small', textContent: '' });
-    if (!me.eligible) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)} wasn't holding ${n(this.state.config.minVote)}+ PODE when this round opened, so no vote this round.` });
-    if (me.weightAtVote) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)}: test round, so you can vote with whatever PODE you hold right now. your weight is set when you vote.${this.identity?.verified ? '' : ' · connect (not paste) to vote'}` });
-    return el('p', { className: 'pd-small' }, `${short(this.wallet)}: ${n(me.weight)} PODE of weight${me.choice ? ` · voted ${me.choice}` : ' · not voted yet'}${this.identity?.verified ? '' : ' · connect (not paste) to vote'}`,
-      me.memo ? el('span', {}, ' · ', el('a', { href: `https://solscan.io/tx/${me.memo}`, target: '_blank', rel: 'noopener', textContent: 'your vote on-chain ↗' })) : me.choice ? ' · writing it on-chain…' : '');
-  }
-
-  async connectThenVote(choice) {
-    await this.identity.connect();
-    if (this.identity.verified) { await this.refresh(); if (this.state.me?.eligible) this.vote(choice); }
-  }
-
-  /**
-   * the wallet that will sign the vote. after a page reload the sign-in is remembered but the live link
-   * to the wallet app isn't, so reconnect (usually silent) and make sure it's still the same account.
-   */
-  async signer() {
-    let p = this.identity?.provider?.();
-    if (p?.signMessage && p.publicKey && p.publicKey.toString() === this.identity.wallet) return p;
-    const { chooseWallet } = await import('./wallets.js');
-    p = await chooseWallet();
-    if (!p) return null;
-    const r = await p.connect();
-    const w = String((r?.publicKey || p.publicKey) ?? '');
-    if (w !== this.identity.wallet) {
-      this.ui.toast(`your wallet is on ${short(w)}, but you're signed in as ${short(this.identity.wallet)}. switch accounts in your wallet, or hit disconnect and connect again.`);
-      return null;
-    }
-    return p;
-  }
-
-  async vote(choice, retried = false) {
-    try {
-      const round = this.state?.round;
-      if (!round) return;
-      if (!this.identity?.verified) { await this.connectThenVote(choice); return; }
-      const p = await this.signer();
-      if (!p?.signMessage) { if (p) this.ui.toast('this wallet can\'t sign messages. phantom, solflare, jupiter or backpack all work.'); return; }
-      // the vote message the wallet signs; the signature goes on-chain with the vote
-      const message = `pode council round ${round.n} (${round.id}): I vote ${choice}. wallet ${this.identity.wallet}`;
-      this.ui.toast('sign the vote in your wallet (free, nothing is sent)');
-      const { signText } = await import('./wallets.js');
-      const { signature, signed } = await signText(p, message);
-      const r = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'vote', choice, signature, signed }) });
-      if (!r.ok) { this.ui.toast(r.reason || 'vote didn\'t count'); return; }
-      this.agent?.onVote?.(r);
-      await this.refresh();
-    } catch (e) {
-      const m = String(e?.message || e);
-      if (e.needsConnect && !retried) {
-        // the server didn't recognise the sign-in (expired or missing): sign in again, then try the vote once more
-        this.ui.toast('your sign-in expired. sign in again and pode will retry the vote.');
-        await this.identity.connect();
-        if (this.identity.verified) return this.vote(choice, true);
-        return;
-      }
-      this.ui.toast(/reject|denied|cancel|declined/i.test(m) ? 'vote not signed. nothing counted.' : m);
-    }
+    if (!me.eligible) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)} wasn't holding ${n(this.state.config.minVote)}+ pode when this round opened, so no vote this round.` });
+    if (me.weightAtVote) return el('p', { className: 'pd-small', textContent: `${short(this.wallet)}: test round, so you can vote with whatever pode you hold right now. your weight is set when you vote.` });
+    return el('p', { className: 'pd-small' }, `${short(this.wallet)}: your vote counts as ${n(me.weight)} pode${me.choice ? ` · you voted ${SUB[me.choice] || CHOICES[me.choice]?.label || me.choice}` : ' · not voted yet'}`,
+      me.memo ? el('span', {}, ' · ', el('a', { href: `https://solscan.io/tx/${me.memo}`, target: '_blank', rel: 'noopener', textContent: 'your vote on-chain ↗' })) : '');
   }
 }

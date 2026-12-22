@@ -11,7 +11,7 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -112,12 +112,12 @@ const Sess = await import(root + '/api/_session.js');
 const gov = (await import(root + '/api/gov.js')).default;
 const res = () => { const o = {}; return Object.assign(o, { setHeader() {}, status(c) { o.code = c; return o; }, json(b) { o.body = b; return o; } }); };
 store.set('pode:paused', 'pre-flight: Token-2022 changed');
-let x = res(); await gov({ method: 'POST', headers: { 'x-pode-session': Sess.makeSession({ w: Keypair.generate().publicKey.toBase58() }) }, body: { step: 'preflight-approve', id: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' }, query: {} }, x);
+let x = res(); await gov({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': Sess.makeSession({ w: Keypair.generate().publicKey.toBase58() }) }, body: { step: 'preflight-approve', id: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' }, query: {} }, x);
 assert(x.code === 403, 'only the keeper can approve program code');
-x = res(); await gov({ method: 'POST', headers: { 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-approve', id: 'Hack111111111111111111111111111111111111111' }, query: {} }, x);
+x = res(); await gov({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-approve', id: 'Hack111111111111111111111111111111111111111' }, query: {} }, x);
 assert(x.code === 400, 'can\'t approve a program that isn\'t one of pode\'s');
-x = res(); await gov({ method: 'POST', headers: { 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-approve', id: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' }, query: {} }, x);
+x = res(); await gov({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-approve', id: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' }, query: {} }, x);
 assert(x.code === 200 && x.body.preflight.ok && !store.get('pode:paused'), 'keeper approval clears the pre-flight pause');
 store.set('pode:paused', 'circuit breaker: balance fell');
-x = res(); await gov({ method: 'POST', headers: { 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-check' }, query: {} }, x);
+x = res(); await gov({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' }) }, body: { step: 'preflight-check' }, query: {} }, x);
 assert(store.get('pode:paused') === 'circuit breaker: balance fell', 'other kinds of pause are left alone');

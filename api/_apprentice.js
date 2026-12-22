@@ -1,4 +1,4 @@
-// Pode's apprenticeship. He practices governance and development without controlling anything.
+// pode's apprenticeship. He practices governance and development without controlling anything.
 //
 //  1. ROUND CALLS. Once per council round, while voting is open, pode makes his own call
 //     (airdrop / burn / lock) with a confidence, his reasoning, and a 7-day forecast of three
@@ -17,7 +17,8 @@ import crypto from 'node:crypto';
 import { hasRedis, redis } from './_lib.js';
 import { askModel } from './_brain.js';
 import { marketMetrics } from './_metrics.js';
-import { GOV, current, history, enqueueMemo, publicConfig, choicesOf, CHOICE_WORD } from './_gov.js';
+import { GOV, current, history, enqueueMemo, publicConfig, choicesOf, CHOICE_WORD, CHOICES, GROUPS, groupedChoices } from './_gov.js';
+import { addSelfNote, dropSelfNote, selfNotesText, lc } from './_selfnotes.js';
 import { AIRDROP } from './_airdrop.js';
 
 const DAY = 86400_000;
@@ -75,25 +76,101 @@ function metricsLine(m) {
 /** a plain description of the whole system, so his developer ideas are concrete */
 export function systemBrief() {
   const c = publicConfig();
-  return `HOW PODE'S SYSTEM WORKS (current settings)
-- PODE is a Solana Token-2022 memecoin (pump.fun). pode has a public wallet holding PODE and some SOL for fees.
-- pode's room (web, 3D): visitors chat with pode (an AI character with memory), drop "beans", connect wallets (phantom, solflare, jupiter, backpack, metamask), check airdrop eligibility, vote, and can launch new pump.fun coins PAIRED to PODE from pode's laptop, with creator fees going 100% to pode, 50/50 pode/launcher (locked config), or 100% to PODE holders.
-- COUNCIL: every ${c.everyDays} days a round opens with ${c.roundPct}% of pode's PODE as the budget. Wallets holding ${Number(c.minVote).toLocaleString('en-US')}+ PODE at the snapshot vote, weighted by tokens. Vote lasts ${c.voteHours}h, quorum ${c.quorumPct}% of snapshot weight, up to ${c.maxVoteChanges} vote changes. Options: AIRDROP (budget paid to eligible holders), BURN (budget destroyed), LOCK (budget locked ${c.lockDays} days ${c.lockVenue === 'lean' ? 'on ' : 'via Jupiter Lock'})${c.lp ? ', LP (budget added as liquidity, pode earns the pool\'s trading fees; round 1 had no LP option)' : ''}. Every open, vote (with the voter's own signature) and close is an on-chain memo signed by pode.
-- AIRDROP sizing: market-cap tiers set dollars per wallet (${JSON.stringify(AIRDROP.payTiers)}); below the lowest tier no airdrop can pay. Hold-time multiplier from ${c.minDays} days (x1) up to x${c.maxMult} at ${c.fullDays} days; holding-size bands ${JSON.stringify(AIRDROP.sizeBands)}. Minimum hold ${Number(AIRDROP.minHold).toLocaleString('en-US')} PODE. Claims stay open ${c.claimDays} days.
-- SAFETY: the AI never chooses amounts or recipients; fixed code does. Spending mode is "${c.spendMode}" (dryrun = nothing is actually sent yet). Market data from DexScreener; holder stats from chain.
-- Stack: Vite + three.js front end, Vercel serverless API, Upstash Redis, daily cron.`;
+  const W = { burn: 'burn (pode he holds)', buyburn: 'buyback & burn (SOL buys pode, then burns it)', drip: 'airdrop / drip (paid daily)', lock: 'lock', bounty: 'bounty for /b/ posts', airdrop: 'airdrop', lp: 'liquidity', keep: 'keep', beanback: 'bean back', mainpool: 'deepen the pool', buykeep: 'buyback & keep', podepick: "pode's pick" };
+  const ballot = (c.ballot || []).map((k) => W[k] || k).join(', ');
+  return `HOW pode'S SYSTEM WORKS (current settings, as of 2026-12-21)
+- pode is a Solana Token-2022 memecoin (pump.fun). pode has a public wallet holding pode and some SOL for fees. [pode industries] is the organization behind pode and podechan.
+- THE BOARD (podechan.org): a 4chan / futaba style anonymous imageboard (/b/). only images are moderated (pode checks them; people can report an image); words are never taken down. no links (one warning, then a ban). threads that fall off go to a read-only archive (/archive). anyone can mark a post [worthy?]; the most-voted are ranked for the keeper.
+- ON CHAIN POSTS: a poster can ask for a fingerprint (sha256 of the post) or fingerprint + thumbnail (128px webp written in memo chunks, only 3 days after posting and only if never reported). the keeper approves each and signs the batches himself from pode's wallet; the private key is never on the server. this is a second archive no server can lose.
+- pode's room (web, 3D): visitors chat with pode (an AI character with memory), drop "beans" (fed from wallet apps by QR, no connection), check airdrop eligibility by pasted address, and vote from wallet apps by QR memo (no connection). other pages: the podemap (pode's road from apprentice to independent steward) and pode paint.
+- COUNCIL (testing pace): a round every ${c.everyLabel || c.everyDays + ' days'}, each vote ${c.voteHours}h. pot: ${c.pot === 'abovefloor' ? `everything pode holds above his floor (${c.keepPctSupply}% of supply), counted at close, plus SOL above a ${c.solReserve} SOL reserve for buybacks` : `${c.roundPct}% of pode's pode`}. testing rounds let any holder vote; normal rounds need ${Number(c.minVote).toLocaleString('en-US')}+ pode at the snapshot. votes weighted by tokens; site poll ${Math.round((c.pollShare || 0.25) * 100)}% of the result (never counts toward quorum); quorum ${c.quorumPct}% of snapshot weight; up to ${c.maxVoteChanges} vote changes. ballot now: ${ballot}. "burn" and "buyback & burn" are ONE option on the ballot ("buyback and/or burn"): their votes add up, and if it wins each part that got votes happens. three main options plus one swappable slot, kept short on purpose. voters no longer type amounts or dates: the winning choice uses the whole pot (an amount typed into a memo by hand is still averaged by weight, capped at the pot), and a lock lasts the default days. lock: on ${c.lockVenue === 'lean' ? '' : 'Jupiter Lock'}, middle unlock date by vote weight (default ${c.lockDays} days). bounty: a contest thread on /b/; worthy votes + holder votes rank entries; ranking frozen at close; the keeper approves each paid place in order; prize wallets are private; unfilled places go back to the pot. every open, vote and close is an on-chain memo signed by pode.
+- WHY THE COUNCIL RUNS FAST NOW: to stress-test the system, to train pode on every round (his sealed call and vote prediction are scored by code), and to learn which features holders care about most. after the christmas unlock it returns to slower rounds.
+- TRADING TRAINING (pretend money, never real trades): practice desk on $pode (trader + market-maker books), ecosystem desk (daily market read; majors book vs holding SOL, memes book vs an equal-weight basket), and the scout book (as of 2026-12-21): every 4 hours code screens trending/new solana pairs ($25k+ liquidity, $100k-$25M mcap, 300+ traders both ways, 3h+ old, no mint/freeze authority) and pode picks up to 6 coins at 12% each, paying fees + price impact; dead coins count as zero; benchmark holding SOL. scout coin names are keeper-only and never mentioned publicly. weekly lessons need the keeper's approval.
+- AIRDROP sizing: market-cap tiers set dollars per wallet (${JSON.stringify(AIRDROP.payTiers)}); below the lowest tier no airdrop can pay. Hold-time multiplier from ${c.minDays} days (x1) up to x${c.maxMult} at ${c.fullDays} days; holding-size bands ${JSON.stringify(AIRDROP.sizeBands)}. Minimum hold ${Number(AIRDROP.minHold).toLocaleString('en-US')} pode. Claims stay open ${c.claimDays} days.
+- SAFETY: the AI never chooses amounts or recipients; fixed code (and the keeper's approval) does. Spending mode is "${c.spendMode}" (dryrun = nothing is actually sent yet). Market data from DexScreener; holder stats from chain.
+- Stack: Vite + three.js front end, Vercel serverless API, Upstash Redis, a cron every 10 minutes.`;
 }
 
 async function pastCallsText(n = 6) {
   const ids = (await redis(['LRANGE', K.calls, 0, n - 1])) || [];
   const calls = (await Promise.all(ids.map((id) => redis(['GET', K.call(id)])))).map(parse).filter((c) => c?.revealed);
   if (!calls.length) return 'no past calls yet. this is early in your apprenticeship.';
-  return calls.map((c) => `${c.round}: you called ${c.call} (${c.confidence}%); holders chose ${c.result || 'nothing (' + (c.why || 'no result') + ')'}${c.score?.forecast ? `; forecasts right ${c.score.forecast.right}/${c.score.forecast.of}` : ''}`).join('\n');
+  const sh = (o) => Object.entries(o || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${CHOICE_WORD[k] || k} ${v}%`).join(' / ') || 'no votes';
+  return calls.map((c) => {
+    const p = c.prediction, a = c.actual, s = c.score?.prediction;
+    const guess = p ? `; you predicted holders would pick ${p.winner} (${sh(p.shares)}, turnout ${p.turnoutPct}%), actually ${a?.winner || 'none'} (${sh(a?.shares)}${a?.turnoutPct != null ? `, turnout ${a.turnoutPct}%` : ''})${s ? `: winner ${s.winnerRight ? 'right' : 'wrong'}${s.shareMiss != null ? `, shares off by ${s.shareMiss} pts on average` : ''}${s.turnoutMiss != null ? `, turnout off by ${s.turnoutMiss} pts` : ''}` : ''}` : '';
+    return `${c.round}: you called ${c.call} (${c.confidence}%); holders chose ${c.result || 'nothing (' + (c.why || 'no result') + ')'}${guess}${c.score?.forecast ? `; forecasts right ${c.score.forecast.right}/${c.score.forecast.of}` : ''}`;
+  }).join('\n');
+}
+
+/* ------------------------------------------------------------ trust levels
+ * how much of the pot "pode's pick" may move. earned only from his scored record (his vote predictions and his
+ * 7-day forecasts, checked by code against what really happened), over his last 8 revealed rounds. it goes down
+ * as easily as it goes up. the model never sets it.
+ */
+export const TRUST = [
+  { level: 0, name: 'new', pct: 10, rounds: 0, acc: 0 },
+  { level: 1, name: 'learning', pct: 25, rounds: 3, acc: 0.5 },
+  { level: 2, name: 'steady', pct: 50, rounds: 5, acc: 0.65 },
+  { level: 3, name: 'trusted', pct: 100, rounds: 8, acc: 0.8 },
+];
+
+/** one round's accuracy, 0..1: the predicted winner, shares within 10 pts, turnout within 10 pts, each forecast */
+export function roundAccuracy(c) {
+  const p = c?.score?.prediction, f = c?.score?.forecast;
+  const checks = [];
+  if (p) {
+    checks.push(p.winnerRight ? 1 : 0);
+    if (p.shareMiss != null) checks.push(p.shareMiss <= 10 ? 1 : 0);
+    if (p.turnoutMiss != null) checks.push(p.turnoutMiss <= 10 ? 1 : 0);
+  }
+  if (f?.of) checks.push(f.right / f.of);
+  return checks.length ? checks.reduce((a, b) => a + b, 0) / checks.length : null;
+}
+
+/** the level his record earns (pure, so it's easy to check) */
+export function trustFrom(calls) {
+  const scored = calls.map(roundAccuracy).filter((x) => x != null).slice(0, 8);
+  const acc = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 0;
+  let t = TRUST[0];
+  for (const lv of TRUST) if (scored.length >= lv.rounds && acc >= lv.acc) t = lv;
+  const next = TRUST[t.level + 1] || null;
+  return { level: t.level, name: t.name, pct: t.pct, rounds: scored.length, accuracy: Math.round(acc * 1000) / 10,
+    next: next ? { level: next.level, name: next.name, pct: next.pct, needRounds: next.rounds, needAccuracy: next.acc * 100 } : null };
+}
+
+export async function trustLevel(n = 12) {
+  const ids = (await redis(['LRANGE', K.calls, 0, n - 1])) || [];
+  const calls = (await Promise.all(ids.map((id) => redis(['GET', K.call(id)])))).map(parse).filter((c) => c?.revealed);
+  return trustFrom(calls);
+}
+
+/** pode's track record, worked out by code from every revealed call: what he tends to get right and wrong */
+export async function trackRecord(n = 20) {
+  const ids = (await redis(['LRANGE', K.calls, 0, n - 1])) || [];
+  const calls = (await Promise.all(ids.map((id) => redis(['GET', K.call(id)])))).map(parse).filter((c) => c?.revealed);
+  if (!calls.length) return { calls: 0, text: 'no record yet.' };
+  const judged = calls.filter((c) => c.score?.matched != null);
+  const matched = judged.filter((c) => c.score.matched).length;
+  const preds = calls.filter((c) => c.score?.prediction);
+  const winnersRight = preds.filter((c) => c.score.prediction.winnerRight).length;
+  const misses = preds.map((c) => c.score.prediction.shareMiss).filter((x) => x != null);
+  const bias = preds.filter((c) => c.prediction?.turnoutPct != null && c.actual?.turnoutPct != null).map((c) => c.prediction.turnoutPct - c.actual.turnoutPct);
+  const avg = (a) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : null);
+  const conf = avg(calls.map((c) => Number(c.confidence) || 0));
+  const parts = [
+    `${calls.length} calls revealed.`,
+    judged.length ? `your own pick matched the holders ${matched} of ${judged.length} times${conf != null ? ` (your average confidence: ${conf}%)` : ''}.` : 'none of your picks could be judged yet (no round had a winner).',
+    preds.length ? `your vote predictions got the winner right ${winnersRight} of ${preds.length} times${avg(misses) != null ? `, and were off by ${avg(misses)} pts per option on average` : ''}.` : '',
+    bias.length ? `you ${avg(bias) > 0 ? 'overestimate' : 'underestimate'} turnout by ${Math.abs(avg(bias))} pts on average.` : '',
+  ].filter(Boolean);
+  return { calls: calls.length, matched, judged: judged.length, winnersRight, predictions: preds.length, shareMiss: avg(misses), turnoutBias: avg(bias), text: parts.join(' ') };
 }
 
 async function lessonsText() {
   const l = ((await redis(['LRANGE', K.lessons, 0, 14])) || []).map(parse).filter(Boolean);
-  return l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none approved yet)';
+  const approved = l.length ? l.map((x) => `- ${x.text}`).join('\n') : '(none approved yet)';
+  return `${approved}\nNotes you wrote yourself from your own results (use them, but trust them less than the approved lessons above):\n${await selfNotesText()}`;
 }
 
 async function feedbackText() {
@@ -101,7 +178,7 @@ async function feedbackText() {
   return f.length ? f.map((x) => `- on "${x.title}": ${x.note || 'rejected, no note'}`).join('\n') : '(none yet)';
 }
 
-const VOICE = 'You are pode, an apprentice steward of the PODE token, practicing governance so you can earn more responsibility later. Be concrete and evidence-based. Never predict or discuss price, never give financial advice, never suggest anything deceptive, manipulative, or that would mislead holders. Keep pode\'s calm, dry voice, but clarity comes first.';
+const VOICE = 'You are pode, an apprentice steward of the pode token, practicing governance so you can earn more responsibility later. Be concrete and evidence-based. Never predict or discuss price, never give financial advice, never suggest anything deceptive, manipulative, or that would mislead holders. Keep pode\'s calm, dry voice, but clarity comes first. Always write your own name and your token as "pode" (and $pode), lowercase, even at the start of a sentence.';
 
 /* ------------------------------------------------------------ the vote prediction
  * besides his own call (what he thinks is best), pode guesses how holders will actually vote:
@@ -115,9 +192,11 @@ const ALL_OPTS = ['airdrop', 'burn', 'lock', 'lp'];
 export function actualVote(round) {
   const r = round?.result || {};
   const t = r.totals || {};
-  const OPTS = choicesOf(round);
-  const voted = Number(r.voted) || OPTS.reduce((a, k) => a + (Number(t[k]) || 0), 0);
-  const shares = Object.fromEntries(OPTS.map((k) => [k, voted > 0 ? Math.round(((Number(t[k]) || 0) / voted) * 1000) / 10 : 0]));
+  // grouped like the ballot: "burn" is the whole "buyback and/or burn" option
+  const OPTS = groupedChoices(choicesOf(round));
+  const tot = (k) => (GROUPS[k] || [k]).reduce((a, m) => a + (Number(t[m]) || 0), 0);
+  const voted = Number(r.voted) || OPTS.reduce((a, k) => a + tot(k), 0);
+  const shares = Object.fromEntries(OPTS.map((k) => [k, voted > 0 ? Math.round((tot(k) / voted) * 1000) / 10 : 0]));
   const turnoutPct = round?.totalWeight ? Math.round((voted / round.totalWeight) * 1000) / 10 : null;
   return { winner: r.winner || 'none', why: r.winner ? null : r.why || null, shares, turnoutPct, voters: r.voters ?? null };
 }
@@ -128,7 +207,8 @@ export async function pastVotesText(n = 8) {
   if (!rounds.length) return 'none yet. this is the first round with a full result, so lean on the rules: no quorum is a real possibility in a quiet market.';
   return rounds.map((h) => {
     const a = actualVote(h);
-    return `${h.id}: budget ${Math.floor(h.budget || 0).toLocaleString('en-US')} PODE, ${h.holders ?? '?'} eligible wallets, ${a.voters ?? 0} voted, turnout ${a.turnoutPct ?? '?'}% of weight (quorum ${h.quorumPct ?? GOV.quorumPct}%). shares ${Object.entries(a.shares).map(([k, v]) => `${CHOICE_WORD[k] || k} ${v}%`).join(' / ')}. result: ${a.winner === 'none' ? `nothing (${a.why || 'no result'})` : a.winner}.`;
+    const poll = h.result?.poll?.voters ? ` site poll (anyone, 25% of the result, ${h.result.poll.voters} votes): ${Object.entries(h.result.poll.counts || {}).map(([k, v]) => `${CHOICE_WORD[k] || k} ${v}`).join(' / ')}.` : '';
+    return `${h.id}${h.closedEarly ? ' (closed early)' : ''}: budget ${Math.floor(h.budget || 0).toLocaleString('en-US')} pode, ${h.holders ?? '?'} eligible wallets, ${a.voters ?? 0} voted, turnout ${a.turnoutPct ?? '?'}% of weight (quorum ${h.quorumPct ?? GOV.quorumPct}%). shares ${Object.entries(a.shares).map(([k, v]) => `${CHOICE_WORD[k] || k} ${v}%`).join(' / ')}. result: ${a.winner === 'none' ? `nothing (${a.why || 'no result'})` : a.winner}.${poll}`;
   }).join('\n');
 }
 
@@ -157,25 +237,34 @@ export function scorePrediction(pred, actual) {
 
 export async function makeCall(round, now = Date.now(), { ask = askModel, metrics = () => marketMetrics() } = {}) {
   const m = await metrics().catch(() => null);
-  const OPTS = choicesOf(round);
+  const VOTE_OPTS = groupedChoices(choicesOf(round)); // what holders can vote for, as the ballot shows it ("burn" = buyback and/or burn)
+  const OPTS = VOTE_OPTS.filter((k) => k !== 'podepick'); // his own call is a real action
   const bar = OPTS.join('|');
-  const DESC = { lp: 'lp (add the budget as liquidity)', keep: 'keep (nothing moves; the budget rolls into the next round)', beanback: 'beanback (split among wallets that fed pode since the last round)', mainpool: 'mainpool (add to PODE\'s main pool with matching SOL)', drip: 'drip (an airdrop paid out daily)', bounty: 'bounty (a /b/ contest; holders vote entries)' };
+  const vbar = VOTE_OPTS.join('|');
+  const trust = await trustLevel().catch(() => trustFrom([]));
+  const DESC = { lp: 'lp (add the budget as liquidity)', keep: 'keep (nothing moves; the budget rolls into the next round)', beanback: 'beanback (split among wallets that fed pode since the last round)', mainpool: 'mainpool (add to pode\'s main pode/PUMP pool with the matching PUMP)', drip: 'drip (an airdrop paid out daily)', bounty: 'bounty (a /b/ contest; holders vote entries)' };
   const words = OPTS.map((k) => DESC[k] || (k === 'lock' && round.lockVenue === 'lean' ? 'lock (locked for a while)' : k)).join(', ');
   const system = `${VOICE}\n\n${systemBrief()}`;
-  const prompt = `Council round ${round.id} is open. Budget: ${Math.floor(round.budget).toLocaleString('en-US')} PODE. ${round.eligible ?? '?'} wallets can vote.
+  const prompt = `Council round ${round.id} is open. Budget: ${Math.floor(round.budget).toLocaleString('en-US')} pode. ${round.eligible ?? '?'} wallets can vote.
 Token health now: ${metricsLine(m)}.
 
-The wider Solana market (context only; your call is about PODE's long-term health, not price): ${(await (await import('./_eco.js')).ecoLine().catch(() => '')).slice(0, 900) || 'no ecosystem data yet.'}
+The wider Solana market (context only; your call is about pode's long-term health, not price): ${(await (await import('./_eco.js')).ecoLine().catch(() => '')).slice(0, 900) || 'no ecosystem data yet.'}
 
 Your past calls:
 ${await pastCallsText()}
+
+Your track record (worked out by code; correct for your own biases):
+${(await trackRecord()).text}
+
+Your journal this week:
+${(await import('./_diary.js').then((d) => d.journal(7)).catch(() => [])).map((j) => `- ${new Date(j.at).toISOString().slice(0, 10)}: ${String(j.text).slice(0, 220)}`).join('\n') || '(nothing yet)'}
 
 Lessons you've been cleared to use:
 ${await lessonsText()}
 
 How holders voted in past rounds:
 ${await pastVotesText()}
-This round: ${round.holders ?? round.eligible ?? '?'} eligible wallets, quorum ${round.quorumPct ?? GOV.quorumPct}% of snapshot weight. If quorum isn't reached, or there's a tie, nothing happens ("none").
+${VOTE_OPTS.includes('podepick') ? `Holders can also vote "pode's pick": if that wins, your call below is carried out, at ${trust.pct}% of the pot (your trust level ${trust.level}, "${trust.name}", earned from how accurate your predictions and forecasts have been). So make your call one you'd stand behind if it really happens.\n` : ''}This round: ${round.holders ?? round.eligible ?? '?'} eligible wallets, quorum ${round.quorumPct ?? GOV.quorumPct}% of snapshot weight. If quorum isn't reached, or there's a tie, nothing happens ("none").
 
 Two separate things, and keep them separate:
 1. Your own call: what you think is best.
@@ -184,15 +273,17 @@ Two separate things, and keep them separate:
 Make your own call for this round, independent of how holders vote (you can't see the votes). Which option best serves the token's long-term health right now: ${words}? Consider whether an airdrop can even pay at this market cap.
 Also forecast, for the 7 days after this round closes, whether each moves up, down or flat: holders, top10Pct, medianHold.
 
+${VOTE_OPTS.includes('burn') && choicesOf(round).includes('buyburn') ? 'note: on this ballot "burn" means the whole "buyback and/or burn" option (burn what pode holds and/or buy back with SOL and burn).' : ''}
+
 Reply with JSON only:
 {"call":"${bar}","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"},
- "prediction":{"winner":"${bar}|none","shares":{${OPTS.map((k) => `"${k}":0-100`).join(',')}},"turnoutPct":0-100,"reasoning":"under 300 characters about holders' behaviour. it will be public: no prices, no market numbers, no sentiment readings"}}`;
+ "prediction":{"winner":"${vbar}|none","shares":{${VOTE_OPTS.map((k) => `"${k}":0-100`).join(',')}},"turnoutPct":0-100,"reasoning":"under 300 characters about holders' behaviour. it will be public: no prices, no market numbers, no sentiment readings"}}`;
   const out = extractJson(await ask({ system, messages: [{ role: 'user', content: prompt }], maxTokens: 900, model: APP.model }));
   if (!out || !OPTS.includes(out.call)) throw new Error('pode\'s call came back unreadable');
   const forecast = {};
   for (const k of Object.keys(FORECAST)) forecast[k] = DIRS.includes(out.forecast?.[k]) ? out.forecast[k] : 'flat';
   const salt = crypto.randomBytes(16).toString('hex');
-  const prediction = cleanPrediction(out.prediction, OPTS);
+  const prediction = cleanPrediction(out.prediction, VOTE_OPTS);
   const sealed = JSON.stringify({ round: round.id, call: out.call, confidence: Math.max(0, Math.min(100, Math.round(Number(out.confidence) || 0))), reasoning: clip(out.reasoning, 600), forecast, prediction, salt });
   const hash = sha(sealed);
   const rec = { round: round.id, n: round.n, madeAt: now, hash, sealed, metricsAt: m ? { holders: m.holders, top10Pct: m.top10Pct, medianHold: m.hold?.medianDays ?? null, at: m.at } : null, revealed: false };
@@ -261,7 +352,8 @@ export async function reflect(rec, { ask = askModel } = {}) {
   const f = rec.score?.forecast;
   const prompt = `Round ${rec.round}. You called ${rec.call} (${rec.confidence}% sure) because: "${rec.reasoning}".
 Holders chose: ${rec.result || 'nothing (' + (rec.why || 'no result') + ')'}.
-${rec.prediction ? `You predicted holders would pick ${rec.prediction.winner} (shares airdrop ${rec.prediction.shares.airdrop} / burn ${rec.prediction.shares.burn} / lock ${rec.prediction.shares.lock}, turnout ${rec.prediction.turnoutPct}%) because "${rec.prediction.reasoning}". Actual: ${rec.actual?.winner} (airdrop ${rec.actual?.shares?.airdrop} / burn ${rec.actual?.shares?.burn} / lock ${rec.actual?.shares?.lock}, turnout ${rec.actual?.turnoutPct}%).` : ''}
+${rec.prediction ? `You predicted holders would pick ${rec.prediction.winner} (${Object.entries(rec.prediction.shares || {}).map(([k, v]) => `${k} ${v}`).join(' / ')}, turnout ${rec.prediction.turnoutPct}%) because "${rec.prediction.reasoning}". Actual: ${rec.actual?.winner} (${Object.entries(rec.actual?.shares || {}).map(([k, v]) => `${k} ${v}`).join(' / ')}, turnout ${rec.actual?.turnoutPct ?? 'n/a'}%).` : ''}
+Your track record so far: ${(await trackRecord()).text}
 Your 7-day forecasts vs what happened: ${Object.entries(f?.items || {}).map(([k, v]) => `${FORECAST[k]} said ${v.said}, actual ${v.actual ?? 'unknown'}`).join('; ')}.
 Numbers then: ${JSON.stringify(rec.metricsAt)}; numbers now: ${JSON.stringify(rec.metricsAfter)}.
 Lessons you already have:
@@ -272,7 +364,9 @@ Reply with JSON only: {"lesson":"..."} or {"lesson":null}`;
   const out = extractJson(await ask({ system: VOICE, messages: [{ role: 'user', content: prompt }], maxTokens: 400, model: APP.model }));
   const text = clip(out?.lesson, 240);
   if (!text) return null;
-  return queueItem({ kind: 'lesson', round: rec.round, text });
+  const id = await queueItem({ kind: 'lesson', round: rec.round, text });
+  await addSelfNote({ id, text, round: rec.round }); // used from his next decision on; the keeper can approve or drop it
+  return id;
 }
 
 export async function proposeIdeas(now = Date.now(), { ask = askModel, metrics = () => marketMetrics() } = {}) {
@@ -317,6 +411,7 @@ export async function review(id, action, note = '') {
   if (!item) return { ok: false, reason: 'nothing waiting with that id' };
   if (!['approve', 'reject'].includes(action)) return { ok: false, reason: 'approve or reject' };
   await redis(['HDEL', K.queue, item.id]);
+  if (item.kind === 'lesson') await dropSelfNote(item.id, item.role || null);
   const done = { ...item, reviewedAt: Date.now(), note: clip(note, 300) || null };
   if (action === 'approve') {
     // practice-desk lessons (trader / market maker / developer) only feed that role
@@ -356,10 +451,26 @@ export async function runApprentice(now = Date.now(), deps = {}, { light = false
       try { out.call = (await makeCall(round, now, deps)).hash; } catch (e) { out.callError = e.message; }
     }
     // reveal any call whose round has closed
-    for (const r of [round, ...(await history(5))].filter((x) => x?.status === 'closed')) {
+    const past = await history(5);
+    for (const r of [round, ...past].filter((x) => x?.status === 'closed')) {
       const rec = parse(await redis(['GET', K.call(r.id)]));
       if (rec && !rec.revealed) { await revealCall(r); out.revealed = r.id; }
     }
+    // a round that was cancelled (a test restart) never closes: once it's neither open nor in the history, its call is revealed
+    const known = new Set([round?.id, ...past.map((h) => h.id)].filter(Boolean));
+    for (const id of ((await redis(['LRANGE', K.calls, 0, 9])) || [])) {
+      if (known.has(id)) continue;
+      const rec = parse(await redis(['GET', K.call(id)]));
+      if (rec && !rec.revealed) {
+        await revealCall({ id, n: Number(String(id).slice(1)) || null, status: 'cancelled', closedAt: now, choices: rec.choices || CHOICES, result: { winner: null, why: 'cancelled: restarted for testing' } });
+        out.revealed = id;
+      }
+    }
+    // his council duties: announce, explain, propose the next ballot, pick a contest theme (one per run)
+    try {
+      const d = await (await import('./_duties.js')).runDuties(deps);
+      if (Object.keys(d).length) out.duty = d;
+    } catch (e) { out.dutyError = e.message; }
     if (light) return out;
     // score forecasts that are due, then reflect
     const ids = (await redis(['LRANGE', K.calls, 0, 9])) || [];
@@ -391,7 +502,7 @@ function publicCall(rec, sealMemo, revealMemo) {
   if (!rec) return null;
   const base = { round: rec.round, hash: rec.hash, madeAt: rec.madeAt, memos: { sealed: sealMemo || null, revealed: revealMemo || null } };
   if (!rec.revealed) return { ...base, sealed: true };
-  return { ...base, sealed: false, sealedText: rec.sealed, call: rec.call, confidence: rec.confidence, reasoning: rec.reasoning, forecast: rec.forecast, prediction: rec.prediction || null, actual: rec.actual || null, result: rec.result, why: rec.why, score: rec.score };
+  return { ...base, sealed: false, sealedText: rec.sealed, call: rec.call, confidence: rec.confidence, reasoning: lc(rec.reasoning), forecast: rec.forecast, prediction: rec.prediction ? { ...rec.prediction, reasoning: lc(rec.prediction.reasoning) } : null, actual: rec.actual || null, result: rec.result, why: rec.why, score: rec.score };
 }
 
 export async function apprenticePublic({ admin = false } = {}) {
@@ -416,8 +527,9 @@ export async function apprenticePublic({ admin = false } = {}) {
       predictionsRight: pd.filter((r) => r.score.prediction.winnerRight).length,
       predictions: pd.length,
     },
-    lessons: ((await redis(['LRANGE', K.lessons, 0, 14])) || []).map(parse).filter(Boolean).map((l) => ({ text: l.text, round: l.round || null })),
-    ideas: ((await redis(['LRANGE', K.ideas, 0, 9])) || []).map(parse).filter(Boolean).map(({ id, kind, ...i }) => i),
+    trust: trustFrom(revealed),
+    lessons: ((await redis(['LRANGE', K.lessons, 0, 14])) || []).map(parse).filter(Boolean).map((l) => ({ text: lc(l.text), round: l.round || null, at: l.at || null, reviewedAt: l.reviewedAt || null })),
+    ideas: ((await redis(['LRANGE', K.ideas, 0, 9])) || []).map(parse).filter(Boolean).map(({ id, kind, ...i }) => Object.fromEntries(Object.entries(i).map(([k, v]) => [k, lc(v)]))),
   };
   if (admin) out.queue = Object.values(await queueAll()).filter(Boolean).sort((a, b) => a.at - b.at);
   return out;

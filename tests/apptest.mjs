@@ -11,7 +11,7 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -109,6 +109,21 @@ r = await AP.runApprentice(now0 + 8 * DAY + 3600e3, { ask, metrics: async () => 
 const sc = JSON.parse(store.get('pode:app:call:r1')).score.forecast;
 assert(sc.right === 3 && sc.of === 3, `forecasts scored (holders up, top-10 flat within 0.5pt, hold up): ${sc.right}/${sc.of}`);
 assert(r.lesson && (await AP.apprenticePublic()).lessons.length === 0, 'the lesson waits for approval');
+{
+  const notes = (store.get('pode:app:selfnotes') || []).map((x) => JSON.parse(x));
+  assert(notes.length === 1 && notes[0].id === r.lesson, 'his own lesson is used right away as a note to self (the keeper still reviews it)');
+  const tr = await AP.trackRecord();
+  assert(tr.calls === 1 && tr.predictions === 1 && tr.winnersRight === 1 && tr.shareMiss === 6.7 && /underestimate turnout by 3.3/.test(tr.text), 'his track record is worked out by code, including his turnout bias');
+}
+{
+  const good = { score: { prediction: { winnerRight: true, shareMiss: 4, turnoutMiss: 2 }, forecast: { right: 3, of: 3 } } };
+  const bad = { score: { prediction: { winnerRight: false, shareMiss: 30, turnoutMiss: 20 }, forecast: { right: 0, of: 3 } } };
+  assert(AP.trustFrom([]).level === 0 && AP.trustFrom([]).pct === 10, 'no record: level 0, 10% of the pot');
+  assert(AP.trustFrom([good, good]).level === 0, 'two great rounds aren\'t enough yet');
+  assert(AP.trustFrom(Array(3).fill(good)).level === 1 && AP.trustFrom(Array(5).fill(good)).level === 2 && AP.trustFrom(Array(8).fill(good)).pct === 100, 'levels rise with enough accurate rounds');
+  assert(AP.trustFrom([...Array(4).fill(bad), ...Array(4).fill(good)]).level === 1, 'a bad streak pulls him back down');
+  assert(AP.trustFrom(Array(8).fill(bad)).level === 0, 'all wrong: back to the start');
+}
 assert(AP.direction('holders', 131, 132) === 'flat' && AP.direction('top10Pct', 26, 27) === 'up' && AP.direction('medianHold', 10, 9) === 'down', 'noise counts as flat');
 
 // 4. ideas: capped at 3, cleaned, queued privately
@@ -120,12 +135,15 @@ assert(ideas.find((i) => i.title === 'x').area === 'sustainability', 'unknown id
 assert(!(await AP.apprenticePublic()).queue, 'the review queue is admin-only');
 assert(calls.some((c) => c.p.includes('apprentice developer')) && calls.find((c) => c.p.includes('apprentice developer')).p.length > 0, 'ideas prompt built');
 const ideasSys = calls.find((c) => c.p.includes('apprentice developer'));
+{ const lastIdeas = calls.filter((c) => c.p.includes('apprentice developer')).at(-1).p;
+assert(/you predicted holders would pick lock/.test(lastIdeas) && /winner right, shares off by 6.7 pts/.test(lastIdeas), 'his past calls show his vote prediction and how far off it was'); }
 r = await AP.runApprentice(now0 + 10 * DAY, { ask, metrics: async () => M7 });
 assert(!r.ideas, 'ideas only about weekly');
 
 // 5. review
 const lesson = all.queue.find((q) => q.kind === 'lesson');
 assert((await AP.review(lesson.id, 'approve')).ok && (await AP.apprenticePublic()).lessons.length === 1, 'approved lesson goes live');
+assert(!(store.get('pode:app:selfnotes') || []).length, 'once the keeper approves it, the note moves to the trusted lessons (no duplicate)');
 const tier = ideas.find((i) => i.title.includes('$10k'));
 await AP.review(tier.id, 'approve');
 const other = ideas.find((i) => i.title === 'show quorum progress');
@@ -156,9 +174,62 @@ const res = () => { const o = { code: 0, body: null, headers: {} }; return Objec
 const admin = Sess.makeSession({ w: 'ADMINwa11et1111111111111111111111111111111' });
 const rando = Sess.makeSession({ w: W.a.toBase58() });
 let rs = res();
-await govApi({ method: 'POST', headers: { 'x-pode-session': rando }, body: { step: 'review', id: ideas[2].id, action: 'approve' }, query: {} }, rs);
+await govApi({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': rando }, body: { step: 'review', id: ideas[2].id, action: 'approve' }, query: {} }, rs);
 assert(rs.code === 403, 'non-admin can\'t review');
 rs = res();
-await govApi({ method: 'POST', headers: { 'x-pode-session': admin }, body: { step: 'review', id: ideas[2].id, action: 'reject', note: 'too vague' }, query: {} }, rs);
+await govApi({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': admin }, body: { step: 'review', id: ideas[2].id, action: 'reject', note: 'too vague' }, query: {} }, rs);
 assert(rs.code === 200 && rs.body.ok, 'admin can review through the API');
 assert(AP.isAdmin('ADMINwa11et1111111111111111111111111111111') && !AP.isAdmin(W.a.toBase58()) && !AP.isAdmin(''), 'admin = wallets in PODE_ADMIN_WALLETS only');
+
+// a cancelled round (test restart) never closes: its sealed call is revealed once it's neither open nor in the history
+{
+  const sealedOnly = { ...JSON.parse(store.get('pode:app:call:r1')) };
+  for (const k of ['revealed', 'revealedAt', 'closedAt', 'call', 'confidence', 'reasoning', 'forecast', 'result', 'why', 'prediction', 'actual', 'score', 'metricsAfter']) delete sealedOnly[k];
+  store.set('pode:app:call:r7', JSON.stringify({ ...sealedOnly, round: 'r7' }));
+  run(['RPUSH', 'pode:app:calls', 'r7']);
+  store.set('pode:gov:current', JSON.stringify({ ...round, id: 'r8', n: 8, status: 'voting', endsAt: Date.now() + DAY }));
+  const rv = await AP.runApprentice(Date.now(), {}, { light: true });
+  const r7 = JSON.parse(store.get('pode:app:call:r7'));
+  assert(rv.revealed === 'r7' && r7.revealed && r7.result === null && /cancelled/.test(r7.why) && r7.score.matched === null, 'a cancelled round\'s call is revealed, with no result to score against');
+  assert(sha(r7.sealed) === r7.hash, 'the reveal still matches the sealed fingerprint');
+}
+
+// pode's council duties: announce, explain, propose the ballot, pick a contest theme. code checks all of it
+{
+  const D = await import(root + '/api/_duties.js');
+  const G = await import(root + '/api/_gov.js');
+  const all = G.ballot();
+  assert(D.cleanBallot(['burn', 'lock', 'airdrop', 'rug'], all).join() === ['airdrop', 'burn', 'lock', 'keep', 'podepick'].filter((c) => all.includes(c)).join(), 'his ballot: unknown options dropped, keep and pode\'s pick always added, keeper\'s order');
+  assert(D.cleanBallot(['burn'], all) === null, 'too short a ballot is ignored');
+  assert(D.safeText('buy now, price going up', 200) === null && D.safeText('see www.x.com', 200) === null && D.safeText('round 9 is open. the council button is top left.', 200), 'public text goes through the diary filter, no links');
+  let said = [];
+  const ask = async ({ messages }) => {
+    const p = messages[0].content; said.push(p);
+    if (p.includes('new council round just opened')) return '{"text":"round r20 is open. options are on the ballot. press council, then pick this, then scan."}';
+    if (p.includes('Pick its theme')) return '{"theme":"pode\'s room at night"}';
+    if (p.includes('just closed')) return '{"text":"r20 closed. holders chose burn. i guessed lock. noted."}';
+    if (p.includes('Choose the options')) return '{"choices":["burn","lock","buyburn"],"why":"holders keep coming back to these"}';
+    return '{}';
+  };
+  store.set('pode:gov:current', JSON.stringify({ id: 'r20', n: 20, status: 'voting', endsAt: Date.now() + DAY, budget: 1000, choices: G.ballot() }));
+  const a1 = await D.runDuties({ ask });
+  assert(/round r20 is open/.test(a1.announced) && /trust level/.test(said.at(-1)), 'a new round: he announces it (and knows his trust level)');
+  assert(!(await D.announceOpen(JSON.parse(store.get('pode:gov:current')), { ask })), 'only once per round');
+  const a2 = await D.runDuties({ ask });
+  assert(a2.theme === 'pode\'s room at night' && (await D.themeFor('r20')) === a2.theme, 'bounty on the ballot: he picks the contest theme');
+  assert(Object.keys(await D.runDuties({ ask })).length === 0, 'nothing more to do while voting');
+  store.set('pode:gov:current', JSON.stringify({ id: 'r20', n: 20, status: 'closed', endsAt: Date.now() - 1, choices: G.ballot(), result: { winner: 'burn', voters: 3, totals: { burn: 500, lock: 200 }, outcome: { dryrun: true } } }));
+  const c1 = await D.runDuties({ ask });
+  assert(/holders chose burn/.test(c1.explained), 'a closed round: he explains the result');
+  const b1 = await D.runDuties({ ask });
+  assert(b1.ballot && b1.ballot.choices.includes('keep') && b1.ballot.choices.includes('podepick') && b1.ballot.choices.length === 5, 'then he proposes the next ballot (cleaned by code)');
+  const early = await D.ballotForOpen(Date.now());
+  assert(early.by === 'keeper', 'for the first day the keeper\'s list still applies (time to veto)');
+  const late = await D.ballotForOpen(Date.now() + 25 * 3600e3);
+  assert(late.by === 'pode' && late.choices.length === 5, 'after a day, the next round opens with his ballot');
+  assert((await D.ballotForOpen(Date.now() + 26 * 3600e3)).by === 'keeper', 'his ballot is used once');
+  await D.proposeBallot({ id: 'r21' }, { ask });
+  assert((await D.vetoBallot()).ok && (await D.ballotForOpen(Date.now() + 30 * 3600e3)).by === 'keeper', 'a keeper veto keeps the keeper\'s list');
+  const pub = await D.dutiesPublic(JSON.parse(store.get('pode:gov:current')));
+  assert(pub.notes.r20.open && pub.notes.r20.close && pub.next.vetoed, 'the room shows his notes and the proposed ballot');
+}

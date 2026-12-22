@@ -22,7 +22,6 @@ const EXPRESSIONS = {
   surprised: { lidU: [1, 1], lidL: [1, 1], mouth: 0.45, scratch: 0, aura: 1.4, hover: 0 },
   powered_up: { lidU: [1, 1], lidL: [1, 1], mouth: 0, scratch: 0, aura: 2.8, hover: 1 },
 };
-export const EXPRESSION_NAMES = Object.keys(EXPRESSIONS);
 
 const UP = new THREE.Vector3(0, 1, 0);
 

@@ -1,4 +1,4 @@
-// Pode's daily diary (PUBLIC). Once a day, at the end of the day, pode writes what he learned, any ideas
+// pode's daily diary (PUBLIC). Once a day, at the end of the day, pode writes what he learned, any ideas
 // that were approved, and his general thoughts. It's shown on the room's "pode on solana" card with its date.
 //
 // Public, so it only uses things that are already public or harmless:

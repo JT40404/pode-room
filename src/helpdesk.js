@@ -1,4 +1,4 @@
-// Pode's help desk: launching a coin, one mundane question at a time.
+// pode's help desk: launching a coin, one mundane question at a time.
 // He sits at the laptop the whole time, deeply unimpressed. The answers are
 // checked here and again on the server; the attitude is purely cosmetic.
 import { getConfig, runLaunch, runAltSetup, short } from './launch.js';
@@ -19,9 +19,9 @@ const el = (tag, attrs = {}, ...kids) => {
 
 const L = {
   menu: ['ticket opened. what do you need. pick one. pode has other tickets. pode does not have other tickets.', 'state your business. launch a coin, launch a fair one, or have pode inspect something.'],
-  pumpPick: ['pump.fun. instant. paired to PODE. fine. let\'s fill out the form.'],
-  fairPick: ['a fair launch. on lean. everyone pays one price, refunds if it falls short, and the raise is in PODE. paperwork time.', 'fair launch. people chip in PODE, everyone gets the same price, and if it misses the minimum they get it back. pode respects that. form time.'],
-  fairTerms: ['the terms. how many tokens, how much PODE you want to raise, how long. defaults are filled in. pode would not change them but pode is not you.'],
+  pumpPick: ['pump.fun. instant. paired to pode. fine. let\'s fill out the form.'],
+  fairPick: ['a fair launch. on lean. everyone pays one price, refunds if it falls short, and the raise is in pode. paperwork time.', 'fair launch. people chip in pode, everyone gets the same price, and if it misses the minimum they get it back. pode respects that. form time.'],
+  fairTerms: ['the terms. how many tokens, how much pode you want to raise, how long. defaults are filled in. pode would not change them but pode is not you.'],
   fairBad: ['that doesn\'t fit the rules. read the red text. pode will wait.'],
   fairPlanning: ['submitting to lean for review. lean checks everything twice. pode checks it once and sighs.'],
   fairPlan: ['lean drew up the plan. read it. the fee is 5% of whatever gets raised. then you sign on lean\'s own site, with your own wallet. pode never touches it.'],
@@ -31,13 +31,13 @@ const L = {
   inspectOk: ['inspection complete. nothing alarming in the controls. that\'s what it CAN do. whether you should touch it is your ticket, not mine.'],
   inspectCaution: ['inspection complete. a few things to read before you do anything. pode highlighted them. pode highlights nothing for fun.'],
   inspectAlert: ['inspection complete. there are red flags. pode put them in red. pode does not use red lightly.'],
-  inspectPode: ['that\'s PODE. pode\'s own token. pode inspected himself. clean. obviously.'],
+  inspectPode: ['that\'s pode. pode\'s own token. pode inspected himself. clean. obviously.'],
   inspectBad: ['that\'s not a token or a fair launch pode can read. wallets and pools are someone else\'s department.'],
   laptop: [
     'you touched the laptop. pode saw that. fine. you want to launch a coin. pode is opening a ticket.',
     'hands off the keyboard. that is a production machine. sit down, pode will drive.',
     'ah. a walk-in. pode loves walk-ins. pode will get the launch paperwork.',
-    'did you just click pode\'s laptop. bold. okay. coin launch, paired to $PODE. pode is logging in.',
+    'did you just click pode\'s laptop. bold. okay. coin launch, paired to $pode. pode is logging in.',
   ],
   open: [
     'aight. have a seat. pode is opening a ticket. this will take as long as it takes.',
@@ -57,7 +57,7 @@ const L = {
     'ticker, please. and before you ask, no, the dollar sign is not part of it.',
   ],
   tickerBad: ['that\'s not a ticker. that\'s a cry for help. letters and numbers, 2 to 10.', 'ticker failed validation. pode is shocked. pode is not shocked.'],
-  tickerPode: ['nice try. there\'s only one $PODE and he\'s sitting right here. pick another one.'],
+  tickerPode: ['nice try. there\'s only one $pode and he\'s sitting right here. pick another one.'],
   tickerAck: ['${symbol}. pode has entered it. pode has felt nothing.', '${symbol}. okay. pode will remember it until the end of this ticket.'],
   desc: [
     'description. one or two sentences. or type "skip" and leave it blank like everybody else.',
@@ -88,10 +88,10 @@ const L = {
   linksAck: ['links saved. pode has not clicked them. pode will never click them.', 'okay. links. great. moving on.'],
   linksBad: ['those have to be full links that start with https. pode is not guessing. pode never guesses.'],
   buy: [
-    'first buy, in PODE. type a number. or 0. pode will not tell you what number. pode is IT, not your financial advisor.',
-    'do you want a first buy, in PODE. a number, or 0. pode does not have feelings about this. officially.',
+    'first buy, in pode. type a number. or 0. pode will not tell you what number. pode is IT, not your financial advisor.',
+    'do you want a first buy, in pode. a number, or 0. pode does not have feelings about this. officially.',
   ],
-  buyAck: ['{buy} PODE. entered. pode didn\'t blink. pode can\'t blink, it\'s the lids.', 'got it. {buy} PODE. pode has no comment, per policy.'],
+  buyAck: ['{buy} pode. entered. pode didn\'t blink. pode can\'t blink, it\'s the lids.', 'got it. {buy} pode. pode has no comment, per policy.'],
   buyZero: ['zero. fine. clean. no first buy.', 'no first buy. pode finds that very easy to type.'],
   buyOff: ['first buy is out of order right now. pode is waiting on a setup. you can buy on pump.fun right after. pode didn\'t build it, pode just works here.'],
   buyBad: ['that\'s not a number pode can work with. try again. digits.'],
@@ -108,7 +108,7 @@ const L = {
   send: ['sending. please hold.', 'sent to solana. pode has a hold song. you don\'t want to hear it.'],
   confirm: ['waiting on confirmation. pode is pressing refresh. professionally.'],
   buyRun: ['coin\'s up. now sending your first buy. hold, again.'],
-  done: ['ticket closed. ${symbol} is live, paired to PODE. pode is going to log this and pretend it was easy.', 'resolved. ${symbol} exists now. pode will mark this "user satisfied" without asking you.'],
+  done: ['ticket closed. ${symbol} is live, paired to pode. pode is going to log this and pretend it was easy.', 'resolved. ${symbol} exists now. pode will mark this "user satisfied" without asking you.'],
   buyFailed: ['heads up. the coin is live but your first buy didn\'t go through. the price moved or something. you can buy on pump.fun. pode is closing the ticket anyway.'],
   cancelled: ['you cancelled in the wallet. nothing was sent. ticket stays open. pode is not mad. pode is just noting it.'],
   failed: ['it failed. {msg} pode is escalating this to nobody.', 'error. {msg} pode would like to say this has never happened before.'],
@@ -228,8 +228,8 @@ export class HelpDesk {
       const opt = (label, note, fn, off) => el('button', { type: 'button', className: `hd-fee${off ? ' off' : ''}`, on: { click: fn } }, el('b', { textContent: label }), el('small', { textContent: note }));
       const pumpOn = !!this.cfg?.enabled;
       b.append(el('div', { className: 'hd-fees hd-menu' },
-        opt('launch on pump.fun', pumpOn ? 'instant. paired to PODE. you pick where creator fees go.' : 'switched off right now', () => (pumpOn ? this.pickMode('pump') : this.say(L.off)), !pumpOn),
-        opt('fair launch on lean', 'raise PODE. one price for everyone. refunds if it falls short.', () => this.pickMode('fair')),
+        opt('launch on pump.fun', pumpOn ? 'instant. paired to pode. you pick where creator fees go.' : 'switched off right now', () => (pumpOn ? this.pickMode('pump') : this.say(L.off)), !pumpOn),
+        opt('fair launch on lean', 'raise pode. one price for everyone. refunds if it falls short.', () => this.pickMode('fair')),
         opt('inspect a token', 'paste a mint or a fair launch. pode reads what it can do.', () => this.pickMode('inspect'))));
     } else if (name === 'inspect') {
       this.head && (this.head.textContent = `ticket #${this.ticket} · inspection`);
@@ -251,8 +251,8 @@ export class HelpDesk {
       this.errEl = el('p', { className: 'hd-err' });
       b.append(
         lab('total supply (tokens)', num('supply', { min: 1000000, step: 1 })),
-        lab('minimum raise (PODE)', num('minPode', { min: 10000, step: 1 }), 'below this, everyone gets refunded'),
-        lab('maximum raise (PODE)', num('maxPode', { min: 10000, max: 17500000, step: 1 }), 'deposits stop here. lean allows up to 17.5M PODE'),
+        lab('minimum raise (pode)', num('minPode', { min: 10000, step: 1 }), 'below this, everyone gets refunded'),
+        lab('maximum raise (pode)', num('maxPode', { min: 10000, max: 17500000, step: 1 }), 'deposits stop here. lean allows up to 17.5M pode'),
         lab('sale length (days)', num('days', { min: 1, max: 30, step: 1 })),
         lab('per-wallet cap (%)', num('capPct', { min: 0, max: 100, step: 0.5 }), '0 = no cap. 2% keeps one wallet from taking it all'),
         el('label', { className: 'hd-radio' }, now, 'opens as soon as it\'s announced'),
@@ -265,8 +265,8 @@ export class HelpDesk {
       const dl = el('dl', { className: 'hd-review' });
       const row = (k, val) => dl.append(el('dt', { textContent: k }), el('dd', { textContent: val || '—' }));
       row('coin', `${this.v.name} ($${this.v.symbol})`);
-      row('raise', `${Number(this.fv.minPode).toLocaleString('en-US')} – ${Number(this.fv.maxPode).toLocaleString('en-US')} PODE over ${this.fv.days} day(s)`);
-      row('lean\'s fee', `${p.fee.pct}% of the raise: ${p.fee.atMinPode?.toLocaleString('en-US') ?? '?'} PODE at the minimum, ${p.fee.atMaxPode?.toLocaleString('en-US') ?? '?'} at the maximum`);
+      row('raise', `${Number(this.fv.minPode).toLocaleString('en-US')} – ${Number(this.fv.maxPode).toLocaleString('en-US')} pode over ${this.fv.days} day(s)`);
+      row('lean\'s fee', `${p.fee.pct}% of the raise: ${p.fee.atMinPode?.toLocaleString('en-US') ?? '?'} pode at the minimum, ${p.fee.atMaxPode?.toLocaleString('en-US') ?? '?'} at the maximum`);
       if (p.tokensToBuyers) row('tokens', `${Number(p.tokensToBuyers).toLocaleString('en-US', { maximumFractionDigits: 0 })} to buyers, ${Number(p.tokensToPool).toLocaleString('en-US', { maximumFractionDigits: 0 })} to the pool`);
       row('wallet cap', p.walletCap != null && Number(p.walletCap) > 0 ? `${p.walletCap}%` : 'none');
       row('pool fee rights', p.lpTo === 'pode' ? 'pode\'s wallet' : 'you');
@@ -318,7 +318,8 @@ export class HelpDesk {
           on: { click: () => (off ? this.say(L.splitOff) : this.setFees(k)) },
         }, el('b', { textContent: f.label }), el('small', { textContent: off ? 'needs a one-time setup' : f.note })));
       }
-      b.append(row, el('p', { className: 'hd-small', textContent: `pode's wallet: ${short(this.cfg.podeWallet || 'podeKHyg73wqVryPmuKAQ8Z6oxDRrY6miXciT8rvJTi')}. fees are paid in PODE.` }));
+      b.append(row);
+      if (this.cfg.podeWallet) b.append(el('p', { className: 'hd-small', textContent: `pode's wallet: ${short(this.cfg.podeWallet)}. fees are paid in pode.` }));
     } else if (name === 'links') {
       this.say(L.links);
       const tw = field({ placeholder: 'https://x.com/…', value: this.v.twitter, inputMode: 'url' });
@@ -337,8 +338,8 @@ export class HelpDesk {
       const dl = el('dl', { className: 'hd-review' });
       const row = (k, val) => dl.append(el('dt', { textContent: k }), el('dd', { textContent: val || '—' }));
       row('name', v.name); row('ticker', `$${v.symbol}`); row('description', v.description); row('picture', this.file?.name);
-      row('paired to', '$PODE'); row('creator fees', FEES[v.feeMode].label); row('links', [v.twitter, v.telegram, v.website].filter(Boolean).join(' ') || 'none');
-      row('first buy', v.buyPode ? `${v.buyPode} PODE` : 'none');
+      row('paired to', '$pode'); row('creator fees', FEES[v.feeMode].label); row('links', [v.twitter, v.telegram, v.website].filter(Boolean).join(' ') || 'none');
+      row('first buy', v.buyPode ? `${v.buyPode} pode` : 'none');
       const ack = el('input', { type: 'checkbox' });
       const submit = nextBtn(() => (ack.checked ? this.submit() : this.say(L.ackFirst)), 'submit ticket');
       b.append(dl,
@@ -350,7 +351,7 @@ export class HelpDesk {
   pickMode(m) {
     this.mode = m;
     if (m === 'inspect') return this.go('inspect');
-    this.head && (this.head.textContent = `ticket #${this.ticket} · ${m === 'fair' ? 'fair launch on lean, raising PODE' : 'launch a coin paired to $PODE'}`);
+    this.head && (this.head.textContent = `ticket #${this.ticket} · ${m === 'fair' ? 'fair launch on lean, raising pode' : 'launch a coin paired to $pode'}`);
     if (m === 'fair') this.fv = { supply: 1000000000, minPode: 1000000, maxPode: 5000000, days: 3, capPct: 2, opensNow: true, lpTo: 'pode' };
     this.say(m === 'fair' ? L.fairPick : L.pumpPick);
     setTimeout(() => this.go('name'), 2600);
@@ -468,7 +469,7 @@ export class HelpDesk {
     const n = Number(String(t || '0').replace(/[, ]/g, ''));
     if (!Number.isFinite(n) || n < 0) return this.say(L.buyBad);
     const max = this.cfg.maxBuyPode || 50_000_000;
-    if (n > max) return this.say(`max first buy here is ${max.toLocaleString()} PODE. pode didn't pick that number. pode just enforces it.`);
+    if (n > max) return this.say(`max first buy here is ${max.toLocaleString()} pode. pode didn't pick that number. pode just enforces it.`);
     this.v.buyPode = n;
     this.log(`> first buy: ${n || 'none'}`);
     this.say(n ? L.buyAck : L.buyZero, { buy: n.toLocaleString() });
@@ -499,7 +500,7 @@ export class HelpDesk {
           el('a', { href: done.url, target: '_blank', rel: 'noopener', textContent: `$${done.symbol} is live on pump.fun →` }), ' · ',
           el('a', { href: `https://solscan.io/tx/${encodeURIComponent(done.signature)}`, target: '_blank', rel: 'noopener', textContent: 'transaction' })),
         el('button', { type: 'button', className: 'hd-btn', textContent: 'close ticket', on: { click: () => this.close(true) } }));
-      this.toast(`$${done.symbol} launched, paired to PODE`);
+      this.toast(`$${done.symbol} launched, paired to pode`);
       this.onLaunched(done);
     } catch (e) {
       this.busy = false;

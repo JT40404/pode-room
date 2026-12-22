@@ -13,20 +13,21 @@ const left = (ms) => {
   return h >= 24 ? `${pl(Math.floor(h / 24), 'day')} ${pl(h % 24, 'hour')} left` : h >= 1 ? `${pl(h, 'hour')} left` : `${pl(Math.max(1, Math.floor(ms / 60e3)), 'minute')} left`;
 };
 
-/** "is connecting my wallet safe?": what each action needs, and what a drainer looks like */
+/** "do i ever connect my wallet?": no. what each action needs, and what a drainer looks like */
 function walletSection(min) {
-  return { id: 'wallet', open: true, q: 'is connecting my wallet safe? what does it do?', a: [
-    'connecting means your wallet signs a short text message. that proves the wallet is yours. it is not a transaction: it costs nothing, approves nothing, and can\'t move your tokens.',
+  return { id: 'wallet', open: true, q: 'do i need to connect my wallet? is it safe?', a: [
+    'no. nothing on podechan ever asks you to connect a wallet. there is no connect button for visitors anywhere.',
     'what each thing needs:',
     [
-      'chatting with pode: nothing. connecting just lets him remember you across devices.',
-      'checking or claiming an airdrop: just paste your address. no connecting, no signing.',
-      `voting: connect your wallet, then sign each vote. both are free text signatures; that's how anyone can check the vote really came from a ${min}+ PODE wallet.`,
-      'feeding pode a bean or launching a coin: these are real transactions that you start yourself. your wallet shows exactly what it sends before you approve.',
+      'chatting with pode, reading or posting on /b/: nothing. pode remembers you by this browser, and /b/ posts are anonymous.',
+      'checking or claiming an airdrop: just paste your address.',
+      `voting: from your own wallet app. scan the QR in the council window and approve a tiny send (0.000001 SOL) with your vote in the memo. your wallet signing that send is how anyone can check the vote came from a ${min}+ pode wallet.`,
+      'feeding pode a bean: also a QR. your wallet app sends the pode or SOL you picked to pode\'s wallet.',
+      'the coin launch help on pode\'s laptop is the one exception: it asks your wallet to sign the launch transaction. only use it if you mean to launch a coin.',
     ],
-    'to disconnect, press "disconnect" in the bar under the chat (or click your address in the pode on solana box). you can also remove podechan.com from your wallet\'s connected sites at any time.',
-    'what you\'ll see when you connect: a "sign message" request that starts with "pode\'s room wants to know it\'s you." a vote looks like "pode council round 3 (r3): I vote burn."',
-    { note: 'red flags. reject anything that: asks for your secret phrase or private key (nobody here will ever ask), shows a transaction when you only meant to sign in or vote, or asks you to "approve" spending or change ownership of your tokens. and check the address bar says podechan.com.' },
+    'the site never hands your wallet a transaction for votes or beans. the QR only says "send this amount to this address, with this note". your wallet builds the send itself, so what it shows you is everything that happens.',
+    'what you\'ll see when you vote: "send 0.000001 SOL" to pode\'s wallet (or to yourself), with a memo like "pode vote r3 burn 2000000". nothing else.',
+    { note: 'red flags. reject anything that: asks for your secret phrase or private key (nobody here will ever ask), asks you to connect your wallet to vote, shows a different token, amount or address than you picked, or asks you to "approve" spending or change ownership of your tokens. pode\'s only wallet starts with pode35ee and ends with 8reDt.' },
   ] };
 }
 
@@ -38,19 +39,23 @@ function sections(g, launch, chain) {
   const live = c.spendMode === 'live';
   const r = g?.round;
   const mk = g?.market || {};
-  const bands = (c.sizeBands || []).map((b) => `${n(b.min / 1e6, 1)}M+ PODE = ${b.mult}x`).join(', ') || '1M+ = 1x, 5M+ = 1.5x, 20M+ = 2x';
+  const bands = (c.sizeBands || []).map((b) => `${n(b.min / 1e6, 1)}M+ pode = ${b.mult}x`).join(', ') || '1M+ = 1x, 5M+ = 1.5x, 20M+ = 2x';
   const tiers = (c.payTiers || []).map((t) => `market cap ${big(t.mcap)}+ → $${n(t.usd)}`);
   const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '');
   const out = [];
+  const WORD = { airdrop: 'airdrop', burn: 'burn', lock: 'lock', lp: 'liquidity', keep: 'keep', beanback: 'bean back', mainpool: 'deepen the pool', drip: 'drip', bounty: 'bounty', buyburn: 'buyback & burn', buykeep: 'buyback & keep', podepick: "pode's pick" };
+  const ballot = (r?.choices || c.ballot || ['airdrop', 'burn', 'lock']).map((k) => WORD[k] || k);
+  const ballotWords = ballot.length > 1 ? `${ballot.slice(0, -1).join(', ')} or ${ballot[ballot.length - 1]}` : ballot[0];
 
   if (g?.active) {
     // ------------------------------------------------ the short version
     out.push({ open: true, q: 'the 30-second version', a: [
       [
-        `pode has a wallet full of PODE. every ${n(c.everyDays)} days, part of pode's holdings goes up for a vote. the exact amount is shown when each round opens.`,
-        `if you hold at least ${min} PODE when a vote opens, you get a say. the more you hold, the more your vote counts.`,
-        'you pick one of three things: airdrop it to holders, burn it, or lock it away for a while.',
-        'voting needs your wallet connected (a free signature). getting an airdrop only needs your address pasted.',
+        `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`,
+        r?.testing ? `${r.n ? `round ${r.n}` : 'this round'} is a testing round: any wallet holding pode can vote, and pode's wallet doesn't send anything yet.`
+          : `if you hold at least ${min} pode when a vote opens, you get a say. the more you hold, the more your vote counts.`,
+        `you pick one option on the ballot (${ballotWords}) and how many pode should go to it.`,
+        'holders vote from their own wallet app by scanning a QR, never by connecting. anyone can also vote on the site without a wallet. all holders together count for 75% of the result and the site poll for 25%.',
         `voting is free and lasts ${n(c.voteHours)} hours. the choice with the most support wins.`,
         'everything is recorded on solana, so anyone can check it.',
       ],
@@ -60,75 +65,97 @@ function sections(g, launch, chain) {
     const now = [];
     if (r?.status === 'voting') {
       now.push(`round ${r.n} is open for voting. it closes ${when(r.endsAt)} (${left(r.endsAt - Date.now())}).`);
-      now.push(`${n(r.budget)} PODE is up for a vote. ${n(r.holders)} wallets can vote this round.`);
-      now.push(`bought PODE after this round opened? that's fine, you'll be able to vote from the next round.`);
+      now.push(`about ${n(r.budget)} pode is up for a vote.${r.testing ? ' testing round: any wallet holding pode can vote.' : ` ${n(r.holders)} wallets can vote this round.`}`);
+      if (!r.testing) now.push(`bought pode after this round opened? that's fine, you'll be able to vote from the next round.`);
     } else if (r) {
       now.push(`no vote is open right now. round ${r.n} closed: ${r.result?.winner ? `${r.result.winner} won` : `nothing happened (${r.result?.why || 'no result'})`}.`);
-      if (g.nextOpen) now.push(`the next round opens around ${when(g.nextOpen)}. hold ${min}+ PODE by then to vote in it.`);
+      if (g.nextOpen) now.push(`the next round opens around ${when(g.nextOpen)}. hold ${min}+ pode by then to vote in it.`);
     } else {
-      now.push(`no round has opened yet. pode opens the first one on his own. hold ${min}+ PODE so you can vote in it.`);
+      now.push(`no round has opened yet. pode opens the first one on his own. hold ${min}+ pode so you can vote in it.`);
     }
     if (!live) now.push({ note: 'test mode: votes are real and results are recorded, but pode\'s wallet doesn\'t actually send, burn or lock anything yet. this note goes away when it\'s live.' });
-    if (mk.airdropCanPay === false) {
-      now.push({ note: `airdrops can't pay out yet. PODE's market cap is about ${big(mk.marketCapUsd)}, and airdrops only start at ${big(mk.firstTierMcap)}. if "airdrop" wins while it's below that, nothing is sent and the PODE stays in pode's wallet. burn and lock work at any size.` });
-    }
     out.push({ open: true, q: 'right now', a: now });
     out.push(walletSection(min));
 
     // ------------------------------------------------ how to vote
     out.push({ open: true, q: 'how to vote, step by step', a: [
       { steps: [
-        `hold at least ${min} PODE in your wallet before a round opens. pode checks every wallet the moment it opens.`,
-        'click "connect wallet" in the bar under the chat box. pick your wallet (phantom, solflare, jupiter, backpack...). it asks you to sign a message: that\'s free and sends nothing.',
+        `hold at least ${min} pode in your wallet before a round opens. pode checks every wallet the moment it opens.`,
         'while a vote is open, a yellow "council vote open" banner sits at the top left, under "how it works". click it (or the "council" button in the "pode on solana" box).',
-        'press "vote airdrop", "vote burn" or "vote lock". your wallet asks you to sign once more. still free, still sends nothing.',
-        'done. you\'ll see "your vote ✓". changed your mind? press another option any time before voting closes.',
+        'pick the option you want.',
+        'scan the code with your wallet app (phantom, solflare, jupiter...), or tap "open in my wallet app" on your phone. you don\'t type anything.',
+        'your wallet shows "send 0.000001 SOL" with your vote in the memo. approve it. anything else? reject it.',
+        'done. it counts within a minute. changed your mind? send a new one any time before voting closes: the newest counts.',
       ] },
-      'on a phone: open this page inside your wallet app\'s browser (phantom, solflare or jupiter), or use the "open in" buttons when you connect.',
-      '"paste wallet" only lets you look up a wallet. to vote you have to connect it, so nobody can vote with someone else\'s address.',
+      'no connecting to this site, ever, to vote. the site never hands your wallet a transaction: your wallet builds the send itself.',
+      'extra careful? choose "my own wallet" and the tiny send goes back to you, so nothing leaves your wallet. then press "i sent it".',
       'can\'t see the 3D room? voting needs it for now, so try another browser or device.',
     ] });
 
     // ------------------------------------------------ the choices
     out.push({ q: 'what does each council option do?', a: [
       [
-        `airdrop: the PODE is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`,
-        'burn: the PODE is destroyed forever. there\'s less PODE in the world afterwards.',
-        c.lockVenue === 'lean' ? `lock: the PODE goes into a time lock for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. (round 1 used Jupiter Lock.)` : `lock: the PODE goes into a time lock (Jupiter Lock) for ${n(c.lockDays)} days. nobody can touch it until then, not even pode. after that it goes back to pode's wallet.`,
-        ...(c.lp ? ['liquidity: the PODE goes into a liquidity pool, and the pool\'s trading fees go to pode. (new from round 2.)'] : []),
-        ...((c.ballot || []).includes('keep') ? ['keep: nothing moves. the PODE rolls into the next round, so that one has a bigger budget.'] : []),
-        ...((c.ballot || []).includes('beanback') ? ['bean back: the PODE goes back to everyone who fed pode a golden bean since the last round, split by how much each wallet fed. SOL feeds count at the PODE/SOL price.'] : []),
-        ...((c.ballot || []).includes('mainpool') ? ['deepen the pool: the PODE goes into PODE\'s main trading pool with matching SOL, so trades move the price less.'] : []),
-        ...((c.ballot || []).includes('drip') ? ['drip: like an airdrop, but each holder\'s share is paid out a little each day instead of all at once. nobody can cancel a drip once it starts.'] : []),
-        ...((c.ballot || []).includes('bounty') ? ['bounty: pode opens a contest thread on /b/. post an entry; holders who can post vote (one vote per wallet); the top entries are paid to the wallet that posted them. prize places nobody wins roll into the next round.'] : []),
+        ...((c.ballot || []).includes('airdrop') ? [`airdrop: the pode is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`] : []),
+        'buyback and/or burn: pode burns the pode he has, or uses his SOL to buy more pode and burns that. burned pode is gone forever, so there are fewer left.',
+        `lock: pode locks it away for ${n(c.lockDays)} days. nobody can touch it until then, not even pode.`,
+        ...(c.lp ? ['liquidity: the pode goes into a liquidity pool, and the pool\'s trading fees go to pode.'] : []),
+        ...((c.ballot || []).includes('keep') ? ['keep: nothing moves. the pode rolls into the next round, so that one has a bigger budget.'] : []),
+        ...((c.ballot || []).includes('beanback') ? ['bean back: the pode goes back to everyone who fed pode a golden bean since the last round, split by how much each wallet fed. SOL feeds count at the pode/SOL price.'] : []),
+        ...((c.ballot || []).includes('mainpool') ? ['deepen the pool: the pode goes into pode\'s main trading pool (pode/PUMP on PumpSwap) with the matching PUMP, so trades move the price less.'] : []),
+        ...((c.ballot || []).includes('drip') ? ['airdrop / drip: pode shares it with holders, a little each day. the more pode you hold, the bigger your share.'] : []),
+        ...((c.ballot || []).includes('bounty') ? ['bounty for /b/ posts: pode runs a contest on the board. people post, and the best posts win the prize.'] : []),
       ],
       'pode doesn\'t pick. holders do.',
     ] });
 
     // ------------------------------------------------ weight + winning
     out.push({ q: 'how much does my vote count?', a: [
-      `your vote counts in proportion to how much PODE you held when the round opened. someone with 10M PODE counts ten times as much as someone with 1M.`,
+      `your vote counts in proportion to how much pode you held when the round opened. someone with 10M pode counts ten times as much as someone with 1M.`,
       'that number is locked in when the round opens. moving tokens to another wallet afterwards doesn\'t give you a second vote.',
       'trading pools, vaults and pode\'s own wallet can\'t vote.',
     ] });
     out.push({ q: 'how is the winner decided?', a: [
-      'the option with the most votes (counted by PODE held) wins.',
-      `but at least ${n(c.quorumPct)}% of all the PODE that could vote has to actually vote. if not enough people vote, or it\'s a tie, nothing happens and the PODE stays in pode\'s wallet.`,
+      'the choice with the most support wins, and pode uses everything that\'s up for the vote on it.',
+      'votes from wallets count by how much pode each one holds. votes here without a wallet make up a quarter of the result.',
+      `but at least ${n(c.quorumPct)}% of all the pode that could vote has to actually vote. if not enough people vote, or it\'s a tie, nothing happens and the pode stays in pode\'s wallet.`,
       'pode announces when a round opens and what won. he never tells anyone how to vote.',
     ] });
 
     // ------------------------------------------------ airdrop size
     out.push({ q: 'if airdrop wins, how much do I get?', a: [
-      `you need ${min}+ PODE, held the whole time, for at least ${n(c.minDays)} days. your amount is worked out by code from three things:`,
+      'the pode the holders voted for is split among the wallets in that round\'s snapshot. no price or market cap is involved, so it works at any size.',
       { steps: [
-        `the market cap when the round opened sets a base dollar amount${tiers.length ? `: ${tiers.join(', ')}.` : '.'}`,
-        `how long you've held multiplies it: 1x at ${n(c.minDays)} days, rising to ${n(c.maxMult, 1)}x at ${n(c.fullDays)} days.`,
-        `how much you hold multiplies it again: ${bands}.`,
+        `your slice is your share of everyone's balance in the snapshot (each wallet counts up to ${n(c.balanceCap || 10000000)} pode).`,
+        `how long you've held scales it: you need ${n(c.minDays)} days; a full slice takes ${n(c.fullDays)} days of holding, and newer holders get part of theirs.`,
+        'it uses the lowest of your snapshot balance and your balance since, so selling after the snapshot shrinks your slice.',
       ] },
-      `it uses the lowest balance you had while holding. buying a big bag right before an airdrop doesn't count, and dropping below ${min} restarts your clock.`,
+      'the slices can never add up to more than the amount voted. whatever isn\'t claimed stays in pode\'s wallet.',
       'to check or claim: press "airdrop: check a wallet", paste your address, and press claim if it qualifies. no connecting or signing needed.',
-      'tokens can only ever be sent to the wallet that qualifies. pasting someone else\'s address can only send them their own airdrop. the total can never be more than pode\'s wallet holds.',
+      'tokens can only ever be sent to the wallet that qualifies. pasting someone else\'s address can only send them their own airdrop.',
     ] });
+
+    out.push({ q: 'how do the buybacks work?', a: [
+      'buyback & burn and buyback & keep spend pode\'s SOL instead of his pode. pode always keeps a small SOL reserve for fees; everything above it is the SOL pot.',
+      'you vote an amount in SOL (like 0.5), or leave it blank for the whole SOL pot. the winning side\'s middle amount is used, never more than the pot.',
+      'the SOL buys pode. with buyback & burn, every pode bought is burned. with buyback & keep, it stays in pode\'s wallet for later rounds.',
+      'the swap is checked on-chain: pode\'s SOL went down by the planned amount and his pode went up. the burn is of exactly what was bought.',
+    ] });
+
+    out.push({ q: 'what is "pode\'s pick"?', a: [
+      'a way for holders to hand the decision to pode. if "pode\'s pick" wins, his own call for that round is what happens.',
+      'his call is made and sealed before voting, with its fingerprint written on solana, so he can\'t see the votes or change it afterwards.',
+      'pode picks the option. the code sets the size: a share of the pot from his trust level, and there\'s no amount to type for this option.',
+      'trust levels: new 10%, learning 25%, steady 50%, trusted 100%. he earns them only from how accurate his vote predictions and 7-day forecasts were over his last 8 rounds, and he drops back down if he gets worse.',
+      `everything else still applies: pode always keeps his floor (${c.keepPctSupply ?? 0.33}% of supply), and spending goes through the same checks as any other result.`,
+    ] });
+
+    out.push({ q: 'what does pode do in the council on his own?', a: [
+      'he announces each round when it opens and explains the result when it closes.',
+      'he proposes the options for the next round. the keeper has a day to veto that; otherwise the next round opens with his list. "keep" and "pode\'s pick" always stay on it.',
+      'if "bounty" is on the ballot, he picks the theme for the /b/ contest.',
+      'none of this moves pode or SOL by itself. only a vote does.',
+    ] });
+
 
     // ------------------------------------------------ trust
     out.push({ q: 'how do I know the vote is fair?', a: [
@@ -141,13 +168,14 @@ function sections(g, launch, chain) {
       'yes, the core ones, in Lean 4: a language where a computer checks every step of a proof. proven:',
       [
         'no votes, or turnout below quorum, means nothing happens.',
-        'a winner always has strictly more votes than every other option. a tie at the top means nothing happens.',
-        'each vote counts the voter\'s snapshot weight, once, for one option. a wallet that wasn\'t in the snapshot changes nothing.',
-        'a round can never put more than a quarter of pode\'s wallet up for a vote.',
+        'a winner is on the round\'s ballot and has strictly more votes than every other option on it. a tie at the top means nothing happens.',
+        'each vote counts the voter\'s weight, once, for one option. in one-vote-per-person rounds everyone counts exactly 1.',
+        'in open-door rounds, pode moved to another wallet mid-round still only counts once: at close nobody counts for more than they hold.',
+        'a round, plus anything rolled over from earlier rounds, can never put more than a quarter of pode\'s wallet up for a vote.',
         'airdrop claims, in any order and any amounts, can never pay out more than the round\'s budget.',
       ],
-      'the proofs are about a model of the rules. the site\'s actual code is tested against that same model on 50,000 random cases per rule. the server, the network and the solana programs pode calls aren\'t covered by the proofs.',
-      'read it or check it yourself: podechan.com/proofs/PodeCouncil.lean (and receipt.json next to it).',
+      'the proofs are about a model of the rules. the site\'s actual code is tested against that same model on thousands of random cases per rule (50,000 for most). the server, the network and the solana programs pode calls aren\'t covered by the proofs.',
+      'read it or check it yourself: podechan.org/proofs/PodeCouncil.lean (and receipt.json next to it).',
     ] });
 
     // ------------------------------------------------ apprentice
@@ -160,9 +188,9 @@ function sections(g, launch, chain) {
     // ------------------------------------------------ glossary
     out.push({ q: 'words you\'ll see', a: [
       [
-        'round: one vote. a new one opens every ' + n(c.everyDays) + ' days.',
+        'round: one vote. a new one opens every ' + (c.everyLabel || n(c.everyDays) + ' days') + '.',
         'snapshot: the record of who held what at the moment a round opened. that\'s what decides who can vote and how much it counts.',
-        'weight: how much your vote counts (the PODE you held in the snapshot).',
+        'weight: how much your vote counts (the pode you held in the snapshot).',
         `quorum: the minimum turnout (${n(c.quorumPct)}% of all voting power) for a result to count.`,
         'sign / signature: your wallet proving it\'s you. it\'s free and moves nothing. pode never asks for your secret phrase.',
         'memo: a small public note written on solana. pode uses them to record the council.',
@@ -173,21 +201,17 @@ function sections(g, launch, chain) {
 
   out.push({ q: 'who is pode?', a: [
     'pode is a pode. he was born in these conditions. he lives in this box, has moods, naps, eats the beans you drop on the floor, and answers when you talk to him. calm, stern, a little attitude.',
-    'he remembers you. connect your wallet and he knows you across visits; otherwise he remembers you by this browser. say "forget me" in chat and he wipes it.',
+    'he remembers you by this browser. say "forget me" in chat and he wipes it.',
     'don\'t touch the plant. it was also born in these conditions. it understands the light.',
   ] });
 
-  if (chain?.dev?.wallet) out.push({ q: 'which wallet is the dev\'s?', a: [
-    `the dev (GIGA_JT) works from ${chain.dev.wallet}. it's listed here so anyone can watch what it does on solscan.`,
-    chain.dev.pools?.length ? `liquidity pools the dev opened from it: ${chain.dev.pools.map((p) => p.pool).join(', ')}. they show in the "pode on solana" panel with what's in them.` : 'any liquidity pools the dev opens from it show up in the "pode on solana" panel, with what\'s in them.',
-    'it\'s separate from pode\'s own wallet. pode\'s wallet runs the council and the airdrops; the dev\'s wallet is the dev\'s.',
-  ] });
+
 
   out.push({ q: 'what\'s on pode\'s laptop?', a: [
     'click the laptop (or ask pode to inspect an address) and he opens a help desk ticket with three options:',
     [
-      'launch on pump.fun: an instant coin paired to PODE.',
-      'fair launch on lean: a coin that raises PODE. everyone pays the same price, and if the raise misses its minimum, everyone can take their PODE back. lean () runs it and takes 5% of what\'s raised. pode drafts it with you; you check and sign it on lean\'s own site with your own wallet.',
+      'launch on pump.fun: an instant coin paired to pode.',
+      'fair launch on lean: a coin that raises pode. everyone pays the same price, and if the raise misses its minimum, everyone can take their pode back. lean () runs it and takes 5% of what\'s raised. pode drafts it with you; you check and sign it on lean\'s own site with your own wallet.',
       'inspect a token: paste any token or lean fair launch address and pode reports what it can do: can someone mint more, freeze wallets, take a fee on transfers, is the liquidity locked. facts, not advice.',
     ],
     'pode reads lean\'s public tools read-only. he isn\'t affiliated with lean and doesn\'t talk about any token\'s price.',
@@ -196,15 +220,15 @@ function sections(g, launch, chain) {
   if (launch?.enabled) {
     out.push({ q: 'can I launch my own coin here?', a: [
       'yes. click pode\'s laptop (or tell him you want to launch a coin). he sits at his desk and opens a help desk ticket, dry IT guy energy, and asks for a name, ticker, picture and so on, one at a time.',
-      'every coin launched here is a pump.fun coin paired to PODE: it trades against PODE instead of SOL.',
-      `you pick where the creator fees go: 100% to pode${launch.ready?.split ? ', 50% pode / 50% you (locked forever)' : ''}, or 100% to the coin's holders. fees are paid in PODE.`,
+      'every coin launched here is a pump.fun coin paired to pode: it trades against pode instead of SOL.',
+      `you pick where the creator fees go: 100% to pode${launch.ready?.split ? ', 50% pode / 50% you (locked forever)' : ''}, or 100% to the coin's holders. fees are paid in pode.`,
       'you sign from your own wallet and it costs a little SOL. pode never touches your keys, and every launch is checked before your wallet even pops up.',
     ] });
   }
 
   out.push({ q: 'is any of this financial advice?', a: [
     'no. pode doesn\'t talk prices or tell anyone to buy, sell, launch or vote a certain way. everything here is public: pode\'s wallet' + (chain?.pode ? ` (${short(chain.pode)})` : '') + ' and every burn, lock and airdrop can be checked on solscan.',
-    'never share your secret phrase or private key with anyone, including here. connecting and voting only ever ask for a free signature.',
+    'never share your secret phrase or private key with anyone, including here. nothing here asks you to connect a wallet: votes and beans are a QR you approve in your own wallet app.',
   ] });
   return out;
 }

@@ -1,4 +1,4 @@
-// Pode's heartbeat, run by Vercel Cron (see vercel.json), so he keeps living,
+// pode's heartbeat, run by Vercel Cron (see vercel.json), so he keeps living,
 // noticing feeds and writing his on-chain diary even when nobody is watching.
 import { chainState } from './_feeds.js';
 import { sharedThought } from './_brain.js';
@@ -13,6 +13,16 @@ import { log } from './_treasury.js';
 export default async function handler(req, res) {
   if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
   const out = {};
+  // every 10 minutes (?job=gov): keep the council's clock moving between page visits, so short test rounds
+  // open and close on time and pode makes his sealed call early in each round
+  if (req.query?.job === 'gov') {
+    try { out.gov = await advanceGov(); } catch (e) { out.govError = e.message; }
+    if (process.env.GOV_SNAPTEST) try { out.snaptest = await (await import('./_gov.js')).snapshotTest(process.env.GOV_SNAPTEST.trim()); } catch (e) { out.snaptestError = e.message; }
+    try { out.apprentice = await runApprentice(); } catch (e) { out.apprenticeError = e.message; }
+    try { out.govMemos = await flushMemos(20); } catch (e) { out.govMemosError = e.message; }
+    try { out.inscribe = await (await import('./_inscribe.js')).packWork(); } catch (e) { out.inscribeError = e.message; }
+    return res.status(200).json(out);
+  }
   try { out.chain = (await chainState({ force: true })).enabled; } catch (e) { out.chainError = e.message; }
   if (process.env.ANTHROPIC_API_KEY) {
     try {
@@ -35,5 +45,7 @@ export default async function handler(req, res) {
     }
   } catch (e) { out.preflightError = e.message; }
   try { out.metrics = await dailyMetrics(); } catch (e) { out.metricsError = e.message; }
+  // the /b/ archive: threads archived 90+ days ago keep only their thumbnails
+  try { out.archive = await (await import('./_archive.js')).sweepArchive(); } catch (e) { out.archiveError = e.message; }
   return res.status(200).json(out);
 }

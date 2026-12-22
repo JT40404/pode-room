@@ -17,8 +17,16 @@
       "schedule": "13 5 * * *"
     },
     {
+      "path": "/api/practice?job=scout",
+      "schedule": "27 */4 * * *"
+    },
+    {
       "path": "/api/practice?job=diary",
       "schedule": "43 5 * * *"
+    },
+    {
+      "path": "/api/tick?job=gov",
+      "schedule": "*/10 * * * *"
     }
   ],
   "headers": [
@@ -120,6 +128,23 @@
     {
       "source": "/api/board",
       "destination": "/api/world?mod=board"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/b",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/b/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/b/index.html",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }

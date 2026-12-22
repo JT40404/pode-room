@@ -3,7 +3,7 @@ import { safeStorage } from './util.js';
 
 export class Sound {
   constructor() {
-    this.enabled = safeStorage('pode:sound') === 'on';
+    this.enabled = safeStorage('pode:sound') !== 'off'; // on unless the visitor turned it off
     this.ctx = null;
   }
   _ctx() {
@@ -49,6 +49,29 @@ export class Sound {
   croak() {
     this._tone({ type: 'sawtooth', f0: 150, f1: 85, dur: 0.13, gain: 0.14, filter: 650 });
     this._tone({ type: 'sawtooth', f0: 140, f1: 80, dur: 0.15, gain: 0.12, filter: 650, at: 0.17 });
+  }
+  /** a soft, woody click for buttons: a little muffled tap and a low thump, a touch different each time */
+  click() {
+    const c = this._ctx();
+    if (!c) return;
+    const now = c.currentTime;
+    if (this._lastClick && now - this._lastClick < 0.04) return;
+    this._lastClick = now;
+    const len = Math.floor(c.sampleRate * 0.035);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1500 + Math.random() * 300;
+    const g = c.createGain();
+    g.gain.value = 0.09;
+    src.connect(lp).connect(g).connect(c.destination);
+    src.start(now);
+    const p = 1 + (Math.random() - 0.5) * 0.08;
+    this._tone({ f0: 300 * p, f1: 150 * p, dur: 0.06, gain: 0.07 });
   }
   boop() { this._tone({ f0: 720, f1: 340, dur: 0.12, gain: 0.08 }); }
   gulp() { this._tone({ f0: 320, f1: 110, dur: 0.14, gain: 0.14 }); }

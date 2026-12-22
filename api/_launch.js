@@ -1,6 +1,6 @@
-// Launching a pump.fun coin paired to PODE, from pode's room.
+// Launching a pump.fun coin paired to pode, from pode's room.
 //
-// The person launching pays and signs everything in their own wallet. Pode's
+// The person launching pays and signs everything in their own wallet. pode's
 // wallet never signs and no keys live here. The fee recipient is decided HERE,
 // never by the browser or the AI:
 //   pode     -> creator = pode's wallet (100% of creator fees to pode)
@@ -15,6 +15,7 @@ import {
   Connection, PublicKey, Keypair, TransactionMessage, VersionedTransaction, ComputeBudgetProgram, AddressLookupTableProgram,
 } from '@solana/web3.js';
 import BN from 'bn.js';
+import { WALLETS_OFF } from './_solana.js';
 import { getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction } from '@solana/spl-token';
 import pumpSdk from './_pumpsdk.cjs';
 
@@ -23,10 +24,10 @@ const {
 } = pumpSdk;
 
 export { PUMP_PROGRAM_ID };
-export const PODE_WALLET = new PublicKey(process.env.PODE_LAUNCH_WALLET || 'podeKHyg73wqVryPmuKAQ8Z6oxDRrY6miXciT8rvJTi');
+export const PODE_WALLET = new PublicKey(process.env.PODE_LAUNCH_WALLET || process.env.PODE_PUBLIC_KEY || 'pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt');
 export const PODE_MINT = new PublicKey(process.env.PODE_MINT || '8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump');
 export const FEE_MODES = ['pode', 'split', 'holders'];
-export const launchEnabled = () => (process.env.PODE_LAUNCH || 'on') !== 'off';
+export const launchEnabled = () => !WALLETS_OFF && (process.env.PODE_LAUNCH || 'on') !== 'off';
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
 // optional custom creator fee in basis points (pump.fun allows 1..its max); unset = pump.fun default
 const FEE_BPS = Number(process.env.PODE_LAUNCH_FEE_BPS || 0);
@@ -61,7 +62,7 @@ export function cleanLaunch(input = {}) {
   }
   let buy = Number(input.buyPode || 0);
   if (!Number.isFinite(buy) || buy < 0) buy = 0;
-  if (buy > MAX_BUY_PODE) errors.push(`first buy is capped at ${MAX_BUY_PODE.toLocaleString()} PODE here`);
+  if (buy > MAX_BUY_PODE) errors.push(`first buy is capped at ${MAX_BUY_PODE.toLocaleString()} pode here`);
   return { ok: errors.length === 0, errors, value: { name, symbol, description, feeMode, links, buyPode: buy } };
 }
 
@@ -188,7 +189,7 @@ export async function buildLaunchInstructions({ wallet, mint, uri, meta, sdk: in
   const sdk = injected || new OnlinePumpSdk(conn);
 
   const [global, quote] = await Promise.all([sdk.fetchGlobal(), sdk.resolveQuoteMint(PODE_MINT)]);
-  if (!quote.pumpQuote) throw new Error('PODE is not accepted as a pair right now');
+  if (!quote.pumpQuote) throw new Error('pode is not accepted as a pair right now');
   const { quoteTokenProgram, decimals } = quote;
   const pumpQuote = quote.pumpQuote.accounts;
   const holderReward = meta.feeMode === 'holders';
@@ -208,7 +209,7 @@ export async function buildLaunchInstructions({ wallet, mint, uri, meta, sdk: in
   ixs.push(await PUMP_SDK.createV2Instruction({ ...base, creator }));
 
   if (meta.feeMode === 'split') {
-    // the split's first step pays out anything owed in PODE, so the PODE token
+    // the split's first step pays out anything owed in pode, so the pode token
     // accounts it touches must exist; create them (idempotent, launcher pays rent)
     const want = new Set(String(splitAtas).split(',').map((x) => x.trim()));
     const ata = (owner) => getAssociatedTokenAddressSync(PODE_MINT, owner, true, quoteTokenProgram);
@@ -262,9 +263,9 @@ export function explainFailure(sim) {
   const t = `${sim.err} ${sim.logs.join(' ')}`;
   if (/insufficient lamports|0x1\b|InsufficientFunds|insufficient funds/i.test(t)) return 'your wallet needs a bit more SOL for fees and rent (keep ~0.05 SOL).';
   if (/AccountNotFound|could not find account/i.test(t)) return 'your wallet has no SOL yet.';
-  if (/insufficient|0x1771|InsufficientBalance/i.test(t) || /transfer.*amount/i.test(t)) return 'not enough PODE for that first buy. lower it or set it to 0.';
-  if (/QuoteCurveAwaitingMigration/.test(t)) return 'PODE is mid-migration on pump.fun. try again in a few minutes.';
-  if (/Slippage|TooMuch/i.test(t)) return 'the PODE price moved. try again.';
+  if (/insufficient|0x1771|InsufficientBalance/i.test(t) || /transfer.*amount/i.test(t)) return 'not enough pode for that first buy. lower it or set it to 0.';
+  if (/QuoteCurveAwaitingMigration/.test(t)) return 'pode is mid-migration on pump.fun. try again in a few minutes.';
+  if (/Slippage|TooMuch/i.test(t)) return 'the pode price moved. try again.';
   return 'pump.fun rejected the launch in a dry run, so nothing was sent.';
 }
 
@@ -274,7 +275,7 @@ export async function verifyLaunch({ mint, feeMode, launcher, sdk: injected }) {
   const mintPk = new PublicKey(mint);
   const curve = await sdk.fetchBondingCurve(mintPk);
   const creator = new PublicKey(curve.creator);
-  if (!new PublicKey(curve.quoteMint).equals(PODE_MINT)) return { ok: false, why: 'not paired to PODE' };
+  if (!new PublicKey(curve.quoteMint).equals(PODE_MINT)) return { ok: false, why: 'not paired to pode' };
   if (feeMode === 'split') {
     if (!creator.equals(feeSharingConfigPda(mintPk))) return { ok: false, why: 'fee sharing not set' };
   } else if (feeMode === 'holders') {

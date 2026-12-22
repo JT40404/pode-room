@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-    <link rel="shortcut icon" type="image/png" href="https://www.podechan.com/icon-192.png">
+    <link rel="shortcut icon" type="image/png" href="https://www.podechan.org/icon-192.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -10,214 +10,26 @@
     <link rel="manifest" href="/site.webmanifest">
     <meta name="application-name" content="podechan">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>pode♪</title>
-<style>
-/* VOICE: a 2000s Japanese imageboard that only cares about one toad
-   IDEA: the Futaba frameset (menu frame + board frame), with Pode as the OP
-   PICTURE: Pode himself, big, plus a hand-scrawled MS Paint "pode" logo
-   COLOUR and TYPE: Futaba cream #ffffee, maroon #800000, post pink #f0e0d6, toad green; plain serif/MS PGothic
-   LAYOUT: 120px menu column + board; stacks to a top menu row under 600px */
-:root{color-scheme:light;--bg:#ffffee;--ink:#800000;--post:#f0e0d6;--name:#117743;--subj:#cc1105;--link:#0000ee;--rule:#d9bfb7}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "MS PGothic","Osaka","Times New Roman",serif;overflow-x:clip}
-a{color:var(--link)}a:visited{color:#551a8b}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<title>podechan /b/ - the pode board</title>
+<meta name="description" content="podechan /b/: a pode image board. anyone can read and post, anonymously.">
 </head>
 <body>
-<style>
-.wrap{display:grid;grid-template-columns:120px minmax(0,1fr);min-height:100vh}
-.menu{background:#ffffee;border-right:2px inset #c8b8a8;padding:10px 8px;font-size:14px}
-.menu b{display:block;background:#eeaa88;color:#800000;padding:2px 4px;margin:10px 0 4px;font-size:13px}
-.menu a{display:block;padding:3px 2px;text-decoration:underline}
-.menu .mini{font-size:13px;color:#707070;margin-top:16px}
-@media(max-width:600px){.wrap{grid-template-columns:1fr}.menu{border-right:0;border-bottom:2px inset #c8b8a8;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.menu b{display:none}.menu a{display:inline}.menu .mini{margin:0;width:100%}}
-</style>
-<div class="wrap">
-<nav class="menu">
-  <div style="text-align:center;font-weight:bold">pode<br>ちゃん♪</div>
-  <b>掲示板</b>
-  <a href="https://x.com/podetoken" target="_blank" rel="noopener">pode @ main</a>
-  <a href="https://www.tiktok.com/@podetoad" target="_blank" rel="noopener">pode @ tiktok</a>
-  <a href="https://pump.fun/coin/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump" target="_blank" rel="noopener">pode @ pump.fun</a>
-  <a href="https://x.com/podetoken/status/2129379064473346412" target="_blank" rel="noopener">pode article</a>
-  <a href="/room/"><b style="all:unset;color:#cc1105;font-weight:bold">pode's room (3D)</b></a>
-  <a href="/b/"><b style="all:unset;color:#cc1105;font-weight:bold">/b/ (live board)</b></a>
-  <a href="/podemap/"><b style="all:unset;color:#cc1105;font-weight:bold">the podemap</b></a>
-  <a href="#paint"><b style="all:unset;color:#cc1105;font-weight:bold">pode paint</b></a>
-  <div class="mini">podeちゃんは生まれたばかりの掲示板です。応援して下さいね☆</div>
-</nav>
-
-<main style="padding:10px clamp(10px,2.5vw,28px) 40px">
-<style>
-.logo{display:block;width:min(460px,100%);height:auto;margin:6px auto 0}
-.tw path{transform-box:fill-box;transform-origin:center;animation:tw 1.9s ease-in-out infinite}
-.tw path:nth-child(even){stroke-width:2}
-@keyframes tw{0%,100%{opacity:.15;transform:scale(.4) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(45deg)}}
-.tag{text-align:center;margin:2px 0 8px;font-size:14px}
-hr{border:0;border-top:1px solid var(--rule);margin:12px 0}
-.op{overflow:hidden}
-.fileinfo{font-size:13px;margin-bottom:4px}
-.big{float:left;margin:2px 22px 12px 0;width:min(520px,100%);cursor:zoom-in;border:0;padding:0;background:none}
-.big img{display:block;width:100%;height:auto;border:1px solid #b88;image-rendering:pixelated}
-.big.full{width:100%;float:none;cursor:zoom-out}
-.subj{color:var(--subj);font-weight:bold}.nm{color:var(--name);font-weight:bold}
-.meta{font-size:14px}
-blockquote{margin:12px 0 12px 32px;font-size:16px}
-.gt{color:#789922}
-.hint{font-size:13px;color:#707070}
-@media(max-width:600px){.big{float:none;margin:4px 0 10px}blockquote{margin-left:10px}}
-</style>
-
-<div class="ca"><span>CA:</span> <code id="ca">8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump</code> <button type="button" id="cab">copy</button></div>
-<style>
-.ca{text-align:center;font-size:11px;color:#707070;display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap}
-.ca code{font-size:11px;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;color:#800000;cursor:text}
-.ca button{font:11px Tahoma,Arial,sans-serif;background:#eee;border:1px outset #ccc;padding:1px 6px;cursor:pointer;min-height:20px}
-.ca button:active{border-style:inset}
-</style>
+<header class="bh">
+  <a class="broom" href="/room/"><span class="br-big">pode's room →</span><span class="br-small">talk to pode · feed him beans</span><span class="br-vote" id="roomvote">🗳 the council: holders vote on what pode does</span></a>
+  <nav class="bnav">[<a href="/">/b/ board</a> / <a href="/podemap/">podemap</a> / <a href="/archive/">archive</a> / <a href="/paint/">pode paint</a> / <a href="https://x.com/i/chat/group_join/g2126829644368208339/wSl9VLo3t2" target="_blank" rel="noopener">X chat</a>]<br>[<a href="https://x.com/podetoken" target="_blank" rel="noopener">pode @ x</a> / <a href="https://www.tiktok.com/@podetoad" target="_blank" rel="noopener">tiktok</a> / <a href="https://pump.fun/coin/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump" target="_blank" rel="noopener">pump.fun</a> / <a href="https://x.com/podetoken/status/2129379064473346412" target="_blank" rel="noopener">pode article</a>]</nav>
+  <h1 class="btitle"><img src="/icon-192.png" alt="" width="44" height="44"> /b/ - random</h1>
+  <p class="bsub">anyone can read and post, anonymously. no links (one warning, then a ban). <span id="minhold" hidden></span></p>
+  <p class="bca">CA: <code id="ca">8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump</code> <button type="button" id="cab">copy</button></p>
+  <p class="bx"><a href="https://x.com/i/chat/group_join/g2126829644368208339/wSl9VLo3t2" target="_blank" rel="noopener">💬 join the pode X chat</a></p>
+  <div class="bwallet" id="wallet"></div>
+</header>
+<hr>
+<div id="formbox"></div>
+<hr>
+<main id="main"><p class="hint">loading…</p></main>
+<hr>
+<footer class="bfoot">- <a href="/">podechan</a> + futaba style -<br>images are checked by pode before they appear; report any image that slipped through. words are never taken down.<br>pode's only wallet: <span style="word-break:break-all">pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt</span><br><span class="pi-mark">[pode industries]</span></footer>
 <script src="/js/home-ca.js"></script>
-<svg class="logo" viewBox="0 0 460 170" role="img" aria-label="pode" shape-rendering="crispEdges">
-  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
-    <g stroke="#ffe23a" stroke-width="22" opacity=".9">
-      <path id="L" d="M42 52 L44 61 L43 90 L45 121 L44 158 M44 62 L57 53 L74 51 L88 57 L95 71 L93 88 L83 99 L66 103 L50 99 L44 92
-        M150 54 L132 57 L121 68 L117 86 L122 104 L136 113 L155 112 L168 101 L172 83 L167 66 L156 56 L146 54
-        M268 20 L270 44 L268 73 L271 98 L269 117 M268 66 L255 57 L237 56 L222 64 L215 81 L219 100 L233 112 L250 113 L263 105 L269 96
-        M310 86 L338 84 L362 85 L366 79 L360 64 L346 56 L326 56 L311 65 L303 83 L306 101 L318 112 L338 116 L356 111 L368 102"/>
-    </g>
-    <use href="#L" stroke="#000" stroke-width="9" transform="translate(-2,-1)"/>
-    <g stroke="#ffe23a" stroke-width="3" class="tw">
-      <path style="animation-delay:0s" d="M402 30 v26 M389 43 h26 M396.1 37.1 l11.7 11.7 M407.9 37.1 l-11.7 11.7"/>
-      <path style="animation-delay:0.7s" d="M418 108 v16 M410 116 h16 M414.4 112.4 l7.2 7.2 M421.6 112.4 l-7.2 7.2"/>
-      <path style="animation-delay:1.3s" d="M14 20 v14 M7 27 h14 M10.8 23.9 l6.3 6.3 M17.1 23.9 l-6.3 6.3"/>
-      <path style="animation-delay:0.35s" d="M196 148 v14 M189 155 h14 M192.8 151.8 l6.3 6.3 M199.2 151.8 l-6.3 6.3"/>
-      <path style="animation-delay:1.0s" d="M440 64 v12 M434 70 h12 M437.3 67.3 l5.4 5.4 M442.7 67.3 l-5.4 5.4"/>
-      <path style="animation-delay:1.6s" d="M100 8 v12 M94 14 h12 M97.3 11.3 l5.4 5.4 M102.7 11.3 l-5.4 5.4"/>
-      <path style="animation-delay:0.5s" d="M330 15 v14 M323 22 h14 M326.9 18.9 l6.3 6.3 M333.1 18.9 l-6.3 6.3"/>
-      <path style="animation-delay:1.15s" d="M300 145 v10 M295 150 h10 M297.8 147.8 l4.5 4.5 M302.2 147.8 l-4.5 4.5"/>
-    </g>
-    <path d="M390 150 L398 146 M402 158 L412 152 M420 148 L430 150" stroke="#6b4a2b" stroke-width="7"/>
-  </g>
-</svg>
-<p class="tag">— 生まれたばかりのpodeの掲示板です。 / the official board of pode —</p>
-<hr>
-<div id="tv">
-<p style="margin:0 0 10px">★ new: <a href="/room/">visit pode in his room</a> (talk to him, feed him beans) ★<br>★ <a href="#paint">draw on pode in MS Paint</a> ★<br>★ <a href="/b/">/b/ is open</a>: a real image board for holders ★<br>★ <a href="/podemap/">the podemap</a>: pode's road to becoming his own agent ★</p>
-<section id="thread" class="op">
-  <div class="fileinfo">画像タイトル：<a href="#thread">pode.webp</a>-(1024x1024, glowing) <span class="hint">click to enlarge</span></div>
-  <button class="big" id="big" type="button" aria-label="Enlarge picture of Pode"><img src="pode.webp" alt="Pode, a round green spotted toad with yellow eyes, glowing gold on a wooden floor next to a potted plant" width="1024" height="1024"></button>
-  <div class="meta"><input type="checkbox" aria-label="select post"> <span class="subj">pode</span> <span class="nm">としあき</span> 26/12/05(土)19:42:00 No.<span>1190777</span> <a href="#reply">返信</a></div>
-  <blockquote>
-    pode was born in these conditions
-  </blockquote>
-</section>
-
-<div><span class="ar" style="float:left;margin-right:4px;color:#e0bfb7">…</span><div class="rp" style="display:table;background:var(--post);margin:4px 0 4px 18px;padding:4px 10px 6px;max-width:calc(100% - 18px)">
-  <div class="meta"><input type="checkbox" aria-label="select post"> <span class="nm">としあき</span> 26/12/05(土)19:42:48 No.1209777</div>
-  <div class="fileinfo">動画：<a href="#vid">sword.mp4</a>-(1:15, with sound)</div>
-  <video id="vid" controls playsinline preload="metadata" poster="sword.jpg" style="display:block;width:min(560px,100%);height:auto;aspect-ratio:4/3;background:#000;border:1px solid #b88;margin:4px 0 0 18px"><source src="sword.mp4" type="video/mp4"></video>
-  <blockquote style="margin:10px 0 6px 18px">one life, it's worth an attempt</blockquote>
-</div></div>
-<div id="replies"></div>
-<p class="hint" style="clear:both">replies are written for fun; anything you post below stays in your browser only.</p>
-<hr>
-
-<style>
-.rp{display:table;background:var(--post);margin:4px 0 4px 18px;padding:4px 10px 6px;max-width:calc(100% - 18px)}
-.rp blockquote{margin:6px 0 6px 18px}
-.ar{float:left;margin-right:4px;color:#e0bfb7}
-form{background:#eeaa88;padding:10px;max-width:520px;margin:18px auto 0;border:1px solid #c88}
-form .row{display:grid;grid-template-columns:5em minmax(0,1fr);gap:6px;align-items:center;margin-bottom:6px}
-form label{font-weight:bold;font-size:14px}
-input[type=text],textarea{font:16px/1.4 inherit;font-family:inherit;width:100%;padding:6px;border:1px solid #a77;background:#fff;min-height:40px}
-textarea{min-height:90px;resize:vertical}
-.btn{font:inherit;font-size:16px;min-height:44px;padding:4px 16px;background:#eee;border:2px outset #ccc;cursor:pointer}
-.btn:active{border-style:inset}
-:focus-visible{outline:2px dashed #800000;outline-offset:2px}
-#rules{font-size:14px;max-width:520px;margin:14px auto 0}
-#rules li{margin:2px 0}
-footer{text-align:center;font-size:13px;margin-top:22px;color:#707070}
-</style>
-
-<form id="reply" autocomplete="off">
-  <div class="row"><label for="nm">おなまえ</label><input type="text" id="nm" placeholder="としあき"></div>
-  <div class="row"><label for="tx">コメント</label><textarea id="tx" placeholder="say something to pode"></textarea></div>
-  <div style="text-align:right"><button class="btn" type="submit">返信する</button></div>
-</form>
-
-<ul id="rules">
-  <li>be nice to pode.</li>
-  <li>do not ask pode where the beans came from.</li>
-  <li>pode is always glowing. this is normal.</li>
-</ul>
-</div>
-
-<section id="paint" hidden>
-<style>
-#paint h2{font-size:22px;margin:0 0 4px;color:var(--subj)}
-.pg{display:grid;grid-template-columns:minmax(0,640px);gap:16px;align-items:start;margin-top:10px}
-.win{background:#c0c0c0;border:2px outset #fff;font:13px/1.3 Tahoma,"MS Sans Serif",Arial,sans-serif;color:#000;max-width:640px}
-.tb{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;padding:3px 6px;display:flex;justify-content:space-between}
-.tb i{font-style:normal;background:#c0c0c0;color:#000;border:1px outset #fff;width:16px;text-align:center;line-height:14px;margin-left:2px}
-.mb{display:flex;flex-wrap:wrap;gap:2px;padding:3px}
-.mb button,.wb{font:13px Tahoma,Arial,sans-serif;background:#c0c0c0;border:2px outset #fff;padding:3px 8px;min-height:30px;cursor:pointer;color:#000}
-.mb button:active,.wb:active{border-style:inset}
-.pb{display:grid;grid-template-columns:62px minmax(0,1fr);gap:4px;padding:0 4px}
-.tools{display:grid;grid-template-columns:repeat(2,28px);gap:2px;align-content:start}
-.tools button{width:28px;height:28px;padding:0;background:#c0c0c0;border:2px outset #fff;display:grid;place-items:center;cursor:pointer;color:#000}
-.tools button.on{border-style:inset;background:#e0e0e0}
-.tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
-.opt[hidden]{display:none}.opt{border:2px inset #fff;margin-top:4px;padding:3px;display:grid;gap:2px}
-.opt button{width:auto;height:22px;border:1px solid transparent;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.opt button.on{background:#000080;color:#fff}
-.opt input{width:100%;font-size:16px;padding:2px;min-height:30px}
-.opt select{font-size:14px;width:100%}
-.well{background:#808080;padding:6px;border:2px inset #fff;overflow:auto}
-.stage{position:relative;width:min(512px,100%);aspect-ratio:1;background:#fff;margin:0 auto}
-.stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-#v{touch-action:none;cursor:crosshair}
-.pal{display:flex;gap:6px;padding:6px 4px;align-items:center;flex-wrap:wrap}
-.cur{position:relative;width:34px;height:34px;border:2px inset #fff;background:#c0c0c0;flex:none}
-.cur span{position:absolute;width:15px;height:15px;border:1px solid #000}
-#c1{left:4px;top:4px;z-index:1}#c2{right:4px;bottom:4px}
-.sw{display:grid;grid-template-columns:repeat(14,18px);gap:1px}
-.sw button{width:18px;height:18px;border:2px inset #fff;padding:0;cursor:pointer}
-.sb{border-top:1px solid #808080;padding:3px 6px;display:flex;justify-content:space-between;gap:8px}
-@media(max-width:600px){.pb{grid-template-columns:minmax(0,1fr)}.tools{grid-template-columns:repeat(auto-fill,40px)}.tools button{width:40px;height:40px}.opt{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}.opt button{height:34px}.sw{grid-template-columns:repeat(14,minmax(0,1fr));width:100%}.sw button{width:100%;height:26px}}
-#outimg{display:block;width:min(256px,100%);margin:8px auto 0;border:1px solid #b88}
-</style>
-<h2>pode paint</h2>
-<p class="meta" style="margin:0">draw on pode like it's 1998. the <b>stamp</b> tool has pode eyes, spots, sparkles, beans and a glow ring.</p>
-
-<div class="pg">
-<div class="win">
-  <div class="tb"><span>untitled - Paint</span><span style="display:flex"><i>_</i><i>□</i><i>×</i></span></div>
-  <div class="mb">
-    <button type="button" id="bUndo">Undo</button>
-    <button type="button" id="bRedo">Redo</button>
-    <button type="button" id="bClear">Clear drawing</button>
-    <button type="button" id="bSave" style="font-weight:bold">Save picture</button>
-  </div>
-  <div class="pb">
-    <div><div class="tools" id="tools"></div><div class="opt" id="opt"></div></div>
-    <div class="well"><div class="stage" id="stage"><canvas id="b" width="512" height="512"></canvas><canvas id="p" width="512" height="512"></canvas><canvas id="v" width="512" height="512"></canvas></div></div>
-  </div>
-  <div class="pal">
-    <div class="cur" title="left click / right click colours"><span id="c1"></span><span id="c2"></span></div>
-    <div class="sw" id="sw"></div>
-    <input type="color" id="cust" value="#3e7a2e" aria-label="custom colour" style="width:40px;height:34px;padding:0;border:2px inset #fff">
-  </div>
-  <div class="sb"><span id="stat">Pencil</span><span id="xy"></span></div>
-</div>
-
-<div id="outwrap"></div>
-</div>
-</section>
-<footer>- <a href="#thread">pode</a> + <a href="#thread">futaba style</a> -<br>dev: <a href="https://x.com/GIGA_JT" target="_blank" rel="noopener">@GIGA_JT</a></footer>
-</main>
-</div>
-
-<script src="/js/home-board.js"></script>
-<script src="/js/home-paint.js"></script>
+<script type="module" src="/src/b.js"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 import { bearerOk } from './_lib.js';
-// Pode's practice desk, run daily by Vercel Cron (see vercel.json). Simulated only: no trades are sent.
+// pode's practice desk, run daily by Vercel Cron (see vercel.json). Simulated only: no trades are sent.
 import { runPractice } from './_practice.js';
 import { runEco } from './_eco.js';
+import { runScout } from './_scout.js';
 import { writeDiary } from './_diary.js';
 
 export default async function handler(req, res) {
@@ -9,6 +10,8 @@ export default async function handler(req, res) {
   try {
     // ?job=eco: the ecosystem desk (market read + two paper books), on its own cron so each run stays short
     if (req.query?.job === 'eco') return res.status(200).json(await runEco());
+    // ?job=scout: the scout book (small coins pode finds himself), every 4 hours
+    if (req.query?.job === 'scout') return res.status(200).json(await runScout());
     // ?job=diary: pode's public end-of-day diary entry
     if (req.query?.job === 'diary') return res.status(200).json(await writeDiary());
     return res.status(200).json(await runPractice());

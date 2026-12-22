@@ -61,11 +61,11 @@ assert((await M.getNotebook(60)).filter((x) => x === 'people keep asking if pode
 // chat: memory reaches the prompt, then "forget me" wipes it
 const res = () => { const x = { setHeader() {}, status(c) { x.code = c; return x; }, json(j) { x.out = j; return x; } }; return x; };
 const token = S.makeSession({ w: W, holder: false });
-let r = res(); await pode({ method: 'POST', headers: { 'x-pode-session': token, 'x-forwarded-for': '9.9.9.9' }, body: { mode: 'chat', message: 'yo pode', visitor: 'abc12345-visitor' } }, r);
+let r = res(); await pode({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': token, 'x-forwarded-for': '9.9.9.9' }, body: { mode: 'chat', message: 'yo pode', visitor: 'abc12345-visitor' } }, r);
 const chatPrompt = prompts.filter((q) => !q.system.startsWith('You keep')).at(-1).messages.at(-1).content;
 assert(r.code === 200 && chatPrompt.includes('Mike') && chatPrompt.includes('things pode has learned'), 'chat prompt includes what pode remembers + his notebook');
 assert(r.out.remembered?.kind === 'verified', 'reply says pode recognized a verified visitor');
-r = res(); await pode({ method: 'POST', headers: { 'x-pode-session': token, 'x-forwarded-for': '9.9.9.9' }, body: { mode: 'chat', message: 'pode, forget me', visitor: 'abc12345-visitor' } }, r);
+r = res(); await pode({ method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': token, 'x-forwarded-for': '9.9.9.9' }, body: { mode: 'chat', message: 'pode, forget me', visitor: 'abc12345-visitor' } }, r);
 assert(/forgot you/.test(r.out.say) && (await M.getProfile(v)) === null, '"forget me" erases that visitor\'s memory');
 // race: a learn already in flight when they say "forget me" must not bring the memory back
 learnReply = JSON.stringify({ name: 'Ghost', person_notes: ['should never be saved'], notebook: [] });

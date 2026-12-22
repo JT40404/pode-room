@@ -73,14 +73,6 @@ assert(!sess.verifySignIn({ wallet: visitor.publicKey.toBase58(), nonce: nonce.r
 const tok = sess.makeSession({ w: 'abc', holder: true });
 assert(sess.readSession(tok)?.holder === true && sess.readSession(tok + 'x') === null, 'session round-trips and resists tampering');
 
-// 3. build feed tx (token + sol)
-for (const kind of ['token', 'sol']) {
-  const b64 = await S.buildFeedTx({ wallet: visitor.publicKey.toBase58(), kind, amount: kind === 'sol' ? 0.01 : 1000, note: 'for pode' });
-  const tx = Transaction.from(Buffer.from(b64, 'base64'));
-  const progs = tx.instructions.map((i) => i.programId.toBase58());
-  assert(tx.feePayer.equals(visitor.publicKey) && progs.includes(S.MEMO_PROGRAM_ID.toBase58()), `${kind} feed tx: visitor pays, memo attached (${progs.length} ixs)`);
-}
-
 // 4. parse feeds from balance changes
 const ata = await S.podeAta();
 const keys = (list) => list.map(([k, signer]) => ({ pubkey: new PublicKey(k), signer }));
@@ -113,7 +105,7 @@ const r2 = await F.processFeed('D'.repeat(88));
 const burn2 = r2.actions.find((a) => a.type === 'burn');
 assert(!burn2, 'daily burn cap (150) blocks second 100 burn');
 console.log('ledger:', JSON.stringify(await T.ledger()));
-console.log('summary:', F.chainSummary({ enabled: true, symbol: 'PODE', balances: { sol: 0.5, token: 12345 }, activity: { level: 'busy' }, feeds: [r1] }));
+console.log('summary:', F.chainSummary({ enabled: true, symbol: 'pode', balances: { sol: 0.5, token: 12345 }, activity: { level: 'busy' }, feeds: [r1] }));
 
 // 6. spending off unless explicitly enabled
 assert(T.spendingActive(), 'dryrun active with redis + key');

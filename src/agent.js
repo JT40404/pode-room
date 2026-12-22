@@ -1,4 +1,4 @@
-// Pode's autonomous behaviour.
+// pode's autonomous behaviour.
 // Needs (energy, hunger, boredom, social) drift over time; when an activity
 // finishes pode scores every activity against his needs and picks one.
 // Activities are generators, so multi-step behaviour reads top to bottom.
@@ -245,9 +245,9 @@ export class Agent {
   onLaunched(done) {
     const fees = { pode: 'fees to the house', split: 'fees split with the house, locked', holders: 'fees to the holders' }[done.feeMode] || '';
     this.start('use_laptop', {
-      lines: ['> tx confirmed', `> $${done.symbol}`, '> pair: $PODE', `> ${fees}`],
+      lines: ['> tx confirmed', `> $${done.symbol}`, '> pair: $pode', `> ${fees}`],
       duration: 1.8,
-      after: { say: `listen to me, bean gang. $${done.symbol} just came out the laptop, paired to PODE. ${fees}. that's it. do your own thing.`, emotion: 'neutral', announce: true, then: 'look_at_visitor' },
+      after: { say: `listen to me, bean gang. $${done.symbol} just came out the laptop, paired to pode. ${fees}. that's it. do your own thing.`, emotion: 'neutral', announce: true, then: 'look_at_visitor' },
     });
   }
 
@@ -255,7 +255,7 @@ export class Agent {
   onIdentity(kind, who) {
     const say = kind === 'verified'
       ? pick([`${who}. verified. pode will remember you.`, `aight ${who}, you proved it. pode got you in the book now.`])
-      : pick([`${who}. pode will remember… but anybody can type an address. connect it if it's really you.`, `${who}, noted. unverified tho.`]);
+      : pick([`${who}. pode will remember… but anybody can type an address. unverified.`, `${who}, noted. unverified tho.`]);
     this.start('use_laptop', {
       lines: ['> whoami', `> wallet ${who}`, kind === 'verified' ? '> signature: valid' : '> signature: none (pasted)', '> saved'],
       duration: 1.6,
@@ -295,7 +295,7 @@ export class Agent {
   /** someone pasted pode's own address. anyone can do that */
   onPodePasted() {
     this.start('talk', {
-      say: pick(['that\'s my address. you can type it all day. don\'t make it yours.', 'you pasted my wallet. cute. connect it and sign if you really got the keys.']),
+      say: pick(['that\'s my address. you can type it all day. don\'t make it yours.', 'you pasted my wallet. cute. still mine.']),
       emotion: 'neutral',
       then: 'stare',
     });
@@ -316,22 +316,22 @@ export class Agent {
   councilLine(l) {
     const n = (v) => Math.floor(Number(v || 0)).toLocaleString('en-US');
     const r = String(l.round || '').replace(/^r/, '');
-    if (l.type === 'gov_open') return { lines: ['> council.open', `> round ${r}`, `> ${n(l.amount)} on the table`], say: `listen to me, bean gang. council round ${r} is open. ${n(l.amount)} PODE on the table. ${l.lp ? 'airdrop, burn, lock or liquidity' : 'airdrop, burn or lock'}. holders vote. you got 48 hours. don't make pode wait.` };
+    if (l.type === 'gov_open') return { lines: ['> council.open', `> round ${r}`, `> ${n(l.amount)} on the table`], say: `listen to me, bean gang. council round ${r} is open. ${n(l.amount)} pode on the table. ${l.options ? `${l.options} options on the ballot` : l.lp ? 'airdrop, burn, lock or liquidity' : 'airdrop, burn or lock'}. holders vote. you got 48 hours. don't make pode wait.` };
     if (l.type === 'gov_result' && l.winner) return { lines: ['> council.close', `> round ${r}`, `> winner: ${l.winner}`], say: `listen to me, bean gang. the council has spoken. round ${r}: ${l.winner}. pode does what the people say.` };
     if (l.type === 'gov_result') return { lines: ['> council.close', `> round ${r}`, `> ${l.why}`], say: l.why === 'tie' ? `round ${r} came out a tie. nothing moves. pode doesn't flip coins with the treasury.` : `round ${r}: not enough of y'all voted. nothing moves. next time show up.` };
     if (l.type === 'gov_option') return { lines: ['> council.option', `> round ${String(l.round || '').replace(/^r/, '')}`, `> + ${(l.options || ['liquidity']).length} options`], say: `listen to me, bean gang. new on the ballot: ${(l.options || ['liquidity']).join(', ')}. your call, not mine.` };
-    if (l.type === 'lp') return l.pending ? { lines: ['> lean.liquidity', `> ${n(l.amount)} PODE`, '> waiting to land'], say: `council said liquidity. ${n(l.amount)} PODE going into a pool on lean. pode checks it on the chain when it lands.${l.dryrun ? ' (test mode.)' : ''}` } : { lines: ['> lean.liquidity', `> ${n(l.amount)} PODE in the pool`, '> checked on-chain', '> ok'], say: `${n(l.amount)} PODE in the pool on lean. checked it on the chain. fees come to pode.${l.dryrun ? ' (test mode.)' : ''}` };
-    if (l.type === 'lock' && l.venue === 'lean' && l.pending) return { lines: ['> lean.lock', `> ${n(l.amount)} PODE`, '> waiting to land'], say: `council said lock. ${n(l.amount)} PODE going into a lock on lean. pode checks it on the chain when it lands.${l.dryrun ? ' (test mode.)' : ''}` };
-    if (l.type === 'lock' && l.venue === 'lean') return { lines: ['> lean.lock', `> ${n(l.amount)} locked`, '> checked on-chain', '> ok'], say: `${n(l.amount)} PODE locked in lean. pode checked it on the chain. nobody pulling it early.${l.dryrun ? ' (test mode.)' : ''}` };
-    if (l.type === 'lock') return { lines: ['> jupiter.lock', `> ${n(l.amount)} locked`, '> cancel: none', '> ok'], say: `${n(l.amount)} PODE locked up. nobody touching it. not even pode.${l.dryrun ? ' (test mode, nothing moved.)' : ''}` };
-    if (l.type === 'burn' && /council/.test(l.reason || '')) return { lines: ['> burn', `> ${n(l.amount)}`, '> gone'], say: `${n(l.amount)} PODE burned. gone. that's what the council wanted.${l.dryrun ? ' (test mode, nothing moved.)' : ''}` };
-    if (l.type === 'airdrop_open') return { lines: ['> airdrop.open', `> ${n(l.amount)} PODE`, '> claims: open'], say: `airdrop's open. ${n(l.amount)} PODE. paste your wallet in the airdrop window and claim. no connecting needed.${l.dryrun ? ' test mode for now.' : ''}` };
+    if (l.type === 'lp') return l.pending ? { lines: ['> lean.liquidity', `> ${n(l.amount)} pode`, '> waiting to land'], say: `council said liquidity. ${n(l.amount)} pode going into a pool on lean. pode checks it on the chain when it lands.${l.dryrun ? ' (test mode.)' : ''}` } : { lines: ['> lean.liquidity', `> ${n(l.amount)} pode in the pool`, '> checked on-chain', '> ok'], say: `${n(l.amount)} pode in the pool on lean. checked it on the chain. fees come to pode.${l.dryrun ? ' (test mode.)' : ''}` };
+    if (l.type === 'lock' && l.venue === 'lean' && l.pending) return { lines: ['> lean.lock', `> ${n(l.amount)} pode`, '> waiting to land'], say: `council said lock. ${n(l.amount)} pode going into a lock on lean. pode checks it on the chain when it lands.${l.dryrun ? ' (test mode.)' : ''}` };
+    if (l.type === 'lock' && l.venue === 'lean') return { lines: ['> lean.lock', `> ${n(l.amount)} locked`, '> checked on-chain', '> ok'], say: `${n(l.amount)} pode locked in lean. pode checked it on the chain. nobody pulling it early.${l.dryrun ? ' (test mode.)' : ''}` };
+    if (l.type === 'lock') return { lines: ['> jupiter.lock', `> ${n(l.amount)} locked`, '> cancel: none', '> ok'], say: `${n(l.amount)} pode locked up. nobody touching it. not even pode.${l.dryrun ? ' (test mode, nothing moved.)' : ''}` };
+    if (l.type === 'burn' && /council/.test(l.reason || '')) return { lines: ['> burn', `> ${n(l.amount)}`, '> gone'], say: `${n(l.amount)} pode burned. gone. that's what the council wanted.${l.dryrun ? ' (test mode, nothing moved.)' : ''}` };
+    if (l.type === 'airdrop_open') return { lines: ['> airdrop.open', `> ${n(l.amount)} pode`, '> claims: open'], say: `airdrop's open. ${n(l.amount)} pode. paste your wallet in the airdrop window and claim.${l.dryrun ? ' test mode for now.' : ''}` };
     return null;
   }
 
   onVote(r) {
     const say = r.changed ? `changed your mind to ${r.choice}. noted. pode don't judge. much.` : pick([`${r.choice}. vote's in. pode wrote it down.`, `${r.choice}. counted. that's your voice, use it.`]);
-    this.start('use_laptop', { lines: ['> council.vote', `> ${r.choice}`, `> weight ${Math.floor(r.weight).toLocaleString('en-US')}`], duration: 1.6, after: { say, emotion: 'neutral', then: 'look_at_visitor' } });
+    this.start('use_laptop', { lines: ['> council.vote', `> ${r.choice}`, r.weight != null ? `> weight ${Math.floor(r.weight).toLocaleString('en-US')}` : '> 1 vote'], duration: 1.6, after: { say, emotion: 'neutral', then: 'look_at_visitor' } });
   }
 
   /** a golden bean arrived on-chain (from this visitor or anyone else) */

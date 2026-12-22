@@ -1,4 +1,4 @@
-// Pode's airdrops. Amounts come from this formula only (never from the AI):
+// pode's airdrops. Amounts come from this formula only (never from the AI):
 //
 //   multiplier = 0 below AIRDROP_MIN_DAYS, then rising linearly from 1x to
 //                AIRDROP_MAX_MULT x at AIRDROP_FULL_DAYS of unbroken holding
@@ -20,6 +20,7 @@ import { mintInfo, toRaw, toUi, rewardIx, memoIx, podeAddress, short, podeBalanc
 import { scanHolding, excludedReason } from './_holding.js';
 import { getMarket, tierUsd, usdToTokens } from './_price.js';
 import { dripIxs } from './_vest.js';
+import { splitShare } from './_roundmath.js';
 
 const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(Number(process.env[k])) ? Number(process.env[k]) : d);
 
@@ -99,7 +100,7 @@ export async function getRound() {
  * Whatever is chosen is capped at the wallet's balance, now and again at every claim.
  * The price is always locked at opening (tier payouts are in dollars).
  */
-export async function setRound({ id, budget, usd, auto, start, end, dripDays }) {
+export async function setRound({ id, budget, usd, auto, start, end, dripDays, split = null }) {
   if (!/^[a-z0-9-]{1,32}$/i.test(String(id || ''))) throw new Error('round id: letters, numbers, dashes');
   const r = { id: String(id), start: start ? Date.parse(start) : Date.now(), end: end ? Date.parse(end) : null, closed: false };
   if (r.end && !(r.end > r.start)) throw new Error('end must be after start');
@@ -107,9 +108,10 @@ export async function setRound({ id, budget, usd, auto, start, end, dripDays }) 
   const walletTokens = toUi(await walletRaw(), decimals);
   if (!(walletTokens > 0)) throw new Error('pode\'s wallet holds no tokens to airdrop');
 
-  const needPrice = MODE === 'tiers' || usd !== undefined || auto;
+  // council rounds split a pode amount by the round's snapshot: no price or market cap needed
+  const needPrice = !split && (MODE === 'tiers' || usd !== undefined || auto);
   const m = needPrice ? await getMarket({ fresh: true }) : null;
-  if (MODE === 'tiers' && !payTier(m.marketCapUsd)) {
+  if (!split && MODE === 'tiers' && !payTier(m.marketCapUsd)) {
     throw new Error(`market cap is $${Math.round(m.marketCapUsd).toLocaleString('en-US')}: below the first payout tier ($${AIRDROP.payTiers[0]?.mcap.toLocaleString('en-US')})`);
   }
   let tokens;
@@ -145,8 +147,9 @@ export async function setRound({ id, budget, usd, auto, start, end, dripDays }) 
     usd: m ? Math.round(Math.floor(tokens) * m.priceUsd) : null,
     perWalletMax: m && AIRDROP.perWalletMaxUsd > 0 ? usdToTokens(AIRDROP.perWalletMaxUsd, m.priceUsd) : AIRDROP.perWalletMax,
     dailyMax: m?.liquidityUsd && AIRDROP.dailyPctOfLiquidity > 0 ? usdToTokens((m.liquidityUsd * AIRDROP.dailyPctOfLiquidity) / 100, m.priceUsd) : AIRDROP.maxPerDay,
-    mode: MODE,
-    payTier: MODE === 'tiers' ? payTier(m.marketCapUsd) : null,
+    mode: split ? 'split' : MODE,
+    split: split || undefined,
+    payTier: !split && MODE === 'tiers' ? payTier(m.marketCapUsd) : null,
     // drip: each claim is paid out a slice per day over this many days instead of all at once
     dripDays: Number(dripDays) >= 2 ? Math.min(365, Math.floor(Number(dripDays))) : null,
   });
@@ -249,6 +252,25 @@ export async function checkWallet(wallet, { maxAgeMs = 10 * 60 * 1000 } = {}) {
     return { ...base, eligible: false, current, reason: `hold at least ${AIRDROP.minHold.toLocaleString('en-US')} to qualify`, tier: 'none' };
   }
   const days = Math.floor(((Date.now() - s.holdingSince) / DAY) * 10) / 10;
+  if (round?.mode === 'split' && round.split) {
+    // a council split: your slice of the amount by your balance in the round's snapshot (and your lowest balance
+    // since, so selling doesn't keep the old share), scaled by how long you've held
+    const snapRaw = await redis(['HGET', `pode:gov:snap:${round.split.snapshot}`, wallet]).catch(() => null);
+    const already = hasRedis ? (await redis(['EXISTS', `pode:ad:${round.id}:${wallet}`])) === 1 : false;
+    const mult = multiplier(days);
+    const capRaw = toRaw(AIRDROP.balanceCap, decimals);
+    let counted = snapRaw ? BigInt(snapRaw) : 0n;
+    if (s.minRaw < counted) counted = BigInt(s.minRaw);
+    if (capRaw > 0n && counted > capRaw) counted = capRaw;
+    const raw = splitShare({ budgetRaw: toRaw(round.budget, decimals), countedRaw: counted, totalCountedRaw: round.split.totalCountedRaw, mult, maxMult: AIRDROP.maxMult });
+    const amount = toUi(raw, decimals);
+    const result = { ...base, current, minBalance: min, counted: toUi(counted, decimals), holdingSince: s.holdingSince, days, truncated: s.truncated,
+      multiplier: Math.round(mult * 100) / 100, tier: tier(days), amount, alreadyClaimed: already, split: true, estimate: false };
+    if (!snapRaw) return { ...result, eligible: false, reason: `this wallet wasn't in council ${round.split.snapshot}'s snapshot, so it has no share of this airdrop` };
+    if (days < AIRDROP.minDays) return { ...result, eligible: false, reason: `held ${days} days. need ${AIRDROP.minDays}. come back in ${Math.ceil(AIRDROP.minDays - days)} days.` };
+    if (amount <= 0) return { ...result, eligible: false, reason: 'your share rounds to nothing' };
+    return { ...result, eligible: true };
+  }
   // price + market cap: the round's locked values; with no round, today's (estimate only)
   const live = round?.priceUsd ? null : await getMarket().catch(() => null);
   const priceUsd = round?.priceUsd ?? live?.priceUsd ?? null;

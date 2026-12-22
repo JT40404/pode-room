@@ -22,7 +22,7 @@ export const LOADERS = {
 };
 const BUILTINS = new Set(['11111111111111111111111111111111', 'ComputeBudget111111111111111111111111111111']);
 export const KNOWN = {
-  TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: 'Token-2022 (PODE transfers and burns)',
+  TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: 'Token-2022 (pode transfers and burns)',
   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: 'SPL Token',
   ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL: 'Associated Token Account',
   LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn: 'Jupiter Lock (round 1 locks)',

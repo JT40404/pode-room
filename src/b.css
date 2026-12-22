@@ -25,9 +25,9 @@ hr { border: 0; border-top: 1px solid var(--rule); margin: 12px 0; clear: both; 
 .pf .sub { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 
 /* threads and posts */
-.thread { overflow: hidden; }
+.thread { display: flow-root; }
 .post { margin: 0 0 4px; }
-.op { overflow: hidden; }
+.op { display: flow-root; }
 .rp { display: table; background: var(--post); margin: 4px 0 4px 18px; padding: 4px 10px 6px; max-width: calc(100% - 18px); }
 .ar { float: left; margin-right: 4px; color: #e0bfb7; }
 .meta { font-size: 14px; }
@@ -51,6 +51,7 @@ blockquote { margin: 10px 0 10px 32px; font-size: 16px; white-space: pre-wrap; o
 .keeper { background: #fff6d0; border: 1px dashed var(--ink); padding: 8px 10px; margin: 10px 0; font-size: 13px; }
 .pager { text-align: center; font-size: 14px; }
 .bfoot { text-align: center; font-size: 12px; color: #707070; }
+.bfoot .pi-mark { display: inline-block; margin-top: 6px; font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px; color: #800000; }
 .hl { background: #f0c0b0 !important; }
 @media (max-width: 600px) {
   body { padding: 6px 8px 24px; }
@@ -96,3 +97,123 @@ blockquote { margin: 10px 0 10px 32px; font-size: 16px; white-space: pre-wrap; o
 
 .contest{background:#fff3c4;border:1px solid #c9a227;color:#5a3a00;padding:6px 10px;margin:6px 0 10px;font-size:14px}
 .act .votes{color:#117743;font-weight:bold}
+#bvote { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 10px; }
+.bvote-card { background: #ffffee; border: 2px solid #800000; max-width: 400px; width: 100%; max-height: 92vh; overflow: auto; padding: 12px 14px; position: relative; color: #800000; font-size: 14px; }
+.bvote-card p { margin: 6px 0; color: #3a1a10; }
+.bvote-x { position: absolute; right: 6px; top: 4px; border: 0; background: none; font-size: 20px; color: #800000; cursor: pointer; }
+.bqr { width: 170px; background: #fff; margin: 6px 0; }
+.bqr svg { width: 100%; height: auto; display: block; }
+.bmock { background: #1d1b26; border-radius: 10px; padding: 8px 12px; }
+.bmock p { color: #f4f1ff; margin: 2px 0; }
+.bmock .bmock-h { color: #b9b4d0; font-size: 12px; }
+.bmock .bmock-big { font-size: 20px; font-weight: 700; }
+.bmock .bmock-memo { font-family: monospace; color: #d7ffd9; font-size: 12.5px; }
+.bwarn { background: #fff3c4; border-left: 3px solid #e0a800; padding: 4px 8px; }
+.bvote-open { display: inline-block; background: #800000; color: #ffffee !important; padding: 5px 10px; text-decoration: none; }
+#bask { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 10px; }
+.bask-card { background: #ffffee; border: 2px solid #800000; width: 100%; max-width: 340px; padding: 14px 16px; position: relative; color: #800000; }
+.bask-card p { margin: 8px 0; color: #3a1a10; }
+.bask-card input { width: 100%; box-sizing: border-box; padding: 6px; font-size: 16px; border: 1px solid #800000; }
+.bask-btns { text-align: right; margin-top: 10px; }
+.bca { text-align: center; margin: 2px 0; font-size: 11px; color: #707070; overflow-wrap: anywhere; }
+.bca code { color: #800000; user-select: all; -webkit-user-select: all; }
+.bca button { font: 11px Tahoma, Arial, sans-serif; background: #eee; border: 1px outset #ccc; padding: 1px 6px; cursor: pointer; min-height: 22px; }
+.bx { text-align: center; margin: 6px 0 2px; font-size: 15px; font-weight: bold; }
+.bx a { color: #cc1105; }
+/* top links: all bold; pode's room is the big one, top right, with the council's status */
+.bnav a { font-weight: bold; }
+.bh { position: relative; }
+.broom { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; background: #f0e0d6; border: 2px solid #800000; padding: 6px 12px; text-decoration: none; box-shadow: 3px 3px 0 rgba(128, 0, 0, 0.25); max-width: 300px; text-align: right; }
+.broom:hover { background: #fff0e6; }
+.br-big { font-size: 24px; font-weight: bold; color: #cc1105; line-height: 1.1; }
+.br-small { font-size: 13px; color: #800000; }
+.br-vote { font-size: 13px; font-weight: bold; color: #117743; }
+.br-vote.live { color: #800000; background: #ffd81c; padding: 1px 6px; margin-top: 2px; }
+@media (max-width: 760px) {
+  .broom { position: static; align-items: center; text-align: center; max-width: none; margin: 0 0 8px; }
+}
+.getrow .hint { font-size: 12px; }
+.getsub[hidden] { display: none; }
+.banlist { margin: 6px 0; }
+.banrow { font-size: 13px; margin: 3px 0; }
+.banrow button { font-size: 12px; margin-left: 4px; }
+/* the archive */
+.atitle { font-size: 20px; margin: 4px 0; }
+.arow { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.athumb { width: 80px; height: 80px; object-fit: cover; border: 1px solid #b88; flex: none; }
+.athumb.none { background: var(--post); }
+.atext { font-size: 14px; color: #3a1a10; white-space: pre-line; max-height: 3.2em; overflow: hidden; }
+.pin { margin: 0 0 4px; font-size: 13px; font-weight: bold; color: #117743; }
+/* december santa hat: sits on the corner of the thread's first image, never blocks a click */
+.thumb { position: relative; }
+.thumb img.xmas-hat { border: 0; max-width: none; }
+.xmas-hat { position: absolute; left: -17px; top: -42px; width: 86px; height: 75px; transform: rotate(-20deg); pointer-events: none; user-select: none; z-index: 2; }
+@media (max-width: 640px) { .thumb img.xmas-hat { max-width: none; } .xmas-hat { left: -10px; top: -31px; width: 62px; height: 54px; } }
+/* december snow over the whole page, never in the way of a click */
+.xmas-snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 40; }
+.xmas-dock { position: fixed; right: 10px; bottom: 10px; z-index: 41; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.xmas-bar { display: flex; gap: 6px; width: 275px; box-sizing: border-box; }
+.xmas-bar button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amp { box-sizing: border-box; }
+.amp-credit { width: 275px; box-sizing: border-box; display: block; text-align: center; padding: 2px 6px; background: #23232f; border: 1px solid #0b0b10; color: #f0d878; font: 11px/1.3 Tahoma, Verdana, sans-serif; text-decoration: none; box-shadow: 0 2px 6px #0006; }
+.amp-credit:hover { color: #fff; text-decoration: underline; }
+.amp-credit small { color: #a8a8c0; font-size: 10px; }
+/* the little player: an old-school desktop music player look */
+.amp { width: 275px; background: linear-gradient(#3b3b52, #23232f); border: 1px solid #0b0b10; box-shadow: inset 1px 1px 0 #6b6b8a, inset -1px -1px 0 #101018, 0 2px 6px #0006; padding: 3px 5px 5px; font: 11px/1.2 Tahoma, Verdana, sans-serif; color: #c8c8dc; user-select: none; }
+.amp-head { display: flex; align-items: center; gap: 6px; height: 12px; margin-bottom: 3px; }
+.amp-head b { font-size: 8px; letter-spacing: 2px; color: #e6e6f5; text-shadow: 1px 1px 0 #000; }
+.amp-grip { flex: 1; height: 5px; background: repeating-linear-gradient(#9b8b4e 0 1px, transparent 1px 3px); opacity: .8; }
+.amp-lcd { display: flex; gap: 6px; background: #000; border: 1px solid #555; border-color: #111 #6b6b8a #6b6b8a #111; padding: 4px 5px; }
+.amp-left { width: 80px; flex: 0 0 auto; }
+.amp-row { display: flex; align-items: baseline; gap: 4px; }
+.amp-state { color: #29d14a; font-size: 9px; width: 10px; }
+.amp-time { color: #29d14a; font: bold 19px/1 "Courier New", monospace; letter-spacing: 1px; text-shadow: 0 0 4px #29d14a88; }
+.amp-viz { display: block; margin-top: 3px; width: 76px; height: 18px; }
+.amp-right { flex: 1; min-width: 0; }
+.amp-marq { overflow: hidden; white-space: nowrap; color: #29d14a; font: 11px/16px "Courier New", monospace; background: #050f05; padding: 0 3px; }
+.amp-marq span { display: inline-block; padding-left: 100%; animation: amp-scroll 18s linear infinite; }
+.amp:not(.playing) .amp-marq span { animation: none; padding-left: 0; } /* stopped: the title sits still where it can be read */
+@keyframes amp-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.amp-info { display: flex; align-items: baseline; gap: 3px; margin-top: 5px; color: #29d14a; font: 10px "Courier New", monospace; }
+.amp-info small { color: #8a8aa8; font-size: 8px; margin-right: 4px; }
+.amp-info em { margin-left: auto; font-style: normal; color: #29d14a; opacity: .45; }
+.amp.playing .amp-info em { opacity: 1; }
+.amp-seek, .amp-vol { -webkit-appearance: none; appearance: none; height: 8px; background: #11111a; border: 1px solid #0b0b10; border-color: #0b0b10 #5a5a78 #5a5a78 #0b0b10; margin: 0; cursor: pointer; }
+.amp-seek { display: block; width: 100%; margin: 5px 0 4px; box-sizing: border-box; }
+.amp-seek::-webkit-slider-thumb, .amp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 10px; background: linear-gradient(#e3d38f, #9b8b4e); border: 1px solid #2a2510; }
+.amp-seek::-moz-range-thumb, .amp-vol::-moz-range-thumb { width: 22px; height: 10px; background: linear-gradient(#e3d38f, #9b8b4e); border: 1px solid #2a2510; border-radius: 0; }
+.amp-vol { width: 68px; margin-left: auto; }
+.amp-vol::-webkit-slider-thumb { width: 12px; }
+.amp-ctl { display: flex; align-items: center; gap: 2px; }
+.amp-ctl button { width: 25px; height: 18px; padding: 0; font-size: 10px; line-height: 16px; color: #1c1c28; background: linear-gradient(#d9d9e6, #9e9eb5); border: 1px solid #0b0b10; box-shadow: inset 1px 1px 0 #fff8; cursor: pointer; }
+.amp-ctl button:active { background: linear-gradient(#9e9eb5, #d9d9e6); }
+.amp-min { width: 12px; height: 10px; padding: 0; margin-left: 2px; font: bold 8px/6px sans-serif; color: #1c1c28; background: linear-gradient(#d9d9e6, #9e9eb5); border: 1px solid #0b0b10; cursor: pointer; }
+.amp-shade { display: none; }
+.amp.min { padding: 2px 3px; }
+.amp.min .amp-head, .amp.min .amp-lcd, .amp.min .amp-seek, .amp.min .amp-ctl { display: none; }
+.amp.min .amp-shade { display: flex; align-items: center; gap: 1px; height: 14px; }
+.amp-sbtn { width: 13px; height: 11px; padding: 0; font-size: 6px; line-height: 9px; color: #1c1c28; background: linear-gradient(#d9d9e6, #9e9eb5); border: 1px solid #0b0b10; cursor: pointer; }
+.amp-sbtn:active { background: linear-gradient(#9e9eb5, #d9d9e6); }
+.amp-stime { margin: 0 4px 0 5px; color: #29d14a; font: bold 10px/12px "Courier New", monospace; }
+.amp-smarq { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; height: 12px; background: #000; border: 1px solid #111; border-color: #111 #6b6b8a #6b6b8a #111; color: #29d14a; font: 9px/12px "Courier New", monospace; padding: 0 3px; }
+.amp-smarq span { display: inline-block; padding-left: 100%; animation: amp-scroll 18s linear infinite; }
+.amp:not(.playing) .amp-smarq span { animation: none; padding-left: 0; }
+.amp-dash { position: relative; }
+.amp-dash::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; margin: -1px 0 0 -3px; background: #1c1c28; }
+@media (pointer: coarse) { .amp-dash::after { width: 9px; margin-left: -4.5px; } }
+.amp.min .amp-min { margin-left: 3px; font-size: 7px; line-height: 7px; }
+@media (max-width: 640px) { .xmas-bar { width: 240px; } .amp { width: 240px; } .amp-credit { width: 240px; font-size: 10.5px; padding: 2px 4px; } .amp-credit small { font-size: 9.5px; } .amp-time { font-size: 17px; } }
+.xmas-bar button { font: 12px/1.2 sans-serif; padding: 5px 9px; border: 1px solid #800000; background: #f0e0d6; color: #800000; border-radius: 3px; cursor: pointer; box-shadow: 0 1px 3px #0003; }
+.xmas-bar button[aria-pressed="false"] { opacity: .7; }
+@media (pointer: coarse) { .amp-sbtn { width: 20px; height: 16px; font-size: 8px; line-height: 14px; } .amp.min .amp-shade { height: 18px; } .amp.min .amp-min { width: 18px; height: 14px; } }
+.chain { font-size: 12px; color: #117743; }
+.chain a { color: #117743; }
+select.onchain { font-size: 13px; }
+.worthy { font-size: 12px; color: #34345c; cursor: pointer; }
+.worthy.on { color: #117743; font-weight: bold; }
+.kw { font-family: monospace; font-size: 11px; word-break: break-all; color: #34345c; }
+.standings { background: #f0e0d6; border: 1px solid #d9bfb7; padding: 6px 12px; margin: 8px 0; font-size: 13px; }
+.standings ol { margin: 4px 0 2px 22px; }
+.standings li { margin: 2px 0; }
+
+.ftypes { font-size: 11px; color: #707070; margin-left: 4px; white-space: nowrap; }

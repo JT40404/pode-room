@@ -11,7 +11,7 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -28,6 +28,8 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
   if (cmd === 'LRANGE') return (store.get(a[0]) ?? []).slice(a[1], a[2] + 1);
   if (cmd === 'HSET') { const h = hash(a[0]); for (let i = 1; i < a.length; i += 2) h.set(a[i], String(a[i + 1])); return 1; }
   if (cmd === 'HDEL') { const h = hash(a[0]); let n = 0; for (const k of a.slice(1)) n += h.delete(k) ? 1 : 0; return n; }
+  if (cmd === 'HKEYS') return [...(store.get(a[0]) || new Map()).keys()];
+  if (cmd === 'HLEN') return (store.get(a[0]) || new Map()).size;
   if (cmd === 'HGET') return store.get(a[0])?.get?.(a[1]) ?? null;
   if (cmd === 'HMGET') return a.slice(1).map((f) => store.get(a[0])?.get?.(f) ?? null);
   if (cmd === 'HGETALL') return [...(store.get(a[0]) || new Map())].flat();
@@ -39,7 +41,7 @@ const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
 globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const out = String(url).endsWith('/pipeline') ? b.map((c) => ({ result: run(c) })) : { result: run(b) }; return { ok: true, json: async () => out }; };
 
 
-// The JS council rules vs the Lean model (lean/PodeCouncil.lean), on 50,000 random cases each.
+// The JS council rules vs the Lean model (public/proofs/PodeCouncil.lean), on 50,000 random cases each.
 const G = await import(root + '/api/_gov.js');
 // the lean model's `decide`, written out in JS exactly as in the .lean file
 const leanDecide = (t, total, qbps) => {
@@ -103,3 +105,86 @@ for (let i = 0; i < 50000; i++) {
   if (js !== ln || js > wallet / 4n) budBad++;
 }
 assert(budBad === 0, 'JS round budget == lean model; never more than a quarter of the wallet');
+
+
+// ---------------- the nine-option model (PodeCouncil.lean: outcome, tallyOf, closeWeight, carried)
+const ALL = ['airdrop', 'burn', 'lock', 'lp', 'keep', 'beanback', 'mainpool', 'drip', 'bounty'];
+const leanOutcome = (t, ballot, voted, need) => {
+  if (voted === 0n || voted < need) return null;
+  for (const c of ballot) if (ballot.every((c2) => c2 === c || t[c2] < t[c])) return c; // List.find? (beatsAll t ballot)
+  return null;
+};
+const shuffled = () => { const a = [...ALL]; for (let i = a.length - 1; i > 0; i--) { const j = rnd() % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let m9 = 0, w9 = 0, q9 = 0, n9 = 0;
+for (let i = 0; i < 50000; i++) {
+  const ballot = shuffled().slice(0, 1 + (rnd() % 9));
+  const totals = Object.fromEntries(ALL.map((c) => [c, pick()]));
+  if (i % 5 === 0 && ballot.length > 1) totals[ballot[1]] = totals[ballot[0]]; // force shared tops often
+  const voted = ALL.reduce((a, c) => a + totals[c], 0n);
+  const question = false; // question rounds were removed; wallet rounds only
+  let round, need;
+  if (question) { const qv = 1 + (rnd() % 20); round = { mode: 'question', choices: ballot, quorumVoters: qv }; need = BigInt(qv); for (const c of ALL) totals[c] = totals[c] % 7n; }
+  else { const total = voted + BigInt(rnd() % 3 === 0 ? 0 : rnd() % 20000000); const quorumPct = [0, 5, 10, 33.3, 50, 100][rnd() % 6]; round = { choices: ballot, totalWeightRaw: total.toString(), quorumPct }; need = (total * BigInt(Math.round(quorumPct * 100))) / 10000n; }
+  const v = ALL.reduce((a, c) => a + totals[c], 0n);
+  const js = G.decide({ totals, voted: v }, round).winner ?? null;
+  const ln = leanOutcome(totals, ballot, v, need);
+  if (js !== ln) { m9++; if (m9 < 4) console.log('MISMATCH9', JSON.stringify({ ballot, totals: Object.fromEntries(Object.entries(totals).map(([k, x]) => [k, String(x)])), question, js, ln })); }
+  if (ln) { (question ? q9++ : w9++); if (!ballot.includes(ln) || ballot.some((c) => c !== ln && !(totals[c] < totals[ln]))) m9++; } else n9++;
+}
+assert(m9 === 0, `JS decide() == lean outcome on 50,000 random nine-option ballots, wallet and one-vote rounds (${w9} wallet wins, ${q9} one-vote wins, ${n9} nothing happens)`);
+
+// real tallies from the store vs lean tallyOf: weight = snapshot, else late, or the close-checked weight once it's done; 1 each in question rounds
+let tb = 0;
+for (let i = 0; i < 3000; i++) {
+  const id = `t${i}`; const question = false; const closed = i % 3 === 1;
+  const n = rnd() % 25; const weight = {}; const votes = new Map(), snap = new Map(), late = new Map(), fin = new Map();
+  for (let k = 0; k < n; k++) {
+    const w = `w${k}`; const c = ALL[rnd() % 9]; votes.set(w, c);
+    const kind = rnd() % 4; const x = BigInt(rnd() % 5000000);
+    if (kind === 0) snap.set(w, String(x)); else if (kind === 1) late.set(w, String(x));
+    const f = BigInt(rnd() % 5000000); if (closed) fin.set(w, String(f));
+    weight[w] = question ? 1n : closed ? f : kind === 0 || kind === 1 ? x : 0n;
+  }
+  store.set(`pode:gov:votes:${id}`, votes); store.set(`pode:gov:snap:${id}`, snap); store.set(`pode:gov:late:${id}`, late);
+  if (closed) { store.set(`pode:gov:final:${id}`, fin); store.set(`pode:gov:final:${id}:done`, '1'); }
+  const r = await G.tally(question ? { id, mode: 'question' } : { id });
+  const lean = Object.fromEntries(ALL.map((c) => [c, 0n])); let sum = 0n;
+  for (const [w, c] of votes) { lean[c] += weight[w]; sum += weight[w]; }
+  if (ALL.some((c) => r.totals[c] !== lean[c]) || r.voted !== sum) tb++;
+  if (question && r.voted !== BigInt(votes.size)) tb++; // turnout = number of voters
+  for (const k of [`pode:gov:votes:${id}`, `pode:gov:snap:${id}`, `pode:gov:late:${id}`, `pode:gov:final:${id}`, `pode:gov:final:${id}:done`]) store.delete(k);
+}
+assert(tb === 0, 'JS tally() == lean tallyOf on 3,000 stored rounds (snapshot, late, close-checked and one-vote weights); turnout = sum of weights');
+
+// the open-door close check: final weight = min(weight voted with, balance at close); never more than held
+let cb = 0;
+for (let i = 0; i < 3000; i++) {
+  const id = `c${i}`; const n = 1 + (rnd() % 20); const votes = new Map(), snap = new Map(), late = new Map(); const live = {}; const fixed = {};
+  for (let k = 0; k < n; k++) {
+    const w = `v${k}`; votes.set(w, ALL[rnd() % 9]); const x = BigInt(rnd() % 5000000); fixed[w] = x;
+    (k === 0 || rnd() % 2 ? late : snap).set(w, String(x)); live[w] = BigInt(rnd() % 6000000);
+  }
+  store.set(`pode:gov:votes:${id}`, votes); store.set(`pode:gov:snap:${id}`, snap); store.set(`pode:gov:late:${id}`, late);
+  await G.closeWeights({ id }, { balance: async (w) => live[w] });
+  const fin = store.get(`pode:gov:final:${id}`); let sumF = 0n, sumL = 0n;
+  for (const [w] of votes) { const f = BigInt(fin.get(w)); const want = fixed[w] < live[w] ? fixed[w] : live[w]; if (f !== want) cb++; sumF += f; sumL += live[w]; }
+  if (sumF > sumL || store.get(`pode:gov:final:${id}:done`) !== '1') cb++;
+  const q = await G.closeWeights({ id: `q${i}`, mode: 'question' }, { balance: async () => { throw new Error('should not read'); } });
+  if (!q.skipped) cb++;
+  for (const k of [`pode:gov:votes:${id}`, `pode:gov:snap:${id}`, `pode:gov:late:${id}`, `pode:gov:final:${id}`, `pode:gov:final:${id}:done`]) store.delete(k);
+}
+assert(cb === 0, 'JS closeWeights() == lean closeWeight on 3,000 open-door rounds; total at close never above what voters hold; question rounds skip it');
+
+// rolled-over budget: JS carriedRaw vs lean carried; budget + rollover never above a quarter of the wallet
+let rb = 0;
+for (let i = 0; i < 50000; i++) {
+  const wallet = BigInt(rnd()) * BigInt(rnd() % 100000);
+  const bps = BigInt(Math.round(Math.min(25, (rnd() % 4000) / 100) * 100));
+  const budget = (wallet * bps) / 10000n;
+  const carry = rnd() % 4 === 0 ? 0n : BigInt(rnd()) * BigInt(rnd() % 1000);
+  const js = G.carriedRaw(budget, carry, wallet);
+  const q = wallet / 4n;
+  const ln = carry === 0n ? 0n : q < budget + carry ? (budget < q ? q - budget : 0n) : carry;
+  if (js !== ln || budget + js > q) rb++;
+}
+assert(rb === 0, 'JS carriedRaw() == lean carried on 50,000 cases; budget + rollover never above a quarter of the wallet');

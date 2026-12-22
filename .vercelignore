@@ -4,3 +4,9 @@ dist
 .env
 .env.local
 .env.*.local
+# saved settings and private tests never get uploaded
+solana-later.env
+*.env
+.env.*
+!.env.example
+tests/private

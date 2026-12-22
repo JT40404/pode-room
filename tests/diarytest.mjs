@@ -11,7 +11,7 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -83,7 +83,7 @@ assert(!prompts[0].includes('"burn"') && /NEVER hint which way/.test(prompts[0])
 r = await D.writeDiary(now + 3600e3, { ask, mat: async () => m });
 assert(r.skipped === 'already wrote today', 'once a day');
 // a draft that talks price is rejected and retried; two bad drafts -> safe fallback
-drafts = ['{"entry":"PODE price looking good, might buy more."}', '{"entry":"holders chose lock. pode studied proofs."}'];
+drafts = ['{"entry":"pode price looking good, might buy more."}', '{"entry":"holders chose lock. pode studied proofs."}'];
 r = await D.writeDiary(now + DAY, { ask, mat: async () => m });
 assert((await D.journal(1))[0].text === 'holders chose lock. pode studied proofs.' && /broke a rule/.test(prompts.at(-1)), 'a draft with price talk is thrown out and rewritten');
 drafts = ['{"entry":"bullish on everything"}', '{"entry":"$5 by friday"}'];
@@ -96,6 +96,6 @@ for (const ok of ['holders chose lock', 'studied lean proofs', 'the plant unders
 drafts = ['{"entry":"the keeper approved my idea: add a $10k airdrop tier. good."}'];
 const r9 = await D.writeDiary(now + 3 * DAY, { ask, mat: async () => m });
 assert(!r9.fallback && (await D.journal(1))[0].text.includes('add a $10k airdrop tier'), 'an approved idea\'s exact title is allowed even with a dollar tier in it');
-drafts = ['{"entry":"PODE hits $10k market cap soon"}', '{"entry":"PODE to $1"}'];
+drafts = ['{"entry":"pode hits $10k market cap soon"}', '{"entry":"pode to $1"}'];
 const r10 = await D.writeDiary(now + 4 * DAY, { ask, mat: async () => m });
 assert(r10.fallback, 'other dollar talk is still blocked');

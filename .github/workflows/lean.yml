@@ -1,0 +1,69 @@
+# verify every commit with lean: each commit in a push (not just the last one) has pode's
+# council proofs re-checked by Lean and the server's JavaScript re-tested against the Lean model.
+# a commit that doesn't verify gets a red ✗ next to it on GitHub.
+name: lean
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: cache lean
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ hashFiles('lean-toolchain') }}
+
+      - name: install lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: install packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: verify each commit
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$HEAD" ]; then RANGE="$BASE..$HEAD"
+          elif [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -qE '^0+$' && git cat-file -e "$BEFORE" 2>/dev/null; then RANGE="$BEFORE..$AFTER"
+          else RANGE="$AFTER~1..$AFTER"; git cat-file -e "$AFTER~1" 2>/dev/null || RANGE="$AFTER"; fi
+          commits=$(git rev-list --reverse "$RANGE" 2>/dev/null || echo "$AFTER")
+          cp scripts/leancheck.mjs /tmp/leancheck-current.mjs
+          failed=0
+          for c in $commits; do
+            echo "::group::$(git log -1 --format='%h %s' "$c")"
+            git checkout -q "$c"
+            if [ ! -f lean-toolchain ] || ! ls public/proofs/*.lean >/dev/null 2>&1; then
+              echo "no proofs in this commit (from before lean checks), skipped"
+            elif node scripts/leancheck.mjs 2>&1 || { [ ! -f scripts/leancheck.mjs ] && cp /tmp/leancheck-current.mjs scripts/leancheck.mjs && node scripts/leancheck.mjs; }; then
+              echo "verified $c"
+            else
+              echo "::error::commit $c does not verify with lean"; failed=1
+            fi
+            git checkout -q -- . && git clean -qfd scripts
+            echo "::endgroup::"
+          done
+          git checkout -q "${HEAD:-$AFTER}"
+          exit $failed

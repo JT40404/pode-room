@@ -41,3 +41,32 @@ export function safeStorage(key, value) {
   }
   return value;
 }
+
+// the keeper's sign-in button only appears on a browser that opened the private keeper link once:
+// https://www.podechan.org/#k=<key>. the key is in the address after '#', so it never reaches the server or its logs,
+// and only its fingerprint is in this code. this hides the button; it isn't the lock. the lock is the keeper wallet's
+// signature, which the server checks on every keeper action. '#k=off' hides the button again on this browser.
+const KEEPER_SHA256 = '6822f7d786e53453be7a7d8ecd793e3b65c10a77032788bfed325815d3e141a0';
+const KEEPER_FLAG = 'pode:kp';
+async function checkKeeperLink() {
+  const m = /(?:^#|&)k=([A-Za-z0-9_-]{3,80})/.exec(location.hash || '');
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search); // take the key out of the address bar and history
+  if (m[1] === 'off') { try { localStorage.removeItem(KEEPER_FLAG); } catch { /* fine */ } location.reload(); return; }
+  try {
+    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m[1]));
+    const hex = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hex === KEEPER_SHA256) { localStorage.setItem(KEEPER_FLAG, hex.slice(0, 24)); location.reload(); }
+  } catch { /* no crypto here: nothing happens */ }
+}
+if (typeof location !== 'undefined' && typeof crypto !== 'undefined' && crypto.subtle) {
+  checkKeeperLink();
+  window.addEventListener('hashchange', checkKeeperLink); // the link pasted into a tab that's already open
+}
+
+export function keeperMode() {
+  try {
+    localStorage.removeItem('pode:keeper'); // the old ?keeper switch, retired
+    return localStorage.getItem(KEEPER_FLAG) === KEEPER_SHA256.slice(0, 24);
+  } catch { return false; }
+}

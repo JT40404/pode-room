@@ -150,7 +150,8 @@ export class Annex {
     this.spots = [50].map((deg) => {
       const a = THREE.MathUtils.degToRad(deg);
       const dir = new THREE.Vector2(-Math.cos(a), -Math.sin(a));
-      return { at: door.clone().addScaledVector(dir, 27), end: door.clone().addScaledVector(dir, 28) };
+      // he stands 20 units back (light fog); the line stays clear of walls out to 28
+      return { at: door.clone().addScaledVector(dir, 20), end: door.clone().addScaledVector(dir, 28) };
     });
     const segDist = (p, a, b) => {
       const ab = b.clone().sub(a), t = Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq()));
@@ -207,7 +208,7 @@ export class Annex {
     for (let i = 0; i < COLS; i++) for (let j = -ROWS; j <= ROWS; j++) {
       const lx = X0 - i * CELL - CELL / 2, lz = zMid + j * CELL;
       const overHim = this.spots.some((sp) => Math.hypot(sp.at.x - lx, sp.at.y - lz) < 3);
-      lights.push([lx, lz, overHim || r() < 0.07]);
+      lights.push([lx, lz, !overHim && r() < 0.07]); // the lights over him stay on
     }
     this.lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 0.55), stencilled(new THREE.MeshBasicMaterial({ color: 0xffffff })), lights.length);
     const on = new THREE.Color(0xfffbe2), off = new THREE.Color(0x8d8a78);
@@ -230,62 +231,53 @@ export class Annex {
     this._buildFigure();
   }
 
+  // the gnome: low-poly and flat-coloured to match the backrooms. red cone hat, black jacket with a reflective
+  // stripe, black trousers and boots. he stands in the open, far back on the clear line from the door: you see him
+  // by turning the camera or clicking the door
   _buildFigure() {
     const g = new THREE.Group();
-    const body = stencilled(new THREE.MeshBasicMaterial({ color: 0x0b0906 }));
-    const markMat = stencilled(new THREE.MeshBasicMaterial({ color: 0xff1a0a, fog: false }));
-    const sphere = (r, x, y, z, sx = 1, sy = 1, sz = 1, mat = body) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
-      m.position.set(x, y, z);
-      m.scale.set(sx, sy, sz);
-      g.add(m);
-      return m;
-    };
-    sphere(0.8, 0, 0.78, 0, 1.15, 1.05, 0.95);
-    sphere(0.3, -0.36, 1.55, 0.2);
-    sphere(0.3, 0.36, 1.55, 0.2);
-    for (const sx of [-1]) {
-      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 1.0, 4, 8), body);
-      limb.position.set(sx * 0.98, 0.62, 0.1);
-      limb.rotation.z = sx * 0.12;
-      g.add(limb);
+    const mat = (color) => stencilled(new THREE.MeshBasicMaterial({ color }));
+    const skin = mat(0x5b3a26), skinDark = mat(0x47291a);
+    const jacket = mat(0x17171c), jacketDark = mat(0x0e0e12), trousers = mat(0x1d1d22), boots = mat(0x0b0b0d);
+    const stripe = mat(0xb9bec6), hatRed = mat(0xc42a1c), hatDark = mat(0x8f1d14);
+    const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+    // boots + trousers
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.2, 0.15, 0.32), boots, sx * 0.13, 0.075, 0.05);
+      add(new THREE.CylinderGeometry(0.095, 0.105, 0.42, 6), trousers, sx * 0.13, 0.36, 0);
     }
-    this.marks = [sphere(0.1, -0.36, 1.6, 0.44, 1, 0.75, 0.5, markMat), sphere(0.1, 0.36, 1.6, 0.44, 1, 0.75, 0.5, markMat)];
-    const haloTex = canvasTexture(64, 64, (c) => {
-      const grd = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-      grd.addColorStop(0, 'rgba(255,40,20,0.9)');
-      grd.addColorStop(0.35, 'rgba(255,20,10,0.35)');
-      grd.addColorStop(1, 'rgba(255,0,0,0)');
-      c.fillStyle = grd;
-      c.fillRect(0, 0, 64, 64);
-    }, { nearest: false });
-    this.halos = this.marks.map((e) => {
-      const s = new THREE.Sprite(stencilled(new THREE.SpriteMaterial({ map: haloTex, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })));
-      s.scale.set(0.75, 0.75, 1);
-      s.position.copy(e.position);
-      s.position.z += 0.05;
-      g.add(s);
-      return s;
-    });
-    g.scale.set(1.05, 1.22, 1.05);
+    // jacket: a chunky tapered body with the reflective band, a dark zip line and a collar
+    add(new THREE.CylinderGeometry(0.28, 0.34, 0.62, 7), jacket, 0, 0.86, 0);
+    add(new THREE.CylinderGeometry(0.3, 0.315, 0.07, 7), stripe, 0, 0.92, 0);
+    add(new THREE.BoxGeometry(0.03, 0.6, 0.02), jacketDark, 0, 0.86, 0.315, -0.09);
+    add(new THREE.CylinderGeometry(0.2, 0.27, 0.08, 7), jacketDark, 0, 1.18, 0);
+    // arms hang at his sides, with a stripe on each sleeve and bare hands
+    for (const sx of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.075, 0.085, 0.5, 6), jacket, sx * 0.37, 0.88, 0.02, 0, 0, sx * 0.12);
+      add(new THREE.CylinderGeometry(0.088, 0.088, 0.05, 6), stripe, sx * 0.39, 0.8, 0.02, 0, 0, sx * 0.12);
+      add(new THREE.SphereGeometry(0.075, 5, 4), skin, sx * 0.41, 0.6, 0.04);
+    }
+    // head, ears, and a small pixel face (16x16, nearest-filtered so it stays blocky)
+    add(new THREE.SphereGeometry(0.23, 7, 5), skin, 0, 1.38, 0);
+    for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.05, 4, 3), skinDark, sx * 0.225, 1.38, 0);
+    const faceTex = canvasTexture(16, 16, (c) => {
+      c.clearRect(0, 0, 16, 16);
+      c.fillStyle = '#2a1a10'; c.fillRect(4, 5, 3, 1); c.fillRect(9, 5, 3, 1); // brows
+      c.fillStyle = '#f2ead8'; c.fillRect(4, 7, 3, 2); c.fillRect(9, 7, 3, 2); // eyes
+      c.fillStyle = '#1a0f08'; c.fillRect(5, 7, 2, 2); c.fillRect(9, 7, 2, 2); // pupils mirrored, looking straight ahead
+      c.fillStyle = '#3d2416'; c.fillRect(7, 9, 2, 2); // nose
+      c.fillStyle = '#2a1710'; c.fillRect(6, 12, 4, 1); c.fillRect(5, 11, 1, 1); c.fillRect(10, 11, 1, 1); // a small smile
+    }, { nearest: true });
+    const face = add(new THREE.PlaneGeometry(0.34, 0.34), stencilled(new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, alphaTest: 0.5 })), 0, 1.38, 0.2);
+    // the tall red cone hat, leaning back a little
+    add(new THREE.CylinderGeometry(0.255, 0.255, 0.06, 7), hatDark, 0, 1.52, -0.01);
+    add(new THREE.ConeGeometry(0.25, 1.05, 7), hatRed, 0, 2.06, -0.07, -0.13);
+    g.scale.setScalar(1.25);
     this.fig = g;
+    this.face = face;
     this.grp = new THREE.Group();
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(3.2, CEIL, 0.22), this.wallMat);
-    panel.position.set(-1.55, CEIL / 2, 1.0);
-    g.position.set(-0.8, 0, 0);
-    this.tilt = -0.26;
-    const nubGeo = new THREE.CapsuleGeometry(0.045, 0.22, 3, 6);
-    const nubMat = g.children[0].material;
-    for (const y of [1.32, 1.45, 1.58]) {
-      const f = new THREE.Mesh(nubGeo, nubMat);
-      f.rotation.z = Math.PI / 2;
-      f.position.set(0.0, y, 1.13);
-      this.grp.add(f);
-    }
-    this.grp.add(panel, g);
+    this.grp.add(g);
     this.spot = 0;
-    this.cycT = 3;
-    this.moveT = 50 + Math.random() * 40;
     this._place();
     this.scene.add(this.grp);
   }
@@ -305,7 +297,7 @@ export class Annex {
 
   focusPoint(out) {
     this.grp.updateMatrixWorld(true);
-    return this.marks[1].getWorldPosition(out);
+    return this.face.getWorldPosition(out);
   }
 
   _place() {
@@ -314,23 +306,8 @@ export class Annex {
     this.grp.rotation.y = Math.atan2(X0 - sp.at.x, (DOOR.z0 + DOOR.z1) / 2 - sp.at.y);
   }
 
-  _marks(open) {
-    for (const e of this.marks) e.visible = open;
-    for (const s of this.halos) s.visible = open;
-  }
-
   update(dt, camera) {
-    if (this.fig && camera) {
-      this.fig.rotation.z = this.tilt + Math.sin(performance.now() / 1900) * 0.025;
-      this.cycT -= dt;
-      if (this.cycT <= 0) {
-        this._marks(false);
-        if (this.cycT < -0.18) {
-          this._marks(true);
-          this.cycT = 5 + Math.random() * 8;
-        }
-      }
-    }
+    if (this.fig && camera) this.fig.rotation.z = Math.sin(performance.now() / 2100) * 0.02; // a slight sway, just standing there
     if (this.flickIdx < 0) return;
     this.flickT -= dt;
     if (this.flickT <= 0) {

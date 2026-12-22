@@ -16,7 +16,7 @@ export function makeNonce() {
   return `${n}.${hmac('nonce:' + n)}`;
 }
 
-export const SITE = 'www.podechan.com';
+export const SITE = 'www.podechan.org';
 export function signInMessage(wallet, nonce) {
   return `pode's room wants to know it's you.\n\nsite: ${SITE}\nwallet: ${wallet}\nnonce: ${nonce}\n\nthis only proves you own this wallet. it costs nothing and moves nothing. only sign this on ${SITE}.`;
 }
@@ -59,7 +59,7 @@ export function readSession(token) {
 }
 
 /**
- * Pode signs what he said with his wallet key.
+ * pode signs what he said with his wallet key.
  * The signed bytes start with 0xff, which can never be a valid Solana
  * transaction message, so a signed reply can't be replayed as a transaction.
  */

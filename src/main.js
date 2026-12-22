@@ -5,6 +5,7 @@ import { Pode } from './pode.js';
 import { Room, DOOR, HALF } from './room.js';
 import { KNOWLEDGE_BOMBS, withLesson } from './brain.js';
 import { Outside } from './outside.js';
+import { XmasRoom, isDecember } from './xmasroom.js';
 import { Annex } from './annex.js';
 import { Agent } from './agent.js';
 import { Brain, World } from './brain.js';
@@ -82,6 +83,7 @@ const outside = new Outside(scene);
 const room = new Room();
 const annex = new Annex();
 scene.add(room.group);
+const xmasRoom = isDecember() ? new XmasRoom(scene, room, outside) : null;
 const pode = new Pode();
 pode.root.position.set(0, 0, 0.3);
 scene.add(pode.root);
@@ -93,12 +95,7 @@ const world = new World();
 const agent = new Agent({ pode, room, ui, camera, sound, world });
 const chain = new Chain({ ui, agent, room, sound, brain });
 const identity = new Identity({ brain, ui, agent });
-// one disconnect for the whole room (the bar under the chat and the pode-on-solana panel)
 window.podeDisconnect = () => identity.clear();
-window.addEventListener('pode:disconnect', () => chain.reset());
-window.addEventListener('pode:signedin', (e) => { if (e.detail.from === 'panel') identity.adopt(e.detail); else chain.adopt(e.detail); });
-// a sign-in restored from an earlier visit shows in the panel too
-if (identity.verified) chain.adopt({ wallet: identity.wallet, holder: false });
 chain.init().then((ok) => {
   if (!ok) return;
   const airdrop = new Airdrop({ chain, ui, agent, identity, brain });
@@ -292,6 +289,11 @@ const renderToggles = () => {
   pixelBtn.textContent = `pixels: ${['off', 'on', 'chunky'][pixelIdx]}`;
 };
 soundBtn.addEventListener('click', () => { sound.toggle(); renderToggles(); });
+// a comfy click on buttons, menus and links (follows the sound switch)
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target.closest?.('button, summary, a, [role="button"], label, input[type="checkbox"], input[type="radio"], select');
+  if (t && t !== soundBtn && !t.disabled) sound.click();
+}, { capture: true, passive: true });
 pixelBtn.addEventListener('click', () => {
   pixelIdx = (pixelIdx + 1) % PIXEL_LEVELS.length;
   safeStorage('pode:pixel', String(pixelIdx));
@@ -403,6 +405,7 @@ function frame() {
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
+  xmasRoom?.update(dt, camera);
   annex.update(dt, camera);
   watchFrame(dt);
 

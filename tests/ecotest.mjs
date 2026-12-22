@@ -11,7 +11,7 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
+  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', ANTHROPIC_API_KEY: 'test', PODE_ADMIN_WALLETS: 'ADMINwa11et1111111111111111111111111111111', ...extra,
 });
 env('dryrun');
 const store = new Map();
@@ -138,7 +138,7 @@ assert(store.get('pode:practice:lessons:majors')?.length === 1, 'an approved boo
 day = 10; await E.runEco(t0 + 10 * DAY, { ask, collectImpl });
 assert(prompts.filter((p) => p.includes('Set target weights')).pop().includes('closer to the SOL benchmark'), 'next decision uses it');
 const line = await E.ecoLine();
-assert(/SOL \$/.test(line) && /your own read: extreme fear/.test(line), 'ecosystem context line for council calls and the PODE desk');
+assert(/SOL \$/.test(line) && /your own read: extreme fear/.test(line), 'ecosystem context line for council calls and the pode desk');
 const adm = await E.ecoAdmin();
 assert(adm.active && adm.latest && adm.read?.text && adm.snapshot?.xConnected === false, 'keeper view');
 

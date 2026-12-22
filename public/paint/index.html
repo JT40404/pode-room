@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+    <link rel="shortcut icon" type="image/png" href="https://www.podechan.org/icon-192.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="application-name" content="podechan">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pode paint - podechan</title>
+<style>
+/* VOICE: a 2000s Japanese imageboard that only cares about pode
+   IDEA: the Futaba frameset (menu frame + board frame), with pode as the OP
+   PICTURE: pode himself, big, plus a hand-scrawled MS Paint "pode" logo
+   COLOUR and TYPE: Futaba cream #ffffee, maroon #800000, post pink #f0e0d6, pode green; plain serif/MS PGothic
+   LAYOUT: 120px menu column + board; stacks to a top menu row under 600px */
+:root{color-scheme:light;--bg:#ffffee;--ink:#800000;--post:#f0e0d6;--name:#117743;--subj:#cc1105;--link:#0000ee;--rule:#d9bfb7}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "MS PGothic","Osaka","Times New Roman",serif;overflow-x:clip}
+a{color:var(--link)}a:visited{color:#551a8b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>main{padding:10px clamp(10px,2.5vw,28px) 40px;max-width:700px;margin:0 auto}.meta{font-size:14px}footer{text-align:center;font-size:13px;margin-top:22px;color:#707070}</style>
+</head>
+<body>
+<main>
+<p class="meta">[<a href="/">/b/ board</a> / <a href="/room/">pode's room</a> / <a href="/podemap/">podemap</a> / <a href="https://x.com/i/chat/group_join/g2126829644368208339/wSl9VLo3t2" target="_blank" rel="noopener">X chat</a>]</p>
+<section id="paint">
+<style>
+#paint h2{font-size:22px;margin:0 0 4px;color:var(--subj)}
+.pg{display:grid;grid-template-columns:minmax(0,640px);gap:16px;align-items:start;margin-top:10px}
+.win{background:#c0c0c0;border:2px outset #fff;font:13px/1.3 Tahoma,"MS Sans Serif",Arial,sans-serif;color:#000;max-width:640px}
+.tb{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;padding:3px 6px;display:flex;justify-content:space-between}
+.tb i{font-style:normal;background:#c0c0c0;color:#000;border:1px outset #fff;width:16px;text-align:center;line-height:14px;margin-left:2px}
+.mb{display:flex;flex-wrap:wrap;gap:2px;padding:3px}
+.mb button,.wb{font:13px Tahoma,Arial,sans-serif;background:#c0c0c0;border:2px outset #fff;padding:3px 8px;min-height:30px;cursor:pointer;color:#000}
+.mb button:active,.wb:active{border-style:inset}
+.pb{display:grid;grid-template-columns:62px minmax(0,1fr);gap:4px;padding:0 4px}
+.tools{display:grid;grid-template-columns:repeat(2,28px);gap:2px;align-content:start}
+.tools button{width:28px;height:28px;padding:0;background:#c0c0c0;border:2px outset #fff;display:grid;place-items:center;cursor:pointer;color:#000}
+.tools button.on{border-style:inset;background:#e0e0e0}
+.tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.opt[hidden]{display:none}.opt{border:2px inset #fff;margin-top:4px;padding:3px;display:grid;gap:2px}
+.opt button{width:auto;height:22px;border:1px solid transparent;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.opt button.on{background:#000080;color:#fff}
+.opt input{width:100%;font-size:16px;padding:2px;min-height:30px}
+.opt select{font-size:14px;width:100%}
+.well{background:#808080;padding:6px;border:2px inset #fff;overflow:auto}
+.stage{position:relative;width:min(512px,100%);aspect-ratio:1;background:#fff;margin:0 auto}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#v{touch-action:none;cursor:crosshair}
+.pal{display:flex;gap:6px;padding:6px 4px;align-items:center;flex-wrap:wrap}
+.cur{position:relative;width:34px;height:34px;border:2px inset #fff;background:#c0c0c0;flex:none}
+.cur span{position:absolute;width:15px;height:15px;border:1px solid #000}
+#c1{left:4px;top:4px;z-index:1}#c2{right:4px;bottom:4px}
+.sw{display:grid;grid-template-columns:repeat(14,18px);gap:1px}
+.sw button{width:18px;height:18px;border:2px inset #fff;padding:0;cursor:pointer}
+.sb{border-top:1px solid #808080;padding:3px 6px;display:flex;justify-content:space-between;gap:8px}
+@media(max-width:600px){.pb{grid-template-columns:minmax(0,1fr)}.tools{grid-template-columns:repeat(auto-fill,40px)}.tools button{width:40px;height:40px}.opt{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}.opt button{height:34px}.sw{grid-template-columns:repeat(14,minmax(0,1fr));width:100%}.sw button{width:100%;height:26px}}
+#outimg{display:block;width:min(256px,100%);margin:8px auto 0;border:1px solid #b88}
+</style>
+<h2>pode paint</h2>
+<p class="meta" style="margin:0">draw on pode like it's 1998. the <b>stamp</b> tool has pode eyes, spots, sparkles, beans and a glow ring.</p>
+
+<div class="pg">
+<div class="win">
+  <div class="tb"><span>untitled - Paint</span><span style="display:flex"><i>_</i><i>□</i><i>×</i></span></div>
+  <div class="mb">
+    <button type="button" id="bUndo">Undo</button>
+    <button type="button" id="bRedo">Redo</button>
+    <button type="button" id="bClear">Clear drawing</button>
+    <button type="button" id="bSave" style="font-weight:bold">Save picture</button>
+  </div>
+  <div class="pb">
+    <div><div class="tools" id="tools"></div><div class="opt" id="opt"></div></div>
+    <div class="well"><div class="stage" id="stage"><canvas id="b" width="512" height="512"></canvas><canvas id="p" width="512" height="512"></canvas><canvas id="v" width="512" height="512"></canvas></div></div>
+  </div>
+  <div class="pal">
+    <div class="cur" title="left click / right click colours"><span id="c1"></span><span id="c2"></span></div>
+    <div class="sw" id="sw"></div>
+    <input type="color" id="cust" value="#3e7a2e" aria-label="custom colour" style="width:40px;height:34px;padding:0;border:2px inset #fff">
+  </div>
+  <div class="sb"><span id="stat">Pencil</span><span id="xy"></span></div>
+</div>
+
+<div id="outwrap"></div>
+</div>
+</section>
+<footer>- <a href="/">podechan</a> -</footer>
+</main>
+<script src="/js/home-paint.js"></script>
+<style>.pi-fixed{position:fixed;left:8px;bottom:6px;z-index:5;font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:1px;color:#80000099;pointer-events:none;user-select:none}</style>
+<div class="pi-mark pi-fixed" aria-label="pode industries">[pode industries]</div>
+</body>
+</html>

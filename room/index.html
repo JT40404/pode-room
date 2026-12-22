@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="shortcut icon" type="image/png" href="https://www.podechan.com/icon-192.png">
+    <link rel="shortcut icon" type="image/png" href="https://www.podechan.org/icon-192.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -37,21 +37,33 @@
       <button id="btn-sound" type="button">sound: off</button>
     </div>
 
+    <div id="sidecol">
     <details id="chainbox" open hidden>
       <summary>pode on solana</summary>
       <div class="cb-row">wallet <a id="pode-addr" target="_blank" rel="noopener"></a> <button id="copy-addr" type="button">copy</button></div>
       <div id="chain-bal" class="cb-row"></div>
       <div id="chain-act" class="cb-row"></div>
       <a id="diary-link" class="cb-row" target="_blank" rel="noopener">pode's on-chain diary ↗</a>
-      <div id="dev-row" class="cb-row small" hidden></div>
       <a id="diary-last" class="cb-row" target="_blank" rel="noopener" hidden></a>
-      <button id="btn-wallet" type="button">connect wallet</button>
-      <div class="cb-label">feed pode a golden bean</div>
+      <div class="cb-label">feed pode a golden bean <span class="small">(from your wallet app)</span></div>
       <div id="feed-row"></div>
       <div id="chain-policy" class="cb-row small"></div>
       <button id="btn-airdrop" type="button">airdrop: check a wallet</button>
       <button id="btn-council" type="button" hidden>council</button>
     </details>
+    <details id="practicebox" class="sidebox" hidden>
+      <summary>pode's practice desk</summary>
+      <div class="sb-body"></div>
+    </details>
+    <details id="ecobox" class="sidebox" hidden>
+      <summary>pode's ecosystem desk</summary>
+      <div class="sb-body"></div>
+    </details>
+    <details id="scoutbox" class="sidebox" hidden>
+      <summary>pode's scout book</summary>
+      <div class="sb-body"></div>
+    </details>
+    </div>
 
     <div id="airdrop" hidden>
       <div class="pd-card" role="dialog" aria-labelledby="pd-title">
@@ -62,8 +74,8 @@
           <input id="pd-wallet" placeholder="paste a solana wallet address" spellcheck="false" aria-label="wallet address" />
           <button id="pd-check" type="submit">check</button>
         </form>
-        <p class="pd-small pd-easy">no connecting needed. paste your address, and if it qualifies, claim. tokens can only ever be sent to the wallet that qualifies.</p>
-        <button id="pd-use-wallet" type="button">or use my connected wallet</button>
+        <p class="pd-small pd-easy">paste your address, and if it qualifies, claim. tokens can only ever be sent to the wallet that qualifies.</p>
+        <button id="pd-use-wallet" type="button" hidden>use my pasted wallet</button>
         <div id="pd-status" class="pd-small" aria-live="polite"></div>
         <div id="pd-result" hidden>
           <table id="pd-table"></table>
@@ -99,7 +111,7 @@
 
     <div id="idbar">
       <span id="id-status">pode remembers you by this browser</span>
-      <span id="id-buttons"><button id="id-connect" type="button">connect wallet</button><button id="id-safe" type="button" title="what does connecting do?">is it safe?</button><button id="id-paste" type="button">paste wallet</button><button id="id-clear" type="button" hidden>not me</button></span>
+      <span id="id-buttons"><button id="id-connect" type="button" hidden>keeper sign-in</button><button id="id-paste" type="button">paste wallet</button><button id="id-clear" type="button" hidden>not me</button></span>
       <form id="id-paste-form" hidden autocomplete="off"><input id="id-paste-input" placeholder="paste a solana address" spellcheck="false" aria-label="your solana wallet address" /><button type="submit">ok</button><button id="id-cancel" type="button">cancel</button></form>
     </div>
 
@@ -110,5 +122,7 @@
     </div>
 
     <script type="module" src="/src/boot.js"></script>
-  </body>
+  <style>.pi-fixed{position:fixed;left:8px;bottom:6px;z-index:5;font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:1px;color:#80000099;pointer-events:none;user-select:none}</style>
+<div class="pi-mark pi-fixed" style="color:#fffde8;text-shadow:0 1px 2px #000a" aria-label="pode industries">[pode industries]</div>
+</body>
 </html>

@@ -36,7 +36,7 @@ async function dexscreener(mint) {
   mine.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
   return {
     price: Number(mine[0].priceUsd),
-    // SOL per PODE from the deepest PODE/SOL pair (for weighing SOL against PODE)
+    // SOL per pode from the deepest pode/SOL pair (for weighing SOL against pode)
     solPerPode: (() => { const s = mine.find((p) => p?.quoteToken?.symbol === 'SOL' && Number(p.priceNative) > 0); return s ? Number(s.priceNative) : null; })(),
     liquidityUsd: mine.reduce((s, p) => s + (Number(p.liquidity?.usd) || 0), 0),
     volume24h: mine.reduce((s, p) => s + (Number(p.volume?.h24) || 0), 0),

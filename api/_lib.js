@@ -74,7 +74,11 @@ export async function rateLimit(bucket, ip, limit, windowSec = 60) {
 }
 
 export function readJson(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
+  // only a request that says it's JSON counts. a browser can only send that from another website after a CORS
+  // check this site never passes, so a stranger's page can't make visitors post, vote or report as themselves.
+  const ct = String(req.headers?.['content-type'] || '').toLowerCase();
+  if (req.method && req.method !== 'GET' && req.headers && !ct.startsWith('application/json')) return {};
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
   try {
     return JSON.parse(req.body || '{}');
   } catch {

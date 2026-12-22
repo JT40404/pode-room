@@ -2,12 +2,12 @@
 const S=512,$=id=>document.getElementById(id);
 const tv=$('tv'),pf=$('paint');
 let ready=false;
-function route(){const on=location.hash==='#paint';tv.hidden=on;pf.hidden=!on;if(on&&!ready){ready=true;init();}}
+function route(){const on=!tv||location.hash==='#paint';if(tv)tv.hidden=on;pf.hidden=!on;if(on&&!ready){ready=true;init();}}
 addEventListener('hashchange',route);route();
 
 function init(){
 const B=$('b').getContext('2d'),P=$('p').getContext('2d',{willReadFrequently:true}),V=$('v').getContext('2d'),vc=$('v');
-const pode=new Image();pode.src='pode.webp';
+const pode=new Image();pode.src='/pode.webp';
 let tool='pencil',size=1,fillMode=0,stamp='eye',pri='#000000',sec='#ffffff';
 const undo=[],redo=[];
 const ic={
@@ -16,7 +16,7 @@ const ic={
  fill:'<path d="M3 8l5-5 6 6-5 5zM3 8h11M14 10v3"/>',picker:'<path d="M12 2l2 2-8 8-3 1 1-3zM10 3l3 3"/>',
  line:'<path d="M2 14L14 2"/>',rect:'<path d="M2 4h12v9H2z"/>',ellipse:'<ellipse cx="8" cy="8.5" rx="6" ry="4.5"/>',
  text:'<path d="M3 3h10M8 3v11M6 14h4"/>',stamp:'<path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>'};
-const names={pencil:'Pencil',brush:'Brush',eraser:'Eraser (erases your drawing only)',spray:'Airbrush',fill:'Fill with colour',picker:'Pick colour',line:'Line',rect:'Rectangle',ellipse:'Ellipse',text:'Text',stamp:'Pode stamp'};
+const names={pencil:'Pencil',brush:'Brush',eraser:'Eraser (erases your drawing only)',spray:'Airbrush',fill:'Fill with colour',picker:'Pick colour',line:'Line',rect:'Rectangle',ellipse:'Ellipse',text:'Text',stamp:'pode stamp'};
 const sizes={pencil:[2,4,8,12],brush:[4,9,16,26],eraser:[8,16,28,46],spray:[12,20,30,44],line:[2,4,7,11],rect:[2,4,7,11],ellipse:[2,4,7,11],text:[20,30,44,64],stamp:[.6,1,1.5,2.2]};
 $('tools').innerHTML=Object.keys(ic).map(k=>`<button type="button" data-t="${k}" title="${names[k]}" aria-label="${names[k]}"><svg viewBox="0 0 16 16">${ic[k]}</svg></button>`).join('');
 const pal=['#000000','#808080','#800000','#808000','#008000','#008080','#000080','#800080','#808040','#004040','#0080ff','#004080','#8000ff','#804000','#ffffff','#c0c0c0','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffff80','#00ff80','#80ffff','#8080ff','#ff0080','#ff8040'];
