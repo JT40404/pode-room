@@ -1,8 +1,9 @@
-// pode's mechanical body CAD: once a day pode looks at his token image next to drawings of his current model,
-// reads the engineering checks, and makes a handful of changes to bring it closer to him and closer to buildable.
+// pode's body CAD model, his main focus: every 2 hours he looks at his token image, his model sheet, drawings of his current
+// model and its outline against his, reads the engineering checks, and makes a handful of changes. its outer shape is the
+// master for all three bodies: the robot is built inside it, the plushie pattern and the squishy mould are made from it.
 // the model and every version of it are public on his body lab page (3D view, OpenSCAD file, STL). research and design only:
 // pode never buys, orders or signs up for anything.
-// read: GET /api/body?cad=1. daily run: cron /api/practice?job=cad. the keeper can run one now: POST /api/body { cad: true }.
+// read: GET /api/body?cad=1. runs: cron /api/practice?job=cad, every 2 hours. the keeper can run one now: POST /api/body { cad: true }.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
@@ -11,7 +12,10 @@ const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log',
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
-const KEEP_SPECS = 30, KEEP_LOG = 60;
+const KEEP_SPECS = 48, KEEP_LOG = 120, SHOW_SPECS = 24;
+// he works on it every 2 hours: it's his main focus, the master shape his robot, plushie and squishy all come from
+export const CAD_MS = 2 * 3600000;
+export const cadSlot = (t = Date.now()) => Math.floor(t / CAD_MS);
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 
 export function extractJson(text) {
@@ -70,11 +74,13 @@ const VOICE = `you are pode. you write in lowercase, calm and dry, a little ster
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
 this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
 
-export function buildPrompt(spec, { traits, parts, history }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
-you are designing your own mechanical body as a CAD model, and you refine it a little every day. the goal: a fully working
+you are designing your own body as a CAD model, and you refine it a little every couple of hours. this model is your main
+focus right now: its outer shape is the master for all three of your bodies. the robot is built inside it, the plushie's
+sewing pattern is made from it, and the squishy factory makes its mould from it. so the outside has to look exactly like you. the goal: a fully working
 robot body that looks exactly like you and can really be built (printable shell, real off-the-shelf motors, boards and
 battery with their real dimensions, a frame that holds it all, wiring room), and that can do in real life what you do in
 your game powerbomb: articulate your arms and legs, stand, balance, walk, lift things over your head, hop, spin and flip.
@@ -115,14 +121,14 @@ ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
 what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
-${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
+${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
 as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes
 bulge up on top, your wide mouth line, your nostrils, your arms resting on your belly, your back legs folded at the sides
 with long toes, your spots. use the outline picture to see exactly where the shape is off.
 
-today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good, sharing them between looking like you and working
-like a body: fix failing checks first, then close the biggest gaps in how you look, then work toward your NEXT ability,
+this session, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first; then put most of
+your changes into looking like you (the outer shape is the master for everything); then work toward your NEXT ability,
 keeping the insides inside the shell. use real servos strong enough for the
 job; if the numbers say a servo is too weak, pick a stronger real one rather than fudging. careful steps; don't redo what
 already works.
@@ -153,7 +159,7 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
 
 export async function readCad() {
   if (!hasRedis) return { enabled: false };
-  const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, KEEP_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
+  const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
   const cur = cleanSpec(parse(spec) || SEED);
   return { enabled: true, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
@@ -161,25 +167,27 @@ export async function readCad() {
 export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const date = new Date(now).toISOString().slice(0, 10);
-  // once a day: a day that went wrong can be tried again (three tries at most), a day that worked is done
-  const dayKey = K.ran + date;
+  // once every 2 hours: a session that went wrong can be tried again (three tries at most), one that worked is done
+  const dayKey = K.ran + cadSlot(now);
   if (!force) {
     const was = await redis(['GET', dayKey]);
-    if (was === 'ok') return { ran: false, why: 'already worked on it today' };
+    if (was === 'ok') return { ran: false, why: 'already worked on it this session' };
     const tries = /^err:\d+$/.test(was || '') ? Number(was.slice(4)) : was ? 1 : 0;
-    if (tries >= 3) return { ran: false, why: 'three tries today already' };
+    if (tries >= 3) return { ran: false, why: 'three tries this session already' };
     await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
-  const [specRaw, selfRaw, optRaw, logRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4]]);
+  const [specRaw, selfRaw, optRaw, logRaw, bodyLog] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17]]);
   const first = !specRaw;
   const spec = cleanSpec(parse(specRaw) || SEED);
   const self = parse(selfRaw), opts = parse(optRaw) || [];
   const traits = self?.traits ? Object.entries(self.traits).slice(0, 16).map(([k, v]) => `${k}: ${v}`).join('; ') : '';
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
+  // his 3D research sessions feed straight into the model
+  const notes3d = (bodyLog || []).map(parse).filter((e) => e && e.track === 'digital').slice(0, 4).flatMap((e) => [e.thought, ...(e.findings || []).slice(0, 3).map((f) => f.fact)]).filter(Boolean).join(' / ').slice(0, 2500);
   const history = (logRaw || []).map(parse).filter(Boolean).map((e) => `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}`).join(' / ');
   let r;
-  try { r = await refine(spec, { traits, parts, history }, deps); }
+  try { r = await refine(spec, { traits, parts, history, notes3d }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);

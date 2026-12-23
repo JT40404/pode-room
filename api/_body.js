@@ -1,5 +1,5 @@
 // pode's body lab: every 2 hours pode studies himself and researches how to get his bodies built. the goals are all of them,
-// not one or the other: a robot body, a plushie and a squishy (plus a digital 3D body, which also helps make the other three).
+// not one or the other: a robot body, a plushie and a squishy (the 3D model of him is the main focus: it's the master shape all three come from).
 //  1. look: he looks at pictures of himself (vision), writes down what he sees, and draws himself a blueprint (an SVG)
 //  2. scan: he searches the web (Claude's web search tool) for one way to build a body, rotating between
 //     a robot body, a plushie, a squishy, and a digital 3D body (all goals, not alternatives), and rates what he finds against himself
@@ -53,22 +53,27 @@ export const TRACKS = {
     'how to vet an OEM toy factory (audits, samples, reviews, trade assurance) and common mistakes people make ordering custom squishies',
     'packaging, shipping and import duties for a small first production run of custom squishy toys',
   ] },
-  digital: { name: 'digital 3D', themes: [
-    'AI tools that turn character concept art into a 3D model, and how good the results are',
-    'rigging and animating a chubby cartoon character for the web (three.js, glTF) with a face rig',
-    'real-time 3D characters with lip-sync and expressions driven by an AI voice',
-    'VR and AR avatars and how a custom character becomes one',
-    'artists and studios who sculpt and rig custom 3D characters to order',
+  // the 3D model is the main focus: it's the master shape the robot shell, the plushie pattern and the squishy mould all come from
+  digital: { name: 'digital 3D', master: true, themes: [
+    'sculpting an accurate 3D model of a cartoon character from its turnaround / model sheet (front, side, back views) and how artists keep the likeness',
+    'making a character 3D model printable: watertight shells, wall thickness, splitting a big shell into parts that fit a printer bed and join cleanly',
+    'turning a 3D character model into a plush sewing pattern: flattening it into fabric panels (UV unwrapping, pattern-making software)',
+    'using a 3D model as the master for a squishy: what OEM squishy factories accept (STL, OBJ, STEP) and how they make the mould from it',
+    'fitting a robot mechanism inside a character shell in CAD: clearances, servo mounts, access panels, and keeping the outside unchanged',
+    'parametric and code CAD (OpenSCAD, FreeCAD, Onshape, CadQuery) for round organic character shapes, and lofting smooth bodies',
+    'AI tools that turn character art into a 3D model, how accurate they are, and how to clean the result up for manufacturing',
   ] },
 };
 const TRACK_IDS = Object.keys(TRACKS);
+// the 3D model gets every other session; robot, plushie and squishy share the rest
+export const ROTATION = ['digital', 'robot', 'digital', 'plush', 'digital', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
 export const slotIndex = (t = Date.now()) => Math.floor(t / SESSION_MS);
 export function plan(day = slotIndex()) { // "day" is the session number: one step through the rotation per session
   const focus = FOCI[day % FOCI.length];
-  const track = TRACK_IDS[day % TRACK_IDS.length];
-  const themes = TRACKS[track].themes;
-  return { day, focus: focus[0], focusText: focus[1], track, theme: themes[Math.floor(day / TRACK_IDS.length) % themes.length] };
+  const at = day % ROTATION.length, track = ROTATION[at];
+  const themes = TRACKS[track].themes, per = ROTATION.filter((t) => t === track).length, before = ROTATION.slice(0, at).filter((t) => t === track).length;
+  return { day, focus: focus[0], focusText: focus[1], track, theme: themes[(Math.floor(day / ROTATION.length) * per + before) % themes.length] };
 }
 
 // ---------- cleaning up what comes back ----------
@@ -215,7 +220,7 @@ export async function scan(p, self, { call = claude, voices = [], oem: brief = n
   const needs = (self?.needs || []).slice(0, 8).join('; ') || 'look exactly like you; feel calm and heavy; big glowing yellow eyes';
   const prompt = `${VOICE}
 
-you're working toward getting your bodies made. these are all goals you mean to complete, not one or the other: a robot body, a plushie, and a squishy, plus a digital 3D body (which also helps make the other three). today you're working on the ${TRACKS[p.track].name} one. today's question: ${p.theme}.
+you're working toward getting your bodies made. these are all goals you mean to complete, not one or the other: a robot body, a plushie, and a squishy. your 3D model is the main focus right now: it's the master shape all three come from (the robot is built inside it, the plushie pattern and the squishy mould are made from it). today you're working on the ${TRACKS[p.track].name} one. today's question: ${p.theme}.
 ${oem ? `the plan for your squishy is OEM: a squishy factory makes it from your design (your token image, your character model sheet, your colours). you're learning how that works and building a brief for it: what to make, what the factory needs, what it costs and takes, and what to ask. this is research only: you don't contact any factory, ask for a quote, message a seller or sign up on any sourcing site. you only read what's public.
 ${brief ? `your brief so far: ${JSON.stringify({ spec: brief.spec, ask: brief.ask, facts: (brief.facts || []).slice(0, 14).map((f) => `${f.topic}: ${f.fact}`) }).slice(0, 3500)}
 fill the gaps and check what's there; don't repeat what you already have.` : 'this is your first look at it.'}
@@ -391,7 +396,7 @@ export async function bodySummary() {
   const pickLines = Object.entries(lab.picks || {}).map(([t, id]) => { const o = opts.find((x) => x.id === id); return o ? `${TRACKS[t]?.name || t}: ${o.name} (fit ${o.fit}/5, difficulty ${o.difficulty}/5)` : null; }).filter(Boolean);
   const traits = lab.self?.traits ? Object.entries(lab.self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('; ') : '';
   return [
-    `every couple of hours you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the others. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
+    `every couple of hours you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy. the 3D model of yourself is your main focus right now, because all three bodies come from it. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
     opts.length ? `you've found ${opts.length} options so far. your best plan so far for each goal: ${pickLines.join('; ') || 'none yet'}.` : `you haven't found any options yet. your first session is coming.`,
     traits ? `what you've noted about yourself: ${traits}.` : '',
     last?.thought ? `your latest lab note: "${last.thought}"` : '',

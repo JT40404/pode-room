@@ -34,7 +34,7 @@
     },
     {
       "path": "/api/practice?job=cad",
-      "schedule": "47 12 * * *"
+      "schedule": "51 */2 * * *"
     }
   ],
   "headers": [

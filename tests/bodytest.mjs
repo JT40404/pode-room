@@ -19,7 +19,10 @@ assert(!/toad|frog/i.test(B.scrub('the toad has big frog eyes, Pode says')) && /
 
 // the daily plan rotates through what he studies and which body route he researches
 const days = [0, 1, 2, 3, 4, 5].map((d) => B.plan(20000 + d));
-assert(new Set(days.slice(0, 4).map((p) => p.track)).size === 4 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each session studies a new part of himself and the routes rotate robot / plush / squishy / digital');
+const six = [0, 1, 2, 3, 4, 5].map((d) => B.plan(20004 + d));
+assert(new Set(six.map((p) => p.track)).size === 4 && six.filter((p) => p.track === 'digital').length === 3 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each session studies a new part of himself; the 3D model gets every other session, robot / plush / squishy share the rest');
+const dig = Array.from({ length: 24 }, (_, d) => B.plan(d)).filter((p) => p.track === 'digital').map((p) => p.theme);
+assert(new Set(dig.slice(0, 7)).size === 7, 'his 3D research works through a new question every time');
 assert(B.TRACKS.squishy && B.TRACKS.plush && B.TRACKS.squishy.themes.every((t) => /squish|foam|silicone|mould|squeeze/i.test(t)), 'squishies are a route of their own, next to plush');
 
 // ranking: better fit and easier wins, every route keeps its own spots
@@ -143,8 +146,8 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
   assert(v.crons.some((c) => c.path === '/api/practice?job=body' && c.schedule === '21 */2 * * *'), 'the body lab runs every 2 hours');
   const t0 = Date.UTC(2026, 11, 24, 0, 30);
-  const ps = [0, 1, 2, 3].map((i) => B.plan(B.slotIndex(t0 + i * B.SESSION_MS)));
-  assert(new Set(ps.map((p) => p.track)).size === 4 && B.slotIndex(t0) !== B.slotIndex(t0 + B.SESSION_MS), 'each 2-hour session moves on to the next goal, instead of repeating one all day');
+  const ps = [0, 1, 2, 3, 4, 5].map((i) => B.plan(B.slotIndex(t0 + i * B.SESSION_MS)));
+  assert(new Set(ps.map((p) => p.track + p.theme)).size === 6 && B.slotIndex(t0) !== B.slotIndex(t0 + B.SESSION_MS), 'each 2-hour session moves on to something new, instead of repeating one all day');
 }
 
 // the look step copes with how models really answer: notes copied from the template, and the drawing after the json

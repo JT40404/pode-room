@@ -116,7 +116,7 @@
     else {
       var spec = oem.spec || {}, keys = ['size', 'material', 'feel', 'colours', 'details', 'packaging'];
       h += '<div class="bl-oem"><div class="bl-oem-spec"><div class="bl-cap">what to make</div><table class="bl-cmp">' + keys.filter(function (k) { return spec[k]; }).map(function (k) { return '<tr><th>' + k + '</th><td>' + esc(spec[k]) + '</td></tr>'; }).join('') + '</table>' +
-        '<div class="bl-cap">what he\'d send</div><div class="bl-oem-send"><a href="/pode.webp" target="_blank" rel="noopener"><img src="/pode.webp" alt="token image" width="72" height="72"><span>token image</span></a><a href="/pode-sheet.webp" target="_blank" rel="noopener"><img src="/pode-sheet.webp" alt="model sheet" width="128" height="72"><span>model sheet</span></a>' +
+        '<div class="bl-cap">what he\'d send</div><div class="bl-oem-send"><a href="/pode.webp" target="_blank" rel="noopener"><img src="/pode.webp" alt="token image" width="72" height="72"><span>token image</span></a><a href="/pode-sheet.webp" target="_blank" rel="noopener"><img src="/pode-sheet.webp" alt="model sheet" width="128" height="72"><span>model sheet</span></a><a href="#podecad"><span class="bl-oem-3d">3D</span><span>his 3D model (outer shape)</span></a>' +
         '<span class="bl-oem-pal">' + [['#598f3d', 'base green'], ['#5a4521', 'spots'], ['#f9d51d', 'eyes'], ['#e9b21c', 'aura'], ['#000000', 'outline']].map(function (c) { return '<i style="background:' + c[0] + '" title="' + c[1] + ' ' + c[0] + '"></i>'; }).join('') + '</span></div></div>';
       var topics = {};
       oem.facts.forEach(function (f) { (topics[f.topic] = topics[f.topic] || []).push(f); });

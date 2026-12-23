@@ -125,3 +125,4 @@
 .bl-oem-pal i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #0003; display: inline-block; }
 .bl-oem-t { margin: 2px 0 4px; font-size: 13px; }
 .bl-oem-t b { text-transform: uppercase; font-size: 11px; color: var(--maroon); letter-spacing: .05em; }
+.bl-oem-3d { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border: 1px solid #c9b28a; border-radius: 3px; background: #598f3d; color: #f9d51d; font-weight: 900; font-size: 22px; }

@@ -82,15 +82,15 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   assert(pr[0].type === 'image' && pr[2].type === 'image' && /token image/.test(pr[3].text) && /model sheet/.test(pr[3].text) && /engineering checks/.test(pr[3].text) && /never buy/.test(pr[3].text), 'he sees his token image, his model sheet, his model, the checks, and it is design only');
   const sheetPath = path.join(root, 'public/pode-sheet.webp');
   assert(fs.existsSync(sheetPath), 'his model sheet is on the site for him to look at');
-  const again = await D.runCad({ deps, now: Date.UTC(2026, 11, 24, 20) });
-  assert(!again.ran, 'once a day');
+  const again = await D.runCad({ deps, now: Date.UTC(2026, 11, 24, 13, 50) });
+  assert(!again.ran, 'once per 2-hour session');
   const cad = await D.readCad();
   assert(cad.spec.v === 2 && cad.versions.length === 2 && cad.versions[1].v === 1 && cad.log[0].changes.length === 2 && !/frog/i.test(cad.log[0].look), 'every version is kept, with what he changed and why (and he is never a frog)');
   const day2 = await D.runCad({ deps: { ...deps, call: async () => ({ content: [{ type: 'text', text: 'sorry, no json today' }] }) }, now: Date.UTC(2026, 11, 25, 13) });
   assert(day2.ran && day2.error && (await D.readCad()).spec.v === 2, 'a bad day leaves the model as it was and notes what went wrong');
-  const retry = await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 15) });
+  const retry = await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 13, 40) });
   assert(retry.ran && retry.v === 3, 'and a day that went wrong can be tried again');
-  assert(!(await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 17) })).ran, 'but once it has worked, that day is done');
+  assert(!(await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 13, 55) })).ran, 'but once it has worked, that session is done');
   const sheet = await D.renderSheet(S);
   const meta = await (await import('sharp')).default(sheet).metadata();
   assert(meta.format === 'png' && meta.width === 1260 && meta.height === 420, 'his model is drawn front, side and x-ray for him to look at');
@@ -103,7 +103,9 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const js = fs.readFileSync(path.join(root, 'src/cad.js'), 'utf8');
   assert(/STLExporter/.test(js) && /toScad/.test(js) && /data-dl="json"/.test(js) && /nothing here has been built or tested yet/.test(js), 'with STL, OpenSCAD and parts-list downloads, and it says plainly it is a concept');
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-  assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && /^\d+ \d+ \* \* \*$/.test(v.crons.find((c) => c.path === '/api/practice?job=cad').schedule), 'he works on it once a day');
+  assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && v.crons.find((c) => c.path === '/api/practice?job=cad').schedule === '51 */2 * * *', 'it is his main focus: he works on it every 2 hours');
+  assert(/outer shape \(\.stl\)/.test(js) && /stl\(true\)/.test(js) && /master shape all three/.test(js), 'the outer shape alone downloads as the master for the plushie and the squishy');
+  assert(/its outer shape is the master for all three of your bodies/.test(D.buildPrompt(C.SEED, {})), 'he is told the outer shape is the master for all three bodies');
 }
 // the road to doing powerbomb moves in real life: abilities unlock in order, checked against the model
 {

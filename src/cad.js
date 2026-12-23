@@ -90,7 +90,7 @@ function makeViewer(canvas) {
       const m = p.shape === 'tube' ? tubeObject(p, mat) : new THREE.Mesh(geometry(p), mat);
       m.position.set(p.at[0] - off[0], p.at[1] - off[1], p.at[2] - off[2]);
       m.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180), 'XYZ');
-      m.name = p.id; m.userData.kind = p.kind; g.add(m);
+      m.name = p.id; m.userData.kind = p.kind; m.traverse((o) => { o.userData.kind = p.kind; }); g.add(m);
       // his spots: thin painted discs on the shell's surface
       if (p.spots) {
         const smat = new THREE.MeshStandardMaterial({ color: p.spots.color, roughness: 0.8, transparent: true });
@@ -101,6 +101,7 @@ function makeViewer(canvas) {
           d.scale.set(sp.d / 2, sp.d / 2, Math.max(0.6, sp.d * 0.06));
           d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
           d.position.set(sp.at[0] - off[0] + n.x * 0.4, sp.at[1] - off[1] + n.y * 0.4, sp.at[2] - off[2] + n.z * 0.4);
+          d.userData.kind = 'paint';
           g.add(d);
         }
       }
@@ -144,11 +145,16 @@ function makeViewer(canvas) {
     build, setXray, aim, setMoving: (on) => { moving = on; },
     dispose: () => { alive = false; controls.dispose(); renderer.dispose(); },
     // the mesh is exported at rest, turned z-up the way slicers and CAD programs expect, as binary STL
-    stl: () => {
+    // outer: just his outside (shell and eyes, no mechanism, no paint): the master shape for the plushie and the squishy
+    stl: (outer = false) => {
       for (const j of joints) { j.g.quaternion.identity(); j.g.position.copy(j.home); }
+      const pulled = [];
+      if (outer) root.traverse((o) => { if (o.isMesh && !['shell', 'eye'].includes(o.userData.kind)) pulled.push([o, o.parent]); });
+      for (const [o, par] of pulled) par.remove(o);
       root.rotation.x = Math.PI / 2; root.updateMatrixWorld(true);
       const out = new STLExporter().parse(root, { binary: true });
       root.rotation.x = 0; root.updateMatrixWorld(true);
+      for (const [o, par] of pulled) par.add(o);
       return out;
     },
   };
@@ -159,14 +165,14 @@ function render() {
   const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s), lk = likeness(s);
   const latest = data.log?.find((e) => !e.error);
   const vers = (data.versions || []).slice().reverse();
-  let h = '<h2 class="cad-h">his mechanical body <span class="bl-n">CAD model · version ' + s.v + '</span></h2>' +
-    '<p class="bl-intro">once a day pode compares this model with his token image and model sheet, reads the engineering checks, and makes a few changes: closer to how he looks, closer to a body that can really be built and really move. when it\'s time to build, this is the blueprint. it\'s a concept model he is still refining: nothing here has been built or tested yet.</p>' +
+  let h = '<h2 class="cad-h">his 3D model <span class="bl-n">CAD model · version ' + s.v + ' · his main focus</span></h2>' +
+    '<p class="bl-intro">this is the master shape all three of his bodies come from: the robot is built inside it, the plushie\'s pattern and the squishy\'s mould are made from it. every couple of hours pode compares it with his token image and model sheet, reads the engineering checks, and makes a few changes: closer to how he looks first, then closer to a body that can really be built and really move. when it\'s time to build, this is the blueprint. it\'s a concept model he is still refining: nothing here has been built or tested yet.</p>' +
     '<div class="cad-stage"><canvas id="cadCanvas"></canvas><div class="cad-fallback" hidden></div>' +
     '<div class="cad-tools"><button data-aim="front">front</button><button data-aim="side">side</button><button data-aim="top">top</button><button data-aim="three">3/4</button>' +
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
     '<div class="cad-stats">' + [['version', s.v], ['looks like him', lk.score + '%'], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
-    '<div class="cad-files">build files: <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">3D mesh (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
-    '<span class="bl-small">the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
+    '<div class="cad-files">files: <button data-dl="outer">outer shape (.stl)</button> <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">everything (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
+    '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from. the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
   // how close he is to his model sheet, view by view, and how that has gone version to version
   const trend = vers.map((v) => ({ v: v.v, score: likeness(cleanSpec(v)).score }));
@@ -221,6 +227,7 @@ function render() {
     if (b.dataset.dl === 'scad') save(name + '.scad', toScad(s), 'text/plain');
     if (b.dataset.dl === 'json') save(name + '.json', JSON.stringify(s, null, 2), 'application/json');
     if (b.dataset.dl === 'stl' && v) save(name + '.stl', v.stl(), 'application/octet-stream');
+    if (b.dataset.dl === 'outer' && v) save(name + '-outer-shape.stl', v.stl(true), 'application/octet-stream');
   }));
 }
 
