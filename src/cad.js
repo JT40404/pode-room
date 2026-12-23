@@ -1,0 +1,191 @@
+// the body lab page: pode's mechanical body, the CAD model he refines every day. a 3D view (turn it, see inside, watch the
+// joints move), every version he has made, what he changed and why, the engineering checks, and the files to build from.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import { SEED, cleanSpec, checks, summary, project, toScad } from '../api/_cadlib.js';
+
+const host = document.getElementById('podecad');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const day = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const svgSrc = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+const mark = { ok: '✓', warn: '⚠', fail: '✗' };
+
+let data = null, spec = null, shown = 0, view = null, viewer = null;
+
+function save(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ---------- the 3D view ----------
+function geometry(p) {
+  const [x, y, z] = p.size;
+  if (p.shape === 'box') return new THREE.BoxGeometry(x, y, z);
+  if (p.shape === 'sphere') return new THREE.SphereGeometry(x / 2, 40, 24);
+  if (p.shape === 'ellipsoid') { const g = new THREE.SphereGeometry(1, 48, 28); g.scale(x / 2, y / 2, z / 2); return g; }
+  if (p.shape === 'cylinder') { const g = new THREE.CylinderGeometry(z / 2, z / 2, y, 40); g.scale(x / z, 1, 1); return g; }
+  const r = Math.min(x, z) / 2; return new THREE.CapsuleGeometry(r, Math.max(0.1, y - 2 * r), 10, 24);
+}
+function makeViewer(canvas) {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); } catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#fffdf3');
+  const cam = new THREE.PerspectiveCamera(35, 1, 5, 5000);
+  const controls = new OrbitControls(cam, canvas); controls.enableDamping = true;
+  scene.add(new THREE.HemisphereLight('#fff8e6', '#6b5a40', 1.6));
+  const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(300, 600, 500); scene.add(sun);
+  const grid = new THREE.GridHelper(600, 24, '#c9b28a', '#e6d8b8'); scene.add(grid);
+  let root = null, joints = [], xray = false, moving = false, t = 0, alive = true;
+  const shellMats = [];
+  function build(s) {
+    if (root) { scene.remove(root); root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+    root = new THREE.Group(); joints = []; shellMats.length = 0;
+    const by = new Map(s.parts.map((p) => [p.id, p]));
+    const jointOf = (p) => { for (let q = p; q; q = q.parent ? by.get(q.parent) : null) if (q.joint) return q; return null; };
+    // a group per joint, nested like the parts are, so moving a joint carries everything attached to it
+    const groups = new Map();
+    const groupFor = (jp) => {
+      if (!jp) return root;
+      if (groups.has(jp.id)) return groups.get(jp.id).g;
+      const parentJ = jp.parent ? jointOf(by.get(jp.parent)) : null, pg = groupFor(parentJ);
+      const g = new THREE.Group(), base = parentJ ? parentJ.joint.pivot : [0, 0, 0];
+      g.position.set(jp.joint.pivot[0] - base[0], jp.joint.pivot[1] - base[1], jp.joint.pivot[2] - base[2]);
+      pg.add(g); groups.set(jp.id, { g, p: jp }); joints.push({ g, p: jp, home: g.position.clone() });
+      return g;
+    };
+    for (const p of s.parts) {
+      const jp = jointOf(p), g = groupFor(jp), off = jp ? jp.joint.pivot : [0, 0, 0];
+      const shell = p.kind === 'shell';
+      const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: shell ? 0.75 : 0.45, metalness: p.kind === 'frame' ? 0.6 : 0.05, transparent: shell, opacity: 1 });
+      if (shell) shellMats.push(mat);
+      const m = new THREE.Mesh(geometry(p), mat);
+      m.position.set(p.at[0] - off[0], p.at[1] - off[1], p.at[2] - off[2]);
+      m.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180), 'XYZ');
+      m.name = p.id; m.userData.kind = p.kind; g.add(m);
+    }
+    scene.add(root);
+    setXray(xray);
+    const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length();
+    controls.target.copy(c);
+    if (!view) { cam.position.set(c.x + r * 0.9, c.y + r * 0.35, c.z + r * 1.25); view = true; }
+  }
+  function setXray(on) {
+    xray = on;
+    for (const m of shellMats) { m.opacity = on ? 0.16 : 1; m.depthWrite = !on; m.needsUpdate = true; }
+  }
+  function aim(where) {
+    const c = controls.target, d = cam.position.distanceTo(c);
+    const v = where === 'front' ? [0, 0.1, 1] : where === 'side' ? [1, 0.1, 0] : where === 'top' ? [0, 1, 0.001] : [0.6, 0.25, 0.85];
+    const n = new THREE.Vector3(...v).normalize().multiplyScalar(d);
+    cam.position.copy(c).add(n);
+  }
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  }
+  let last = performance.now();
+  (function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (moving) t += dt;
+    for (const j of joints) {
+      const { type, axis, range } = j.p.joint, ph = Math.sin(t * 1.6 + j.p.id.length);
+      const amt = moving ? range[0] + (range[1] - range[0]) * (ph * 0.5 + 0.5) : 0;
+      const ax = new THREE.Vector3(...axis).normalize();
+      if (type === 'revolute') { j.g.quaternion.setFromAxisAngle(ax, (amt * Math.PI) / 180); j.g.position.copy(j.home); }
+      else { j.g.quaternion.identity(); j.g.position.copy(j.home).addScaledVector(ax, amt); }
+    }
+    if (!alive) return;
+    resize(); controls.update(); renderer.render(scene, cam);
+    requestAnimationFrame(loop);
+  })(last);
+  return {
+    build, setXray, aim, setMoving: (on) => { moving = on; },
+    dispose: () => { alive = false; controls.dispose(); renderer.dispose(); },
+    // the mesh is exported at rest, turned z-up the way slicers and CAD programs expect, as binary STL
+    stl: () => {
+      for (const j of joints) { j.g.quaternion.identity(); j.g.position.copy(j.home); }
+      root.rotation.x = Math.PI / 2; root.updateMatrixWorld(true);
+      const out = new STLExporter().parse(root, { binary: true });
+      root.rotation.x = 0; root.updateMatrixWorld(true);
+      return out;
+    },
+  };
+}
+
+// ---------- the page ----------
+function render() {
+  const s = spec, sm = summary(s), cs = checks(s);
+  const latest = data.log?.find((e) => !e.error);
+  const vers = (data.versions || []).slice().reverse();
+  let h = '<h2 class="cad-h">his mechanical body <span class="bl-n">CAD model · version ' + s.v + '</span></h2>' +
+    '<p class="bl-intro">once a day pode compares this model with his token image, reads the engineering checks, and makes a few changes: closer to how he looks, closer to something that can really be built. when it\'s time to build, this is the blueprint. it\'s a concept model he is still refining: nothing here has been built or tested yet.</p>' +
+    '<div class="cad-stage"><canvas id="cadCanvas"></canvas><div class="cad-fallback" hidden></div>' +
+    '<div class="cad-tools"><button data-aim="front">front</button><button data-aim="side">side</button><button data-aim="top">top</button><button data-aim="three">3/4</button>' +
+    '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
+    '<div class="cad-stats">' + [['version', s.v], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
+    '<div class="cad-files">build files: <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">3D mesh (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
+    '<span class="bl-small">the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
+  if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
+  h += '<h3 class="bl-h">engineering checks</h3><ul class="cad-checks">' + cs.map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
+  if (latest) {
+    h += '<h3 class="bl-h">latest work · ' + day(latest.at) + ' · v' + latest.from + ' → v' + latest.v + '</h3>';
+    if (latest.note) h += '<p class="bl-note">“' + esc(latest.note) + '”</p>';
+    if (latest.look) h += '<p class="bl-small">next to his token image: ' + esc(latest.look) + '</p>';
+    if ((latest.changes || []).length) h += '<ul class="bl-list">' + latest.changes.map((c) => '<li>' + esc(c.text) + (c.why ? ' <span class="bl-small">(' + esc(c.why) + ')</span>' : '') + '</li>').join('') + '</ul>';
+    if (latest.next) h += '<p class="bl-small">next time: ' + esc(latest.next) + '</p>';
+  } else h += '<p class="bl-wait">this is his first rough model. his first day of work on it is coming up.</p>';
+  if (vers.length > 1) {
+    h += '<h3 class="bl-h">every version</h3><div class="cad-vers">' + vers.map((v, i) => {
+      const idx = vers.length - 1 - i;
+      return '<button data-ver="' + idx + '" class="' + (idx === shown ? 'on' : '') + '"><img src="' + svgSrc(project(cleanSpec(v), { view: 'front', size: 120, label: false })) + '" alt="version ' + v.v + '" width="72" height="72"><span>v' + v.v + '</span></button>';
+    }).join('') + '</div>';
+  }
+  const older = (data.log || []).slice(1).filter((e) => !e.error);
+  if (older.length) h += '<details class="bl-sub"><summary>earlier days (' + older.length + ')</summary>' + older.map((e) => '<div class="cad-day"><b>' + day(e.at) + ' · v' + e.from + ' → v' + e.v + '</b> ' + esc(e.note) + '<ul class="bl-list">' + (e.changes || []).map((c) => '<li>' + esc(c.text) + '</li>').join('') + '</ul></div>').join('') + '</details>';
+  h += '<details class="bl-sub"><summary>all ' + s.parts.length + ' parts</summary><table class="bl-cmp cad-parts"><tr><th>part</th><th>what</th><th>real part / material</th><th>size (mm)</th><th>g</th></tr>' +
+    s.parts.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.kind) + (p.joint ? ' · ' + p.joint.type + ' joint' : '') + '</td><td>' + esc(p.ref || p.material || '') + '</td><td>' + p.size.join(' × ') + '</td><td>' + (p.mass_g != null ? p.mass_g : '~') + '</td></tr>').join('') + '</table></details>';
+  host.innerHTML = h;
+
+  const canvas = host.querySelector('#cadCanvas');
+  view = null;
+  if (viewer) viewer.dispose();
+  const v = viewer = makeViewer(canvas);
+  if (!v) {
+    canvas.hidden = true;
+    const fb = host.querySelector('.cad-fallback'); fb.hidden = false;
+    fb.innerHTML = ['front', 'side'].map((w) => '<img src="' + svgSrc(project(s, { view: w, size: 360 })) + '" alt="' + w + '">').join('') + '<img src="' + svgSrc(project(s, { view: 'front', xray: true, size: 360 })) + '" alt="x-ray">';
+    host.querySelector('.cad-tools').hidden = true;
+  } else v.build(s);
+  host.querySelectorAll('[data-aim]').forEach((b) => b.addEventListener('click', () => v && v.aim(b.dataset.aim)));
+  host.querySelector('#cadXray').addEventListener('change', (e) => v && v.setXray(e.target.checked));
+  host.querySelector('#cadMove').addEventListener('change', (e) => v && v.setMoving(e.target.checked));
+  host.querySelectorAll('[data-ver]').forEach((b) => b.addEventListener('click', () => {
+    shown = Number(b.dataset.ver);
+    spec = shown === 0 ? data.spec : cleanSpec(data.versions[shown]);
+    render();
+  }));
+  host.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', () => {
+    const name = 'pode-body-v' + s.v;
+    if (b.dataset.dl === 'scad') save(name + '.scad', toScad(s), 'text/plain');
+    if (b.dataset.dl === 'json') save(name + '.json', JSON.stringify(s, null, 2), 'application/json');
+    if (b.dataset.dl === 'stl' && v) save(name + '.stl', v.stl(), 'application/octet-stream');
+  }));
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/body?cad=1', { cache: 'no-store' });
+    data = r.ok ? await r.json() : null;
+  } catch (e) { data = null; }
+  if (!data || !data.enabled) data = { spec: SEED, versions: [], log: [] };
+  data.spec = cleanSpec(data.spec);
+  if (!data.versions.length) data.versions = [data.spec];
+  // versions newest first; make sure the newest is the current model
+  if (data.versions[0].v !== data.spec.v) data.versions.unshift(data.spec);
+  spec = data.spec; shown = 0;
+  render();
+}
+if (host) load();

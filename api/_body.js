@@ -124,11 +124,19 @@ async function budgetOk() {
 async function claude(body) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
   if (!(await budgetOk())) throw Object.assign(new Error('daily model budget used up'), { budget: true });
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  // no thinking first: these are long answers, and thinking used to eat the whole reply budget before he wrote anything.
+  // a model that doesn't take the flag gets asked again without it and with twice the room.
+  const send = (b) => fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: BODY_MODEL, ...body }),
+    body: JSON.stringify({ model: BODY_MODEL, ...b }),
   });
+  let r = await send({ ...body, thinking: { type: 'disabled' } });
+  if (!r.ok && r.status === 400) {
+    const t = await r.text();
+    if (!/thinking/i.test(t)) throw new Error(`anthropic 400: ${t.slice(0, 300)}`);
+    r = await send({ ...body, max_tokens: body.max_tokens * 2 });
+  }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
   return r.json();
 }
@@ -415,9 +423,11 @@ async function keeper(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (req.method === 'GET') return res.status(200).json(await readLab());
+    // ?cad=1: his mechanical body's CAD model, every version of it, and what he changed each day
+    if (req.method === 'GET') return res.status(200).json(req.query?.cad ? await (await import('./_cad.js')).readCad() : await readLab());
     if (req.method === 'POST') {
       if (!(await keeper(req))) return res.status(403).json({ error: 'keeper only' });
+      if (req.body?.cad) return res.status(200).json(await (await import('./_cad.js')).runCad({ force: true }));
       return res.status(200).json(await runSession({ force: true }));
     }
     return res.status(405).json({ error: 'GET or POST' });

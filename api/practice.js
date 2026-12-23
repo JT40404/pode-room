@@ -14,8 +14,10 @@ export default async function handler(req, res) {
     if (req.query?.job === 'scout') return res.status(200).json(await runScout());
     // ?job=diary: pode's public end-of-day diary entry
     if (req.query?.job === 'diary') return res.status(200).json(await writeDiary());
-    // ?job=body: pode's daily body-lab session (look at himself, research a body, sort the options)
+    // ?job=body: pode's body-lab session (every 2 hours) (look at himself, research a body, sort the options)
     if (req.query?.job === 'body') return res.status(200).json(await (await import('./_body.js')).runSession());
+    // ?job=cad: once a day pode refines the CAD model of his mechanical body
+    if (req.query?.job === 'cad') return res.status(200).json(await (await import('./_cad.js')).runCad());
     return res.status(200).json(await runPractice());
   } catch (e) {
     console.error('practice', e);

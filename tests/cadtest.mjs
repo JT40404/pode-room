@@ -1,0 +1,116 @@
+// pode's mechanical body CAD: the model, the engineering checks, the daily refinement, the CAD file and the page
+const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
+let fail = 0;
+const assert = (c, m) => { if (c) console.log('ok  ', m); else { fail++; console.log('FAIL', m); } };
+const store = new Map();
+const run = ([cmd, ...a]) => {
+  cmd = String(cmd).toUpperCase();
+  if (cmd === 'GET') return store.get(a[0]) ?? null;
+  if (cmd === 'SET') { if (a.includes('NX') && store.has(a[0])) return null; store.set(a[0], String(a[1])); return 'OK'; }
+  if (cmd === 'INCR') { const n = Number(store.get(a[0]) || 0) + 1; store.set(a[0], String(n)); return n; }
+  if (cmd === 'EXPIRE') return 1;
+  if (cmd === 'LPUSH') { const l = store.get(a[0]) || []; l.unshift(...a.slice(1).reverse()); store.set(a[0], l); return l.length; }
+  if (cmd === 'LTRIM') { const l = store.get(a[0]) || []; store.set(a[0], l.slice(Number(a[1]), Number(a[2]) + 1)); return 'OK'; }
+  if (cmd === 'LRANGE') return (store.get(a[0]) || []).slice(Number(a[1]), Number(a[2]) + 1);
+  throw new Error('fake redis: ' + cmd);
+};
+Object.assign(process.env, { UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't', ANTHROPIC_API_KEY: 'test', PODE_AI_DAILY_CALLS: '0' });
+globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const out = String(url).endsWith('/pipeline') ? b.map((c) => ({ result: run(c) })) : { result: run(b) }; return { ok: true, json: async () => out }; };
+const C = await import(root + '/api/_cadlib.js');
+const D = await import(root + '/api/_cad.js');
+const fs = await import('node:fs'), path = await import('node:path');
+
+// his first model
+const S = C.SEED, sm = C.summary(S), cs = C.checks(S);
+assert(S.parts.length > 15 && sm.motors >= 3 && sm.joints >= 3, 'his first model has a shell, insides, motors and moving joints');
+assert(S.parts.some((p) => p.kind === 'power') && S.parts.some((p) => p.kind === 'electronics') && !cs.some((c) => c.level === 'fail'), 'it has power and a controller, and no check fails outright');
+assert(S.parts.filter((p) => p.kind === 'actuator').every((p) => p.ref && p.mass_g && p.torque_kgcm), 'every motor is a real part with its weight and torque');
+assert(!/toad|frog/i.test(JSON.stringify(S)), 'nothing in it calls him a toad or a frog');
+
+// the engineering checks catch real problems
+const has = (sp, re, level) => C.checks(sp).some((c) => re.test(c.text) && (!level || c.level === level));
+let t = C.applyOps(S, [{ op: 'set', id: 'battery', field: 'at', value: [0, 36, 300] }]).spec;
+assert(has(t, /battery pack sits outside his shell/, 'fail'), 'a part moved outside his shell is caught');
+t = C.applyOps(S, [{ op: 'set', id: 'driver', field: 'at', value: [0, 150, -25] }]).spec;
+assert(has(t, /servo driver and controller take up the same space|controller and servo driver take up the same space/), 'two parts in the same space are caught');
+t = C.applyOps(S, [{ op: 'remove', id: 'neck_servo' }]).spec;
+assert(has(t, /head shell's joint has no motor/, 'fail'), 'a joint with its motor removed is caught');
+t = C.applyOps(S, [{ op: 'set', id: 'neck_servo', field: 'torque_kgcm', value: 1 }]).spec;
+assert(has(t, /neck servo is too weak/, 'warn'), 'a motor too weak for what it moves is caught');
+t = C.applyOps(S, [{ op: 'add', part: { id: 'anvil', name: 'anvil', kind: 'frame', shape: 'box', size: [40, 40, 40], at: [0, 200, 200], mass_g: 5000 } }]).spec;
+assert(has(t, /would tip/, 'fail'), 'weight that would tip him over is caught');
+t = C.applyOps(S, [{ op: 'set', id: 'base', field: 'at', value: [0, -20, 0] }]).spec;
+assert(has(t, /below the floor/, 'fail'), 'parts through the floor are caught');
+t = C.applyOps(S, [{ op: 'set', id: 'belly', field: 'size', value: [300, 230, 215] }]).spec;
+assert(has(t, /bigger than a 256 mm printer bed/, 'warn'), 'a shell piece too big to print in one go is caught');
+
+// his changes are checked one by one
+const r = C.applyOps(S, [
+  { op: 'set', id: 'eye_l', field: 'size', value: [52, 52, 52], why: 'eyes are bigger' },
+  { op: 'add', part: { id: 'lid_l', name: 'left eyelid', kind: 'mechanism', shape: 'box', size: [40, 4, 20], at: [-52, 300, 60], parent: 'head' }, why: 'blinking' },
+  { op: 'set', id: 'nope', field: 'size', value: [1, 1, 1] },
+  { op: 'set', id: 'eye_l', field: 'joint', value: { type: 'wobble' } },
+  { op: 'add', part: { id: 'Bad Id', shape: 'box' } },
+  { op: 'set', id: 'eye_l', field: 'parent', value: 'eye_l' },
+  { op: 'explode' },
+]);
+assert(r.applied.length === 2 && r.rejected.length === 5 && r.spec.v === S.v + 1, 'good changes go in, bad ones are skipped and said why, and the version goes up');
+assert(r.spec.parts.find((p) => p.id === 'eye_l').size[0] === 52 && r.spec.parts.some((p) => p.id === 'lid_l') && /52/.test(r.applied[0].text), 'what changed is written down plainly');
+assert(C.applyOps(S, Array.from({ length: 40 }, (_, i) => ({ op: 'set', id: 'belly', field: 'color', value: '#00000' + (i % 10) }))).applied.length === C.LIMITS.opsPerDay, 'only a handful of changes a day');
+const huge = C.cleanSpec({ parts: Array.from({ length: 200 }, (_, i) => ({ id: 'p' + i, shape: 'box', size: [9999, -5, 'x'], at: [0, 0, 0] })) });
+assert(huge.parts.length === C.LIMITS.parts && huge.parts[0].size[0] === 600 && huge.parts[0].size[1] === 1, 'sizes and part counts stay within limits');
+const loop = C.cleanSpec({ parts: [{ id: 'a', shape: 'box', parent: 'b' }, { id: 'b', shape: 'box', parent: 'a' }] });
+assert(loop.parts.some((p) => !p.parent), 'parts can\'t be their own grandparents');
+
+// drawings and the CAD file
+const svg = C.project(S, { view: 'front' }), xr = C.project(S, { view: 'front', xray: true });
+assert(/^<svg/.test(svg) && (svg.match(/<polygon/g) || []).length < (xr.match(/<polygon/g) || []).length && !/<script|href/i.test(xr), 'outside drawings hide his insides; x-ray shows them');
+const scad = C.toScad(S);
+assert(S.parts.every((p) => scad.includes(`module ${p.id}()`)) && /rotate\(\[90, 0, 0\]\)/.test(scad) && /show_shell/.test(scad) && /\[pode industries\]/.test(scad), 'the OpenSCAD file has every part, turns him z-up, and can hide the shell');
+assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the real parts and the joints');
+
+// a day's work with a stand-in model
+{
+  const calls = [];
+  const reply = { look: 'eyes too small. the frog in me says bigger.', ops: [{ op: 'set', id: 'eye_l', field: 'size', value: [54, 54, 54], why: 'match the token' }, { op: 'set', id: 'eye_r', field: 'size', value: [54, 54, 54], why: 'match the token' }, { op: 'remove', id: 'ghost' }], note: 'bigger eyes today.', next: 'mount the base plate inside.' };
+  const fake = async (body) => { calls.push(body); return { content: [{ type: 'text', text: JSON.stringify(reply) }], stop_reason: 'end_turn' }; };
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
+  const deps = { call: fake, images: [img, img, img] };
+  const first = await D.runCad({ deps, now: Date.UTC(2026, 11, 24, 13) });
+  assert(first.ran && first.v === 2 && first.changes === 2 && first.skipped === 1, 'his first day: the changes go in and the model moves to version 2');
+  const pr = calls[0].messages[0].content;
+  assert(pr[0].type === 'image' && pr[2].type === 'image' && /token image/.test(pr[3].text) && /model sheet/.test(pr[3].text) && /engineering checks/.test(pr[3].text) && /never buy/.test(pr[3].text), 'he sees his token image, his model sheet, his model, the checks, and it is design only');
+  const sheetPath = path.join(root, 'public/pode-sheet.webp');
+  assert(fs.existsSync(sheetPath), 'his model sheet is on the site for him to look at');
+  const again = await D.runCad({ deps, now: Date.UTC(2026, 11, 24, 20) });
+  assert(!again.ran, 'once a day');
+  const cad = await D.readCad();
+  assert(cad.spec.v === 2 && cad.versions.length === 2 && cad.versions[1].v === 1 && cad.log[0].changes.length === 2 && !/frog/i.test(cad.log[0].look), 'every version is kept, with what he changed and why (and he is never a frog)');
+  const day2 = await D.runCad({ deps: { ...deps, call: async () => ({ content: [{ type: 'text', text: 'sorry, no json today' }] }) }, now: Date.UTC(2026, 11, 25, 13) });
+  assert(day2.ran && day2.error && (await D.readCad()).spec.v === 2, 'a bad day leaves the model as it was and notes what went wrong');
+  const retry = await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 15) });
+  assert(retry.ran && retry.v === 3, 'and a day that went wrong can be tried again');
+  assert(!(await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 17) })).ran, 'but once it has worked, that day is done');
+  const sheet = await D.renderSheet(S);
+  const meta = await (await import('sharp')).default(sheet).metadata();
+  assert(meta.format === 'png' && meta.width === 1260 && meta.height === 420, 'his model is drawn front, side and x-ray for him to look at');
+}
+
+// the page and the schedule
+{
+  const page = fs.readFileSync(path.join(root, 'robopode/index.html'), 'utf8');
+  assert(/id="podecad"/.test(page) && /src\/cad\.js/.test(page), 'the body lab page shows his mechanical body');
+  const js = fs.readFileSync(path.join(root, 'src/cad.js'), 'utf8');
+  assert(/STLExporter/.test(js) && /toScad/.test(js) && /data-dl="json"/.test(js) && /nothing here has been built or tested yet/.test(js), 'with STL, OpenSCAD and parts-list downloads, and it says plainly it is a concept');
+  const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && /^\d+ \d+ \* \* \*$/.test(v.crons.find((c) => c.path === '/api/practice?job=cad').schedule), 'he works on it once a day');
+}
+process.exitCode = fail ? 1 : 0;
+// thinking is switched off for these long answers (it used to use up the whole reply budget)
+{
+  const fs = await import('node:fs'), path = await import('node:path');
+  for (const f of ['api/_cad.js', 'api/_body.js']) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    assert(/thinking: \{ type: 'disabled' \}/.test(src) && /max_tokens: body\.max_tokens \* 2/.test(src), `${f}: no thinking, and a fallback with more room if the model won't take that`);
+  }
+}

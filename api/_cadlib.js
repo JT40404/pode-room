@@ -1,0 +1,346 @@
+// pode's mechanical body, as a CAD model he refines himself (shared by the daily job and the body lab page's viewer: no node-only code here).
+// the model is a list of parts in millimetres: y is up, the floor is y = 0, his front faces +z.
+//   shape: ellipsoid | box | cylinder | capsule | sphere. size = full extents [x, y, z] (cylinders and capsules run along y).
+//   rot = degrees [x, y, z] (three.js 'XYZ' order). kind says what the part is for. joints make it move.
+// code (not the model) checks the engineering: parts inside his shell, nothing colliding, every joint driven,
+// power and a controller on board, his weight over his feet, servos strong enough. those checks go back to pode each day.
+
+export const KINDS = ['shell', 'eye', 'frame', 'actuator', 'electronics', 'power', 'sensor', 'mechanism', 'fastener'];
+export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere'];
+const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'power', 'mechanism']);
+export const LIMITS = { parts: 90, opsPerDay: 14, size: [1, 600], pos: [-500, 800] };
+export const BED_MM = 256; // a common 3D printer bed: bigger shell parts have to be split to print
+
+const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 10) / 10)) : d; };
+const vec = (v, lo, hi, d) => (Array.isArray(v) && v.length === 3 ? v.map((x, i) => num(x, lo, hi, d[i])) : d.slice());
+const str = (v, n) => String(v == null ? '' : v).replace(/[<>`]/g, '').replace(/\btoads?\b|\bfrogs?\b/gi, 'pode').trim().slice(0, n);
+const idOk = (s) => typeof s === 'string' && /^[a-z][a-z0-9_]{0,29}$/.test(s);
+
+/** a part as pode wrote it -> a clean part, or null */
+export function cleanPart(p) {
+  if (!p || !idOk(p.id) || !SHAPES.includes(p.shape)) return null;
+  const out = {
+    id: p.id, name: str(p.name || p.id, 60), kind: KINDS.includes(p.kind) ? p.kind : 'frame', shape: p.shape,
+    size: vec(p.size, 1, 600, [20, 20, 20]), at: vec(p.at, -500, 800, [0, 0, 0]), rot: vec(p.rot, -360, 360, [0, 0, 0]),
+    color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toLowerCase() : '#9aa0a6',
+  };
+  if (p.material) out.material = str(p.material, 40);
+  if (p.ref) out.ref = str(p.ref, 80);
+  if (p.note) out.note = str(p.note, 200);
+  if (p.parent && idOk(p.parent)) out.parent = p.parent;
+  if (p.mass_g != null) out.mass_g = num(p.mass_g, 0, 5000);
+  if (p.torque_kgcm != null) out.torque_kgcm = num(p.torque_kgcm, 0, 100);
+  if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
+  return out;
+}
+export function cleanJoint(j) {
+  if (!j || !['revolute', 'slide'].includes(j.type)) return null;
+  const axis = vec(j.axis, -1, 1, [0, 1, 0]);
+  if (!axis.some((a) => a !== 0)) return null;
+  const lim = j.type === 'revolute' ? 180 : 100;
+  let range = Array.isArray(j.range) ? j.range.map((x) => num(x, -lim, lim)) : [-10, 10];
+  if (range.length !== 2 || range[0] >= range[1]) range = [-10, 10];
+  return { type: j.type, pivot: vec(j.pivot, -500, 800, [0, 0, 0]), axis, range, actuator: idOk(j.actuator) ? j.actuator : null };
+}
+export function cleanSpec(s) {
+  const seen = new Set(), parts = [];
+  for (const p of (s && Array.isArray(s.parts) ? s.parts : [])) { const c = cleanPart(p); if (c && !seen.has(c.id) && parts.length < LIMITS.parts) { seen.add(c.id); parts.push(c); } }
+  for (const p of parts) if (p.parent && (!seen.has(p.parent) || p.parent === p.id)) delete p.parent;
+  breakCycles(parts);
+  return { v: Math.max(1, Math.floor(Number(s?.v) || 1)), units: 'mm', parts, notes: (Array.isArray(s?.notes) ? s.notes : []).slice(0, 12).map((n) => str(n, 200)).filter(Boolean) };
+}
+function breakCycles(parts) {
+  const by = new Map(parts.map((p) => [p.id, p]));
+  for (const p of parts) { const seen = new Set([p.id]); let q = p; while (q.parent) { if (seen.has(q.parent)) { delete q.parent; break; } seen.add(q.parent); q = by.get(q.parent); if (!q) break; } }
+}
+
+/** apply pode's changes for the day. every op is checked; bad ones are skipped and said why */
+export function applyOps(spec, ops) {
+  const s = structuredClone(spec), applied = [], rejected = [];
+  const find = (id) => s.parts.find((p) => p.id === id);
+  for (const op of (Array.isArray(ops) ? ops : []).slice(0, LIMITS.opsPerDay)) {
+    const why = str(op?.why, 160);
+    if (op?.op === 'add') {
+      const c = cleanPart(op.part);
+      if (!c) { rejected.push('add: not a valid part'); continue; }
+      if (find(c.id)) { rejected.push(`add ${c.id}: already exists`); continue; }
+      if (s.parts.length >= LIMITS.parts) { rejected.push(`add ${c.id}: part limit reached`); continue; }
+      s.parts.push(c); applied.push({ op: 'add', id: c.id, text: `added ${c.name}`, why });
+    } else if (op?.op === 'remove') {
+      const p = find(op.id);
+      if (!p) { rejected.push(`remove ${op?.id}: no such part`); continue; }
+      s.parts = s.parts.filter((q) => q.id !== p.id);
+      for (const q of s.parts) { if (q.parent === p.id) q.parent = p.parent || undefined; if (q.joint?.actuator === p.id) q.joint.actuator = null; if (!q.parent) delete q.parent; }
+      applied.push({ op: 'remove', id: p.id, text: `removed ${p.name}`, why });
+    } else if (op?.op === 'set') {
+      const p = find(op.id);
+      if (!p) { rejected.push(`set ${op?.id}: no such part`); continue; }
+      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'joint'];
+      if (!fields.includes(op.field)) { rejected.push(`set ${p.id}.${op?.field}: can't change that`); continue; }
+      const c = cleanPart({ ...p, [op.field]: op.value });
+      if (!c || (op.field === 'joint' && op.value && !c.joint) || (op.field === 'parent' && op.value && (op.value === p.id || !find(op.value)))) { rejected.push(`set ${p.id}.${op.field}: bad value`); continue; }
+      if (op.field === 'joint' && !op.value) delete c.joint;
+      const before = JSON.stringify(p[op.field]);
+      Object.keys(p).forEach((k) => delete p[k]); Object.assign(p, c);
+      applied.push({ op: 'set', id: p.id, text: `${p.name}: ${op.field} ${before ?? '-'} → ${JSON.stringify(p[op.field]) ?? '-'}`, why });
+    } else rejected.push('unknown op');
+  }
+  const out = cleanSpec({ ...s, notes: s.notes });
+  out.v = spec.v + (applied.length ? 1 : 0);
+  return { spec: out, applied, rejected };
+}
+
+// ---------- geometry ----------
+const D2R = Math.PI / 180;
+/** rotation matrix for three.js 'XYZ' euler order (R = Rx · Ry · Rz) */
+export function rotMat([rx, ry, rz]) {
+  const [a, b, c] = [rx * D2R, ry * D2R, rz * D2R];
+  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+  return [
+    [cb * cc, -cb * sc, sb],
+    [ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, -sa * cb],
+    [sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ca * cb],
+  ];
+}
+const mul = (m, v) => [0, 1, 2].map((i) => m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]);
+const tmul = (m, v) => [0, 1, 2].map((i) => m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2]);
+
+/** points on the part's surface, in world space (for projections, bounds and checks) */
+export function samplePoints(p, n = 14) {
+  const [hx, hy, hz] = p.size.map((s) => s / 2), pts = [];
+  if (p.shape === 'box') { for (const x of [-hx, hx]) for (const y of [-hy, hy]) for (const z of [-hz, hz]) pts.push([x, y, z]); }
+  else if (p.shape === 'cylinder' || p.shape === 'capsule') {
+    const r = p.shape === 'capsule' ? Math.min(hx, hz) : 0;
+    for (let i = 0; i < n * 2; i++) { const t = (i / (n * 2)) * Math.PI * 2; for (const y of [-hy + r, hy - r]) pts.push([Math.cos(t) * hx, y, Math.sin(t) * hz]); }
+    if (r) for (const y of [-hy, hy]) pts.push([0, y, 0]);
+    if (r) for (let i = 0; i < n * 2; i++) { const t = (i / (n * 2)) * Math.PI * 2; for (const s of [-1, 1]) for (const k of [0.38, 0.71, 0.92]) pts.push([Math.cos(t) * hx * Math.sqrt(1 - k * k), s * (hy - r + r * k), Math.sin(t) * hz * Math.sqrt(1 - k * k)]); }
+  } else {
+    const r = p.shape === 'sphere' ? [hx, hx, hx] : [hx, hy, hz];
+    for (let i = 0; i <= n; i++) { const th = (i / n) * Math.PI; for (let j = 0; j < n * 2; j++) { const ph = (j / (n * 2)) * Math.PI * 2; pts.push([r[0] * Math.sin(th) * Math.cos(ph), r[1] * Math.cos(th), r[2] * Math.sin(th) * Math.sin(ph)]); } }
+  }
+  const m = rotMat(p.rot);
+  return pts.map((q) => { const w = mul(m, q); return [w[0] + p.at[0], w[1] + p.at[1], w[2] + p.at[2]]; });
+}
+export function bounds(p) {
+  const pts = samplePoints(p, 8), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i]); }
+  return { lo, hi };
+}
+/** is a world point inside this part? */
+export function inside(p, w) {
+  const l = tmul(rotMat(p.rot), [w[0] - p.at[0], w[1] - p.at[1], w[2] - p.at[2]]);
+  const [hx, hy, hz] = p.size.map((s) => s / 2);
+  if (p.shape === 'box') return Math.abs(l[0]) <= hx && Math.abs(l[1]) <= hy && Math.abs(l[2]) <= hz;
+  if (p.shape === 'sphere') return Math.hypot(...l) <= hx;
+  if (p.shape === 'ellipsoid') return (l[0] / hx) ** 2 + (l[1] / hy) ** 2 + (l[2] / hz) ** 2 <= 1;
+  const rr = (l[0] / hx) ** 2 + (l[2] / hz) ** 2;
+  if (p.shape === 'cylinder') return rr <= 1 && Math.abs(l[1]) <= hy;
+  const r = Math.min(hx, hz), core = hy - r; // capsule
+  if (Math.abs(l[1]) <= core) return rr <= 1;
+  return Math.hypot(l[0], Math.abs(l[1]) - core, l[2]) <= r;
+}
+const volume = (p) => { const [x, y, z] = p.size; return p.shape === 'box' ? x * y * z : p.shape === 'sphere' ? (Math.PI / 6) * x ** 3 : p.shape === 'ellipsoid' ? (Math.PI / 6) * x * y * z : (Math.PI / 4) * x * z * y; };
+const area = (p) => { const [a, b, c] = p.size.map((s) => s / 2); if (p.shape === 'box') return 8 * (a * b + b * c + a * c); const k = 1.6075; return 4 * Math.PI * (((a * b) ** k + (a * c) ** k + (b * c) ** k) / 3) ** (1 / k); };
+/** grams: what pode wrote, or an estimate (shells as 2 mm PLA skins, the rest as 30%-filled print) */
+export function massOf(p) {
+  if (p.mass_g != null) return p.mass_g;
+  if (p.kind === 'shell') return Math.round(area(p) * 2 * 1.24 / 1000);
+  return Math.round(volume(p) * 1.24 * 0.3 / 1000);
+}
+
+// ---------- the engineering checks ----------
+const childrenOf = (spec, id) => { const out = [], q = [id]; while (q.length) { const c = q.pop(); for (const p of spec.parts) if (p.parent === c) { out.push(p); q.push(p.id); } } return out; };
+const overlap = (a, b) => { let v = 1; for (let i = 0; i < 3; i++) { const d = Math.min(a.hi[i], b.hi[i]) - Math.max(a.lo[i], b.lo[i]); if (d <= 0) return 0; v *= d; } return v; };
+const boxVol = (b) => (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]) * (b.hi[2] - b.lo[2]);
+export function centerOfMass(spec) {
+  let m = 0; const c = [0, 0, 0];
+  for (const p of spec.parts) { const g = massOf(p); m += g; for (let i = 0; i < 3; i++) c[i] += p.at[i] * g; }
+  return { mass_g: Math.round(m), at: m ? c.map((x) => Math.round(x / m)) : [0, 0, 0] };
+}
+/** every check: { level: 'ok' | 'warn' | 'fail', text } */
+export function checks(spec) {
+  const out = [], P = spec.parts, by = new Map(P.map((p) => [p.id, p]));
+  const shells = P.filter((p) => p.kind === 'shell');
+  const add = (level, text) => out.push({ level, text });
+  if (!shells.length) add('fail', 'there is no outer shell at all');
+  // insides stay inside
+  let poke = 0;
+  for (const p of P.filter((q) => INTERNAL.has(q.kind))) {
+    if (!shells.some((s) => inside(s, p.at))) { add('fail', `${p.name} sits outside his shell`); poke++; continue; }
+    const b = bounds(p), corners = [];
+    for (const x of [b.lo[0], b.hi[0]]) for (const y of [b.lo[1], b.hi[1]]) for (const z of [b.lo[2], b.hi[2]]) corners.push([x, y, z]);
+    const out_ = corners.filter((c) => !shells.some((s) => inside(s, c))).length;
+    if (out_ >= 3) { add('warn', `${p.name} pokes through his shell (${out_} of 8 corners outside)`); poke++; }
+  }
+  if (!poke && shells.length) add('ok', 'all the insides fit inside his shell');
+  // collisions between insides
+  const ins = P.filter((q) => INTERNAL.has(q.kind) && q.kind !== 'frame').map((p) => ({ p, b: bounds(p) }));
+  let hits = 0;
+  for (let i = 0; i < ins.length; i++) for (let j = i + 1; j < ins.length; j++) {
+    const a = ins[i], c = ins[j];
+    if (a.p.parent === c.p.id || c.p.parent === a.p.id) continue;
+    const v = overlap(a.b, c.b);
+    if (v > 0.15 * Math.min(boxVol(a.b), boxVol(c.b))) { hits++; if (hits <= 6) add('warn', `${a.p.name} and ${c.p.name} take up the same space`); }
+  }
+  if (!hits && ins.length > 1) add('ok', 'no inside parts collide');
+  // joints are driven
+  const joints = P.filter((p) => p.joint);
+  for (const p of joints) {
+    const a = p.joint.actuator && by.get(p.joint.actuator);
+    if (!a) add('fail', `${p.name}'s joint has no motor driving it`);
+    else if (a.kind !== 'actuator') add('fail', `${p.name}'s joint is driven by ${a.name}, which isn't a motor`);
+  }
+  if (joints.length && joints.every((p) => by.get(p.joint.actuator)?.kind === 'actuator')) add('ok', `${joints.length} moving joint${joints.length > 1 ? 's' : ''}, each driven by a motor`);
+  if (!joints.length) add('warn', 'nothing on him moves yet');
+  // power and brains
+  if (!P.some((p) => p.kind === 'power')) add('fail', 'no battery or power supply');
+  if (!P.some((p) => p.kind === 'electronics')) add('fail', 'no controller board');
+  if (P.some((p) => p.kind === 'power') && P.some((p) => p.kind === 'electronics')) add('ok', 'he has power and a controller on board');
+  // floor and balance
+  const all = P.map(bounds), minY = Math.min(...all.map((b) => b.lo[1]));
+  if (minY < -2) add('fail', `something goes ${Math.round(-minY)} mm below the floor`);
+  else if (minY > 5) add('warn', `he floats ${Math.round(minY)} mm above the floor`);
+  const feet = all.filter((b) => b.lo[1] <= minY + 8);
+  const fx = [Math.min(...feet.map((b) => b.lo[0])), Math.max(...feet.map((b) => b.hi[0]))], fz = [Math.min(...feet.map((b) => b.lo[2])), Math.max(...feet.map((b) => b.hi[2]))];
+  const com = centerOfMass(spec);
+  if (com.at[0] < fx[0] || com.at[0] > fx[1] || com.at[2] < fz[0] || com.at[2] > fz[1]) add('fail', `his weight (centre at x ${com.at[0]}, z ${com.at[2]}) isn't over what he stands on: he would tip`);
+  else add('ok', `stands steady: ${com.mass_g} g, weight centred over his base`);
+  // servo strength: moving mass × lever must stay under half the servo's rated torque
+  for (const p of joints) {
+    const a = by.get(p.joint.actuator);
+    if (!a || a.kind !== 'actuator' || !a.torque_kgcm || p.joint.type !== 'revolute') continue;
+    const moving = [p, ...childrenOf(spec, p.id)];
+    let m = 0, mc = [0, 0, 0];
+    for (const q of moving) { const g = massOf(q); m += g; for (let i = 0; i < 3; i++) mc[i] += q.at[i] * g; }
+    if (!m) continue;
+    mc = mc.map((x) => x / m);
+    const d = mc.map((x, i) => x - p.joint.pivot[i]), ax = p.joint.axis, al = Math.hypot(...ax) || 1;
+    const along = (d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]) / al;
+    const lever = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - along ** 2)) / 10; // cm
+    const need = (m / 1000) * lever;
+    if (need > a.torque_kgcm * 0.5) add('warn', `${a.name} is too weak for ${p.name}: needs about ${need.toFixed(1)} kg·cm, rated ${a.torque_kgcm} (keep it under half)`);
+    else add('ok', `${a.name} can move ${p.name} (${need.toFixed(1)} of ${a.torque_kgcm} kg·cm)`);
+  }
+  // printability of the shell
+  const big = shells.filter((s) => { const b = bounds(s); return [0, 1, 2].some((i) => b.hi[i] - b.lo[i] > BED_MM); });
+  if (big.length) add('warn', `${big.map((s) => s.name).join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than a ${BED_MM} mm printer bed: split ${big.length > 1 ? 'them' : 'it'} into sections`);
+  return out;
+}
+export function summary(spec) {
+  const c = checks(spec), com = centerOfMass(spec);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of spec.parts) { const b = bounds(p); for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], b.lo[i]); hi[i] = Math.max(hi[i], b.hi[i]); } }
+  return {
+    v: spec.v, parts: spec.parts.length, joints: spec.parts.filter((p) => p.joint).length, motors: spec.parts.filter((p) => p.kind === 'actuator').length,
+    mass_g: com.mass_g, size: spec.parts.length ? [0, 1, 2].map((i) => Math.round(hi[i] - lo[i])) : [0, 0, 0],
+    ok: c.filter((x) => x.level === 'ok').length, warn: c.filter((x) => x.level === 'warn').length, fail: c.filter((x) => x.level === 'fail').length,
+  };
+}
+
+// ---------- drawings ----------
+function hull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+/** a flat drawing of him. view: front (from +z) | side (from +x) | top. xray shows the insides through a see-through shell */
+export function project(spec, { view = 'front', xray = false, size = 400, label = true } = {}) {
+  const map = view === 'side' ? (q) => [-q[2], q[1], q[0]] : view === 'top' ? (q) => [q[0], -q[2], q[1]] : (q) => [q[0], q[1], q[2]];
+  const parts = spec.parts.map((p) => { const pts = samplePoints(p, 12).map(map); return { p, pts, depth: map(p.at)[2] }; });
+  if (!parts.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"></svg>`;
+  const xs = parts.flatMap((x) => x.pts.map((q) => q[0])), ys = parts.flatMap((x) => x.pts.map((q) => q[1]));
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const pad = size * 0.08, k = (size - pad * 2) / Math.max(x1 - x0, y1 - y0, 1);
+  const ox = size / 2 - ((x0 + x1) / 2) * k, oy = size / 2 + ((y0 + y1) / 2) * k;
+  const tx = (q) => `${(ox + q[0] * k).toFixed(1)},${(oy - q[1] * k).toFixed(1)}`;
+  let order = parts.slice().sort((a, b) => a.depth - b.depth);
+  // from outside you only see the outside; x-ray draws the shell faint and the insides over it
+  if (xray) order = order.filter((x) => x.p.kind === 'shell').concat(order.filter((x) => x.p.kind !== 'shell'));
+  else order = order.filter((x) => !INTERNAL.has(x.p.kind) && x.p.kind !== 'electronics');
+  let body = '';
+  for (const { p, pts } of order) {
+    const sh = p.kind === 'shell', op = xray ? (sh ? 0.18 : 0.95) : 1;
+    body += `<polygon points="${hull(pts.map((q) => [q[0], q[1]])).map(tx).join(' ')}" fill="${p.color}" fill-opacity="${op}" stroke="#1d1d1d" stroke-opacity="${xray && sh ? 0.35 : 0.8}" stroke-width="1"/>`;
+  }
+  if (label) {
+    const w = Math.round(x1 - x0), h = Math.round(y1 - y0), fy = oy - y0 * k;
+    body += `<line x1="${(ox + x0 * k).toFixed(1)}" y1="${(size - pad / 2).toFixed(1)}" x2="${(ox + x1 * k).toFixed(1)}" y2="${(size - pad / 2).toFixed(1)}" stroke="#800000" stroke-width="1"/>`;
+    body += `<text x="${size / 2}" y="${(size - 4).toFixed(1)}" font-size="${(size / 30).toFixed(0)}" text-anchor="middle" fill="#800000" font-family="monospace">${w} mm</text>`;
+    body += `<line x1="${(pad / 2).toFixed(1)}" y1="${(oy - y1 * k).toFixed(1)}" x2="${(pad / 2).toFixed(1)}" y2="${fy.toFixed(1)}" stroke="#800000" stroke-width="1"/>`;
+    body += `<text x="4" y="${(pad / 2 - 6).toFixed(1)}" font-size="${(size / 30).toFixed(0)}" fill="#800000" font-family="monospace">${h} mm ${view}${xray ? ' x-ray' : ''}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="#fffdf3"/>${body}</svg>`;
+}
+
+// ---------- the CAD file: OpenSCAD source (opens in OpenSCAD or FreeCAD; export STL or STEP from there) ----------
+const f = (n) => Number(n.toFixed(2));
+export function toScad(spec) {
+  const shape = (p) => {
+    const [x, y, z] = p.size;
+    if (p.shape === 'box') return `cube([${f(x)}, ${f(y)}, ${f(z)}], center = true);`;
+    if (p.shape === 'sphere') return `sphere(d = ${f(x)});`;
+    if (p.shape === 'ellipsoid') return `scale([${f(x / 2)}, ${f(y / 2)}, ${f(z / 2)}]) sphere(r = 1);`;
+    if (p.shape === 'cylinder') return `rotate([-90, 0, 0]) scale([${f(x / z)}, 1, 1]) cylinder(h = ${f(y)}, d = ${f(z)}, center = true);`;
+    const r = Math.min(x, z) / 2, c = Math.max(0, y / 2 - r);
+    return `hull() { translate([0, ${f(-c)}, 0]) sphere(r = ${f(r)}); translate([0, ${f(c)}, 0]) sphere(r = ${f(r)}); }`;
+  };
+  const mod = (p) => `// ${p.name}${p.ref ? ` | ${p.ref}` : ''}${p.material ? ` | ${p.material}` : ''} | ${massOf(p)} g${p.joint ? ` | ${p.joint.type} joint about [${p.joint.axis}] at [${p.joint.pivot}], ${p.joint.range[0]}..${p.joint.range[1]}${p.joint.type === 'revolute' ? '°' : ' mm'}, driven by ${p.joint.actuator}` : ''}
+module ${p.id}() { color("${p.color}") translate([${p.at.map(f)}]) rotate([${f(p.rot[0])}, 0, 0]) rotate([0, ${f(p.rot[1])}, 0]) rotate([0, 0, ${f(p.rot[2])}]) ${shape(p)} }`;
+  const groups = KINDS.map((k) => [k, spec.parts.filter((p) => p.kind === k)]).filter(([, l]) => l.length);
+  const s = summary(spec);
+  return `// pode's mechanical body, version ${spec.v}. units: millimetres.
+// drawn by pode himself, refined a little every day from his token image. [pode industries]
+// ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm overall.
+// a concept model: not yet engineered or tested. pode's model uses y as up; this file turns it z-up for OpenSCAD.
+// show_shell = false shows the mechanism inside.
+show_shell = true;
+$fn = 64;
+
+${spec.parts.map(mod).join('\n\n')}
+
+rotate([90, 0, 0]) {
+${groups.map(([k, l]) => `  // ${k}\n${l.map((p) => (k === 'shell' ? `  if (show_shell) ${p.id}();` : `  ${p.id}();`)).join('\n')}`).join('\n')}
+}
+`;
+}
+
+// ---------- where he starts: a first rough model of himself from his token image ----------
+export const SEED = cleanSpec({
+  v: 1,
+  notes: ['first rough model: round seated body, big yellow eyes on top, short legs tucked in front, small arms on his belly.', 'eyes pan, head tilts, belly breathes. everything else is still to work out.'],
+  parts: [
+    { id: 'belly', name: 'belly shell', kind: 'shell', shape: 'ellipsoid', size: [250, 230, 215], at: [0, 118, 0], color: '#598f3d', material: 'PLA, 2 mm wall' },
+    { id: 'head', name: 'head shell', kind: 'shell', shape: 'ellipsoid', size: [205, 120, 175], at: [0, 238, 10], color: '#598f3d', material: 'PLA, 2 mm wall', parent: 'belly',
+      joint: { type: 'revolute', pivot: [0, 205, 0], axis: [1, 0, 0], range: [-12, 12], actuator: 'neck_servo' } },
+    { id: 'brow_l', name: 'left eye bump', kind: 'shell', shape: 'sphere', size: [62, 62, 62], at: [-52, 285, 40], color: '#598f3d', parent: 'head' },
+    { id: 'brow_r', name: 'right eye bump', kind: 'shell', shape: 'sphere', size: [62, 62, 62], at: [52, 285, 40], color: '#598f3d', parent: 'head' },
+    { id: 'eye_l', name: 'left eye', kind: 'eye', shape: 'sphere', size: [46, 46, 46], at: [-52, 288, 60], color: '#f9d51d', material: 'translucent resin', parent: 'brow_l',
+      joint: { type: 'revolute', pivot: [-52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
+    { id: 'eye_r', name: 'right eye', kind: 'eye', shape: 'sphere', size: [46, 46, 46], at: [52, 288, 60], color: '#f9d51d', material: 'translucent resin', parent: 'brow_r',
+      joint: { type: 'revolute', pivot: [52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
+    { id: 'pupil_l', name: 'left pupil', kind: 'eye', shape: 'sphere', size: [16, 16, 16], at: [-52, 289, 81], color: '#111111', parent: 'eye_l' },
+    { id: 'pupil_r', name: 'right pupil', kind: 'eye', shape: 'sphere', size: [16, 16, 16], at: [52, 289, 81], color: '#111111', parent: 'eye_r' },
+    { id: 'leg_l', name: 'left back leg', kind: 'shell', shape: 'ellipsoid', size: [80, 70, 150], at: [-105, 38, 25], color: '#548a39', parent: 'belly' },
+    { id: 'leg_r', name: 'right back leg', kind: 'shell', shape: 'ellipsoid', size: [80, 70, 150], at: [105, 38, 25], color: '#548a39', parent: 'belly' },
+    { id: 'foot_l', name: 'left foot', kind: 'shell', shape: 'ellipsoid', size: [70, 16, 80], at: [-112, 8, 95], color: '#548a39', parent: 'leg_l' },
+    { id: 'foot_r', name: 'right foot', kind: 'shell', shape: 'ellipsoid', size: [70, 16, 80], at: [112, 8, 95], color: '#548a39', parent: 'leg_r' },
+    { id: 'arm_l', name: 'left arm', kind: 'shell', shape: 'capsule', size: [30, 85, 30], at: [-70, 125, 98], rot: [20, 0, -25], color: '#548a39', parent: 'belly' },
+    { id: 'arm_r', name: 'right arm', kind: 'shell', shape: 'capsule', size: [30, 85, 30], at: [70, 125, 98], rot: [20, 0, 25], color: '#548a39', parent: 'belly' },
+    { id: 'base', name: 'base plate', kind: 'frame', shape: 'box', size: [180, 5, 150], at: [0, 12, 0], color: '#b0b4b8', material: '5 mm aluminium plate', mass_g: 360, parent: 'belly' },
+    { id: 'spine', name: 'spine post', kind: 'frame', shape: 'box', size: [20, 175, 20], at: [0, 103, -45], color: '#b0b4b8', material: '20x20 aluminium extrusion', mass_g: 95, parent: 'base' },
+    { id: 'battery', name: 'battery pack', kind: 'power', shape: 'box', size: [70, 40, 75], at: [0, 36, -10], color: '#2f6fb3', ref: '2S 18650 Li-ion pack, 7.4 V', mass_g: 105, parent: 'base' },
+    { id: 'buck', name: 'voltage regulator', kind: 'electronics', shape: 'box', size: [43, 15, 21], at: [55, 24, -20], color: '#3a7d44', ref: '5 V / 5 A buck converter', mass_g: 12, parent: 'base' },
+    { id: 'brain', name: 'controller', kind: 'electronics', shape: 'box', size: [52, 12, 28], at: [0, 150, -25], color: '#1f5f3a', ref: 'ESP32 dev board', mass_g: 10, parent: 'spine' },
+    { id: 'driver', name: 'servo driver', kind: 'electronics', shape: 'box', size: [62, 10, 25], at: [0, 125, -25], color: '#1f3f8f', ref: 'PCA9685 16-channel PWM board', mass_g: 9, parent: 'spine' },
+    { id: 'neck_servo', name: 'neck servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [0, 192, -20], color: '#222222', ref: 'MG996R servo', mass_g: 55, torque_kgcm: 9.4, parent: 'spine' },
+    { id: 'eye_servo', name: 'eye servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 262, 30], color: '#2b4fa3', ref: 'MG90S micro servo, linkage to both eyes', mass_g: 14, torque_kgcm: 1.8, parent: 'head' },
+    { id: 'breath_servo', name: 'breathing servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 90, 40], color: '#2b4fa3', ref: 'MG90S micro servo', mass_g: 14, torque_kgcm: 1.8, parent: 'base' },
+    { id: 'breath_plate', name: 'belly pusher', kind: 'mechanism', shape: 'box', size: [90, 70, 4], at: [0, 95, 85], color: '#cfcfcf', material: 'PETG', mass_g: 25, parent: 'base',
+      joint: { type: 'slide', pivot: [0, 95, 85], axis: [0, 0, 1], range: [0, 8], actuator: 'breath_servo' } },
+    { id: 'speaker', name: 'speaker', kind: 'electronics', shape: 'cylinder', size: [40, 15, 40], at: [0, 215, 30], rot: [90, 0, 0], color: '#444444', ref: '40 mm 3 W speaker', mass_g: 20, parent: 'head' },
+  ],
+});

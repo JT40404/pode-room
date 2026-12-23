@@ -75,3 +75,33 @@
 .bl-cmp tr.pick td { background: #fff6d6; font-weight: bold; }
 .bl-pickcard.empty { background: #fffaf0; border-style: dashed; border-color: #d9c39a; }
 .bl-none { color: #9a7a5a; font-weight: normal; font-style: italic; }
+
+/* his mechanical body: the CAD model he refines every day */
+.rp-cad { margin-top: 14px; }
+.cad-h { margin: 0 0 4px; font-size: 18px; color: var(--maroon); }
+.cad-stage { position: relative; border: 1px solid #c9b28a; border-radius: 4px; background: #fffdf3; margin: 8px 0; }
+.cad-stage canvas { display: block; width: 100%; height: 460px; touch-action: none; }
+.cad-fallback { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; justify-content: center; }
+.cad-fallback img { width: 260px; max-width: 100%; height: auto; }
+.cad-tools { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12px; }
+.cad-tools button, .cad-files button, .cad-old button { font: inherit; font-size: 12px; padding: 2px 8px; background: #fff6d6; border: 1px solid #c9b28a; border-radius: 3px; cursor: pointer; color: #5a2a1a; }
+.cad-tools label { background: rgba(255, 253, 243, .85); padding: 1px 6px; border-radius: 3px; cursor: pointer; }
+.cad-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin: 6px 0; }
+.cad-stats div { background: #fffaf0; border: 1px solid #e3d2b0; border-radius: 4px; padding: 6px; text-align: center; }
+.cad-stats b { display: block; font-size: 17px; color: var(--maroon); }
+.cad-stats span { font-size: 11px; color: #6b4a3a; }
+.cad-files { font-size: 13px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.cad-files .bl-small { flex-basis: 100%; margin: 0; }
+.cad-old { font-size: 13px; background: #fff6d6; border: 1px solid #d4a017; padding: 4px 8px; border-radius: 4px; }
+.cad-checks { list-style: none; margin: 4px 0; padding: 0; font-size: 13.5px; }
+.cad-checks li { margin: 2px 0; }
+.cad-checks li.ok b { color: #2e7d32; }
+.cad-checks li.warn b { color: #b26a00; }
+.cad-checks li.fail b { color: #b00020; }
+.cad-vers { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
+.cad-vers button { flex: none; display: flex; flex-direction: column; align-items: center; padding: 2px; background: #fffdf3; border: 1px solid #c9b28a; border-radius: 3px; cursor: pointer; font-size: 11px; color: #5a2a1a; }
+.cad-vers button.on { border-color: var(--maroon); box-shadow: 0 0 0 1px var(--maroon); }
+.cad-day { font-size: 13px; margin: 6px 0; }
+.cad-parts td, .cad-parts th { font-size: 12px; }
+@media (max-width: 560px) { .cad-stage canvas { height: 340px; } }
+.cad-stage canvas[hidden], .cad-tools[hidden], .cad-fallback[hidden] { display: none; }

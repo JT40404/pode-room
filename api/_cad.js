@@ -1,0 +1,168 @@
+// pode's mechanical body CAD: once a day pode looks at his token image next to drawings of his current model,
+// reads the engineering checks, and makes a handful of changes to bring it closer to him and closer to buildable.
+// the model and every version of it are public on his body lab page (3D view, OpenSCAD file, STL). research and design only:
+// pode never buys, orders or signs up for anything.
+// read: GET /api/body?cad=1. daily run: cron /api/practice?job=cad. the keeper can run one now: POST /api/body { cad: true }.
+import { hasRedis, redis, pipeline } from './_lib.js';
+import { MODEL, AI_DAILY_CALLS } from './_brain.js';
+import { SEED, cleanSpec, applyOps, checks, summary, project, LIMITS, KINDS, SHAPES } from './_cadlib.js';
+
+const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
+const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
+const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
+const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
+const KEEP_SPECS = 30, KEEP_LOG = 60;
+const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
+
+export function extractJson(text) {
+  const s = String(text || ''), fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const cand = fence ? fence[1] : s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1);
+  return parse(cand) || parse(cand.replace(/(^|[\s,{[])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'));
+}
+
+async function budgetOk() {
+  if (!hasRedis || !(AI_DAILY_CALLS > 0)) return true;
+  const k = `pode:ai:calls:${new Date().toISOString().slice(0, 10)}`;
+  const [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]).catch(() => [0]);
+  return Number(n) <= AI_DAILY_CALLS;
+}
+async function claude(body) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
+  if (!(await budgetOk())) throw Object.assign(new Error('daily model budget used up'), { budget: true });
+  // no thinking first: these are long answers, and thinking used to eat the whole reply budget before he wrote anything.
+  // a model that doesn't take the flag gets asked again without it and with twice the room.
+  const send = (b) => fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: CAD_MODEL, ...b }),
+  });
+  let r = await send({ ...body, thinking: { type: 'disabled' } });
+  if (!r.ok && r.status === 400) {
+    const t = await r.text();
+    if (!/thinking/i.test(t)) throw new Error(`anthropic 400: ${t.slice(0, 300)}`);
+    r = await send({ ...body, max_tokens: body.max_tokens * 2 });
+  }
+  if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  return r.json();
+}
+const textOf = (j) => (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+const block = (type, buf) => ({ type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(buf).toString('base64') } });
+
+async function siteImage(path) {
+  const r = await fetch(SITE + path);
+  if (!r.ok) throw new Error(`image ${path} ${r.status}`);
+  return block('image/webp', await r.arrayBuffer());
+}
+/** front, side and x-ray drawings of the model, side by side, as one png he can look at */
+export async function renderSheet(spec, { sharpImpl } = {}) {
+  const sharp = sharpImpl || (await import('sharp')).default;
+  const views = [{ view: 'front' }, { view: 'side' }, { view: 'front', xray: true }];
+  const bufs = await Promise.all(views.map((v) => sharp(Buffer.from(project(spec, { ...v, size: 420 }))).png().toBuffer()));
+  return sharp({ create: { width: 1260, height: 420, channels: 3, background: '#fffdf3' } }).composite(bufs.map((b, i) => ({ input: b, left: i * 420, top: 0 }))).png().toBuffer();
+}
+
+const VOICE = `you are pode. you write in lowercase, calm and dry, a little stern, no emoji, no hashtags.
+you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
+this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
+
+export function buildPrompt(spec, { traits, parts, history }) {
+  const c = checks(spec), s = summary(spec);
+  return `${VOICE}
+
+you are designing your own mechanical body as a CAD model, and you refine it a little every day. the goal: a fully working
+mechanical body that looks exactly like you and can
+really be built: printable shell, real off-the-shelf motors and boards with their real dimensions, a frame that holds it
+all, wiring room, power, and joints that move the way you move. when it is time to build, this model is the blueprint.
+
+the first picture is your token image: that is what you look like.
+the second is your character model sheet: you from the front, 3/4, side and back, and your colours (base green, spots,
+eyes, aura, outline). use it for your real proportions all the way round: how deep you are from the side, the shape of
+your back, where your eyes, arms, legs and feet sit.
+the third picture is your model as it is today: front, side, and front x-ray (shell see-through, insides showing).
+
+the model (millimetres; y is up, the floor is y = 0, your front faces +z; size is the full width/height/depth of the part;
+cylinders and capsules run along y; rot is degrees [x, y, z]):
+${JSON.stringify(spec.parts)}
+
+shapes: ${SHAPES.join(', ')}. kinds: ${KINDS.join(', ')} (shell = the outside you see, eye = your eyes, the rest is inside).
+a part can have a parent (it moves with it) and a joint: {"type": "revolute" | "slide", "pivot": [x,y,z], "axis": [x,y,z], "range": [min, max] (degrees, or mm for slide), "actuator": "<id of the motor that drives it>"}.
+motors (kind actuator) should give "ref" (the real part, e.g. "MG90S micro servo") with its real size, "mass_g" and "torque_kgcm".
+
+where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
+the engineering checks (worked out by code, not opinions):
+${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
+${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
+today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first, then whatever makes it look
+less like you (compare the drawings with your token image and model sheet, view by view: proportions, eye size and placement, how round and heavy you sit,
+legs, arms, mouth), then what makes it more buildable and more alive (how the parts mount, how you move). small careful steps.
+don't redo what already works.
+
+reply with only a json object (plain json, no comments):
+{
+  "look": "two sentences: how the model compares with your token image today",
+  "ops": [
+    {"op": "set", "id": "<part id>", "field": "size|at|rot|color|shape|kind|name|material|ref|note|parent|mass_g|torque_kgcm|joint", "value": <new value>, "why": "short reason"},
+    {"op": "add", "part": {"id": "lowercase_id", "name": "...", "kind": "...", "shape": "...", "size": [x,y,z], "at": [x,y,z], "rot": [0,0,0], "color": "#rrggbb", "parent": "<id>", "ref": "...", "mass_g": 0}, "why": "..."},
+    {"op": "remove", "id": "<part id>", "why": "..."}
+  ],
+  "note": "two or three sentences in your voice: what you worked on today and why",
+  "next": "one sentence: what you want to work on next time"
+}`;
+}
+
+/** one day's refinement */
+export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
+  const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec))];
+  const j = await call({ max_tokens: 12000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: buildPrompt(spec, ctx) }] }] });
+  const out = extractJson(textOf(j));
+  if (!out) throw new Error(`cad: no json (${j.stop_reason || 'no stop reason'})`);
+  const r = applyOps(spec, out.ops);
+  const clip = (v, n) => String(v || '').replace(/\btoads?\b|\bfrogs?\b/gi, 'pode').slice(0, n);
+  return { ...r, look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
+}
+
+export async function readCad() {
+  if (!hasRedis) return { enabled: false };
+  const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, KEEP_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
+  const cur = cleanSpec(parse(spec) || SEED);
+  return { enabled: true, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
+}
+
+export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
+  if (!hasRedis) return { ran: false, why: 'no redis' };
+  const date = new Date(now).toISOString().slice(0, 10);
+  // once a day: a day that went wrong can be tried again (three tries at most), a day that worked is done
+  const dayKey = K.ran + date;
+  if (!force) {
+    const was = await redis(['GET', dayKey]);
+    if (was === 'ok') return { ran: false, why: 'already worked on it today' };
+    const tries = /^err:\d+$/.test(was || '') ? Number(was.slice(4)) : was ? 1 : 0;
+    if (tries >= 3) return { ran: false, why: 'three tries today already' };
+    await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
+  }
+  else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
+  const [specRaw, selfRaw, optRaw, logRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4]]);
+  const first = !specRaw;
+  const spec = cleanSpec(parse(specRaw) || SEED);
+  const self = parse(selfRaw), opts = parse(optRaw) || [];
+  const traits = self?.traits ? Object.entries(self.traits).slice(0, 16).map(([k, v]) => `${k}: ${v}`).join('; ') : '';
+  const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
+  const history = (logRaw || []).map(parse).filter(Boolean).map((e) => `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}`).join(' / ');
+  let r;
+  try { r = await refine(spec, { traits, parts, history }, deps); }
+  catch (e) {
+    console.error('cad', e);
+    await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
+    return { ran: true, error: String(e.message || e).slice(0, 200) };
+  }
+  const before = summary(spec), after = summary(r.spec);
+  const entry = { at: now, v: r.spec.v, from: spec.v, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after };
+  await pipeline([
+    ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
+    ['SET', K.spec, JSON.stringify(r.spec)],
+    ...(r.applied.length ? [['LPUSH', K.specs, JSON.stringify({ ...r.spec, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1]] : []),
+    ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP_LOG - 1],
+    ['SET', dayKey, 'ok', 'EX', 172800],
+  ]);
+  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
+}
