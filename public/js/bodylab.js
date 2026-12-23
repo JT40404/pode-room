@@ -1,5 +1,5 @@
-// robopode (/robopode, unlisted): pode's body lab. every day pode studies himself and researches how a real body
-// for him could be built. read-only for visitors (from /api/body). the keeper, signed in, gets a button to run a session now.
+// robopode (/robopode, unlisted): pode's body lab. every day pode studies himself and works toward getting
+// his bodies made: a robot body, a plushie and a squishy (all of them), plus a 3D body. read-only for visitors (from /api/body). the keeper, signed in, gets a button to run a session now.
 (function () {
   var box = document.getElementById('bodylab');
   if (!box) return;
@@ -43,8 +43,8 @@
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
-    var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for a way to get a real body built: a robot, a plush, a squishy, or a 3D body. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
-    if (d.today) h += '<p class="bl-today">today: studying his <b>' + esc(d.today.focus) + '</b> · researching a <b>' + esc(tr[d.today.track] || d.today.track) + '</b> body</p>';
+    var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the other three. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
+    if (d.today) h += '<p class="bl-today">today: studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' ? '' : ' body') + '</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
       .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';
     if (!ports.length && !opts.length) h += '<p class="bl-wait">he hasn\'t had his first session yet. check back tomorrow.</p>';
@@ -88,16 +88,16 @@
     }
 
     if (opts.length) {
-      h += '<h4 class="bl-h">his options so far</h4><p class="bl-small">sorted by how well each could match him and how doable it is. ★ is his current pick on each route. prices are only what the source said. photos come from the page he found each option on.</p>';
-      var picks = Object.keys(tr).map(function (t) { return opts.find(function (x) { return d.picks && x.id === d.picks[t]; }); }).filter(Boolean);
-      if (picks.length) {
-        h += '<div class="bl-picks">';
-        picks.forEach(function (o) {
-          h += '<div class="bl-pickcard">' + (o.img && okImg(o.img.url) ? '<img src="' + esc(o.img.url) + '" alt="" loading="lazy">' : '<div class="bl-noimg">' + esc((tr[o.track] || o.track).split(' ')[0]) + '</div>') +
-            '<div><div class="bl-cap">★ ' + esc(tr[o.track] || o.track) + '</div><b>' + esc(o.name) + '</b><div class="bl-small">fit ' + o.fit + '/5 · doable ' + (6 - o.difficulty) + '/5</div></div></div>';
-        });
-        h += '</div>';
-      }
+      h += '<h4 class="bl-h">his goals</h4><p class="bl-small">he\'s going for all of them, not one or the other. ★ is his best plan so far for each goal. under each goal, everything he\'s found, sorted by how well it could match him and how doable it is. prices are only what the source said. photos come from the page he found each option on.</p>';
+      h += '<div class="bl-picks">';
+      Object.keys(tr).forEach(function (t) {
+        var o = opts.find(function (x) { return d.picks && x.id === d.picks[t]; });
+        var n = opts.filter(function (x) { return x.track === t; }).length, days = log.filter(function (e) { return e.track === t; }).length;
+        h += '<div class="bl-pickcard' + (o ? '' : ' empty') + '">' + (o && o.img && okImg(o.img.url) ? '<img src="' + esc(o.img.url) + '" alt="" loading="lazy">' : '<div class="bl-noimg">' + esc(tr[t].split(' ')[0]) + '</div>') +
+          '<div><div class="bl-cap">goal: ' + esc(tr[t]) + (t === 'plush' ? '' : ' body') + '</div>' + (o ? '<b>★ ' + esc(o.name) + '</b><div class="bl-small">fit ' + o.fit + '/5 · doable ' + (6 - o.difficulty) + '/5</div>' : '<b class="bl-none">no plan yet</b>') +
+          '<div class="bl-small">' + n + ' option' + (n === 1 ? '' : 's') + ' found · ' + days + ' session' + (days === 1 ? '' : 's') + '</div></div></div>';
+      });
+      h += '</div>';
       Object.keys(tr).forEach(function (t) {
         var list = opts.filter(function (o) { return o.track === t; });
         if (!list.length) return;

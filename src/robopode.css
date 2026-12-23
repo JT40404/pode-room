@@ -19,7 +19,7 @@
 .bl-port { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; flex-wrap: wrap; }
 .bl-port img { width: 200px; height: 200px; background: #fffdf3; border: 1px solid #c9b28a; border-radius: 4px; flex: none; max-width: 100%; }
 .bl-port > div { flex: 1 1 160px; min-width: 0; }
-.bl-cap { font-size: 10.5px; color: var(--maroon); font-weight: bold; text-transform: lowercase; }
+.bl-cap { font-size: 10.5px; color: var(--maroon); font-weight: bold; }
 .bl-note { font-size: 12px; margin: 4px 0; }
 .bl-thumbs { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 8px; }
 .bl-thumbs button { padding: 1px; background: #fffdf3; border: 1px solid #c9b28a; border-radius: 3px; cursor: pointer; line-height: 0; }
@@ -73,3 +73,5 @@
 .bl-cmp th, .bl-cmp td { text-align: left; padding: 3px 6px; border-bottom: 1px dotted #c9b28a; vertical-align: top; }
 .bl-cmp th { color: var(--maroon); }
 .bl-cmp tr.pick td { background: #fff6d6; font-weight: bold; }
+.bl-pickcard.empty { background: #fffaf0; border-style: dashed; border-color: #d9c39a; }
+.bl-none { color: #9a7a5a; font-weight: normal; font-style: italic; }

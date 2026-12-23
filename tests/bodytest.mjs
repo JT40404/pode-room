@@ -125,3 +125,14 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
   assert(/public\\\.blob\\\.vercel-storage\\\.com/.test(page) && /okImg\(o\.img\.url\)/.test(page), 'the page only shows photos from the site\'s own image storage');
 }
+
+// the robot body, the plushie and the squishy are all goals, not one or the other
+{
+  const c = [];
+  await B.scan(B.plan(20001), null, { call: async (b) => { c.push(b); return { content: [{ type: 'text', text: '{"options":[],"thought":"x"}' }] }; } });
+  const pr = c[0].messages[0].content;
+  assert(/all goals you mean to complete, not one or the other/.test(pr) && /robot body, a plushie, and a squishy/.test(pr), 'his research treats the robot body, plushie and squishy as goals to complete, all of them');
+  const fs = await import('node:fs'), path = await import('node:path');
+  const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
+  assert(/his goals/.test(page) && /not one or the other/.test(page) && !/a robot, a plush, a squishy, or a 3D body/.test(page), 'and the page says so');
+}
