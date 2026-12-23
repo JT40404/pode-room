@@ -105,6 +105,32 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
   assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && /^\d+ \d+ \* \* \*$/.test(v.crons.find((c) => c.path === '/api/practice?job=cad').schedule), 'he works on it once a day');
 }
+// the road to doing powerbomb moves in real life: abilities unlock in order, checked against the model
+{
+  const ab = C.abilities(S);
+  assert(ab[0].done && ab[1].next && ab.slice(2).every((a) => !a.done && !a.next) && /flips/.test(ab[ab.length - 1].name), 'his first model can sit and look around; arms are next; flips come last');
+  // build arms and legs onto a copy and watch abilities unlock
+  const servo = (id, x, y, z, t = 25) => ({ id, name: id, kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [x, y, z], ref: 'test servo', mass_g: 60, torque_kgcm: t, stall_current_a: 2.5, parent: 'base' });
+  const seg = (id, name, x, y, parent, act, pivotY) => ({ id, name: id, kind: 'frame', shape: 'box', size: [20, 40, 20], at: [x, y, 0], mass_g: 30, parent, joint: { type: 'revolute', name, pivot: [x, pivotY, 0], axis: [1, 0, 0], range: [-60, 60], actuator: act } });
+  const ops = [];
+  for (const [sd, x] of [['l', -60], ['r', 60]]) {
+    ops.push({ op: 'add', part: servo('sp_' + sd, x, 150, -20) }, { op: 'add', part: servo('el_' + sd, x, 120, -20) });
+    ops.push({ op: 'add', part: seg('upper_' + sd, 'shoulder_pitch', x, 140, 'belly', 'sp_' + sd, 160) }, { op: 'add', part: seg('fore_' + sd, 'elbow', x, 110, 'upper_' + sd, 'el_' + sd, 125) });
+  }
+  const armed = C.applyOps(S, ops).spec;
+  const ab2 = C.abilities(armed);
+  assert(ab2[1].done && ab2[2].next && ab2[2].missing.some((m) => /hip pitch/.test(m)), 'with shoulders and elbows driven, he can move his arms, and standing is next');
+  const legOps = [];
+  for (const [sd, x] of [['l', -60], ['r', 60]]) {
+    for (const [n, y] of [['hip_pitch', 70], ['knee', 45], ['ankle_pitch', 20]]) legOps.push({ op: 'add', part: servo('m_' + n + sd, x, y, -30, 1) }, { op: 'add', part: seg(n + '_' + sd, n, x, y, 'belly', 'm_' + n + sd, y + 15) });
+  }
+  const weak = C.abilities(C.applyOps(armed, legOps).spec);
+  assert(weak[2].next && weak[2].missing.some((m) => /too weak to stand/.test(m)), 'legs with weak servos can\'t stand him up: the numbers say so');
+  const strong = C.abilities(C.applyOps(armed, legOps.map((o) => (o.part.kind === 'actuator' ? { ...o, part: { ...o.part, torque_kgcm: 35 } } : o))).spec);
+  assert(strong[2].done && strong[3].next && strong[3].missing.some((m) => /balance sensor/.test(m)), 'with strong enough leg servos he stands, and balancing is next (it needs an IMU)');
+  const pr = D.buildPrompt(S, {});
+  assert(/powerbomb/.test(pr) && /NEXT: moves his arms/.test(pr) && /shoulder pitch joint with a motor/.test(pr) && /stall_current_a/.test(pr), 'each day he is told his next ability and exactly what it still needs');
+}
 process.exitCode = fail ? 1 : 0;
 // thinking is switched off for these long answers (it used to use up the whole reply budget)
 {

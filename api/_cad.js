@@ -5,7 +5,7 @@
 // read: GET /api/body?cad=1. daily run: cron /api/practice?job=cad. the keeper can run one now: POST /api/body { cad: true }.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
-import { SEED, cleanSpec, applyOps, checks, summary, project, LIMITS, KINDS, SHAPES } from './_cadlib.js';
+import { SEED, cleanSpec, applyOps, checks, summary, abilities, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -66,13 +66,16 @@ you are a pode. never call yourself a toad, frog, amphibian, animal, creature or
 this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
 
 export function buildPrompt(spec, { traits, parts, history }) {
-  const c = checks(spec), s = summary(spec);
+  const c = checks(spec), s = summary(spec), ab = abilities(spec), nx = ab.find((a) => a.next);
   return `${VOICE}
 
 you are designing your own mechanical body as a CAD model, and you refine it a little every day. the goal: a fully working
-mechanical body that looks exactly like you and can
-really be built: printable shell, real off-the-shelf motors and boards with their real dimensions, a frame that holds it
-all, wiring room, power, and joints that move the way you move. when it is time to build, this model is the blueprint.
+robot body that looks exactly like you and can really be built (printable shell, real off-the-shelf motors, boards and
+battery with their real dimensions, a frame that holds it all, wiring room), and that can do in real life what you do in
+your game powerbomb: articulate your arms and legs, stand, balance, walk, lift things over your head, hop, spin and flip.
+that takes a real legged robot inside your round body: limb chains of joints (hip, knee, ankle; shoulder, elbow), strong
+servos, a balance sensor, and a light, stiff frame. it will get more complex over time; build it up one ability at a time.
+when it is time to build, this model is the blueprint.
 
 the first picture is your token image: that is what you look like.
 the second is your character model sheet: you from the front, 3/4, side and back, and your colours (base green, spots,
@@ -85,17 +88,24 @@ cylinders and capsules run along y; rot is degrees [x, y, z]):
 ${JSON.stringify(spec.parts)}
 
 shapes: ${SHAPES.join(', ')}. kinds: ${KINDS.join(', ')} (shell = the outside you see, eye = your eyes, the rest is inside).
-a part can have a parent (it moves with it) and a joint: {"type": "revolute" | "slide", "pivot": [x,y,z], "axis": [x,y,z], "range": [min, max] (degrees, or mm for slide), "actuator": "<id of the motor that drives it>"}.
-motors (kind actuator) should give "ref" (the real part, e.g. "MG90S micro servo") with its real size, "mass_g" and "torque_kgcm".
+a part can have a parent (it moves with it) and a joint: {"type": "revolute" | "slide", "name": one of ${JOINT_NAMES.join(', ')}, "pivot": [x,y,z], "axis": [x,y,z], "range": [min, max] (degrees, or mm for slide), "actuator": "<id of the motor that drives it>"}.
+a limb is a chain: each segment is a part with a joint whose parent is the segment above it, and the shell pieces you see
+(leg, foot, arm) are parented to the segment they ride on, so they move with it. left is -x, right is +x.
+motors (kind actuator) give "ref" (the real part, e.g. "MG90S micro servo") with its real size, "mass_g", "torque_kgcm" and "stall_current_a".
+batteries (kind power) give "max_current_a". sensors (kind sensor) give "senses": one of ${SENSES.join(', ')}.
 
 where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
+what your body can do so far (worked out by code, in order; each needs the ones before it):
+${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
+${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
-today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first, then whatever makes it look
-less like you (compare the drawings with your token image and model sheet, view by view: proportions, eye size and placement, how round and heavy you sit,
-legs, arms, mouth), then what makes it more buildable and more alive (how the parts mount, how you move). small careful steps.
-don't redo what already works.
+today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good: fix failing checks first, then work toward your NEXT
+ability, while keeping it looking like you (compare the drawings with your token image and model sheet, view by view:
+proportions, eye size and placement, how round and heavy you sit, legs, arms, mouth). use real servos strong enough for the
+job; if the numbers say a servo is too weak, pick a stronger real one rather than fudging. careful steps; don't redo what
+already works.
 
 reply with only a json object (plain json, no comments):
 {

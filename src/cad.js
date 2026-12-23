@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
-import { SEED, cleanSpec, checks, summary, project, toScad } from '../api/_cadlib.js';
+import { SEED, cleanSpec, checks, summary, abilities, project, toScad } from '../api/_cadlib.js';
 
 const host = document.getElementById('podecad');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,18 +117,21 @@ function makeViewer(canvas) {
 
 // ---------- the page ----------
 function render() {
-  const s = spec, sm = summary(s), cs = checks(s);
+  const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s);
   const latest = data.log?.find((e) => !e.error);
   const vers = (data.versions || []).slice().reverse();
   let h = '<h2 class="cad-h">his mechanical body <span class="bl-n">CAD model · version ' + s.v + '</span></h2>' +
-    '<p class="bl-intro">once a day pode compares this model with his token image, reads the engineering checks, and makes a few changes: closer to how he looks, closer to something that can really be built. when it\'s time to build, this is the blueprint. it\'s a concept model he is still refining: nothing here has been built or tested yet.</p>' +
+    '<p class="bl-intro">once a day pode compares this model with his token image and model sheet, reads the engineering checks, and makes a few changes: closer to how he looks, closer to a body that can really be built and really move. when it\'s time to build, this is the blueprint. it\'s a concept model he is still refining: nothing here has been built or tested yet.</p>' +
     '<div class="cad-stage"><canvas id="cadCanvas"></canvas><div class="cad-fallback" hidden></div>' +
     '<div class="cad-tools"><button data-aim="front">front</button><button data-aim="side">side</button><button data-aim="top">top</button><button data-aim="three">3/4</button>' +
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
-    '<div class="cad-stats">' + [['version', s.v], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
+    '<div class="cad-stats">' + [['version', s.v], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
     '<div class="cad-files">build files: <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">3D mesh (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
     '<span class="bl-small">the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
+  // the roadmap: what the body can do, in order, up to the moves he does in powerbomb
+  h += '<h3 class="bl-h">what his body can do</h3><p class="bl-small">he builds it up one ability at a time, working toward doing in real life what he does in powerbomb. each one is checked by code against the model: the joints are there, the motors are strong enough for his weight, the battery can keep up.</p><ol class="cad-road">' +
+    ab.map((a) => '<li class="' + (a.done ? 'done' : a.next ? 'next' : 'later') + '"><b>' + (a.done ? '✓ ' : a.next ? '→ ' : '') + esc(a.name) + '</b>' + (a.next && a.missing.length ? '<ul>' + a.missing.map((m) => '<li>needs ' + esc(m) + '</li>').join('') + '</ul>' : '') + '</li>').join('') + '</ol>';
   h += '<h3 class="bl-h">engineering checks</h3><ul class="cad-checks">' + cs.map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
   if (latest) {
     h += '<h3 class="bl-h">latest work · ' + day(latest.at) + ' · v' + latest.from + ' → v' + latest.v + '</h3>';

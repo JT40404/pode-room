@@ -105,3 +105,9 @@
 .cad-parts td, .cad-parts th { font-size: 12px; }
 @media (max-width: 560px) { .cad-stage canvas { height: 340px; } }
 .cad-stage canvas[hidden], .cad-tools[hidden], .cad-fallback[hidden] { display: none; }
+.cad-road { margin: 4px 0 8px 20px; padding: 0; font-size: 13.5px; }
+.cad-road > li { margin: 3px 0; }
+.cad-road li.done b { color: #2e7d32; }
+.cad-road li.next b { color: var(--maroon); }
+.cad-road li.later { color: #9a8a7a; }
+.cad-road ul { margin: 2px 0 4px 16px; padding: 0; font-size: 12.5px; color: #6b4a3a; }

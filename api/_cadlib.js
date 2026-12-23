@@ -8,7 +8,10 @@
 export const KINDS = ['shell', 'eye', 'frame', 'actuator', 'electronics', 'power', 'sensor', 'mechanism', 'fastener'];
 export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere'];
 const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'power', 'mechanism']);
-export const LIMITS = { parts: 90, opsPerDay: 14, size: [1, 600], pos: [-500, 800] };
+export const LIMITS = { parts: 200, opsPerDay: 20, size: [1, 600], pos: [-500, 800] };
+// what each joint is, so code can tell which abilities the body has (left / right comes from which side of centre it sits)
+export const JOINT_NAMES = ['neck', 'eye', 'eyelid', 'mouth', 'shoulder_pitch', 'shoulder_roll', 'elbow', 'wrist', 'hip_yaw', 'hip_roll', 'hip_pitch', 'knee', 'ankle_pitch', 'ankle_roll', 'toe', 'waist', 'other'];
+export const SENSES = ['balance', 'touch', 'vision', 'sound', 'distance', 'other'];
 export const BED_MM = 256; // a common 3D printer bed: bigger shell parts have to be split to print
 
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 10) / 10)) : d; };
@@ -30,6 +33,9 @@ export function cleanPart(p) {
   if (p.parent && idOk(p.parent)) out.parent = p.parent;
   if (p.mass_g != null) out.mass_g = num(p.mass_g, 0, 5000);
   if (p.torque_kgcm != null) out.torque_kgcm = num(p.torque_kgcm, 0, 100);
+  if (p.stall_current_a != null) out.stall_current_a = num(p.stall_current_a, 0, 50);
+  if (p.max_current_a != null) out.max_current_a = num(p.max_current_a, 0, 300);
+  if (p.senses && SENSES.includes(p.senses)) out.senses = p.senses;
   if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
   return out;
 }
@@ -40,7 +46,9 @@ export function cleanJoint(j) {
   const lim = j.type === 'revolute' ? 180 : 100;
   let range = Array.isArray(j.range) ? j.range.map((x) => num(x, -lim, lim)) : [-10, 10];
   if (range.length !== 2 || range[0] >= range[1]) range = [-10, 10];
-  return { type: j.type, pivot: vec(j.pivot, -500, 800, [0, 0, 0]), axis, range, actuator: idOk(j.actuator) ? j.actuator : null };
+  const out = { type: j.type, pivot: vec(j.pivot, -500, 800, [0, 0, 0]), axis, range, actuator: idOk(j.actuator) ? j.actuator : null };
+  if (JOINT_NAMES.includes(j.name)) out.name = j.name;
+  return out;
 }
 export function cleanSpec(s) {
   const seen = new Set(), parts = [];
@@ -75,7 +83,7 @@ export function applyOps(spec, ops) {
     } else if (op?.op === 'set') {
       const p = find(op.id);
       if (!p) { rejected.push(`set ${op?.id}: no such part`); continue; }
-      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'joint'];
+      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'senses', 'joint'];
       if (!fields.includes(op.field)) { rejected.push(`set ${p.id}.${op?.field}: can't change that`); continue; }
       const c = cleanPart({ ...p, [op.field]: op.value });
       if (!c || (op.field === 'joint' && op.value && !c.joint) || (op.field === 'parent' && op.value && (op.value === p.id || !find(op.value)))) { rejected.push(`set ${p.id}.${op.field}: bad value`); continue; }
@@ -226,6 +234,73 @@ export function checks(spec) {
   if (big.length) add('warn', `${big.map((s) => s.name).join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than a ${BED_MM} mm printer bed: split ${big.length > 1 ? 'them' : 'it'} into sections`);
   return out;
 }
+// ---------- what his body can do: the roadmap, from sitting and looking around to the moves he does in powerbomb ----------
+// each ability lists what it still needs, worked out from the model. leg strength is judged against his whole weight
+// in a 30° crouch (two legs share it standing; one leg holds it all walking; flips need 3× that), arm strength against
+// lifting 300 g at full reach, and the battery against the motors' stall current.
+const sideOf = (x) => (x < -5 ? 'left' : x > 5 ? 'right' : 'centre');
+export function abilities(spec) {
+  const P = spec.parts, by = new Map(P.map((p) => [p.id, p]));
+  const mass = centerOfMass(spec).mass_g / 1000;
+  // a joint without a name gets one from what its part is called, where that's clear (head -> neck, eye -> eye, knee -> knee...)
+  const guess = (p) => { const t = (p.id + ' ' + p.name).toLowerCase(); if (/head/.test(t)) return 'neck'; if (/pupil|eye(?!lid)/.test(t)) return 'eye'; return JOINT_NAMES.find((n) => t.includes(n) || t.includes(n.replace('_', ' '))) || null; };
+  const J = P.filter((p) => p.joint).map((p) => ({ p, j: { ...p.joint, name: p.joint.name || guess(p) }, side: sideOf(p.joint.pivot[0]), act: by.get(p.joint.actuator) })).filter((x) => x.j.name);
+  const driven = (x) => x.act && x.act.kind === 'actuator';
+  const find = (name, side) => J.find((x) => x.j.name === name && (!side || x.side === side) && driven(x));
+  const need = (names, sides) => { const miss = []; for (const n of names) for (const sd of sides) if (!find(n, sd)) miss.push(`${sd === 'centre' ? '' : sd + ' '}${n.replace('_', ' ')} joint with a motor`); return miss; };
+  const LR = ['left', 'right'];
+  // length of the limb segment a joint swings: to the next joint down the chain, or the far end of what it moves
+  const segCm = (x) => {
+    const below = [x.p, ...childrenOf(spec, x.p.id)];
+    const next = below.filter((q) => q !== x.p && q.joint).map((q) => Math.hypot(...q.joint.pivot.map((v, i) => v - x.j.pivot[i])));
+    if (next.length) return Math.min(...next) / 10;
+    let far = 0; for (const q of below) for (const pt of samplePoints(q, 6)) far = Math.max(far, Math.hypot(...pt.map((v, i) => v - x.j.pivot[i])));
+    return far / 10;
+  };
+  const legNames = ['hip_pitch', 'knee', 'ankle_pitch'];
+  const legTorque = (factor, label) => {
+    const miss = [];
+    for (const sd of LR) for (const n of legNames) {
+      const x = find(n, sd); if (!x) continue;
+      const needKgcm = factor * mass * segCm(x) * 0.5;
+      if (!x.act.torque_kgcm) miss.push(`${sd} ${n.replace('_', ' ')}: ${x.act.name} needs its torque written down`);
+      else if (x.act.torque_kgcm < needKgcm) miss.push(`${sd} ${n.replace('_', ' ')} too weak to ${label}: needs ${needKgcm.toFixed(1)} kg·cm, ${x.act.name} gives ${x.act.torque_kgcm}`);
+    }
+    return miss;
+  };
+  const power = P.filter((p) => p.kind === 'power'), motors = P.filter((p) => p.kind === 'actuator');
+  const supply = power.reduce((a, p) => a + (p.max_current_a || 0), 0), stall = motors.reduce((a, p) => a + (p.stall_current_a || 0), 0);
+  const current = (share, label) => {
+    if (!power.some((p) => p.max_current_a)) return ['battery max current (max_current_a) written down'];
+    if (motors.some((m) => m.stall_current_a == null)) return ['stall current (stall_current_a) written down for every motor'];
+    return supply >= share * stall ? [] : [`a battery that can give ${(share * stall).toFixed(0)} A to ${label} (now ${supply} A)`];
+  };
+  const senses = (k, n = 1) => P.filter((p) => p.senses === k).length >= n;
+  const armLift = () => {
+    const miss = [];
+    for (const sd of LR) {
+      const x = find('shoulder_pitch', sd); if (!x) continue;
+      const moving = [x.p, ...childrenOf(spec, x.p.id)].reduce((a, q) => a + massOf(q), 0) / 1000;
+      let reach = 0; for (const q of [x.p, ...childrenOf(spec, x.p.id)]) for (const pt of samplePoints(q, 6)) reach = Math.max(reach, Math.hypot(...pt.map((v, i) => v - x.j.pivot[i])));
+      const needKgcm = 1.5 * (moving + 0.3) * reach / 10;
+      if ((x.act.torque_kgcm || 0) < needKgcm) miss.push(`${sd} shoulder too weak to lift 300 g overhead: needs ${needKgcm.toFixed(1)} kg·cm, ${x.act.name} gives ${x.act.torque_kgcm || '?'}`);
+    }
+    return miss;
+  };
+  const steps = [
+    { id: 'look', name: 'sits and looks around', needs: () => need(['neck'], ['centre']).concat(LR.every((sd) => J.some((x) => x.j.name === 'eye' && driven(x))) ? [] : ['eye joints with a motor']) },
+    { id: 'arms', name: 'moves his arms', needs: () => need(['shoulder_pitch', 'elbow'], LR) },
+    { id: 'stand', name: 'stands up', needs: () => need(legNames, LR).concat(legTorque(1.5 / 2, 'stand')) },
+    { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
+    { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk')) },
+    { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },
+    { id: 'flip', name: 'hops, spins and flips (like in powerbomb)', needs: () => legTorque(3, 'jump and flip').concat(current(0.8, 'jump'), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
+  ];
+  // in order: an ability only counts once everything before it does (no flipping before standing)
+  let open = true;
+  return steps.map((st) => { const missing = st.needs(); const done = open && !missing.length; const out = { id: st.id, name: st.name, done, next: open && !done, missing: missing.slice(0, 8) }; if (!done) open = false; return out; });
+}
+
 export function summary(spec) {
   const c = checks(spec), com = centerOfMass(spec);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -233,6 +308,7 @@ export function summary(spec) {
   return {
     v: spec.v, parts: spec.parts.length, joints: spec.parts.filter((p) => p.joint).length, motors: spec.parts.filter((p) => p.kind === 'actuator').length,
     mass_g: com.mass_g, size: spec.parts.length ? [0, 1, 2].map((i) => Math.round(hi[i] - lo[i])) : [0, 0, 0],
+    can: abilities(spec).filter((a) => a.done).length,
     ok: c.filter((x) => x.level === 'ok').length, warn: c.filter((x) => x.level === 'warn').length, fail: c.filter((x) => x.level === 'fail').length,
   };
 }
@@ -315,13 +391,13 @@ export const SEED = cleanSpec({
   parts: [
     { id: 'belly', name: 'belly shell', kind: 'shell', shape: 'ellipsoid', size: [250, 230, 215], at: [0, 118, 0], color: '#598f3d', material: 'PLA, 2 mm wall' },
     { id: 'head', name: 'head shell', kind: 'shell', shape: 'ellipsoid', size: [205, 120, 175], at: [0, 238, 10], color: '#598f3d', material: 'PLA, 2 mm wall', parent: 'belly',
-      joint: { type: 'revolute', pivot: [0, 205, 0], axis: [1, 0, 0], range: [-12, 12], actuator: 'neck_servo' } },
+      joint: { type: 'revolute', name: 'neck', pivot: [0, 205, 0], axis: [1, 0, 0], range: [-12, 12], actuator: 'neck_servo' } },
     { id: 'brow_l', name: 'left eye bump', kind: 'shell', shape: 'sphere', size: [62, 62, 62], at: [-52, 285, 40], color: '#598f3d', parent: 'head' },
     { id: 'brow_r', name: 'right eye bump', kind: 'shell', shape: 'sphere', size: [62, 62, 62], at: [52, 285, 40], color: '#598f3d', parent: 'head' },
     { id: 'eye_l', name: 'left eye', kind: 'eye', shape: 'sphere', size: [46, 46, 46], at: [-52, 288, 60], color: '#f9d51d', material: 'translucent resin', parent: 'brow_l',
-      joint: { type: 'revolute', pivot: [-52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
+      joint: { type: 'revolute', name: 'eye', pivot: [-52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
     { id: 'eye_r', name: 'right eye', kind: 'eye', shape: 'sphere', size: [46, 46, 46], at: [52, 288, 60], color: '#f9d51d', material: 'translucent resin', parent: 'brow_r',
-      joint: { type: 'revolute', pivot: [52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
+      joint: { type: 'revolute', name: 'eye', pivot: [52, 288, 52], axis: [0, 1, 0], range: [-25, 25], actuator: 'eye_servo' } },
     { id: 'pupil_l', name: 'left pupil', kind: 'eye', shape: 'sphere', size: [16, 16, 16], at: [-52, 289, 81], color: '#111111', parent: 'eye_l' },
     { id: 'pupil_r', name: 'right pupil', kind: 'eye', shape: 'sphere', size: [16, 16, 16], at: [52, 289, 81], color: '#111111', parent: 'eye_r' },
     { id: 'leg_l', name: 'left back leg', kind: 'shell', shape: 'ellipsoid', size: [80, 70, 150], at: [-105, 38, 25], color: '#548a39', parent: 'belly' },
@@ -332,15 +408,15 @@ export const SEED = cleanSpec({
     { id: 'arm_r', name: 'right arm', kind: 'shell', shape: 'capsule', size: [30, 85, 30], at: [70, 125, 98], rot: [20, 0, 25], color: '#548a39', parent: 'belly' },
     { id: 'base', name: 'base plate', kind: 'frame', shape: 'box', size: [180, 5, 150], at: [0, 12, 0], color: '#b0b4b8', material: '5 mm aluminium plate', mass_g: 360, parent: 'belly' },
     { id: 'spine', name: 'spine post', kind: 'frame', shape: 'box', size: [20, 175, 20], at: [0, 103, -45], color: '#b0b4b8', material: '20x20 aluminium extrusion', mass_g: 95, parent: 'base' },
-    { id: 'battery', name: 'battery pack', kind: 'power', shape: 'box', size: [70, 40, 75], at: [0, 36, -10], color: '#2f6fb3', ref: '2S 18650 Li-ion pack, 7.4 V', mass_g: 105, parent: 'base' },
+    { id: 'battery', name: 'battery pack', kind: 'power', shape: 'box', size: [70, 40, 75], at: [0, 36, -10], color: '#2f6fb3', ref: '2S 18650 Li-ion pack, 7.4 V', mass_g: 105, max_current_a: 20, parent: 'base' },
     { id: 'buck', name: 'voltage regulator', kind: 'electronics', shape: 'box', size: [43, 15, 21], at: [55, 24, -20], color: '#3a7d44', ref: '5 V / 5 A buck converter', mass_g: 12, parent: 'base' },
     { id: 'brain', name: 'controller', kind: 'electronics', shape: 'box', size: [52, 12, 28], at: [0, 150, -25], color: '#1f5f3a', ref: 'ESP32 dev board', mass_g: 10, parent: 'spine' },
     { id: 'driver', name: 'servo driver', kind: 'electronics', shape: 'box', size: [62, 10, 25], at: [0, 125, -25], color: '#1f3f8f', ref: 'PCA9685 16-channel PWM board', mass_g: 9, parent: 'spine' },
-    { id: 'neck_servo', name: 'neck servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [0, 192, -20], color: '#222222', ref: 'MG996R servo', mass_g: 55, torque_kgcm: 9.4, parent: 'spine' },
-    { id: 'eye_servo', name: 'eye servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 262, 30], color: '#2b4fa3', ref: 'MG90S micro servo, linkage to both eyes', mass_g: 14, torque_kgcm: 1.8, parent: 'head' },
-    { id: 'breath_servo', name: 'breathing servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 90, 40], color: '#2b4fa3', ref: 'MG90S micro servo', mass_g: 14, torque_kgcm: 1.8, parent: 'base' },
+    { id: 'neck_servo', name: 'neck servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [0, 192, -20], color: '#222222', ref: 'MG996R servo', mass_g: 55, torque_kgcm: 9.4, stall_current_a: 2.5, parent: 'spine' },
+    { id: 'eye_servo', name: 'eye servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 262, 30], color: '#2b4fa3', ref: 'MG90S micro servo, linkage to both eyes', mass_g: 14, torque_kgcm: 1.8, stall_current_a: 0.7, parent: 'head' },
+    { id: 'breath_servo', name: 'breathing servo', kind: 'actuator', shape: 'box', size: [23, 22, 12], at: [0, 90, 40], color: '#2b4fa3', ref: 'MG90S micro servo', mass_g: 14, torque_kgcm: 1.8, stall_current_a: 0.7, parent: 'base' },
     { id: 'breath_plate', name: 'belly pusher', kind: 'mechanism', shape: 'box', size: [90, 70, 4], at: [0, 95, 85], color: '#cfcfcf', material: 'PETG', mass_g: 25, parent: 'base',
-      joint: { type: 'slide', pivot: [0, 95, 85], axis: [0, 0, 1], range: [0, 8], actuator: 'breath_servo' } },
+      joint: { type: 'slide', name: 'other', pivot: [0, 95, 85], axis: [0, 0, 1], range: [0, 8], actuator: 'breath_servo' } },
     { id: 'speaker', name: 'speaker', kind: 'electronics', shape: 'cylinder', size: [40, 15, 40], at: [0, 215, 30], rot: [90, 0, 0], color: '#444444', ref: '40 mm 3 W speaker', mass_g: 20, parent: 'head' },
   ],
 });
