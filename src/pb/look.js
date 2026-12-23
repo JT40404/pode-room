@@ -891,3 +891,54 @@ export function buildJupiterLook(scene, origin) {
   function bolt() { fl = 1.4; flash.position.x = flashGlow.position.x = (Math.random() - 0.5) * 20; }
   return { root, step, bolt };
 }
+
+// ---------- the wormhole: what's inside the hypercube. a neon tunnel pode is shot down between levels ----------
+export function buildWarp(scene, origin) {
+  const root = new THREE.Group(); root.position.copy(origin); root.visible = false; scene.add(root);
+  const neon = ['#5ff4ff', '#ff4fd8', '#ffd84a', '#7dff6a', '#9a7bff'];
+  const ringTex = canvasTex(64, 512, (cx, w, h) => {
+    cx.fillStyle = '#05020c'; cx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) { cx.fillStyle = neon[(y / 16) % neon.length]; cx.globalAlpha = 0.55 + ((y / 16) % 3) * 0.15; cx.fillRect(0, y, w, 3); }
+    cx.globalAlpha = 0.35; cx.fillStyle = '#ffffff';
+    for (let x = 0; x < w; x += 16) cx.fillRect(x, 0, 1, h);
+    cx.globalAlpha = 1;
+  }, [10, 6]);
+  const streakTex = canvasTex(256, 512, (cx, w, h) => {
+    cx.clearRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) { const x = Math.random() * w, y = Math.random() * h, l = 20 + Math.random() * 90; const g = cx.createLinearGradient(x, y, x, y + l); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, neon[i % neon.length]); cx.fillStyle = g; cx.fillRect(x, y, 2, l); }
+  }, [4, 3]);
+  const mk = (r, tex, op) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 160, 48, 1, true), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, transparent: true, opacity: op, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    m.rotation.x = Math.PI / 2; m.position.z = -70; root.add(m); return m;
+  };
+  const tunnel = mk(3.4, ringTex, 0.9), streaks = mk(2.6, streakTex, 0.9);
+  // little hypercubes tumbling past
+  const cubes = [];
+  const cubeGeo = (() => {
+    const pts = [], s = 0.5, t = 0.25;
+    const box = (k) => { const c = [[-k, -k, -k], [k, -k, -k], [k, k, -k], [-k, k, -k], [-k, -k, k], [k, -k, k], [k, k, k], [-k, k, k]]; for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) pts.push(...c[a], ...c[b]); return c; };
+    const o = box(s), i = box(t); for (let k = 0; k < 8; k++) pts.push(...o[k], ...i[k]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return g;
+  })();
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.LineSegments(cubeGeo, new THREE.LineBasicMaterial({ color: neon[i % neon.length], transparent: true, opacity: 0.9, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    m.userData = { a: Math.random() * 6.28, r: 1.2 + Math.random() * 1.6, z: -Math.random() * 120, s: 0.6 + Math.random() * 1.6 };
+    m.scale.setScalar(m.userData.s); root.add(m); cubes.push(m);
+  }
+  // the light at the end of it, tinted for where pode's headed
+  const end = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffffff, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+  end.scale.setScalar(14); end.position.z = -110; root.add(end);
+  function setDest(color) { end.material.color.set(color); }
+  function step(dt, t, speed = 1) {
+    tunnel.material.map.offset.y = (tunnel.material.map.offset.y + dt * 1.6 * speed) % 1;
+    streaks.material.map.offset.y = (streaks.material.map.offset.y + dt * 3.2 * speed) % 1;
+    tunnel.rotation.y += dt * 0.6; streaks.rotation.y -= dt * 1.1;
+    for (const c of cubes) {
+      const u = c.userData; u.z += dt * 38 * speed; if (u.z > 8) { u.z -= 125; u.a = Math.random() * 6.28; }
+      u.a += dt * 0.8; c.position.set(Math.cos(u.a) * u.r, Math.sin(u.a) * u.r, u.z);
+      c.rotation.x += dt * 2.1; c.rotation.y += dt * 1.7;
+    }
+    end.scale.setScalar(14 + Math.sin(t * 8) * 1.5);
+  }
+  return { root, step, setDest };
+}

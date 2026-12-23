@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
 import { createControls } from './controls.js';
-import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook } from './look.js';
+import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildWarp } from './look.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('pbStage');
@@ -36,6 +36,9 @@ const SPACE_ORIGIN = new THREE.Vector3(0, 26, 0);
 const spaceLook = buildSpaceLook(scene, SPACE_ORIGIN);
 const marsLook = buildMarsLook(scene, SPACE_ORIGIN);
 const jupiterLook = buildJupiterLook(scene, SPACE_ORIGIN);
+// between levels pode gets sucked into the hypercube and shot down a wormhole to the next place
+const WARP_ORIGIN = new THREE.Vector3(0, 90, 0);
+const warpLook = buildWarp(scene, WARP_ORIGIN);
 // the trips up go round in threes: the hypercube, then Mars (round 2), then Jupiter (round 3), then back to the hypercube
 export const STAGES = ['hyper', 'mars', 'jupiter'];
 const stageFor = (cycle) => STAGES[cycle % STAGES.length];
@@ -198,10 +201,13 @@ function onEvent(t, d) {
     case 'crack': sfx.crack(); if (tableLook && game) tableLook.drawCracks(tableLook.sectors[d.i], (d.hp / game.sectorMaxNow()) * 100); break;
     case 'sectorBreak': sfx.shatter(); if (tableLook) { tableLook.sectors[d.i].mesh.visible = false; fx.sparkle(game.sectorX(d.i), ARENA.tableH, 30); } break;
     case 'table': if (tableLook) { for (const s of tableLook.sectors) { s.mesh.visible = true; tableLook.drawCracks(s, 100); } if (game) tableLook.setTint(tableLevel(game.state.cycle).tint); } if (game && !game.state.space) pop('fresh glass delivered', 'small'); break;
-    case 'launchReady': if (!space) { launchAt = performance.now() + 1700; pop('LAUNCH READY', 'mode', 1800); } break;
+    case 'launchReady': if (!space) { launchAt = performance.now() + (nukeCam ? 4800 : 1700); pop('LAUNCH READY', 'mode', 1800); } break; // after a nuke, let its camera move finish first
     case 'tableGone': pop('the table is gone. new one coming', 'small', 2400); break;
-    case 'powerbomb': punch(ARENA.tableX, 1.6, 0.7, 0.4, 0.28); pad.rumble(0.8, 260); sfx.thud(1.2); jiggleAll(4.6); flash('rgba(255,255,255,0.6)', 400); pop(`${(d.technique || 'powerbomb').toUpperCase()}!  +${d.pts.toLocaleString()}`, 'big', 2200); if (d.mult > 1) pop(`x${d.mult} multiplier`, 'trick'); break;
-    case 'nuke': punch(ARENA.tableX, 2.4, 1.4, 0.25, 0.9); pad.rumble(1, 900); sfx.nuke(); jiggleAll(7); flash('#fff', 1800); fx.nuke(d.x); pop(`NUCLEAR ${(d.technique || 'powerbomb').toUpperCase()}`, 'nuke', 3600); pop(`+${d.pts.toLocaleString()}`, 'big', 3000); break;
+    case 'powerbomb': pad.rumble(0.8, 260); sfx.thud(1.2); jiggleAll(4.6); flash('rgba(255,255,255,0.6)', 400); pop(`${(d.technique || 'powerbomb').toUpperCase()}!  +${d.pts.toLocaleString()}`, 'big', 2200); if (d.mult > 1) pop(`x${d.mult} multiplier`, 'trick'); break;
+    case 'nuke': // the camera pushes in on the slam with time almost stopped, pulls back out wide, and only then does it go off
+      sfx.thud(1.4); pad.rumble(0.6, 200);
+      nukeCam = { t: 0, x: d.x ?? ARENA.tableX, boom: () => { pad.rumble(1, 900); sfx.nuke(); jiggleAll(7); flash('#fff', 1800); fx.nuke(d.x); pop(`NUCLEAR ${(d.technique || 'powerbomb').toUpperCase()}`, 'nuke', 3600); pop(`+${d.pts.toLocaleString()}`, 'big', 3000); } };
+      break;
     case 'bonk': { pad.rumble(0.4, 140); const w = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'QUAD BONK!']; sfx.thud(0.9); if (S) S.shake = Math.max(S.shake || 0, 0.25); jiggleAll(2); pop(`${w[d.n - 1] || `x${d.n} BONK CHAIN!`}  +${d.pts}`, d.n >= 2 ? 'big' : 'small'); fx.puff(d.x, Math.max(0.3, d.y)); break; }
     case 'ko': if (d.how === 'slam') { sfx.thud(0.8); pop(`slammed  +${d.pts}`, 'small'); } if (d.how === 'blast') pop(`caught in the blast  +${d.pts}`, 'small'); fx.puff(d.x, 0.3); break;
     case 'chomp': pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
@@ -229,6 +235,8 @@ function clearScene() {
 }
 function newGame() {
   controls.reset();
+  nukeCam = null; slowMo = { t: 0, scale: 1 };
+  warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
   clearScene();
   game = null;
   game = createGame({ onEvent });
@@ -370,21 +378,31 @@ function sync(dt) {
   const tall = camera.aspect < 1;
   const halfW = Math.max(tall ? 2.2 : 3.0, (hi - lo) / 2 + (tall ? 0.3 : 0.6));
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect;
-  let dist = Math.min(tall ? 9.5 : 11.5, Math.max(tall ? 4.8 : 6.4, halfW / tanH));
+  // a steady mid-range shot: it eases a little wider when the action's spread out, but never punches in close
+  let dist = Math.min(tall ? 8.8 : 10.6, Math.max(tall ? 6.6 : 8.2, halfW / tanH));
   let cx = Math.max(ARENA.left + halfW * 0.55, Math.min(ARENA.right - halfW * 0.5, (lo + hi) / 2));
-  // a powerbomb punches in on the table for a moment
-  if (camPunch.t > 0) {
-    camPunch.t = Math.max(0, camPunch.t - dt);
-    const e = Math.sin(Math.PI * Math.min(1, 1 - camPunch.t / camPunch.dur)) ;
-    dist -= camPunch.amount * e; cx += (camPunch.x - cx) * 0.6 * e;
+  let fast = false, lookUp = 0;
+  if (nukeCam) {
+    const n = nukeCam; n.t += dt; fast = true;
+    const ez = (u) => u * u * (3 - 2 * u);
+    if (n.t < NUKE_CAM.in) { const u = ez(n.t / NUKE_CAM.in); dist = dist + (NUKE_CAM.close - dist) * u; cx += (n.x - cx) * u; slowMo = { t: 0.1, scale: 0.07 }; }
+    else if (n.t < NUKE_CAM.out) { const u = ez((n.t - NUKE_CAM.in) / (NUKE_CAM.out - NUKE_CAM.in)); dist = NUKE_CAM.close + (NUKE_CAM.wide - NUKE_CAM.close) * u; cx = n.x + (cx - n.x) * u * 0.5; slowMo = { t: 0.1, scale: 0.12 }; }
+    else {
+      if (n.boom) { n.boom(); n.boom = null; slowMo = { t: 0, scale: 1 }; }
+      const u = n.t < NUKE_CAM.hold ? 0 : ez(Math.min(1, (n.t - NUKE_CAM.hold) / (NUKE_CAM.back - NUKE_CAM.hold)));
+      dist = NUKE_CAM.wide + (dist - NUKE_CAM.wide) * u; cx = n.x * (1 - u) * 0.5 + cx * (0.5 + u * 0.5);
+      lookUp = 2.2 * (1 - u); // tilt up so the whole mushroom cloud is in the shot
+      fast = n.t < NUKE_CAM.hold;
+      if (n.t >= NUKE_CAM.back) nukeCam = null;
+    }
   }
-  const k = 1 - Math.exp(-dt * 2.6), kz = 1 - Math.exp(-dt * (camPunch.t > 0 ? 6 : 1.8));
+  const k = 1 - Math.exp(-dt * (fast ? 9 : 2.6)), kz = 1 - Math.exp(-dt * (fast ? 9 : 1.8));
   camPos.x += (cx - camPos.x) * k; camLook.x += (cx - camLook.x) * k;
   // big jumps go way up: the camera rises with pode (and tilts up toward the hypercube)
   const ky = 1 - Math.exp(-dt * 6); // height tracks faster than side to side, so pode never flies off the top
   const baseY = tall ? 1.35 + dist * 0.04 : 1.45 + dist * 0.05;
   camPos.y += (Math.max(baseY, py * 0.85 + 1.0) - camPos.y) * ky;
-  camLook.y += (Math.max(tall ? 0.55 : 1.3, py * 1.0 - (tall ? 0.9 : 0.2)) - camLook.y) * ky;
+  camLook.y += (Math.max(tall ? 0.55 : 1.3, py * 1.0 - (tall ? 0.9 : 0.2)) + lookUp - camLook.y) * ky;
   camPos.z += ((py > 3 ? dist + Math.min(4, (py - 3) * 0.6) : dist) - camPos.z) * kz; // and backs off a little on big jumps
   camera.position.copy(camPos);
   if (S.shake > 0) { const a = S.shake * 0.12; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; }
@@ -394,9 +412,10 @@ function sync(dt) {
 
 // ---------- space: pode and a fat dude blast off for the bullet-hell stage ----------
 let spaceShake = 0, shieldT = 0;
-const camPunch = { t: 0, dur: 0.6, amount: 0, x: 0 };
+// the nuke's camera move: in on the slam (0 to 0.55 s), back out wide (to 1.05 s), boom, hold wide, then back to normal
+const NUKE_CAM = { in: 0.55, out: 1.05, hold: 3.6, back: 4.6, close: 4.6, wide: 13.5 };
+let nukeCam = null;
 let slowMo = { t: 0, scale: 1 };
-function punch(x, amount, dur, slow, slowFor) { camPunch.t = camPunch.dur = dur; camPunch.amount = amount; camPunch.x = x; slowMo = { t: slowFor, scale: slow }; }
 let space = null, spaceGuy = null, launchAt = 0, podeRig = null, guyRig = null, groundStart = null, armsWas = 0, swatT = 0;
 const ZAXIS = { x: 0, y: 0, z: 1 };
 // freeze a ragdoll's pose (upright) so it can be flown around as one piece
@@ -409,13 +428,24 @@ function placeRig(rig, x, y, ang) {
   for (const r of rig) { r.b.position.set(x + r.dx * c - r.dy * sn, y + r.dx * sn + r.dy * c, 0); r.b.quaternion.setFromAxisAngle(ZAXIS, r.a + ang); r.b.velocity.set(0, 0, 0); r.b.angularVelocity.set(0, 0, 0); }
 }
 function startSpace() {
-  launchAt = 0;
+  launchAt = 0; nukeCam = null; slowMo = { t: 0, scale: 1 };
   const S = game.state;
   groundStart = { x: game.pode.torso.position.x, y: game.pode.torso.position.y };
   spaceGuy = game.beginSpace();
   podeRig = captureRig(game.pode.parts, game.pode.torso);
   guyRig = captureRig(spaceGuy.parts, spaceGuy.torso);
   const stage = stageFor(S.cycle);
+  // Mars and Jupiter: up into the hypercube in the sky, down the wormhole, out on the planet
+  if (stage !== 'hyper') {
+    const from = { ...groundStart };
+    startWarp({ from, cube: new THREE.Vector3(from.x + 0.6, 8.6, -1.5), dest: stage, done: () => { groundStart = { x: SPACE_ORIGIN.x - 5, y: SPACE_ORIGIN.y + 5 }; enterStage(stage); } });
+    return;
+  }
+  enterStage(stage);
+}
+function enterStage(stage) {
+  const S = game.state;
+  if (PLANETS[stage]) { setPlanet(stage); camPos.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 14.5); camLook.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 0); } // straight out of the wormhole onto the planet
   if (stage !== 'hyper') S.hearts = 3; // the planet rounds start fresh: they're going to need it
   space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage });
   spaceLook.root.visible = true;
@@ -450,7 +480,11 @@ function onSpaceEvent(t, d) {
     case 'spaceHit': pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
     case 'spaceDead': pop('pode got shredded', 'bad', 2000); break;
     case 'swat': if (performance.now() - swatT > 250) { swatT = performance.now(); sfx.whiff(); } break;
-    case 'spaceDone': finishSpace(d.won); break;
+    case 'spaceDone':
+      if (!d.won) { finishSpace(false); break; }
+      // a win: a hypercube opens up right there, sucks pode in, and the wormhole takes him home
+      { const Sp = space.state, O = SPACE_ORIGIN; startWarp({ from: { x: O.x + Sp.pode.x, y: O.y + Sp.pode.y }, cube: new THREE.Vector3(O.x + Math.max(-4, Math.min(4, Sp.pode.x + 2.5)), O.y + Math.min(2.5, Sp.pode.y + 2.2), -1.5), dest: 'home', done: () => finishSpace(true) }); }
+      break;
     default: break;
   }
 }
@@ -463,6 +497,7 @@ function finishSpace(won) {
   if (!won) { S.over = true; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, space: true }); return; }
   game.endSpace(true); // new game plus: the technique and the table level up, the next wave comes
   game.movePodeTo(0, 7); // and pode falls back in through the open roof
+  camPos.set(0, 6.5, 11); camLook.set(0, 3, 0);
   if (from === 'mars') pop('pode is back from Mars', 'big', 2400);
   if (from === 'jupiter') pop('pode is back from Jupiter', 'big', 2400);
   pop(`NEW TECHNIQUE: ${techniqueName(S.cycle).toUpperCase()}`, 'nuke', 3400);
@@ -630,13 +665,74 @@ function syncPadLabels() {
   const dn = padBtn('down'); if (dn) dn.hidden = mode !== 'space';
 }
 
+// ---------- the warp between levels ----------
+// 0 to 1.4 s: the hypercube swells up and spins, and pode (with the fat dude) spirals up into it
+// a flash, then 1.4 to 3.4 s: down the neon wormhole, then a flash and he's there
+const WARP = { suck: 1.4, tunnel: 2.0 };
+const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, home: { color: 0xfff0c8, name: 'HOME' } };
+let warp = null;
+function startWarp({ from, cube, dest, done }) {
+  warp = { t: 0, from, cube, dest, done, stage: 'suck', cubeFrom: hyper.group.position.clone(), scaleFrom: hyper.group.scale.x };
+  warpLook.setDest(DEST[dest].color);
+  hud.boss.hidden = true;
+  sfx.pode(); jiggleAll(4); pad.rumble(0.6, 500);
+  pop('the hypercube is pulling pode in', 'small', 1600);
+}
+function stepWarp(dt) {
+  const w = warp; w.t += dt;
+  const ease = (k) => k * k * (3 - 2 * k);
+  if (w.stage === 'suck') {
+    const k = Math.min(1, w.t / WARP.suck), e = ease(k);
+    // pode and the fat dude spiral up into the middle of the cube
+    const sp = (1 - e) * 1.4, a = w.t * 9;
+    placeRig(podeRig, w.from.x + (w.cube.x - w.from.x) * e + Math.cos(a) * sp * 0.4, w.from.y + (w.cube.y - w.from.y) * e + Math.sin(a) * sp * 0.4, a * 0.6);
+    if (guyRig) placeRig(guyRig, w.from.x + 0.9 + (w.cube.x - w.from.x - 0.9) * e - Math.cos(a) * sp * 0.6, w.from.y + (w.cube.y - w.from.y) * e - Math.sin(a) * sp * 0.6, -a * 0.5);
+    if (k >= 1) {
+      w.stage = 'tunnel'; w.t = 0;
+      flash('#ffffff', 600); sfx.nuke(); pad.rumble(1, 600);
+      if (space) { spaceLook.root.visible = false; } setPlanet(null);
+      warpLook.root.visible = true;
+      pop(w.dest === 'home' ? 'GOING HOME' : `TO ${DEST[w.dest].name}`, 'nuke', 1900);
+    }
+  } else if (w.stage === 'tunnel') {
+    const t = w.t, O = WARP_ORIGIN;
+    warpLook.step(dt, t, 1 + t * 0.6);
+    placeRig(podeRig, O.x + Math.sin(t * 2.3) * 0.5, O.y + Math.cos(t * 1.7) * 0.4, t * 5);
+    if (guyRig) placeRig(guyRig, O.x + Math.cos(t * 3) * 1.4, O.y + Math.sin(t * 3) * 1.1, -t * 4);
+    if (t >= WARP.tunnel) {
+      warpLook.root.visible = false; flash('#ffffff', 700);
+      const done = w.done; warp = null; done();
+    }
+  }
+}
+// the camera, and the hypercube itself, while warping
+function warpView(dt) {
+  const w = warp;
+  if (w.stage === 'suck') {
+    const k = Math.min(1, w.t / WARP.suck), e = k * k * (3 - 2 * k);
+    const g = hyper.group; g.visible = true;
+    g.position.lerpVectors(w.cubeFrom, w.cube, Math.min(1, e * 1.6));
+    g.scale.setScalar(w.scaleFrom + (1.5 - w.scaleFrom) * Math.min(1, e * 1.6) + e * 0.8);
+    g.rotation.z += dt * (2 + e * 10);
+    hyper.setFade(1);
+    const mx = (w.from.x + w.cube.x) / 2, my = (w.from.y + w.cube.y) / 2;
+    camera.position.set(mx, my - 1 + e * 0.8, 9.5 - e * 4.5); camera.lookAt(mx * (1 - e) + w.cube.x * e, my * (1 - e) + w.cube.y * e, w.cube.z * 0.5);
+  } else {
+    hyper.group.visible = false; hyper.group.rotation.z = 0;
+    const t = w.t, O = WARP_ORIGIN;
+    camera.position.set(O.x + Math.sin(t * 1.1) * 0.4, O.y + 0.6 + Math.cos(t * 0.9) * 0.3, 10.5);
+    camera.lookAt(O.x, O.y, -30);
+  }
+}
+
 // ---------- loop ----------
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   pollPad();
   if (game && running && !document.hidden) {
-    if (space) stepSpace(dt);
+    if (warp) stepWarp(dt);
+    else if (space) stepSpace(dt);
     else {
       const sd = slowMo.t > 0 ? dt * slowMo.scale : dt; if (slowMo.t > 0) slowMo.t -= dt;
       const S = game.state;
@@ -658,12 +754,13 @@ function frame(now) {
   }
   fx.step(dt);
   hyper.step(now / 1000);
-  { const inSpace = !!space, kk = 1 - Math.exp(-dt * 2); const g = hyper.group;
+  if (!warp) { const inSpace = !!space, kk = 1 - Math.exp(-dt * 2); const g = hyper.group;
     g.position.x += ((inSpace ? 0 : -0.4) - g.position.x) * kk; g.position.y += ((inSpace ? 27 : 10.5) - g.position.y) * kk; g.position.z += ((inSpace ? -42 : -12) - g.position.z) * kk;
     g.scale.setScalar(g.scale.x + ((inSpace ? 3.4 : 1) - g.scale.x) * kk);
     hyper.setFade(inSpace ? 0.32 : 1); g.visible = hyper.sky.visible = !planetOn; }
   if (marsLook.root.visible) marsLook.step(now / 1000);
   if (jupiterLook.root.visible) jupiterLook.step(now / 1000);
+  if (warp && game) warpView(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -679,5 +776,5 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, origin: SPACE_ORIGIN,
+window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), origin: SPACE_ORIGIN,
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };
