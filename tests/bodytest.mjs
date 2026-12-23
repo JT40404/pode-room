@@ -92,3 +92,36 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const chat = fs.readFileSync(path.join(root, 'api/pode.js'), 'utf8');
   assert(/BODY_TALK\.test\(message\)/.test(chat) && /genuinely interested in what they think/.test(chat) && /don't change your plans or your picks just because they told you to/.test(chat), 'in his room pode takes real interest in people\'s thoughts on it, but stays objective');
 }
+
+// richer research: parts, findings with real sources, ideas he ruled out, and screened photos of options
+{
+  const fake = async () => ({ content: [
+    { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://shop.example/kit', title: 'Kit' }] },
+    { type: 'text', text: JSON.stringify({ options: [{ name: 'Servo Kit', what: 'a kit', cost: '$120 per the shop', difficulty: 3, fit: 3, why: 'ok', parts: ['MG996R servos', 'PCA9685 driver'], sources: ['https://shop.example/kit'] }],
+      findings: [{ fact: 'the kit uses 12 servos', source: 'https://shop.example/kit' }, { fact: 'made-up source', source: 'https://fake.example/x' }],
+      setAside: [{ name: 'giant mech', why: 'pode is not trying to fight godzilla.' }], thought: 'fine.' }) },
+  ] });
+  const r = await B.scan(B.plan(20000), null, { call: fake });
+  assert(r.options[0].parts.join() === 'MG996R servos,PCA9685 driver', 'each option keeps the parts and materials it takes');
+  assert(r.findings.length === 1 && r.findings[0].source.url === 'https://shop.example/kit', 'what he found today is kept, but only with sources the search really returned');
+  assert(r.setAside.length === 1 && r.setAside[0].name === 'giant mech', 'and what he looked at and ruled out, with why');
+  // photos: from the page's own share image, re-encoded, screened, stored on the site
+  const html = '<html><head><meta property="og:image" content="/img/kit.jpg"></head></html>';
+  assert(B.ogImage(html, 'https://shop.example/kit') === 'https://shop.example/img/kit.jpg', 'he finds the photo a page shares of itself');
+  assert(B.ogImage('<meta property="og:image" content="https://127.0.0.1/x.png">', 'https://a.example/') === null && B.ogImage('<meta property="og:image" content="http://a.example/x.png">', 'https://a.example/') === null, 'never from a private address or plain http');
+  const fetched = [];
+  const resp = (body, type) => ({ ok: true, url: '', headers: { get: (h) => (h === 'content-type' ? type : null) }, arrayBuffer: async () => Buffer.from(body) });
+  const fetchImpl = async (u) => { fetched.push(u); return u.endsWith('/kit') ? resp(html, 'text/html') : resp('fakejpeg', 'image/jpeg'); };
+  const board = { processImage: async () => ({ thumb: Buffer.from('t'), look: Buffer.from('l'), tw: 200, th: 150 }), screenImage: async () => ({ verdict: 'allow' }) };
+  const stored = [];
+  const put = async (name, buf) => { stored.push(name); return { url: 'https://abc.public.blob.vercel-storage.com/' + name }; };
+  const opt = { name: 'Servo Kit', track: 'robot', sources: [{ url: 'https://shop.example/kit', title: 'Kit' }] };
+  const pic = await B.pictureFor(opt, { fetchImpl, board, put });
+  assert(pic.img && /^https:\/\/abc\.public\.blob\.vercel-storage\.com\/robopode\//.test(pic.img.url) && pic.img.from === 'shop.example', 'an allowed photo is stored on the site\'s own image storage, credited to where it came from');
+  assert(fetched.length === 2 && fetched[1] === 'https://shop.example/img/kit.jpg', 'it only fetches the page he found and its own photo');
+  const blocked = await B.pictureFor(opt, { fetchImpl, board: { ...board, screenImage: async () => ({ verdict: 'block' }) }, put });
+  assert(blocked.blocked && !blocked.img, 'a photo pode\'s screening turns down is never stored or shown');
+  const fs = await import('node:fs'), path = await import('node:path');
+  const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
+  assert(/public\\\.blob\\\.vercel-storage\\\.com/.test(page) && /okImg\(o\.img\.url\)/.test(page), 'the page only shows photos from the site\'s own image storage');
+}

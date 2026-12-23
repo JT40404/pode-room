@@ -10,7 +10,7 @@ import { readSession } from './_session.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { lc } from './_selfnotes.js';
 
-const K = { self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices' };
+const K = { self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' };
 const BODY_MODEL = process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const MAX_OPTIONS = 60, MAX_LOG = 40, MAX_PORTRAITS = 8, SEARCHES = 6;
@@ -191,8 +191,11 @@ you're interested in what people think. weigh each idea on its merits: if one so
       "difficulty": 1-5,  // 1 = could happen this month, 5 = a big hard build
       "fit": 1-5,         // how well it could match you specifically
       "why": "one sentence on the fit, in your voice",
+      "parts": ["the main parts, materials or tools it takes, as the source names them"],  // 0 to 6, short
       "sources": ["https://... pages you got this from"] }
   ],
+  "findings": [ { "fact": "one specific thing you learned today, plainly", "source": "https://... where you read it" } ],  // 3 to 6
+  "setAside": [ { "name": "something you looked at but ruled out", "why": "one sentence on why, in your voice" } ],  // 0 to 4
   "thought": "two or three sentences in your voice: where your head is at on this route after today"${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
@@ -206,9 +209,73 @@ you're interested in what people think. weigh each idea on its merits: if one so
   const options = (Array.isArray(out.options) ? out.options : []).slice(0, 8).map((o) => {
     const sources = (Array.isArray(o.sources) ? o.sources : []).map(httpsUrl).filter(Boolean).map((u) => u.replace(/\/$/, ''))
       .filter((u) => seen.has(u)).slice(0, 4).map((u) => ({ url: u, title: seen.get(u) || '' }));
-    return { name: scrub(o.name, 90), what: scrub(o.what, 400), cost: scrub(o.cost || 'not listed', 120), difficulty: num(o.difficulty, 1, 5, 3), fit: num(o.fit, 1, 5, 3), why: scrub(o.why, 260), sources };
+    const parts = (Array.isArray(o.parts) ? o.parts : []).slice(0, 6).map((x) => scrub(x, 70)).filter(Boolean);
+    return { name: scrub(o.name, 90), what: scrub(o.what, 400), cost: scrub(o.cost || 'not listed', 120), difficulty: num(o.difficulty, 1, 5, 3), fit: num(o.fit, 1, 5, 3), why: scrub(o.why, 260), parts, sources };
   }).filter((o) => o.name && o.sources.length); // an option with no real source behind it doesn't make the list
-  return { options, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches };
+  const real = (u) => { const x = httpsUrl(u); const k = x && x.replace(/\/$/, ''); return k && seen.has(k) ? { url: k, title: seen.get(k) || '' } : null; };
+  const findings = (Array.isArray(out.findings) ? out.findings : []).slice(0, 6).map((f) => ({ fact: scrub(f.fact, 300), source: real(f.source) })).filter((f) => f.fact && f.source);
+  const setAside = (Array.isArray(out.setAside) ? out.setAside : []).slice(0, 4).map((a) => ({ name: scrub(a.name, 90), why: scrub(a.why, 260) })).filter((a) => a.name && a.why);
+  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches };
+}
+
+// ---------- pictures: a photo of each new option, from the page pode found it on ----------
+// the picture is the page's own share image (og:image). it's only ever fetched from a page the web search returned,
+// re-encoded (which drops anything hidden in it), screened by pode the same way the board screens uploads, and stored
+// on the site's own image storage, so the page never loads anything from a stranger's server.
+const privateHost = (h) => /^(localhost|.*\.local|.*\.internal)$/i.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':');
+export function ogImage(html, base) {
+  const head = String(html || '').slice(0, 400000);
+  const tag = (name) => { const m = head.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, 'i')); if (!m) return null; const c = m[0].match(/content=["']([^"']+)["']/i); return c ? c[1] : null; };
+  const raw = tag('og:image:secure_url') || tag('og:image') || tag('twitter:image') || tag('twitter:image:src');
+  if (!raw) return null;
+  try { const u = new URL(raw.replace(/&amp;/g, '&'), base); return u.protocol === 'https:' && !privateHost(u.hostname) ? u.href : null; } catch { return null; }
+}
+async function fetchCapped(url, { fetchImpl = fetch, max, accept, ms = 7000 } = {}) {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || privateHost(u.hostname)) throw new Error('not a public https link');
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetchImpl(url, { signal: ctl.signal, redirect: 'follow', headers: { accept, 'user-agent': 'Mozilla/5.0 (compatible; podechan-robopode/1.0; +https://www.podechan.org)' } });
+    if (!r.ok) throw new Error(`http ${r.status}`);
+    if (r.url) { const f = new URL(r.url); if (f.protocol !== 'https:' || privateHost(f.hostname)) throw new Error('redirected somewhere private'); }
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len > max) throw new Error('too big');
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > max) throw new Error('too big');
+    return { buf, type };
+  } finally { clearTimeout(t); }
+}
+export async function pictureFor(opt, deps = {}) {
+  const board = deps.board || await import('./_board.js');
+  for (const src of (opt.sources || []).slice(0, 2)) {
+    try {
+      const page = await fetchCapped(src.url, { ...deps, max: 1.5e6, accept: 'text/html' });
+      if (!/html/.test(page.type)) continue;
+      const imgUrl = ogImage(page.buf.toString('utf8'), src.url);
+      if (!imgUrl) continue;
+      const img = await fetchCapped(imgUrl, { ...deps, max: 3e6, accept: 'image/*' });
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(img.type)) continue;
+      const done = await board.processImage(`data:${img.type};base64,${img.buf.toString('base64')}`, deps);
+      const v = await board.screenImage(done.look, deps);
+      if (v.verdict !== 'allow') return { blocked: true };
+      const put = deps.put || (await import('@vercel/blob')).put;
+      const key = optionId(opt.track, opt.name).replace(/[^a-z0-9-]/g, '-').slice(0, 60) + '-' + Date.now().toString(36);
+      const stored = await put(`robopode/${key}s.webp`, done.thumb, { access: 'public', contentType: 'image/webp', addRandomSuffix: false });
+      return { img: { url: stored.url, w: done.tw, h: done.th, from: new URL(src.url).hostname.replace(/^www\./, ''), page: src.url } };
+    } catch { /* that page didn't give us a picture: try the next */ }
+  }
+  return {};
+}
+async function addPictures(options, ids, deps = {}) {
+  if (!deps.put && !process.env.BLOB_READ_WRITE_TOKEN) return 0;
+  const todo = options.filter((o) => ids.includes(o.id) && !o.img && !o.noImg).slice(0, 4);
+  let n = 0;
+  await Promise.race([
+    Promise.all(todo.map(async (o) => { const r = await pictureFor(o, deps).catch(() => ({})); if (r.img) { o.img = r.img; n++; } else o.noImg = true; })),
+    new Promise((ok) => setTimeout(ok, deps.picMs || 30000)),
+  ]);
+  return n;
 }
 
 // ---------- 3. sort: code ranks everything he's found ----------
@@ -278,13 +345,15 @@ export async function bodySummary() {
 // ---------- a session ----------
 export async function readLab() {
   if (!hasRedis) return { enabled: false };
-  const [self, options, log] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14]]);
+  const [self, options, log, aside, stats] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats]]);
   const opts = parse(options) || [];
-  return { enabled: true, self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan() };
+  const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
+  return { enabled: true, self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan() };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
+  const t0 = Date.now();
   const date = new Date(now).toISOString().slice(0, 10);
   if (!force) { const ok = await redis(['SET', K.ran + date, '1', 'NX', 'EX', 172800]); if (!ok) return { ran: false, why: 'already ran today' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }
@@ -299,18 +368,28 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   let nextSelf = self, nextOpts = options;
   if (seen.status === 'fulfilled') { nextSelf = mergeSelf(self, seen.value, p, now); out.look = { traits: Object.keys(seen.value.traits).length, svg: !!seen.value.svg }; }
   else out.lookError = String(seen.reason?.message || seen.reason).slice(0, 200);
-  if (found.status === 'fulfilled') { nextOpts = mergeOptions(options, found.value.options, p.track, now); out.scan = { found: found.value.options.length, searches: found.value.searches.length }; }
+  if (found.status === 'fulfilled') {
+    nextOpts = mergeOptions(options, found.value.options, p.track, now);
+    out.scan = { found: found.value.options.length, searches: found.value.searches.length };
+    // pictures get whatever time is left before the function's limit (sessions must finish inside about 2 minutes)
+    const left = 95000 - (Date.now() - t0);
+    out.pictures = left > 6000 ? await addPictures(nextOpts, found.value.options.map((o) => optionId(p.track, o.name)), { ...deps, picMs: deps.picMs || left }).catch(() => 0) : 0;
+  }
   else out.scanError = String(found.reason?.message || found.reason).slice(0, 200);
   const entry = {
     at: now, day: p.day, focus: p.focus, track: p.track, theme: p.theme,
     note: seen.status === 'fulfilled' ? seen.value.note : '', thought: found.status === 'fulfilled' ? found.value.thought : '',
     heard: found.status === 'fulfilled' ? found.value.heard : '', voices: voices.length,
+    findings: found.status === 'fulfilled' ? found.value.findings : [], setAside: found.status === 'fulfilled' ? found.value.setAside : [],
     searches: found.status === 'fulfilled' ? found.value.searches : [], found: found.status === 'fulfilled' ? found.value.options.map((o) => optionId(p.track, o.name)) : [],
     picks: picks(nextOpts), ok: seen.status === 'fulfilled' && found.status === 'fulfilled',
   };
   await pipeline([
     ['SET', K.self, JSON.stringify(nextSelf)], ['SET', K.options, JSON.stringify(nextOpts)],
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, MAX_LOG - 1],
+    ...entry.setAside.map((a) => ['LPUSH', K.aside, JSON.stringify({ ...a, track: p.track, at: now })]), ['LTRIM', K.aside, 0, 39],
+    ['HINCRBY', K.stats, 'sessions', 1], ['HINCRBY', K.stats, 'searches', entry.searches.length],
+    ['HINCRBY', K.stats, 'blueprints', seen.status === 'fulfilled' && seen.value.svg ? 1 : 0], ['HINCRBY', K.stats, 'pictures', out.pictures || 0],
   ]);
   return out;
 }

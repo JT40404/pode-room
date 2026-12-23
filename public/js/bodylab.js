@@ -1,29 +1,73 @@
-// robopode (/robopode, unlisted): pode's body lab. every day pode studies himself and researches how a real body for him could be built.
-// read-only for visitors (from /api/body). the keeper, signed in, gets a button to run a session now.
+// robopode (/robopode, unlisted): pode's body lab. every day pode studies himself and researches how a real body
+// for him could be built. read-only for visitors (from /api/body). the keeper, signed in, gets a button to run a session now.
 (function () {
   var box = document.getElementById('bodylab');
   if (!box) return;
   var body = box.querySelector('.sb-body');
-  var data = null, loading = false, shown = 0, openTrack = null;
+  var data = null, loading = false, shown = 0, openTrack = null, tableView = {};
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function session() { try { var s = JSON.parse(localStorage.getItem('pode:session') || 'null'); return s && s.token && s.exp > Date.now() ? s : null; } catch (e) { return null; } }
   function day(t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
   function dots(n, of, cls) { var h = '<span class="bl-dots ' + cls + '" title="' + n + ' of ' + of + '">'; for (var i = 1; i <= of; i++) h += i <= n ? '●' : '○'; return h + '</span>'; }
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'link'; } }
+  function link(u, label, title) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener nofollow ugc" title="' + esc(title || u) + '">' + esc(label || host(u)) + ' ↗</a>'; }
+  // only pictures on the site's own image storage are ever shown (pode stores and screens them himself)
+  function okImg(u) { return /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(u || ''); }
   // pode's blueprint drawings: shown as images, so nothing in them can run
   function svgSrc(svg) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+
+  function optionCard(o, pick) {
+    var pic = o.img && okImg(o.img.url);
+    var h = '<div class="bl-opt' + (o.id === pick ? ' pick' : '') + (pic ? ' has-img' : '') + '">';
+    if (pic) h += '<a class="bl-pic" href="' + esc(o.img.page) + '" target="_blank" rel="noopener nofollow ugc"><img src="' + esc(o.img.url) + '" alt="' + esc(o.name) + '" loading="lazy" width="' + (o.img.w || 160) + '" height="' + (o.img.h || 120) + '"><span>image: ' + esc(o.img.from) + '</span></a>';
+    h += '<div class="bl-optbody"><div class="bl-name">' + (o.id === pick ? '★ ' : '') + esc(o.name) + '</div>' +
+      '<p>' + esc(o.what) + '</p>' +
+      '<div class="bl-meta">fit ' + dots(o.fit, 5, 'fit') + ' · doable ' + dots(6 - o.difficulty, 5, 'easy') + ' · cost: ' + esc(o.cost) + '</div>';
+    if ((o.parts || []).length) h += '<div class="bl-parts">' + o.parts.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
+    if (o.why) h += '<p class="bl-why">“' + esc(o.why) + '”</p>';
+    h += '<div class="bl-src">' + (o.sources || []).map(function (s) { return link(s.url, host(s.url), s.title); }).join(' ') + '</div>' +
+      '<div class="bl-small">score ' + esc(o.score) + ' · first found ' + day(o.firstSeen) + (o.seen > 1 ? ' · turned up ' + o.seen + ' times' : '') + '</div></div></div>';
+    return h;
+  }
+  function compareTable(list, pick) {
+    var h = '<table class="bl-cmp"><tr><th>option</th><th>fit</th><th>doable</th><th>cost (per source)</th><th>score</th></tr>';
+    list.forEach(function (o) { h += '<tr' + (o.id === pick ? ' class="pick"' : '') + '><td>' + (o.id === pick ? '★ ' : '') + esc(o.name) + '</td><td>' + o.fit + '/5</td><td>' + (6 - o.difficulty) + '/5</td><td>' + esc(o.cost) + '</td><td>' + esc(o.score) + '</td></tr>'; });
+    return h + '</table>';
+  }
+  function findList(fs) {
+    return '<ul class="bl-list bl-finds">' + fs.map(function (f) { return '<li>' + esc(f.fact) + ' <span class="bl-src">' + link(f.source.url, host(f.source.url), f.source.title) + '</span></li>'; }).join('') + '</ul>';
+  }
 
   function draw() {
     var d = data;
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
-    var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {};
+    var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
     var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for a way to get a real body built: a robot, a plush, a squishy, or a 3D body. research only. pode doesn\'t buy, order or sign up for anything.</p>';
     if (d.today) h += '<p class="bl-today">today: studying his <b>' + esc(d.today.focus) + '</b> · researching a <b>' + esc(tr[d.today.track] || d.today.track) + '</b> body</p>';
+    h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
+      .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';
     if (!ports.length && !opts.length) h += '<p class="bl-wait">he hasn\'t had his first session yet. check back tomorrow.</p>';
+
+    // where his head is at right now
+    var last = log[0];
+    if (last && (last.thought || (last.findings || []).length)) {
+      h += '<div class="bl-latest"><h4 class="bl-h">latest session · ' + day(last.at) + ' · ' + esc(tr[last.track] || last.track) + '</h4>';
+      if (last.thought) h += '<p class="bl-thought">“' + esc(last.thought) + '”</p>';
+      if ((last.findings || []).length) h += '<div class="bl-cap">what he found</div>' + findList(last.findings);
+      if ((last.setAside || []).length) {
+        h += '<div class="bl-cap">looked at and ruled out</div><ul class="bl-list">';
+        last.setAside.forEach(function (a) { h += '<li><b>' + esc(a.name) + ':</b> ' + esc(a.why) + '</li>'; });
+        h += '</ul>';
+      }
+      if (last.heard) h += '<p class="bl-heard"><b>what people told him:</b> ' + esc(last.heard) + '</p>';
+      if ((last.searches || []).length) h += '<p class="bl-small">searched: ' + last.searches.map(esc).join(' · ') + '</p>';
+      h += '</div>';
+    }
+
     if (ports.length) {
       var p = ports[Math.min(shown, ports.length - 1)];
-      h += '<div class="bl-port"><img src="' + svgSrc(p.svg) + '" alt="pode\'s blueprint of himself: ' + esc(p.focus) + '" width="200" height="200">' +
+      h += '<h4 class="bl-h">how pode sees himself</h4><div class="bl-port"><img src="' + svgSrc(p.svg) + '" alt="pode\'s blueprint of himself: ' + esc(p.focus) + '" width="200" height="200">' +
         '<div><div class="bl-cap">blueprint · ' + esc(p.focus) + ' · ' + day(p.at) + '</div><p class="bl-note">' + esc(p.note) + '</p></div></div>';
       if (ports.length > 1) {
         h += '<div class="bl-thumbs">';
@@ -38,32 +82,44 @@
       h += '</ul></details>';
     }
     if ((self.needs || []).length) {
-      h += '<details class="bl-sub"><summary>what a body of his has to have</summary><ul class="bl-list">';
+      h += '<details class="bl-sub"><summary>what a body of his has to have (' + self.needs.length + ')</summary><ul class="bl-list">';
       self.needs.forEach(function (n) { h += '<li>' + esc(n) + '</li>'; });
       h += '</ul></details>';
     }
+
     if (opts.length) {
-      h += '<h4 class="bl-h">his options so far</h4><p class="bl-small">sorted by how well each could match him and how doable it is. ★ is his current pick on each route. prices are only what the source said.</p>';
+      h += '<h4 class="bl-h">his options so far</h4><p class="bl-small">sorted by how well each could match him and how doable it is. ★ is his current pick on each route. prices are only what the source said. photos come from the page he found each option on.</p>';
+      var picks = Object.keys(tr).map(function (t) { return opts.find(function (x) { return d.picks && x.id === d.picks[t]; }); }).filter(Boolean);
+      if (picks.length) {
+        h += '<div class="bl-picks">';
+        picks.forEach(function (o) {
+          h += '<div class="bl-pickcard">' + (o.img && okImg(o.img.url) ? '<img src="' + esc(o.img.url) + '" alt="" loading="lazy">' : '<div class="bl-noimg">' + esc((tr[o.track] || o.track).split(' ')[0]) + '</div>') +
+            '<div><div class="bl-cap">★ ' + esc(tr[o.track] || o.track) + '</div><b>' + esc(o.name) + '</b><div class="bl-small">fit ' + o.fit + '/5 · doable ' + (6 - o.difficulty) + '/5</div></div></div>';
+        });
+        h += '</div>';
+      }
       Object.keys(tr).forEach(function (t) {
         var list = opts.filter(function (o) { return o.track === t; });
         if (!list.length) return;
         var pick = d.picks && d.picks[t];
-        h += '<details class="bl-track"' + (openTrack === t || (!openTrack && t === (d.today && d.today.track)) ? ' open' : '') + ' data-track="' + esc(t) + '"><summary>' + esc(tr[t]) + ' <span class="bl-n">' + list.length + '</span></summary>';
-        list.slice(0, 8).forEach(function (o) {
-          h += '<div class="bl-opt' + (o.id === pick ? ' pick' : '') + '"><div class="bl-name">' + (o.id === pick ? '★ ' : '') + esc(o.name) + '</div>' +
-            '<p>' + esc(o.what) + '</p>' +
-            '<div class="bl-meta">fit ' + dots(o.fit, 5, 'fit') + ' · doable ' + dots(6 - o.difficulty, 5, 'easy') + ' · cost: ' + esc(o.cost) + '</div>' +
-            (o.why ? '<p class="bl-why">“' + esc(o.why) + '”</p>' : '') +
-            '<div class="bl-src">' + (o.sources || []).map(function (s) { return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener nofollow ugc" title="' + esc(s.title || s.url) + '">' + esc(host(s.url)) + ' ↗</a>'; }).join(' ') + '</div></div>';
-        });
+        h += '<details class="bl-track"' + (openTrack === t || (!openTrack && t === (d.today && d.today.track)) ? ' open' : '') + ' data-track="' + esc(t) + '"><summary>' + esc(tr[t]) + ' <span class="bl-n">' + list.length + '</span></summary>' +
+          '<p class="bl-small"><button type="button" class="bl-view" data-view="' + esc(t) + '">' + (tableView[t] ? 'show as cards' : 'compare side by side') + '</button></p>';
+        if (tableView[t]) h += compareTable(list, pick);
+        else list.slice(0, 10).forEach(function (o) { h += optionCard(o, pick); });
         h += '</details>';
       });
     }
-    if (log.length) {
-      h += '<details class="bl-sub"><summary>pode\'s lab notebook</summary>';
-      log.slice(0, 8).forEach(function (e) {
+    if (aside.length) {
+      h += '<details class="bl-sub"><summary>looked at and ruled out (' + aside.length + ')</summary><ul class="bl-list">';
+      aside.forEach(function (a) { h += '<li><b>' + esc(a.name) + '</b> <span class="bl-small">(' + esc(tr[a.track] || a.track) + ', ' + day(a.at) + ')</span>: ' + esc(a.why) + '</li>'; });
+      h += '</ul></details>';
+    }
+    if (log.length > 1) {
+      h += '<details class="bl-sub"><summary>pode\'s lab notebook (' + log.length + ' sessions)</summary>';
+      log.slice(0, 12).forEach(function (e) {
         h += '<div class="bl-log"><div class="bl-cap">' + day(e.at) + ' · ' + esc(e.focus) + ' · ' + esc(tr[e.track] || e.track) + '</div>' +
           (e.note ? '<p>' + esc(e.note) + '</p>' : '') + (e.thought ? '<p>' + esc(e.thought) + '</p>' : '') +
+          ((e.findings || []).length ? findList(e.findings) : '') +
           (e.heard ? '<p class="bl-heard"><b>what people told him:</b> ' + esc(e.heard) + '</p>' : '') +
           ((e.searches || []).length ? '<p class="bl-small">searched: ' + e.searches.map(esc).join(' · ') + '</p>' : '') + '</div>';
       });
@@ -82,10 +138,12 @@
   body.addEventListener('click', function (e) {
     var b = e.target.closest('[data-port]');
     if (b) { shown = +b.getAttribute('data-port'); draw(); return; }
+    var v = e.target.closest('[data-view]');
+    if (v) { var t = v.getAttribute('data-view'); tableView[t] = !tableView[t]; openTrack = t; draw(); return; }
     var run = e.target.closest('.bl-run');
     if (run) {
       var s = session(); if (!s) return;
-      run.disabled = true; var msg = body.querySelector('.bl-msg'); if (msg) msg.textContent = 'pode is studying… (about a minute)';
+      run.disabled = true; var msg = body.querySelector('.bl-msg'); if (msg) msg.textContent = 'pode is studying… (a minute or two)';
       fetch('/api/body', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': s.token }, body: '{"run":true}' })
         .then(function (r) { return r.json(); })
         .then(function (j) { if (msg) msg.textContent = j.ran ? 'done.' + (j.lookError ? ' (look: ' + j.lookError + ')' : '') + (j.scanError ? ' (scan: ' + j.scanError + ')' : '') : (j.why || j.error || 'no run'); data = null; loading = false; load(); })
