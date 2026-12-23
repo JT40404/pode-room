@@ -19,6 +19,8 @@ export default async function handler(req, res) {
   if (req.query?.mod === 'ideas') return (await import('./_ideas.js')).default(req, res);
   // /api/body: pode's body lab (he studies himself and researches how to get a body built)
   if (req.query?.mod === 'body') return (await import('./_body.js')).default(req, res);
+  // /api/scores: powerbomb high scores (three letters, arcade style)
+  if (req.query?.mod === 'scores') return (await import('./_scores.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');
   if (!hasRedis) return res.status(200).json({ enabled: false });
   try {

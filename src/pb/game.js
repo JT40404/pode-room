@@ -1,4 +1,5 @@
 // pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
+import { createScores } from './scores.js';
 import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
@@ -85,6 +86,8 @@ function audio() {
 }
 // the sound effects themselves live in sfx.js (layered, so they don't sound like default beeps)
 const sfx = makeSfx(() => audio(), () => master);
+// the high score table: three letters, like an arcade cabinet
+const scores = createScores({ stage, sfx: { whiff: () => sfx.whiff(), shatter: () => sfx.shatter() } });
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
   const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 }, uranus: { url: '/audio/pb-uranus.mp3', loopEnd: 163.5 }, jupiter: { url: '/audio/pb-jupiter.mp3', loopEnd: 162.4 } };
@@ -220,6 +223,7 @@ function newGame() {
   // the play button must not keep focus, or letting go of space would press it again
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   running = true; stage.classList.add('playing');
+  scores.start(); // a ticket for this game, so its score can go on the high score table
   music.restart();
   game.startWave();
   renderHud();
@@ -229,7 +233,14 @@ function endGame(d) {
   if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
   hud.overText.textContent = `${d.space ? 'pode got shredded in space' : 'pode got eaten'}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
-  setTimeout(() => { hud.over.hidden = false; }, 900);
+  // a top-ten score gets the initials screen first, then the card shows the table
+  const S = game.state;
+  setTimeout(async () => {
+    await scores.gameOver({ ...d, wave: S.wave, cycle: S.cycle });
+    $('pbOverTable').innerHTML = scores.tableHtml();
+    hud.over.hidden = false;
+    title.refreshBest();
+  }, 900);
 }
 
 let lastHud = '';
@@ -272,6 +283,8 @@ const latch = {};
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'down', ArrowDown: 'down', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyE: 'action', KeyJ: 'action', KeyK: 'trick', KeyL: 'trick' };
 window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  // the initials screen and the high score table take every key while they're up
+  if (scores.active) { if (inView() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) scores.key(e); } return; }
   const k = KEYMAP[e.code];
   if (k || e.code === 'Enter') {
     if (!inView()) return;
@@ -518,7 +531,12 @@ const title = (() => {
   const items = [...el.querySelectorAll('.pbt-item')];
   let sel = 0, p = 0, avg = 0, lastShard = 0;
   const o = { unlocked: false };
-  function showBest() { bestEl.textContent = best ? `HI-SCORE  ${best.toLocaleString()}` : 'HI-SCORE  ---'; }
+  // the cabinet's top score (with its initials), or your own best if that's higher or the table can't be reached
+  function showBest() {
+    const t = scores.top()[0];
+    bestEl.textContent = t && t.score >= best ? `HI-SCORE  ${Number(t.score).toLocaleString()}  ${t.name}` : best ? `HI-SCORE  ${best.toLocaleString()}` : 'HI-SCORE  ---';
+  }
+  o.refreshBest = () => scores.fetchTop().then(showBest);
   function select(i) { sel = (i + items.length) % items.length; items.forEach((b, j) => b.classList.toggle('sel', j === sel)); if (o.unlocked) items[sel].focus({ preventScroll: true }); }
   function burst(n, big) {
     for (let i = 0; i < n; i++) {
@@ -546,6 +564,7 @@ const title = (() => {
     if (a === 'play') { newGame(); return; }
     if (a === 'how') { document.querySelector('.pb-how')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'sound') hud.mute.click();
+    if (a === 'scores') { scores.show().then(() => { select(sel); showBest(); }); }
   };
   o.key = (e) => {
     if (!o.unlocked) { o.unlock(); return; }
@@ -576,7 +595,7 @@ const title = (() => {
   };
   o.show = () => { hud.over.hidden = true; el.hidden = false; showBest(); select(0); };
   $('pbToMenu')?.addEventListener('click', o.show);
-  showBest();
+  showBest(); scores.fetchTop().then(showBest);
   return o;
 })();
 
@@ -629,6 +648,7 @@ function pollPad() {
   const r = pad.poll();
   if (!r) return;
   const { pressed: p } = r;
+  if (scores.active) { scores.pad(p); pad.holdA = true; return; }
   if (!hud.start.hidden && !running) {
     const fake = (code) => title.key({ code, repeat: false });
     if (p.a || p.start || p.b || p.x || p.y) { if (!title.unlocked) title.unlock(); else if (p.a || p.start) { pad.holdA = true; fake('Enter'); } }
@@ -771,5 +791,5 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), origin: SPACE_ORIGIN,
+window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN,
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };

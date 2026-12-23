@@ -138,6 +138,10 @@
       "destination": "/api/world?mod=body"
     },
     {
+      "source": "/api/scores",
+      "destination": "/api/world?mod=scores"
+    },
+    {
       "source": "/api/board",
       "destination": "/api/world?mod=board"
     },

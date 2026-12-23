@@ -135,3 +135,30 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pb-pad button.big { width: 86px; font-size: 15px; background: rgba(255,224,122,.28); }
 .pb-pad button[hidden] { display: none; }
 @media (max-width: 699px) { .pb-pad button.big { width: 74px; } .pb-pad button { width: 56px; height: 56px; } .pb-pad button.wide { width: 64px; } }
+
+/* high scores: an arcade cabinet's table and initials screen */
+.pb-hs { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .82); font-family: ui-monospace, Menlo, Consolas, monospace; color: #ffe14d; text-shadow: 2px 2px 0 #000; }
+.pb-hs[hidden] { display: none; }
+.pb-hs-box { text-align: center; width: min(92%, 520px); padding: 14px; border: 3px double #ffe14d; background: #0b0820; box-shadow: 0 0 0 3px #000, 0 0 30px rgba(255, 60, 200, .35); }
+.pb-hs-title { font-weight: 900; font-size: clamp(18px, 4cqw, 30px); letter-spacing: .12em; color: #ff4fd8; animation: pbHsBlink .9s steps(2) infinite; }
+@keyframes pbHsBlink { 50% { color: #4ff3ff; } }
+.pb-hs-score { font-size: clamp(22px, 5cqw, 40px); font-weight: 900; margin: 4px 0; }
+.pb-hs-sub { font-size: clamp(11px, 2cqw, 15px); letter-spacing: .25em; color: #fff; margin: 6px 0 10px; }
+.pb-hs-slots { display: flex; justify-content: center; gap: clamp(10px, 3cqw, 26px); margin-bottom: 10px; }
+.pb-hs-slot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pb-hs-slot b { font-size: clamp(34px, 8cqw, 64px); line-height: 1; min-width: 1.1em; padding: 2px 4px; border-bottom: 4px solid #554; }
+.pb-hs-slot.on b { border-color: #ffe14d; animation: pbHsBlink .6s steps(2) infinite; }
+.pb-hs-slot button, .pb-hs-ok { font: 900 16px ui-monospace, Menlo, Consolas, monospace; color: #0b0820; background: #ffe14d; border: 0; border-radius: 3px; width: 44px; height: 32px; cursor: pointer; }
+.pb-hs-ok { width: auto; padding: 0 22px; height: 38px; font-size: 18px; letter-spacing: .1em; }
+.pb-hs-hint { font-size: 11px; color: #bbb; margin-top: 10px; letter-spacing: .1em; }
+.pb-hs-table, .pb-over-table ol { list-style: none; margin: 8px auto; padding: 0; max-width: 380px; font-size: clamp(12px, 2.4cqw, 18px); }
+.pb-hs-table li { display: grid; grid-template-columns: 2.4em 3.4em 1fr 4em; gap: 6px; padding: 2px 4px; text-align: left; }
+.pb-hs-table li .s { text-align: right; }
+.pb-hs-table li .w { color: #4ff3ff; font-size: .8em; align-self: center; }
+.pb-hs-table li.me { background: #ff4fd8; color: #000; text-shadow: none; animation: pbHsBlink .7s steps(2) infinite; }
+.pb-hs-table li:nth-child(1) { color: #fff; }
+.pb-hs-empty, .pb-hs-note { color: #fff; font-size: 13px; letter-spacing: .1em; }
+.pb-over-table .pb-hs-table { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; max-width: 320px; }
+.pb-over-table .pb-hs-table li .w { color: inherit; opacity: .7; }
+.pb-over-table .pb-hs-empty { color: inherit; font-size: 12px; }
+.pb-over-table .pb-hs-table li:nth-child(1) { color: inherit; font-weight: 700; }
