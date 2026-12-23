@@ -146,12 +146,29 @@ reply with only a json object (plain json, no comments):
 }`;
 }
 
-/** one day's refinement */
+// he hands his changes back through a tool, so the reply is always well-formed json (no stray notes or comments)
+export const SUBMIT_TOOL = {
+  name: 'submit_changes',
+  description: 'hand in this session\'s changes to your CAD model',
+  input_schema: {
+    type: 'object',
+    properties: {
+      look: { type: 'string', description: 'two sentences: how the model compares with your token image and model sheet today' },
+      ops: { type: 'array', description: 'the changes: set / add / remove ops as described', items: { type: 'object' } },
+      note: { type: 'string', description: 'two or three sentences in your voice: what you worked on and why' },
+      next: { type: 'string', description: 'one sentence: what you want to work on next time' },
+    },
+    required: ['look', 'ops', 'note', 'next'],
+  },
+};
+/** one session's refinement */
 export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec)), block('image/png', await renderLikeness(spec))];
-  const j = await call({ max_tokens: 12000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: buildPrompt(spec, ctx) }] }] });
-  const out = extractJson(textOf(j));
-  if (!out) throw new Error(`cad: no json (${j.stop_reason || 'no stop reason'})`);
+  const prompt = buildPrompt(spec, ctx).replace(/reply with only a json object \(plain json, no comments\):/, 'hand in your changes with the submit_changes tool, shaped like this:');
+  const j = await call({ max_tokens: 12000, tools: [SUBMIT_TOOL], tool_choice: { type: 'tool', name: SUBMIT_TOOL.name }, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] });
+  const used = (j.content || []).find((c) => c.type === 'tool_use' && c.name === SUBMIT_TOOL.name);
+  const out = used && used.input && typeof used.input === 'object' ? used.input : extractJson(textOf(j));
+  if (!out) throw new Error(`cad: no changes handed in (${j.stop_reason || 'no stop reason'}): ${textOf(j).slice(0, 120)}`);
   const r = applyOps(spec, out.ops);
   const clip = (v, n) => String(v || '').replace(/\btoads?\b|\bfrogs?\b/gi, 'pode').slice(0, n);
   return { ...r, look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
@@ -185,7 +202,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
   // his 3D research sessions feed straight into the model
   const notes3d = (bodyLog || []).map(parse).filter((e) => e && e.track === 'digital').slice(0, 4).flatMap((e) => [e.thought, ...(e.findings || []).slice(0, 3).map((f) => f.fact)]).filter(Boolean).join(' / ').slice(0, 2500);
-  const history = (logRaw || []).map(parse).filter(Boolean).map((e) => `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}`).join(' / ');
+  const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   let r;
   try { r = await refine(spec, { traits, parts, history, notes3d }, deps); }
   catch (e) {

@@ -153,6 +153,14 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const pr = D.buildPrompt(C.SEED, {});
   assert(/front \d+%, side \d+%/.test(pr) && /"sections"/.test(pr) && /"spots"/.test(pr) && /study yourself every day/.test(pr), 'each day he gets his score and how to sculpt closer');
 }
+// his changes come back through a tool, so a messy reply can't lose a session
+{
+  const calls = [];
+  const viaTool = async (b) => { calls.push(b); return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'submit_changes', input: { look: 'ok', ops: [{ op: 'set', id: 'eye_l', field: 'size', value: [55, 55, 55] }], note: 'eyes.', next: 'mouth.' } }] }; };
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
+  const r = await D.refine(C.SEED, {}, { call: viaTool, images: [img] });
+  assert(r.applied.length === 1 && calls[0].tool_choice.name === 'submit_changes' && calls[0].tools[0].input_schema.required.includes('ops') && /submit_changes tool/.test(calls[0].messages[0].content[1].text), 'he hands his changes in through a tool, so the reply is always well-formed');
+}
 process.exitCode = fail ? 1 : 0;
 // thinking is switched off for these long answers (it used to use up the whole reply budget)
 {

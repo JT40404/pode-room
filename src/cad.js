@@ -190,6 +190,7 @@ function render() {
     if (latest.look) h += '<p class="bl-small">next to his token image: ' + esc(latest.look) + '</p>';
     if (latest.likeness) h += '<p class="bl-small">looks like him: front ' + latest.likeness.before[0] + '% → ' + latest.likeness.after[0] + '%, side ' + latest.likeness.before[1] + '% → ' + latest.likeness.after[1] + '%</p>';
     if ((latest.changes || []).length) h += '<ul class="bl-list">' + latest.changes.map((c) => '<li>' + esc(c.text) + (c.why ? ' <span class="bl-small">(' + esc(c.why) + ')</span>' : '') + '</li>').join('') + '</ul>';
+    if ((latest.skipped || []).length) h += '<p class="bl-small">skipped (they didn\'t check out, so he\'ll fix and retry them): ' + latest.skipped.map(esc).join(' · ') + '</p>';
     if (latest.next) h += '<p class="bl-small">next time: ' + esc(latest.next) + '</p>';
   } else h += '<p class="bl-wait">this is his first rough model. his first day of work on it is coming up.</p>';
   if (vers.length > 1) {
