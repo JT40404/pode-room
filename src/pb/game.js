@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
+import { createControls } from './controls.js';
 import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook } from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -227,6 +228,7 @@ function clearScene() {
   scene.remove(tableLook.group);
 }
 function newGame() {
+  controls.reset();
   clearScene();
   game = null;
   game = createGame({ onEvent });
@@ -275,22 +277,23 @@ function renderHud() {
 }
 
 // ---------- controls ----------
-const keys = { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0, left: 0, right: 0, down: 0, spinL: 0, spinR: 0, trick: 0 };
-let grabQueued = false, throwQueued = false;
-// A/D or ←/→ walk (and flip in the air), S/↓ tucks, space/↑ jumps. Q/W/O/P still work for flips and poses in the air
-const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'down', ArrowDown: 'down', ArrowUp: 'jump', KeyQ: 'q', KeyW: 'w', KeyO: 'o', KeyP: 'p', KeyE: 'arms', Space: 'jump', KeyJ: 'spinL', KeyL: 'spinR', KeyK: 'trick' };
+// just four things to press: move (A D / ← →), JUMP (space / W / ↑), GRAB (E or J) and TRICK (K or L). S / ↓ is down.
+// what GRAB and TRICK do depends on what's going on (see controls.js)
+const keys = { left: 0, right: 0, up: 0, down: 0, jump: 0, action: 0, trick: 0 };
+const controls = createControls();
+// a quick tap can start and end between two frames: a press is latched so the game always sees it for one frame
+const latch = {};
+const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'down', ArrowDown: 'down', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyE: 'action', KeyJ: 'action', KeyK: 'trick', KeyL: 'trick' };
 window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   const k = KEYMAP[e.code];
-  if (k || e.code === 'KeyR' || e.code === 'KeyT' || e.code === 'Enter') {
+  if (k || e.code === 'Enter') {
     if (!inView()) return;
     e.preventDefault();
     audio();
     if (!hud.start.hidden && !running) { title.key(e); return; }
     if (!running && (e.code === 'Enter' || e.code === 'Space')) { if (!hud.start.hidden || !hud.over.hidden) { newGame(); return; } }
-    if (k) keys[k] = 1;
-    if (e.code === 'KeyR' && !e.repeat) grabQueued = true;
-    if (e.code === 'KeyT' && !e.repeat) throwQueued = true;
+    if (k) { keys[k] = 1; latch[k] = 1; }
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -304,8 +307,8 @@ $('pbAgain').addEventListener('click', () => { audio(); newGame(); });
 // touch buttons
 for (const b of document.querySelectorAll('[data-key]')) {
   const k = b.dataset.key;
-  const down = (e) => { e.preventDefault(); audio(); if (k === 'grab') grabQueued = true; else if (k === 'throw') throwQueued = true; else keys[k] = 1; b.classList.add('on'); };
-  const up = (e) => { e.preventDefault(); if (k !== 'grab' && k !== 'throw') keys[k] = 0; b.classList.remove('on'); };
+  const down = (e) => { e.preventDefault(); audio(); keys[k] = 1; latch[k] = 1; b.classList.add('on'); };
+  const up = (e) => { e.preventDefault(); keys[k] = 0; b.classList.remove('on'); };
   b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
 }
 
@@ -466,9 +469,7 @@ function finishSpace(won) {
   setTimeout(() => pop(`the table is now ${tableLevel(S.cycle).name}`, 'trick', 3000), 900);
 }
 function stepSpace(dt) {
-  const K = inputNow();
-  const inp = { left: K.left, right: K.right, up: K.jump || K.w || pad.up, down: K.down, spin: K.spinL || K.spinR || K.trick, spinDir: K.spinR ? -1 : 1, fling: throwQueued || grabQueued || (K.arms && !armsWas) };
-  armsWas = K.arms;
+  const inp = controls.space(inputNow(), { facing: game.state.lastStep || 1 });
   space.step(dt, inp);
   if (!space) return; // finished during that step
   // on Mars, the planet appears as pode punches up through the white flash of the launch
@@ -534,7 +535,7 @@ const title = (() => {
   // any key at all gets past "press start" (not just the game's keys)
   window.addEventListener('keydown', (e) => {
     if (o.unlocked || el.hidden || !inView() || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return;
-    if (!KEYMAP[e.code] && !['KeyR', 'KeyT', 'Enter'].includes(e.code)) { e.preventDefault(); o.unlock(); }
+    if (!KEYMAP[e.code] && e.code !== 'Enter') { e.preventDefault(); o.unlock(); }
   });
   $('pbPress').addEventListener('click', o.unlock);
   el.addEventListener('pointerdown', (e) => { if (!o.unlocked && !e.target.closest('.pbt-item')) { e.preventDefault(); o.unlock(); } });
@@ -581,7 +582,8 @@ const pad = (() => {
     const pressed = {}; for (const k in now) pressed[k] = now[k] && !was[k];
     was = now;
     if (o.holdA && !now.a) o.holdA = false; // the A press that started the game doesn't also charge a jump
-    o.keys = { left: +now.left, right: +now.right, down: +now.down, jump: +(now.a && !o.holdA), arms: +now.x, spinL: +now.lb, spinR: +now.rb, trick: +(now.lt || now.rt) };
+    // A jumps, X grabs / throws, B (or any shoulder button) does tricks
+    o.keys = { left: +now.left, right: +now.right, down: +now.down, up: +now.up, jump: +(now.a && !o.holdA), action: +now.x, trick: +(now.b || now.lb || now.rb || now.lt || now.rt) };
     o.up = +now.up;
     o.gp = g;
     return { now, pressed };
@@ -597,6 +599,7 @@ const pad = (() => {
 // keyboard and controller together
 function inputNow() {
   const k = { ...keys };
+  for (const n in latch) if (latch[n]) k[n] = 1;
   for (const n in pad.keys) k[n] = k[n] || pad.keys[n];
   return k;
 }
@@ -612,8 +615,19 @@ function pollPad() {
     return;
   }
   if (!running) { if (!hud.over.hidden && (p.a || p.start)) { pad.holdA = true; newGame(); } return; }
-  if (p.b) throwQueued = true;
-  if (p.y) grabQueued = true;
+}
+
+// the touch buttons say what they'll do right now: GRAB turns into THROW while carrying, and in space the buttons fly
+const padBtn = (k) => document.querySelector(`.pb-pad [data-key="${k}"]`);
+let padMode = '';
+function syncPadLabels() {
+  const mode = !game ? '' : space ? 'space' : game.pode.held ? 'carry' : 'room';
+  if (mode === padMode) return; padMode = mode;
+  const set = (k, t) => { const b = padBtn(k); if (b) b.textContent = t; };
+  set('jump', mode === 'space' ? 'UP' : 'JUMP');
+  set('action', mode === 'space' ? 'FLING' : mode === 'carry' ? 'THROW' : 'GRAB');
+  set('trick', mode === 'space' ? 'SPIN' : 'TRICK');
+  const dn = padBtn('down'); if (dn) dn.hidden = mode !== 'space';
 }
 
 // ---------- loop ----------
@@ -625,10 +639,12 @@ function frame(now) {
     if (space) stepSpace(dt);
     else {
       const sd = slowMo.t > 0 ? dt * slowMo.scale : dt; if (slowMo.t > 0) slowMo.t -= dt;
-      game.step(sd, { ...inputNow(), grabPressed: grabQueued, throwPressed: throwQueued });
+      const S = game.state;
+      game.step(sd, controls.room(inputNow(), { held: !!game.pode.held, air: S.air, spinning: Math.abs(game.pode.torso.angularVelocity.z) > 3, facing: S.lastStep || 1 }, S.time));
       if (launchAt && now >= launchAt && !game.state.over) startSpace();
     }
-    grabQueued = false; throwQueued = false;
+    syncPadLabels();
+    for (const n in latch) latch[n] = 0;
   }
   const titling = !hud.start.hidden;
   stage.classList.toggle('titling', titling);

@@ -1,0 +1,33 @@
+// the simple controls: four things to press, and what they turn into
+const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
+const { createControls, HEAVE_AFTER } = await import(root + '/src/pb/controls.js');
+const { createGame } = await import(root + '/src/pb/physics.js');
+const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+const c = createControls(), R = (o = {}) => ({ left: 0, right: 0, up: 0, down: 0, jump: 0, action: 0, trick: 0, ...o });
+const ground = { held: false, air: false, spinning: false, facing: 1 };
+assert(c.room(R({ action: 1 }), ground, 0).grabPressed, 'GRAB with empty hands grabs');
+assert(!c.room(R({ action: 1 }), { ...ground, held: true }, 0.5).arms && !c.room(R(), { ...ground, held: true }, 0.6).throwPressed, 'keeping the grab press held after grabbing doesn\'t throw or heave him');
+c.room(R({ action: 1 }), { ...ground, held: true }, 1.0);
+assert(c.room(R(), { ...ground, held: true }, 1.1).throwPressed, 'a tap of GRAB while carrying throws him');
+c.room(R({ action: 1 }), { ...ground, held: true }, 2.0);
+const heave = c.room(R({ action: 1 }), { ...ground, held: true }, 2.0 + HEAVE_AFTER + 0.05);
+const letGo = c.room(R(), { ...ground, held: true }, 2.6);
+assert(heave.arms === 1 && !letGo.throwPressed && letGo.arms === 0, 'holding GRAB while carrying heaves him up and over, and letting go releases the heave (the powerbomb) instead of throwing');
+c.room(R({ action: 1 }), { ...ground, held: true, air: true, spinning: true }, 3.0);
+assert(c.room(R(), { ...ground, held: true, air: true, spinning: true }, 3.05).grabPressed, 'a tap mid-flip lets go and the spin flings him');
+const tr = c.room(R({ trick: 1, right: 1 }), { ...ground, air: true, facing: 1 }, 4);
+assert(tr.trick === 1 && tr.spinR === 1 && tr.right === 1, 'TRICK in the air spins and grabs, and the arrows still pick the grab');
+assert(!c.room(R({ trick: 1 }), ground, 5).trick, 'TRICK on the ground does nothing');
+const sp = c.space(R({ action: 1, jump: 1, trick: 1 })), sp2 = c.space(R({ action: 1 }));
+assert(sp.fling && sp.up && sp.spin && !sp2.fling, 'in space JUMP flies up, GRAB flings once per press, and TRICK whirls him');
+// and it really plays: grab, carry, tap to throw onto the table
+const ev = []; const g = createGame({ onEvent: (t) => ev.push(t) });
+const ctl = createControls();
+const mv = (parts, x, ref) => { const d = x - ref.position.x; for (const b of parts) b.position.x += d; };
+mv(g.pode.parts, 2.5, g.pode.torso); for (let i = 0; i < 30; i++) g.step(1 / 60, ctl.room(R(), ground, i / 60));
+const en = g.spawnEnemy(); mv(en.parts, 2.5 - 1.05, en.torso); en.stunUntil = 99; for (let i = 0; i < 20; i++) g.step(1 / 60, ctl.room(R(), ground, 1));
+let t = 2; const go = (raw, n) => { for (let i = 0; i < n; i++) { g.step(1 / 60, ctl.room(raw, { held: !!g.pode.held, air: g.state.air, spinning: false, facing: g.state.lastStep || 1 }, g.state.time)); } };
+go(R({ action: 1 }), 2); go(R(), 40);
+const carried = !!g.pode.held;
+go(R({ action: 1 }), 3); go(R(), 150);
+assert(carried && ev.includes('throw') && ev.includes('powerbomb'), 'with just GRAB: grab, then tap to throw him through the table');

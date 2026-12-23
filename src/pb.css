@@ -62,12 +62,13 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pb-power.full { box-shadow: 0 0 12px #ffe14d, 0 0 24px #ff3b6a; animation: pb-pulse .25s alternate infinite; }
 @keyframes pb-pulse { to { transform: translateX(-50%) scale(1.06); } }
 @media (max-width: 700px) { .pb-live { font-size: 15px; top: 16%; } .pb-power { bottom: 24%; } }
-/* narrow phones: movement + tricks on one row, actions on the row under it */
+/* narrow phones: the five buttons still fit on one row, a little smaller */
 @media (max-width: 520px) {
-  .pb-touch { flex-direction: column; align-items: stretch; gap: 6px; }
-  .pb-pad { justify-content: space-between; }
-  .pb-pad button, .pb-pad button.wide { width: auto; flex: 1; height: 44px; font-size: 12px; padding: 0; }
-  .pb-power { bottom: 34%; }
+  .pb-pad { gap: 5px; }
+  .pb-pad button { width: 54px; height: 54px; font-size: 16px; }
+  .pb-pad button.wide { width: 60px; font-size: 12px; }
+  .pb-pad button.big { width: 72px; font-size: 14px; }
+  .pb-power { bottom: 26%; }
 }
 
 /* the launch gauge under P-O-D-E, and the boss bar in space */
@@ -129,3 +130,8 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pbt-shard { position: absolute; left: 50%; top: 44%; width: 3.2cqw; height: 3.2cqw; background: linear-gradient(135deg, rgba(220,250,255,.95), rgba(140,220,255,.45)); border: 1px solid rgba(255,255,255,.9); animation: pbtShard var(--d, 1.2s) cubic-bezier(.15,.7,.4,1) forwards; }
 @keyframes pbtShard { from { transform: translate(-50%, -50%) rotate(0) scale(.4); opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pbt-rays, .pbt-stars, .pbt-word span, .pbt-crawl div { animation: none; } }
+
+/* simple touch controls: ◀ ▶ on the left, JUMP · GRAB · TRICK on the right */
+.pb-pad button.big { width: 86px; font-size: 15px; background: rgba(255,224,122,.28); }
+.pb-pad button[hidden] { display: none; }
+@media (max-width: 699px) { .pb-pad button.big { width: 74px; } .pb-pad button { width: 56px; height: 56px; } .pb-pad button.wide { width: 64px; } }

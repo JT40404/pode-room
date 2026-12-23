@@ -633,7 +633,7 @@ export function createGame(hooks = {}) {
       if (state.overTop) state.armTarget = Math.round(armUnwrapped / TAU) * TAU;
       else if (input.down && !state.air) state.armTarget = Math.round(armUnwrapped / TAU) * TAU;
       else {
-        const up = side * Math.PI * 0.97 + TAU * Math.round((armUnwrapped - side * Math.PI) / TAU);
+        const up = side * Math.PI * 0.97 + TAU * Math.round((armUnwrapped - side * Math.PI * 0.97) / TAU); // the nearest way up (the same 0.97 both places, or a guy on his left gets swung the long way round)
         state.armTarget += clamp(up - state.armTarget, -4.2 * dt, 4.2 * dt);
       }
     } else state.armTarget = Math.round(armUnwrapped / TAU) * TAU;
