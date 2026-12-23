@@ -43,7 +43,7 @@
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
-    var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for a way to get a real body built: a robot, a plush, a squishy, or a 3D body. research only. pode doesn\'t buy, order or sign up for anything.</p>';
+    var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for a way to get a real body built: a robot, a plush, a squishy, or a 3D body. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
     if (d.today) h += '<p class="bl-today">today: studying his <b>' + esc(d.today.focus) + '</b> · researching a <b>' + esc(tr[d.today.track] || d.today.track) + '</b> body</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
       .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';

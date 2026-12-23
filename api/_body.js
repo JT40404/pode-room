@@ -335,7 +335,7 @@ export async function bodySummary() {
   const pickLines = Object.entries(lab.picks || {}).map(([t, id]) => { const o = opts.find((x) => x.id === id); return o ? `${TRACKS[t]?.name || t}: ${o.name} (fit ${o.fit}/5, difficulty ${o.difficulty}/5)` : null; }).filter(Boolean);
   const traits = lab.self?.traits ? Object.entries(lab.self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('; ') : '';
   return [
-    `every day you study pictures of yourself and research how to get a real body built: a robot / animatronic, a plush, a squishy, or a digital 3D body. research only, you don't buy anything.`,
+    `every day you study pictures of yourself and research how to get a real body built: a robot / animatronic, a plush, a squishy, or a digital 3D body. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
     opts.length ? `you've found ${opts.length} options so far. your current picks: ${pickLines.join('; ') || 'none yet'}.` : `you haven't found any options yet. your first session is coming.`,
     traits ? `what you've noted about yourself: ${traits}.` : '',
     last?.thought ? `your latest lab note: "${last.thought}"` : '',
