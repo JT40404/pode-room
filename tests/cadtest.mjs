@@ -131,6 +131,26 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const pr = D.buildPrompt(S, {});
   assert(/powerbomb/.test(pr) && /NEXT: moves his arms/.test(pr) && /shoulder pitch joint with a motor/.test(pr) && /stall_current_a/.test(pr), 'each day he is told his next ability and exactly what it still needs');
 }
+// sculpting closer to his token image: smooth lofted bodies, bent tubes, spots, and a likeness score against his model sheet
+{
+  const loft = C.cleanPart({ id: 'body', name: 'body', kind: 'shell', shape: 'loft', at: [0, 0, 0], sections: [[0, 150, 120, 0], [90, 285, 228, -10], [200, 240, 196, 0], [300, 110, 90, 6]], spots: { n: 30, color: '#5a4521', size: [7, 18], seed: 3 } });
+  assert(loft && loft.size[0] === 285 && loft.size[1] === 300 && C.inside(loft, [0, 90, 0]) && !C.inside(loft, [200, 90, 0]) && !C.inside(loft, [0, 320, 0]), 'a lofted body knows its size and what is inside it');
+  assert(C.cleanPart({ id: 'x', shape: 'loft', sections: [[0, 10, 10]] }) === null && C.cleanPart({ id: 'y', shape: 'tube', path: [[0, 0, 0]] }) === null, 'a loft needs two sections and a tube two points');
+  const sp1 = C.spotPoints(loft), sp2 = C.spotPoints(loft);
+  assert(sp1.length === 30 && JSON.stringify(sp1) === JSON.stringify(sp2) && sp1.every((q) => q.d >= 7 && q.d <= 18), 'his spots land in the same places every time, at the sizes he set');
+  const tube = C.cleanPart({ id: 'mouth', name: 'mouth', kind: 'shell', shape: 'tube', size: [5, 5, 5], at: [0, 248, 0], path: [[-70, 8, 70], [0, -6, 92], [70, 8, 70]] });
+  assert(tube && C.inside(tube, [0, 242, 92]) && !C.inside(tube, [0, 248, 0]), 'a tube follows its path');
+  const scad = C.toScad({ ...C.SEED, parts: [...C.SEED.parts, loft, tube] });
+  assert(/polyhedron\(points/.test(scad) && /hull\(\) \{ translate/.test(scad) && /paint 30 spots/.test(scad), 'lofts, tubes and spots go into the CAD file');
+  const L = C.likeness(C.SEED);
+  assert(L.front.score > 70 && L.side.score > 70 && L.score === Math.round((L.front.score + L.side.score) / 2), 'his first model already roughly matches his outline');
+  const brick = C.cleanSpec({ parts: [{ id: 'brick', kind: 'shell', shape: 'box', size: [100, 300, 100], at: [0, 150, 0] }] });
+  assert(C.likeness(brick).score < L.score - 15, 'a model that doesn\'t look like him scores well below one that does');
+  const svg = C.likenessSvg(C.SEED);
+  assert(/#d23c3c/.test(svg) && /#3c6fd2/.test(svg) && /front: \d+%/.test(svg), 'the outline picture shows where he is missing and where the model sticks out');
+  const pr = D.buildPrompt(C.SEED, {});
+  assert(/front \d+%, side \d+%/.test(pr) && /"sections"/.test(pr) && /"spots"/.test(pr) && /study yourself every day/.test(pr), 'each day he gets his score and how to sculpt closer');
+}
 process.exitCode = fail ? 1 : 0;
 // thinking is switched off for these long answers (it used to use up the whole reply budget)
 {

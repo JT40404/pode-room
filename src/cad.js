@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
-import { SEED, cleanSpec, checks, summary, abilities, project, toScad } from '../api/_cadlib.js';
+import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, spotPoints, project, toScad } from '../api/_cadlib.js';
 
 const host = document.getElementById('podecad');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,8 +20,34 @@ function save(name, text, type) {
 }
 
 // ---------- the 3D view ----------
+function loftGeometry(p) {
+  const R = loftRings(p, 48, 8), n = 48, pos = [], idx = [];
+  for (const ring of R) for (const q of ring) pos.push(...q);
+  for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); idx.push(a, a + n, b, b, a + n, b + n); }
+  // close the bottom and top with a centre point each
+  for (const [ri, flip] of [[0, true], [R.length - 1, false]]) {
+    const c = pos.length / 3, ring = R[ri], m = ring.reduce((acc, q) => [acc[0] + q[0] / n, acc[1] + q[1] / n, acc[2] + q[2] / n], [0, 0, 0]);
+    pos.push(...m);
+    for (let j = 0; j < n; j++) { const a = ri * n + j, b = ri * n + ((j + 1) % n); if (flip) idx.push(c, b, a); else idx.push(c, a, b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// a tube is round bars between its path points, with round joints (the same as the CAD file's hull chain)
+function tubeObject(p, mat) {
+  const g = new THREE.Group(), r = p.size[0] / 2;
+  p.path.forEach((a, i) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10), mat); ball.position.set(...a); g.add(ball);
+    const b = p.path[i + 1]; if (!b) return;
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), len = A.distanceTo(B);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), mat);
+    bar.position.copy(A).add(B).multiplyScalar(0.5); bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); g.add(bar);
+  });
+  return g;
+}
 function geometry(p) {
   const [x, y, z] = p.size;
+  if (p.shape === 'loft') return loftGeometry(p);
   if (p.shape === 'box') return new THREE.BoxGeometry(x, y, z);
   if (p.shape === 'sphere') return new THREE.SphereGeometry(x / 2, 40, 24);
   if (p.shape === 'ellipsoid') { const g = new THREE.SphereGeometry(1, 48, 28); g.scale(x / 2, y / 2, z / 2); return g; }
@@ -61,10 +87,23 @@ function makeViewer(canvas) {
       const shell = p.kind === 'shell';
       const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: shell ? 0.75 : 0.45, metalness: p.kind === 'frame' ? 0.6 : 0.05, transparent: shell, opacity: 1 });
       if (shell) shellMats.push(mat);
-      const m = new THREE.Mesh(geometry(p), mat);
+      const m = p.shape === 'tube' ? tubeObject(p, mat) : new THREE.Mesh(geometry(p), mat);
       m.position.set(p.at[0] - off[0], p.at[1] - off[1], p.at[2] - off[2]);
       m.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180), 'XYZ');
       m.name = p.id; m.userData.kind = p.kind; g.add(m);
+      // his spots: thin painted discs on the shell's surface
+      if (p.spots) {
+        const smat = new THREE.MeshStandardMaterial({ color: p.spots.color, roughness: 0.8, transparent: true });
+        shellMats.push(smat);
+        for (const sp of spotPoints(p)) {
+          const n = new THREE.Vector3(...sp.normal).normalize();
+          const d = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), smat);
+          d.scale.set(sp.d / 2, sp.d / 2, Math.max(0.6, sp.d * 0.06));
+          d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+          d.position.set(sp.at[0] - off[0] + n.x * 0.4, sp.at[1] - off[1] + n.y * 0.4, sp.at[2] - off[2] + n.z * 0.4);
+          g.add(d);
+        }
+      }
     }
     scene.add(root);
     setXray(xray);
@@ -117,7 +156,7 @@ function makeViewer(canvas) {
 
 // ---------- the page ----------
 function render() {
-  const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s);
+  const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s), lk = likeness(s);
   const latest = data.log?.find((e) => !e.error);
   const vers = (data.versions || []).slice().reverse();
   let h = '<h2 class="cad-h">his mechanical body <span class="bl-n">CAD model · version ' + s.v + '</span></h2>' +
@@ -125,10 +164,16 @@ function render() {
     '<div class="cad-stage"><canvas id="cadCanvas"></canvas><div class="cad-fallback" hidden></div>' +
     '<div class="cad-tools"><button data-aim="front">front</button><button data-aim="side">side</button><button data-aim="top">top</button><button data-aim="three">3/4</button>' +
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
-    '<div class="cad-stats">' + [['version', s.v], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
+    '<div class="cad-stats">' + [['version', s.v], ['looks like him', lk.score + '%'], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
     '<div class="cad-files">build files: <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">3D mesh (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
     '<span class="bl-small">the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
+  // how close he is to his model sheet, view by view, and how that has gone version to version
+  const trend = vers.map((v) => ({ v: v.v, score: likeness(cleanSpec(v)).score }));
+  h += '<h3 class="bl-h">how much it looks like him</h3><p class="bl-small">his model\'s outline laid over his outline from the model sheet. grey: matches. <span style="color:#d23c3c">red</span>: he\'s there on the sheet, the model isn\'t. <span style="color:#3c6fd2">blue</span>: the model sticks out where he doesn\'t. scored by how much the two overlap.</p>' +
+    '<div class="cad-like"><img src="' + svgSrc(likenessSvg(s)) + '" alt="model outline against his model sheet"><div><b>front ' + lk.front.score + '% · side ' + lk.side.score + '%</b>' +
+    '<p class="bl-small">width to height: front ' + lk.front.ratio + ' (sheet ' + lk.front.refRatio + '), side ' + lk.side.ratio + ' (sheet ' + lk.side.refRatio + ')</p>' +
+    (trend.length > 1 ? '<p class="bl-small">by version: ' + trend.map((t) => 'v' + t.v + ' ' + t.score + '%').join(' → ') + '</p>' : '') + '</div></div>';
   // the roadmap: what the body can do, in order, up to the moves he does in powerbomb
   h += '<h3 class="bl-h">what his body can do</h3><p class="bl-small">he builds it up one ability at a time, working toward doing in real life what he does in powerbomb. each one is checked by code against the model: the joints are there, the motors are strong enough for his weight, the battery can keep up.</p><ol class="cad-road">' +
     ab.map((a) => '<li class="' + (a.done ? 'done' : a.next ? 'next' : 'later') + '"><b>' + (a.done ? '✓ ' : a.next ? '→ ' : '') + esc(a.name) + '</b>' + (a.next && a.missing.length ? '<ul>' + a.missing.map((m) => '<li>needs ' + esc(m) + '</li>').join('') + '</ul>' : '') + '</li>').join('') + '</ol>';
@@ -137,6 +182,7 @@ function render() {
     h += '<h3 class="bl-h">latest work · ' + day(latest.at) + ' · v' + latest.from + ' → v' + latest.v + '</h3>';
     if (latest.note) h += '<p class="bl-note">“' + esc(latest.note) + '”</p>';
     if (latest.look) h += '<p class="bl-small">next to his token image: ' + esc(latest.look) + '</p>';
+    if (latest.likeness) h += '<p class="bl-small">looks like him: front ' + latest.likeness.before[0] + '% → ' + latest.likeness.after[0] + '%, side ' + latest.likeness.before[1] + '% → ' + latest.likeness.after[1] + '%</p>';
     if ((latest.changes || []).length) h += '<ul class="bl-list">' + latest.changes.map((c) => '<li>' + esc(c.text) + (c.why ? ' <span class="bl-small">(' + esc(c.why) + ')</span>' : '') + '</li>').join('') + '</ul>';
     if (latest.next) h += '<p class="bl-small">next time: ' + esc(latest.next) + '</p>';
   } else h += '<p class="bl-wait">this is his first rough model. his first day of work on it is coming up.</p>';

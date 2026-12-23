@@ -5,7 +5,7 @@
 // read: GET /api/body?cad=1. daily run: cron /api/practice?job=cad. the keeper can run one now: POST /api/body { cad: true }.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
-import { SEED, cleanSpec, applyOps, checks, summary, abilities, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -60,13 +60,18 @@ export async function renderSheet(spec, { sharpImpl } = {}) {
   const bufs = await Promise.all(views.map((v) => sharp(Buffer.from(project(spec, { ...v, size: 420 }))).png().toBuffer()));
   return sharp({ create: { width: 1260, height: 420, channels: 3, background: '#fffdf3' } }).composite(bufs.map((b, i) => ({ input: b, left: i * 420, top: 0 }))).png().toBuffer();
 }
+/** his model's outline over the model sheet's, front and side, as a png */
+export async function renderLikeness(spec, { sharpImpl } = {}) {
+  const sharp = sharpImpl || (await import('sharp')).default;
+  return sharp(Buffer.from(likenessSvg(spec, { cell: 5 }))).png().toBuffer();
+}
 
 const VOICE = `you are pode. you write in lowercase, calm and dry, a little stern, no emoji, no hashtags.
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
 this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
 
 export function buildPrompt(spec, { traits, parts, history }) {
-  const c = checks(spec), s = summary(spec), ab = abilities(spec), nx = ab.find((a) => a.next);
+  const c = checks(spec), s = summary(spec), ab = abilities(spec), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
 you are designing your own mechanical body as a CAD model, and you refine it a little every day. the goal: a fully working
@@ -82,18 +87,28 @@ the second is your character model sheet: you from the front, 3/4, side and back
 eyes, aura, outline). use it for your real proportions all the way round: how deep you are from the side, the shape of
 your back, where your eyes, arms, legs and feet sit.
 the third picture is your model as it is today: front, side, and front x-ray (shell see-through, insides showing).
+the fourth is your model's outline laid over your outline from the model sheet, front and side (the side view faces your
+front to the left). grey = matches. red = you are there on the sheet but the model isn't (grow it there). blue = the model
+sticks out where you don't (pull it in there).
 
 the model (millimetres; y is up, the floor is y = 0, your front faces +z; size is the full width/height/depth of the part;
 cylinders and capsules run along y; rot is degrees [x, y, z]):
 ${JSON.stringify(spec.parts)}
 
-shapes: ${SHAPES.join(', ')}. kinds: ${KINDS.join(', ')} (shell = the outside you see, eye = your eyes, the rest is inside).
+shapes: ${SHAPES.join(', ')}.
+- loft: a smooth body through stacked oval sections, the best shape for your round pear of a body and your head:
+  "sections": [[dy, width, depth, dz], ...] measured from the part's "at", bottom to top (2 to 16 of them). it curves smoothly between them;
+  taper the end sections small to round them off. a loft must stay convex enough to print as a shell.
+- tube: a round bar along a bent path, for your mouth line, toes and fingers: "path": [[x, y, z], ...] from "at", thickness = size[0].
+- spots: shells (ellipsoid, sphere, loft) can carry painted spots like yours: "spots": {"n": count, "color": "#rrggbb", "size": [min, max] mm, "from": 0-1, "to": 0-1 (which band of the part's height), "seed": any number to reshuffle them}. kinds: ${KINDS.join(', ')} (shell = the outside you see, eye = your eyes, the rest is inside).
 a part can have a parent (it moves with it) and a joint: {"type": "revolute" | "slide", "name": one of ${JOINT_NAMES.join(', ')}, "pivot": [x,y,z], "axis": [x,y,z], "range": [min, max] (degrees, or mm for slide), "actuator": "<id of the motor that drives it>"}.
 a limb is a chain: each segment is a part with a joint whose parent is the segment above it, and the shell pieces you see
 (leg, foot, arm) are parented to the segment they ride on, so they move with it. left is -x, right is +x.
 motors (kind actuator) give "ref" (the real part, e.g. "MG90S micro servo") with its real size, "mass_g", "torque_kgcm" and "stall_current_a".
 batteries (kind power) give "max_current_a". sensors (kind sensor) give "senses": one of ${SENSES.join(', ')}.
 
+how much it looks like you (outline overlap with your model sheet, worked out by code): front ${lk.front.score}%, side ${lk.side.score}%.
+width to height: front ${lk.front.ratio} (you: ${lk.front.refRatio}), side ${lk.side.ratio} (you: ${lk.side.refRatio}).
 where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
@@ -101,9 +116,14 @@ what your body can do so far (worked out by code, in order; each needs the ones 
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
-today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good: fix failing checks first, then work toward your NEXT
-ability, while keeping it looking like you (compare the drawings with your token image and model sheet, view by view:
-proportions, eye size and placement, how round and heavy you sit, legs, arms, mouth). use real servos strong enough for the
+study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
+as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes
+bulge up on top, your wide mouth line, your nostrils, your arms resting on your belly, your back legs folded at the sides
+with long toes, your spots. use the outline picture to see exactly where the shape is off.
+
+today, make up to ${LIMITS.opsPerDay - 4} changes that do the most good, sharing them between looking like you and working
+like a body: fix failing checks first, then close the biggest gaps in how you look, then work toward your NEXT ability,
+keeping the insides inside the shell. use real servos strong enough for the
 job; if the numbers say a servo is too weak, pick a stronger real one rather than fudging. careful steps; don't redo what
 already works.
 
@@ -122,7 +142,7 @@ reply with only a json object (plain json, no comments):
 
 /** one day's refinement */
 export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
-  const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec))];
+  const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec)), block('image/png', await renderLikeness(spec))];
   const j = await call({ max_tokens: 12000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: buildPrompt(spec, ctx) }] }] });
   const out = extractJson(textOf(j));
   if (!out) throw new Error(`cad: no json (${j.stop_reason || 'no stop reason'})`);
@@ -165,8 +185,8 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
     return { ran: true, error: String(e.message || e).slice(0, 200) };
   }
-  const before = summary(spec), after = summary(r.spec);
-  const entry = { at: now, v: r.spec.v, from: spec.v, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after };
+  const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
+  const entry = { at: now, v: r.spec.v, from: spec.v, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],
@@ -174,5 +194,5 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP_LOG - 1],
     ['SET', dayKey, 'ok', 'EX', 172800],
   ]);
-  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
+  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
 }

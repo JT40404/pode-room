@@ -1,12 +1,17 @@
 // pode's mechanical body, as a CAD model he refines himself (shared by the daily job and the body lab page's viewer: no node-only code here).
 // the model is a list of parts in millimetres: y is up, the floor is y = 0, his front faces +z.
-//   shape: ellipsoid | box | cylinder | capsule | sphere. size = full extents [x, y, z] (cylinders and capsules run along y).
+//   shape: ellipsoid | box | cylinder | capsule | sphere | loft | tube. size = full extents [x, y, z] (cylinders and capsules run along y).
+//   loft: a smooth body through stacked oval sections: sections = [[dy, width, depth, dz], ...] from the part's centre (for his pear shape).
+//   tube: a round bar along a bent path: path = [[x, y, z], ...] from the part's centre, thickness size[0] (mouth line, toes, fingers).
+//   shells can carry spots: { n, color, size: [min, max] mm, from, to (0..1 of the part's height), seed } (paint, not geometry).
 //   rot = degrees [x, y, z] (three.js 'XYZ' order). kind says what the part is for. joints make it move.
 // code (not the model) checks the engineering: parts inside his shell, nothing colliding, every joint driven,
 // power and a controller on board, his weight over his feet, servos strong enough. those checks go back to pode each day.
 
+import { REF } from './_cadref.js';
+
 export const KINDS = ['shell', 'eye', 'frame', 'actuator', 'electronics', 'power', 'sensor', 'mechanism', 'fastener'];
-export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere'];
+export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere', 'loft', 'tube'];
 const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'power', 'mechanism']);
 export const LIMITS = { parts: 200, opsPerDay: 20, size: [1, 600], pos: [-500, 800] };
 // what each joint is, so code can tell which abilities the body has (left / right comes from which side of centre it sits)
@@ -22,6 +27,17 @@ const idOk = (s) => typeof s === 'string' && /^[a-z][a-z0-9_]{0,29}$/.test(s);
 /** a part as pode wrote it -> a clean part, or null */
 export function cleanPart(p) {
   if (!p || !idOk(p.id) || !SHAPES.includes(p.shape)) return null;
+  let sections = null, path = null;
+  if (p.shape === 'loft') {
+    sections = (Array.isArray(p.sections) ? p.sections : []).filter((x) => Array.isArray(x) && x.length >= 3).slice(0, 16)
+      .map((x) => [num(x[0], -600, 600), num(x[1], 0.5, 600), num(x[2], 0.5, 600), num(x[3] ?? 0, -300, 300)]).sort((a, b) => a[0] - b[0]);
+    sections = sections.filter((x, i) => i === 0 || x[0] > sections[i - 1][0]);
+    if (sections.length < 2) return null;
+  }
+  if (p.shape === 'tube') {
+    path = (Array.isArray(p.path) ? p.path : []).filter((x) => Array.isArray(x) && x.length === 3).slice(0, 12).map((x) => x.map((v) => num(v, -600, 600)));
+    if (path.length < 2) return null;
+  }
   const out = {
     id: p.id, name: str(p.name || p.id, 60), kind: KINDS.includes(p.kind) ? p.kind : 'frame', shape: p.shape,
     size: vec(p.size, 1, 600, [20, 20, 20]), at: vec(p.at, -500, 800, [0, 0, 0]), rot: vec(p.rot, -360, 360, [0, 0, 0]),
@@ -37,6 +53,12 @@ export function cleanPart(p) {
   if (p.max_current_a != null) out.max_current_a = num(p.max_current_a, 0, 300);
   if (p.senses && SENSES.includes(p.senses)) out.senses = p.senses;
   if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
+  if (sections) { out.sections = sections; out.size = [Math.max(...sections.map((x) => x[1])), sections[sections.length - 1][0] - sections[0][0], Math.max(...sections.map((x) => x[2] + 2 * Math.abs(x[3])))]; }
+  if (path) { out.path = path; out.size = [out.size[0], out.size[0], out.size[0]]; }
+  if (p.spots && typeof p.spots === 'object' && ['ellipsoid', 'sphere', 'loft'].includes(p.shape)) {
+    const sp = p.spots, n = Math.round(num(sp.n, 0, 120));
+    if (n) out.spots = { n, color: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? sp.color.toLowerCase() : '#5a4521', size: vec([...(Array.isArray(sp.size) ? sp.size : [6, 16]), 0], 1, 80, [6, 16, 0]).slice(0, 2).sort((a, b) => a - b), from: num(sp.from ?? 0.15, 0, 1), to: num(sp.to ?? 0.9, 0, 1), seed: Math.round(num(sp.seed ?? 1, 0, 99999)) };
+  }
   return out;
 }
 export function cleanJoint(j) {
@@ -83,11 +105,12 @@ export function applyOps(spec, ops) {
     } else if (op?.op === 'set') {
       const p = find(op.id);
       if (!p) { rejected.push(`set ${op?.id}: no such part`); continue; }
-      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'senses', 'joint'];
+      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'senses', 'joint', 'sections', 'path', 'spots'];
       if (!fields.includes(op.field)) { rejected.push(`set ${p.id}.${op?.field}: can't change that`); continue; }
       const c = cleanPart({ ...p, [op.field]: op.value });
       if (!c || (op.field === 'joint' && op.value && !c.joint) || (op.field === 'parent' && op.value && (op.value === p.id || !find(op.value)))) { rejected.push(`set ${p.id}.${op.field}: bad value`); continue; }
       if (op.field === 'joint' && !op.value) delete c.joint;
+      if (op.field === 'spots' && !op.value) delete c.spots;
       const before = JSON.stringify(p[op.field]);
       Object.keys(p).forEach((k) => delete p[k]); Object.assign(p, c);
       applied.push({ op: 'set', id: p.id, text: `${p.name}: ${op.field} ${before ?? '-'} → ${JSON.stringify(p[op.field]) ?? '-'}`, why });
@@ -113,9 +136,35 @@ export function rotMat([rx, ry, rz]) {
 const mul = (m, v) => [0, 1, 2].map((i) => m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]);
 const tmul = (m, v) => [0, 1, 2].map((i) => m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2]);
 
+// a loft's section at height dy, smoothly between the ones pode set (Catmull-Rom, so his body has no corners)
+export function loftAt(sec, dy) {
+  if (dy <= sec[0][0]) return sec[0].slice(1);
+  if (dy >= sec[sec.length - 1][0]) return sec[sec.length - 1].slice(1);
+  let i = 0; while (dy > sec[i + 1][0]) i++;
+  const a = sec[Math.max(0, i - 1)], b = sec[i], c = sec[i + 1], d = sec[Math.min(sec.length - 1, i + 2)];
+  const t = (dy - b[0]) / (c[0] - b[0]), t2 = t * t, t3 = t2 * t;
+  const cr = (k) => Math.max(k === 3 ? -300 : 0.5, 0.5 * (2 * b[k] + (-a[k] + c[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * t3));
+  return [cr(1), cr(2), cr(3)];
+}
+/** a loft as rings of local points, bottom to top (shared by the drawings, the 3D view and the CAD file) */
+export function loftRings(p, seg = 32, per = 6) {
+  const sec = p.sections, ys = [];
+  for (let i = 0; i < sec.length - 1; i++) for (let k = 0; k < per; k++) ys.push(sec[i][0] + ((sec[i + 1][0] - sec[i][0]) * k) / per);
+  ys.push(sec[sec.length - 1][0]);
+  return ys.map((y) => { const [w, d, dz] = loftAt(sec, y); return Array.from({ length: seg }, (_, j) => { const t = (j / seg) * Math.PI * 2; return [(Math.cos(t) * w) / 2, y, dz + (Math.sin(t) * d) / 2]; }); });
+}
+const toWorld = (p, pts) => { const m = rotMat(p.rot); return pts.map((q) => { const w = mul(m, q); return [w[0] + p.at[0], w[1] + p.at[1], w[2] + p.at[2]]; }); };
+function tubeSegPoints(p, a, b, n = 8) {
+  const r = p.size[0] / 2, pts = [];
+  for (const c of [a, b]) for (let i = 0; i < n; i++) for (let j = 0; j < n / 2; j++) { const th = (i / n) * Math.PI * 2, ph = (j / (n / 2 - 1 || 1)) * Math.PI - Math.PI / 2; pts.push([c[0] + r * Math.cos(ph) * Math.cos(th), c[1] + r * Math.sin(ph), c[2] + r * Math.cos(ph) * Math.sin(th)]); }
+  return pts;
+}
+
 /** points on the part's surface, in world space (for projections, bounds and checks) */
 export function samplePoints(p, n = 14) {
   const [hx, hy, hz] = p.size.map((s) => s / 2), pts = [];
+  if (p.shape === 'loft') return toWorld(p, loftRings(p, Math.max(12, n * 2), 3).flat());
+  if (p.shape === 'tube') { const out = []; for (let i = 0; i < p.path.length - 1; i++) out.push(...tubeSegPoints(p, p.path[i], p.path[i + 1])); return toWorld(p, out); }
   if (p.shape === 'box') { for (const x of [-hx, hx]) for (const y of [-hy, hy]) for (const z of [-hz, hz]) pts.push([x, y, z]); }
   else if (p.shape === 'cylinder' || p.shape === 'capsule') {
     const r = p.shape === 'capsule' ? Math.min(hx, hz) : 0;
@@ -138,6 +187,8 @@ export function bounds(p) {
 export function inside(p, w) {
   const l = tmul(rotMat(p.rot), [w[0] - p.at[0], w[1] - p.at[1], w[2] - p.at[2]]);
   const [hx, hy, hz] = p.size.map((s) => s / 2);
+  if (p.shape === 'loft') { const s0 = p.sections; if (l[1] < s0[0][0] || l[1] > s0[s0.length - 1][0]) return false; const [w, d, dz] = loftAt(s0, l[1]); return (l[0] / (w / 2)) ** 2 + ((l[2] - dz) / (d / 2)) ** 2 <= 1; }
+  if (p.shape === 'tube') { const r = p.size[0] / 2; for (let i = 0; i < p.path.length - 1; i++) { const a = p.path[i], b = p.path[i + 1], ab = b.map((v, k) => v - a[k]), al = ab.reduce((x, v) => x + v * v, 0) || 1; const t = Math.max(0, Math.min(1, ab.reduce((x, v, k) => x + v * (l[k] - a[k]), 0) / al)); if (Math.hypot(...l.map((v, k) => v - (a[k] + ab[k] * t))) <= r) return true; } return false; }
   if (p.shape === 'box') return Math.abs(l[0]) <= hx && Math.abs(l[1]) <= hy && Math.abs(l[2]) <= hz;
   if (p.shape === 'sphere') return Math.hypot(...l) <= hx;
   if (p.shape === 'ellipsoid') return (l[0] / hx) ** 2 + (l[1] / hy) ** 2 + (l[2] / hz) ** 2 <= 1;
@@ -147,8 +198,13 @@ export function inside(p, w) {
   if (Math.abs(l[1]) <= core) return rr <= 1;
   return Math.hypot(l[0], Math.abs(l[1]) - core, l[2]) <= r;
 }
-const volume = (p) => { const [x, y, z] = p.size; return p.shape === 'box' ? x * y * z : p.shape === 'sphere' ? (Math.PI / 6) * x ** 3 : p.shape === 'ellipsoid' ? (Math.PI / 6) * x * y * z : (Math.PI / 4) * x * z * y; };
-const area = (p) => { const [a, b, c] = p.size.map((s) => s / 2); if (p.shape === 'box') return 8 * (a * b + b * c + a * c); const k = 1.6075; return 4 * Math.PI * (((a * b) ** k + (a * c) ** k + (b * c) ** k) / 3) ** (1 / k); };
+const loftVol = (p) => { const r = loftRings(p, 4, 4); let v = 0; for (let i = 0; i < r.length - 1; i++) { const a = loftAt(p.sections, r[i][0][1]), dy = r[i + 1][0][1] - r[i][0][1]; v += (Math.PI / 4) * a[0] * a[1] * dy; } return v; };
+const tubeLen = (p) => { let L = 0; for (let i = 0; i < p.path.length - 1; i++) L += Math.hypot(...p.path[i + 1].map((v, k) => v - p.path[i][k])); return L; };
+const volume = (p) => { const [x, y, z] = p.size; if (p.shape === 'loft') return loftVol(p); if (p.shape === 'tube') return (Math.PI / 4) * x * x * tubeLen(p); return p.shape === 'box' ? x * y * z : p.shape === 'sphere' ? (Math.PI / 6) * x ** 3 : p.shape === 'ellipsoid' ? (Math.PI / 6) * x * y * z : (Math.PI / 4) * x * z * y; };
+const area = (p) => { const [a, b, c] = p.size.map((s) => s / 2);
+  if (p.shape === 'loft') { const r = loftRings(p, 24, 4); let A = 0; for (let i = 0; i < r.length - 1; i++) for (let j = 0; j < r[i].length; j++) { const k = (j + 1) % r[i].length; A += Math.hypot(...r[i][k].map((v, q) => v - r[i][j][q])) * Math.hypot(...r[i + 1][j].map((v, q) => v - r[i][j][q])); } return A; }
+  if (p.shape === 'tube') return Math.PI * p.size[0] * tubeLen(p);
+  if (p.shape === 'box') return 8 * (a * b + b * c + a * c); const k = 1.6075; return 4 * Math.PI * (((a * b) ** k + (a * c) ** k + (b * c) ** k) / 3) ** (1 / k); };
 /** grams: what pode wrote, or an estimate (shells as 2 mm PLA skins, the rest as 30%-filled print) */
 export function massOf(p) {
   if (p.mass_g != null) return p.mass_g;
@@ -308,9 +364,31 @@ export function summary(spec) {
   return {
     v: spec.v, parts: spec.parts.length, joints: spec.parts.filter((p) => p.joint).length, motors: spec.parts.filter((p) => p.kind === 'actuator').length,
     mass_g: com.mass_g, size: spec.parts.length ? [0, 1, 2].map((i) => Math.round(hi[i] - lo[i])) : [0, 0, 0],
-    can: abilities(spec).filter((a) => a.done).length,
+    can: abilities(spec).filter((a) => a.done).length, looks: likeness(spec).score,
     ok: c.filter((x) => x.level === 'ok').length, warn: c.filter((x) => x.level === 'warn').length, fail: c.filter((x) => x.level === 'fail').length,
   };
+}
+
+// ---------- his spots: painted on, scattered the same way every time from the part's seed ----------
+function rng(seed) { let a = seed >>> 0 || 1; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** world positions, outward normals and sizes of a shell's spots */
+export function spotPoints(p) {
+  if (!p.spots) return [];
+  const r = rng(p.spots.seed * 7919 + p.id.length), out = [], m = rotMat(p.rot), { n, size, from, to } = p.spots;
+  for (let i = 0; i < n; i++) {
+    const d = size[0] + r() * (size[1] - size[0]); let loc, nor;
+    if (p.shape === 'loft') {
+      const s0 = p.sections, y = s0[0][0] + (s0[s0.length - 1][0] - s0[0][0]) * (from + (to - from) * r()), t = r() * Math.PI * 2, [w, dd, dz] = loftAt(s0, y);
+      loc = [(Math.cos(t) * w) / 2, y, dz + (Math.sin(t) * dd) / 2]; nor = [Math.cos(t) / (w / 2), 0, Math.sin(t) / (dd / 2)];
+    } else {
+      const [a, b, c] = p.shape === 'sphere' ? [p.size[0] / 2, p.size[0] / 2, p.size[0] / 2] : p.size.map((v) => v / 2);
+      const uy = -1 + 2 * (from + (to - from) * r()), t = r() * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - uy * uy));
+      loc = [a * rr * Math.cos(t), b * uy, c * rr * Math.sin(t)]; nor = [loc[0] / (a * a), loc[1] / (b * b), loc[2] / (c * c)];
+    }
+    const nl = Math.hypot(...nor) || 1, wn = mul(m, nor.map((v) => v / nl)), wl = mul(m, loc);
+    out.push({ at: [wl[0] + p.at[0], wl[1] + p.at[1], wl[2] + p.at[2]], normal: wn, d: Math.round(d * 10) / 10 });
+  }
+  return out;
 }
 
 // ---------- drawings ----------
@@ -326,7 +404,8 @@ function hull(pts) {
 /** a flat drawing of him. view: front (from +z) | side (from +x) | top. xray shows the insides through a see-through shell */
 export function project(spec, { view = 'front', xray = false, size = 400, label = true } = {}) {
   const map = view === 'side' ? (q) => [-q[2], q[1], q[0]] : view === 'top' ? (q) => [q[0], -q[2], q[1]] : (q) => [q[0], q[1], q[2]];
-  const parts = spec.parts.map((p) => { const pts = samplePoints(p, 12).map(map); return { p, pts, depth: map(p.at)[2] }; });
+  const polysOf = (p) => (p.shape === 'tube' ? p.path.slice(0, -1).map((a, i) => toWorld(p, tubeSegPoints(p, a, p.path[i + 1], 6)).map(map)) : [samplePoints(p, 12).map(map)]);
+  const parts = spec.parts.map((p) => { const polys = polysOf(p); return { p, polys, pts: polys.flat(), depth: map(p.at)[2] }; });
   if (!parts.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"></svg>`;
   const xs = parts.flatMap((x) => x.pts.map((q) => q[0])), ys = parts.flatMap((x) => x.pts.map((q) => q[1]));
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -338,9 +417,11 @@ export function project(spec, { view = 'front', xray = false, size = 400, label 
   if (xray) order = order.filter((x) => x.p.kind === 'shell').concat(order.filter((x) => x.p.kind !== 'shell'));
   else order = order.filter((x) => !INTERNAL.has(x.p.kind) && x.p.kind !== 'electronics');
   let body = '';
-  for (const { p, pts } of order) {
+  const vdir = view === 'side' ? [1, 0, 0] : view === 'top' ? [0, 1, 0] : [0, 0, 1];
+  for (const { p, polys } of order) {
     const sh = p.kind === 'shell', op = xray ? (sh ? 0.18 : 0.95) : 1;
-    body += `<polygon points="${hull(pts.map((q) => [q[0], q[1]])).map(tx).join(' ')}" fill="${p.color}" fill-opacity="${op}" stroke="#1d1d1d" stroke-opacity="${xray && sh ? 0.35 : 0.8}" stroke-width="1"/>`;
+    for (const pts of polys) body += `<polygon points="${hull(pts.map((q) => [q[0], q[1]])).map(tx).join(' ')}" fill="${p.color}" fill-opacity="${op}" stroke="#1d1d1d" stroke-opacity="${xray && sh ? 0.35 : 0.8}" stroke-width="1"${p.shape === 'tube' ? ' stroke-linejoin="round"' : ''}/>`;
+    if (!xray) for (const sp of spotPoints(p)) { const f = sp.normal[0] * vdir[0] + sp.normal[1] * vdir[1] + sp.normal[2] * vdir[2]; if (f > 0.25) { const c = map(sp.at); body += `<ellipse cx="${(ox + c[0] * k).toFixed(1)}" cy="${(oy - c[1] * k).toFixed(1)}" rx="${((sp.d / 2) * k).toFixed(1)}" ry="${((sp.d / 2) * k * (0.6 + 0.4 * f)).toFixed(1)}" fill="${p.spots.color}"/>`; } }
   }
   if (label) {
     const w = Math.round(x1 - x0), h = Math.round(y1 - y0), fy = oy - y0 * k;
@@ -352,11 +433,79 @@ export function project(spec, { view = 'front', xray = false, size = 400, label 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="#fffdf3"/>${body}</svg>`;
 }
 
+// ---------- how much he looks like himself: his outline against the model sheet's, front and side ----------
+const refGrid = (r) => r.rows.map((hex) => { const bits = hex.split('').map((c) => parseInt(c, 16).toString(2).padStart(4, '0')).join(''); return Array.from({ length: r.w }, (_, i) => bits[i] === '1'); });
+const REFG = { front: refGrid(REF.front), side: refGrid(REF.side) };
+const refBox = (g) => { let x0 = Infinity, x1 = -1, y0 = Infinity, y1 = -1; g.forEach((row, y) => row.forEach((v, x) => { if (v) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } })); return { x0, x1, y0, y1 }; };
+const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+/** his model's outline from outside, drawn on the same grid as the sheet's (scaled to the same height, centred the same way) */
+export function silhouette(spec, view = 'front') {
+  const ref = REF[view], rb = refBox(REFG[view]);
+  const map = view === 'side' ? (q) => [-q[2], q[1]] : (q) => [q[0], q[1]];
+  const polys = [];
+  for (const p of spec.parts) {
+    if (INTERNAL.has(p.kind)) continue;
+    const groups = p.shape === 'tube' ? p.path.slice(0, -1).map((a, i) => toWorld(p, tubeSegPoints(p, a, p.path[i + 1], 6))) : [samplePoints(p, 12)];
+    for (const g of groups) polys.push(hull(g.map(map)));
+  }
+  const grid = Array.from({ length: ref.h }, () => Array(ref.w).fill(false));
+  if (!polys.length) return grid;
+  const xs = polys.flat().map((q) => q[0]), ys = polys.flat().map((q) => q[1]);
+  const [mx0, mx1, my0, my1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const k = (rb.y1 - rb.y0 + 1) / Math.max(1, my1 - my0), cx = (rb.x0 + rb.x1 + 1) / 2, mcx = (mx0 + mx1) / 2;
+  const boxes = polys.map((pl) => ({ pl, x0: Math.min(...pl.map((q) => q[0])), x1: Math.max(...pl.map((q) => q[0])), y0: Math.min(...pl.map((q) => q[1])), y1: Math.max(...pl.map((q) => q[1])) }));
+  for (let gy = 0; gy < ref.h; gy++) for (let gx = 0; gx < ref.w; gx++) {
+    const x = mcx + (gx + 0.5 - cx) / k, y = my1 - (gy + 0.5 - rb.y0) / k;
+    grid[gy][gx] = boxes.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inPoly(b.pl, x, y));
+  }
+  return grid;
+}
+/** 0..100 per view: how much his model's outline and the sheet's overlap (shared area over combined area), and his proportions */
+export function likeness(spec) {
+  const out = {};
+  for (const view of ['front', 'side']) {
+    const m = silhouette(spec, view), r = REFG[view]; let both = 0, any = 0, extra = 0, missing = 0;
+    for (let y = 0; y < r.length; y++) for (let x = 0; x < r[y].length; x++) { const a = m[y][x], b = r[y][x]; if (a && b) both++; if (a || b) any++; if (a && !b) extra++; if (b && !a) missing++; }
+    const rb = refBox(r), mb = refBox(m);
+    out[view] = { score: any ? Math.round((100 * both) / any) : 0, extra, missing,
+      ratio: +((mb.x1 - mb.x0 + 1) / Math.max(1, mb.y1 - mb.y0 + 1)).toFixed(2), refRatio: +((rb.x1 - rb.x0 + 1) / (rb.y1 - rb.y0 + 1)).toFixed(2) };
+  }
+  out.score = Math.round((out.front.score + out.side.score) / 2);
+  return out;
+}
+/** the difference, drawn: grey = matches the sheet, red = the sheet has him there but the model doesn't, blue = the model sticks out where he doesn't */
+export function likenessSvg(spec, { cell = 4 } = {}) {
+  let body = '', x0 = 0;
+  for (const view of ['front', 'side']) {
+    const m = silhouette(spec, view), r = REFG[view], w = r[0].length;
+    for (let y = 0; y < r.length; y++) {
+      let run = null;
+      const flush = (x) => { if (run) { body += `<rect x="${x0 + run.x * cell}" y="${y * cell}" width="${(x - run.x) * cell}" height="${cell}" fill="${run.c}"/>`; run = null; } };
+      for (let x = 0; x <= w; x++) {
+        const c = x === w ? null : m[y][x] && r[y][x] ? '#9aa39a' : r[y][x] ? '#d23c3c' : m[y][x] ? '#3c6fd2' : null;
+        if (!run || run.c !== c) { flush(x); if (c) run = { x, c }; }
+      }
+    }
+    body += `<text x="${x0 + 4}" y="${r.length * cell + 14}" font-size="12" font-family="monospace" fill="#800000">${view}: ${likeness(spec)[view].score}%</text>`;
+    x0 += w * cell + 16;
+  }
+  const H = REF.front.h * cell + 20;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x0} ${H}" width="${x0}" height="${H}"><rect width="${x0}" height="${H}" fill="#fffdf3"/>${body}</svg>`;
+}
+
 // ---------- the CAD file: OpenSCAD source (opens in OpenSCAD or FreeCAD; export STL or STEP from there) ----------
 const f = (n) => Number(n.toFixed(2));
 export function toScad(spec) {
   const shape = (p) => {
     const [x, y, z] = p.size;
+    if (p.shape === 'loft') {
+      const R = loftRings(p, 32, 4), pts = R.flat(), n = 32, faces = [];
+      for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); faces.push([a, b, b + n, a + n]); }
+      // the caps run against the side faces' edges, so every edge is shared once each way (a closed solid)
+      faces.push(Array.from({ length: n }, (_, j) => n - 1 - j), Array.from({ length: n }, (_, j) => (R.length - 1) * n + j));
+      return `polyhedron(points = [${pts.map((q) => `[${q.map(f)}]`).join(',')}], faces = [${faces.map((fc) => `[${fc}]`).join(',')}]);`;
+    }
+    if (p.shape === 'tube') return `union() { ${p.path.slice(0, -1).map((a, i) => `hull() { translate([${a.map(f)}]) sphere(d = ${f(x)}); translate([${p.path[i + 1].map(f)}]) sphere(d = ${f(x)}); }`).join(' ')} }`;
     if (p.shape === 'box') return `cube([${f(x)}, ${f(y)}, ${f(z)}], center = true);`;
     if (p.shape === 'sphere') return `sphere(d = ${f(x)});`;
     if (p.shape === 'ellipsoid') return `scale([${f(x / 2)}, ${f(y / 2)}, ${f(z / 2)}]) sphere(r = 1);`;
@@ -364,7 +513,7 @@ export function toScad(spec) {
     const r = Math.min(x, z) / 2, c = Math.max(0, y / 2 - r);
     return `hull() { translate([0, ${f(-c)}, 0]) sphere(r = ${f(r)}); translate([0, ${f(c)}, 0]) sphere(r = ${f(r)}); }`;
   };
-  const mod = (p) => `// ${p.name}${p.ref ? ` | ${p.ref}` : ''}${p.material ? ` | ${p.material}` : ''} | ${massOf(p)} g${p.joint ? ` | ${p.joint.type} joint about [${p.joint.axis}] at [${p.joint.pivot}], ${p.joint.range[0]}..${p.joint.range[1]}${p.joint.type === 'revolute' ? '°' : ' mm'}, driven by ${p.joint.actuator}` : ''}
+  const mod = (p) => `// ${p.name}${p.ref ? ` | ${p.ref}` : ''}${p.material ? ` | ${p.material}` : ''} | ${massOf(p)} g${p.spots ? ` | paint ${p.spots.n} spots ${p.spots.color}, ${p.spots.size[0]}-${p.spots.size[1]} mm` : ''}${p.joint ? ` | ${p.joint.type} joint about [${p.joint.axis}] at [${p.joint.pivot}], ${p.joint.range[0]}..${p.joint.range[1]}${p.joint.type === 'revolute' ? '°' : ' mm'}, driven by ${p.joint.actuator}` : ''}
 module ${p.id}() { color("${p.color}") translate([${p.at.map(f)}]) rotate([${f(p.rot[0])}, 0, 0]) rotate([0, ${f(p.rot[1])}, 0]) rotate([0, 0, ${f(p.rot[2])}]) ${shape(p)} }`;
   const groups = KINDS.map((k) => [k, spec.parts.filter((p) => p.kind === k)]).filter(([, l]) => l.length);
   const s = summary(spec);
