@@ -369,3 +369,21 @@ function held(podeX, side) {
   }
   assert(beat === 3, 'and a player who keeps dodging and flinging can thaw it out');
 }
+
+// super sling mode: hold spin any time in space, even with the fat dude off flying
+{
+  const { createSpace } = await import(root + '/src/pb/space.js');
+  const ev = []; const s = createSpace({ seed: 9, hearts: 99, onEvent: (t) => ev.push(t) });
+  for (let i = 0; i < 90; i++) s.step(1 / 60, {});
+  s.state.tables = []; s.state.toSpawn = 99;
+  s.step(1 / 60, { fling: true }); for (let i = 0; i < 6; i++) s.step(1 / 60, {});
+  const out = s.state.guy.mode;
+  const sp0 = s.state.pode.spin;
+  for (let i = 0; i < 50; i++) { s.step(1 / 60, { spin: 1, spinDir: 1 }); s.state.bullets = []; }
+  assert(out === 'flung' && ev.includes('yank') && s.state.guy.mode === 'held', 'holding spin while the fat dude is off flying yanks him straight back into the whirl');
+  assert(ev.includes('superSling') && Math.abs(s.state.pode.spin - sp0) > 4, `and pode goes into SUPER SLING MODE, spinning round (${Math.abs(s.state.pode.spin - sp0).toFixed(1)} rad)`);
+  s.step(1 / 60, { spin: 1, fling: true });
+  const after = s.state.guy.mode;
+  for (let i = 0; i < 10; i++) s.step(1 / 60, { spin: 1 });
+  assert(after === 'flung' && s.state.guy.mode !== 'held', 'slinging him with spin still held doesn\'t yank him straight back (let go of spin first)');
+}

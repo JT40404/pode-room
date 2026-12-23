@@ -237,9 +237,14 @@ function renderHud() {
   if (!game) return;
   const S = game.state;
   // the jump power meter fills while space is held; full power glows
-  const pc = Math.min(1, S.charge / JUMP_CHARGE);
-  hud.power.hidden = !(pc > 0.02 && !S.air);
-  if (!hud.power.hidden) { hud.power.firstElementChild.style.width = `${Math.round(pc * 100)}%`; hud.power.classList.toggle('full', pc >= 0.99); }
+  // (in space the same meter shows the super sling wind-up)
+  const sling = space && space.state.windT > 0;
+  const pc = sling ? space.state.wind : Math.min(1, S.charge / JUMP_CHARGE);
+  hud.power.hidden = !(pc > 0.02 && (sling || (!space && !S.air)));
+  if (!hud.power.hidden) {
+    hud.power.firstElementChild.style.width = `${Math.round(pc * 100)}%`; hud.power.classList.toggle('full', pc >= 0.99);
+    const lab = sling ? 'SUPER SLING' : 'POWER'; if (hud.power.lastElementChild.textContent !== lab) hud.power.lastElementChild.textContent = lab;
+  }
   if (hud.live.textContent !== S.liveText) { hud.live.textContent = S.liveText; hud.live.hidden = !S.liveText; }
   hud.launch.firstElementChild.style.width = `${Math.round((space ? 1 : S.launch) * 100)}%`;
   hud.launch.classList.toggle('full', S.launch >= 1 || !!space);
@@ -435,7 +440,9 @@ function onSpaceEvent(t, d) {
   switch (t) {
     case 'spaceWave': sfx.wave(); pop(`SPACE WAVE ${d.wave} / ${d.of}`, 'wave', 1800); break;
     case 'fling': sfx.whiff(); podeMesh?.jelly?.kick(1.4); break;
-    case 'sling': sfx.whiff(); sfx.jump(); podeMesh?.jelly?.kick(2.2); pad.rumble(0.3 + d.power * 0.5, 160); pop(d.power > 0.85 ? 'MAX SLING!' : d.power > 0.45 ? 'SLING!' : 'sling', d.power > 0.85 ? 'big' : 'trick'); break;
+    case 'sling': sfx.whiff(); sfx.jump(); if (d.power > 0.85) sfx.thud(0.7); podeMesh?.jelly?.kick(2.2); pad.rumble(0.3 + d.power * 0.5, 160); pop(d.power > 0.85 ? 'SUPER SLING!' : d.power > 0.45 ? 'SLING!' : 'sling', d.power > 0.85 ? 'big' : 'trick'); break;
+    case 'superSling': sfx.pode(); pop('SUPER SLING MODE', 'mode', 1600); break;
+    case 'yank': sfx.whiff(); break;
     case 'tableHit': sfx.crack(); fx.sparkle(O.x + d.x, O.y + d.y, d.boss ? 16 : 10); break;
     case 'tableDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 40); pop(`glass table shattered  +${d.pts.toLocaleString()}`, 'small'); break;
     case 'bossIn': sfx.pode(); hud.boss.hidden = false;
@@ -641,7 +648,7 @@ function syncPadLabels() {
   const set = (k, t) => { const b = padBtn(k); if (b) b.textContent = t; };
   set('jump', mode === 'space' ? 'UP' : 'JUMP');
   set('action', mode === 'space' ? 'FLING' : mode === 'carry' ? 'THROW' : 'GRAB');
-  set('trick', mode === 'space' ? 'SPIN' : 'TRICK');
+  set('trick', mode === 'space' ? 'SLING' : 'TRICK');
   const dn = padBtn('down'); if (dn) dn.hidden = mode !== 'space';
 }
 

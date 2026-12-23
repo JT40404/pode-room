@@ -671,6 +671,12 @@ export function buildSpaceLook(scene, origin) {
     return g;
   }
   let twinMesh = null;
+  // super sling mode: a glowing whirl ring round pode while he winds the fat dude up, brighter the harder it gets
+  const whirl = new THREE.Group(); root.add(whirl);
+  const whirlRings = [0, 1, 2].map((i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.06, 96, 1, 0, Math.PI * (1.2 + i * 0.25)), new THREE.MeshBasicMaterial({ color: [0x7affd0, 0xffe14d, 0xff6ad5][i], transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    whirl.add(m); return m;
+  });
   // a small minion table: a little glass end table with an angry eye
   function makeMinion() {
     const g = new THREE.Group();
@@ -730,6 +736,12 @@ export function buildSpaceLook(scene, origin) {
     }
     for (const [id, m] of tableMeshes) if (!live.has(id)) { root.remove(m); tableMeshes.delete(id); }
     syncStrikes(S);
+    { const f = S.flail || 0, w = S.wind || 0, r = 1.0 + 0.9 * f + 0.3 * w;
+      whirl.visible = f > 0.05 && S.guy && S.guy.mode === 'held';
+      if (whirl.visible) {
+        whirl.position.set(S.pode.x, S.pode.y, 0.1); whirl.scale.setScalar(r);
+        whirlRings.forEach((m, i) => { m.material.opacity = f * (0.22 + 0.5 * w) * (1 - i * 0.25); m.rotation.z = (S.guy.ang || 0) - (i * 0.5 + 0.4) * (S.windDir || 1); m.scale.setScalar(1 - i * 0.06); });
+      } }
     // the sideways table and (once it splits) its other half
     const iceSync = (b, m) => { m.position.set(b.x, b.y, -0.4); m.userData.spin.rotation.x = b.spin || 0; m.userData.glow.scale.setScalar((b.half ? 3 : 4.6) + Math.sin(t * 5) * 0.3 + (b.stage >= 4 ? 0.8 : 0)); };
     if (S.twin && S.twin.hp > 0) { if (!twinMesh) twinMesh = makeIce(-1); iceSync(S.twin, twinMesh); } else if (twinMesh) { root.remove(twinMesh); twinMesh = null; }

@@ -293,13 +293,19 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
       P.y = clamp(P.y + (P.vy - sink) * dt, -SPACE.h + 0.6, SPACE.h - 0.6);
     }
     // the fat dude
-    const spinning = !!inp.spin && G.mode === 'held';
+    // SUPER SLING MODE: hold spin any time. if he's off flying, the tether yanks him straight back into the whirl
+    if (!inp.spin) S.spinLock = false; // after a sling, let go of spin before the next one
+    if (inp.spin && !S.spinLock && (G.mode === 'flung' || G.mode === 'return')) {
+      G.mode = 'held'; G.ang = Math.atan2(G.y - P.y, G.x - P.x); S.flail = Math.max(S.flail, 0.35); emit('yank', {});
+    }
+    const spinning = !!inp.spin && !S.spinLock && G.mode === 'held';
     S.flail = spinning ? Math.min(1, S.flail + dt * 4) : Math.max(0, S.flail - dt * 3);
     const targets = [...S.tables.filter((t) => t.hp > 0), ...(S.boss && S.boss.hp > 0 ? [S.boss] : []), ...(S.twin && S.twin.hp > 0 ? [S.twin] : [])];
     // the wind-up: holding spin whirls pode round and the fat dude speeds up the longer it's held
     if (spinning) {
       if (S.windT === 0) S.windDir = inp.spinDir || S.windDir || 1;
       S.windT += dt; S.wind = Math.min(1, S.wind + dt * 0.9);
+      if (S.windT >= 0.25 && !S.superOn) { S.superOn = true; emit('superSling', {}); }
     }
     const letGo = (!inp.spin && S.windT > 0) || (inp.fling && S.windT > 0);
     if (letGo && G.mode === 'held') {
@@ -313,9 +319,10 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
         const v = 14 + 12 * power;
         G.vx = Math.cos(a) * v; G.vy = Math.sin(a) * v; G.mode = 'flung'; G.t = 0; G.sling = 1 + Math.round(power * 2); // 1-3 damage
         emit('sling', { power, x: G.x, y: G.y });
+        if (inp.spin) S.spinLock = true;
       }
-      S.windT = 0; S.wind = 0;
-    } else if (!spinning) { S.windT = 0; S.wind = Math.max(0, S.wind - dt * 2); }
+      S.windT = 0; S.wind = 0; S.superOn = false;
+    } else if (!spinning) { S.windT = 0; S.wind = Math.max(0, S.wind - dt * 2); S.superOn = false; }
     if (inp.fling && G.mode === 'held' && S.flail < 0.3) {
       // auto-aim at the nearest table (the dodging is the hard part)
       let best = null, bd = 1e9;
@@ -346,7 +353,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
       if (d < 0.9) { G.mode = 'held'; emit('catch', {}); }
     }
     // pode himself spins with the whirl, and settles back upright when he stops
-    if (G.mode === 'held' && S.flail > 0.05) P.spin += dt * (5 + 9 * S.wind) * S.windDir * S.flail;
+    if (G.mode === 'held' && S.flail > 0.05) P.spin += dt * (6 + 16 * S.wind) * S.windDir * S.flail; // faster the longer he winds up
     else { const up = Math.round(P.spin / (Math.PI * 2)) * Math.PI * 2; P.spin += (up - P.spin) * Math.min(1, dt * 8); }
     // the guy smashes what he touches: hard when flung, a bit when flailed
     if (G.mode !== 'held' || S.flail > 0.3) {
