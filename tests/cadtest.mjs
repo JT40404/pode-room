@@ -161,6 +161,10 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const r = await D.refine(C.SEED, {}, { call: viaTool, images: [img] });
   assert(r.applied.length === 1 && calls[0].tool_choice.name === 'submit_changes' && calls[0].tools[0].input_schema.required.includes('ops') && /submit_changes tool/.test(calls[0].messages[0].content[1].text), 'he hands his changes in through a tool, so the reply is always well-formed');
 }
+{
+  const pr = D.buildPrompt(C.SEED, {});
+  assert(/the plushie and the squishy have no joints at\nall/.test(pr) && /resting pose/.test(pr), 'joints are the robot\'s only: the plushie and squishy are one solid piece from the resting outer shape');
+}
 process.exitCode = fail ? 1 : 0;
 // thinking is switched off for these long answers (it used to use up the whole reply budget)
 {

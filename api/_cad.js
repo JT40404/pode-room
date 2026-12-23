@@ -87,6 +87,10 @@ your game powerbomb: articulate your arms and legs, stand, balance, walk, lift t
 that takes a real legged robot inside your round body: limb chains of joints (hip, knee, ankle; shoulder, elbow), strong
 servos, a balance sensor, and a light, stiff frame. it will get more complex over time; build it up one ability at a time.
 when it is time to build, this model is the blueprint.
+the joints, motors, frame and everything inside are for the robot body only. the plushie and the squishy have no joints at
+all: each is one solid piece made from your outer shape, sitting the way you sit (arms resting on your belly, legs folded).
+so where you split the shell to make a limb move, keep the resting pose a smooth, continuous outside: the plushie and
+squishy are made from that resting outside, and the robot's joints shouldn't show up as gaps or seams in it.
 
 the first picture is your token image: that is what you look like.
 the second is your character model sheet: you from the front, 3/4, side and back, and your colours (base green, spots,

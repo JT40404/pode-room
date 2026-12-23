@@ -177,6 +177,7 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const r = await B.scan(p, null, { call: fake, refImages: [img, img, img] });
   const content = calls[0].messages[0].content, pr = content[content.length - 1].text;
   assert(content.filter((c) => c.type === 'image').length === 3 && /token image: this is your design/.test(pr) && /stick to your own design from your token image/.test(pr) && /never what you look like/.test(pr), 'squishy sessions see the variation references, but his design always comes from his token image');
+  assert(/the squishy has no joints or mechanism/.test(pr), 'the squishy has no joints');
   assert(/OEM/.test(pr) && /don't contact any factory, ask for a quote, message a seller or sign up/.test(pr), 'the research prompt says plainly: no contacting factories, no quotes, no sign-ups');
   assert(r.oem && r.oem.facts.length === 2 && r.oem.facts.every((f) => f.source.url === 'https://factory.example/oem') && r.oem.facts[1].topic === 'factories', 'brief facts only keep sources the search really returned');
   let brief = B.mergeOem(null, r.oem, 1);
@@ -201,4 +202,5 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   await B.scan(pl, null, { call: fake, refImages: [img, img] });
   const c = calls[0].messages[0].content, t = c[c.length - 1].text;
   assert(c.filter((x) => x.type === 'image').length === 2 && /plushie reference/.test(t) && /golden glow \(the aura border around you\) isn't decided yet/.test(t) && /both with it and without it/.test(t) && !/the plan for your squishy is OEM/.test(t), 'plushie sessions see the plush reference, weigh the golden glow both ways, and stick to his own design');
+  assert(/the plushie has no joints, motors or skeleton/.test(t), 'the plushie has no joints');
 }

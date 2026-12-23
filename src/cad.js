@@ -172,7 +172,7 @@ function render() {
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
     '<div class="cad-stats">' + [['version', s.v], ['looks like him', lk.score + '%'], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
     '<div class="cad-files">files: <button data-dl="outer">outer shape (.stl)</button> <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">everything (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
-    '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from. the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
+    '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from, in his resting pose with no joints (the joints and everything inside are the robot\'s only). the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
   // how close he is to his model sheet, view by view, and how that has gone version to version
   const trend = vers.map((v) => ({ v: v.v, score: likeness(cleanSpec(v)).score }));
