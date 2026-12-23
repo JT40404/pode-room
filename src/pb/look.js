@@ -611,6 +611,72 @@ export function buildSpaceLook(scene, origin) {
     root.add(g);
     return g;
   }
+  // THE STORM TABLE: a huge round banquet table of storm glass with a Great-Red-Spot vortex spinning in its top,
+  // a crown of lightning rods, a ring of glass chairs, and eyes in the storm
+  function makeStorm() {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.24, 48), glassMat(0xf0b070, 0.45)); g.add(top);
+    top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry, 30), new THREE.LineBasicMaterial({ color: 0xffd08a, toneMapped: false })));
+    // the storm in the glass: a spinning disc with the red spot's swirl drawn on it
+    const swirl = new THREE.Mesh(new THREE.CircleGeometry(2.05, 64), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, map: (() => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const cx = cv.getContext('2d');
+      for (let i = 0; i < 9; i++) { cx.strokeStyle = ['#c2462a', '#e8885a', '#f6d0a0', '#8a2a18'][i % 4]; cx.lineWidth = 10 - i * 0.6; cx.beginPath(); for (let a = 0; a < Math.PI * 5; a += 0.08) { const r = 8 + a * (14 + i * 0.7); cx.lineTo(128 + Math.cos(a + i * 0.7) * r * 0.9, 128 + Math.sin(a + i * 0.7) * r * 0.62); } cx.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })() }));
+    swirl.rotation.x = -Math.PI / 2; swirl.position.y = 0.13; g.add(swirl);
+    // a second, smaller tier, and lightning rods up out of it
+    const tier = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.2, 32), glassMat(0xffd0a0, 0.45)); tier.position.y = 0.55; g.add(tier);
+    const rodM = new THREE.MeshBasicMaterial({ color: 0xfff2b0, toneMapped: false });
+    const rods = [];
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; const r = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.9 + (i % 2) * 0.5, 5), rodM); r.position.set(Math.cos(a) * 1.0, 1.05 + (i % 2) * 0.25, Math.sin(a) * 1.0); g.add(r); rods.push(r); }
+    // the eyes of the storm, round the rim
+    const eyeM = new THREE.MeshBasicMaterial({ color: 0xffe14a, toneMapped: false }), pupM = new THREE.MeshBasicMaterial({ color: 0x2a0a00 });
+    const eyes = [];
+    for (const a of [-0.55, -0.2, 0.2, 0.55]) { const e = new THREE.Mesh(new THREE.SphereGeometry(a === -0.2 || a === 0.2 ? 0.26 : 0.17, 14, 10), eyeM); e.position.set(Math.sin(a) * 2.3, 0.02, Math.cos(a) * 2.3); e.scale.z = 0.5; g.add(e); const p = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), pupM); p.position.copy(e.position).multiplyScalar(1.04); p.scale.set(0.5, 1.4, 0.4); g.add(p); eyes.push(e); }
+    // one fat central leg into the clouds, wrapped in a spiral of glass
+    const legM = std(0x4a2e22, { metalness: 0.8, roughness: 0.4 });
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.6, 2.4, 16), legM); leg.position.y = -1.3; g.add(leg);
+    const coil = new THREE.Mesh(new THREE.TorusKnotGeometry(0.55, 0.05, 90, 6, 1, 6), glassMat(0xffc080, 0.7)); coil.position.y = -1.3; coil.scale.y = 2.0; g.add(coil);
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,250,220,1)', 'rgba(255,150,40,0.55)'), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    core.scale.setScalar(3); core.position.y = 0.3; g.add(core);
+    g.rotation.x = 0.45;
+    g.userData = { swirl, rods, eyes, core, coil };
+    root.add(g);
+    return g;
+  }
+  // a small minion table: a little glass end table with an angry eye
+  function makeMinion() {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 20), glassMat(0xffd09a, 0.55)); g.add(top);
+    top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry, 30), new THREE.LineBasicMaterial({ color: 0xffb060, toneMapped: false })));
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), metal); l.position.set(Math.cos(a) * 0.3, -0.24, Math.sin(a) * 0.3); g.add(l); }
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4a1a, toneMapped: false })); eye.position.set(0, 0, 0.43); eye.scale.z = 0.5; g.add(eye);
+    g.rotation.x = 0.5;
+    root.add(g);
+    return g;
+  }
+  // lightning: a faint warning column, then a white-hot jagged bolt
+  const boltMat = new THREE.MeshBasicMaterial({ color: 0xfffbe0, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const warnMat = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const boltMeshes = [];
+  function boltShape() {
+    const pts = []; let x = 0;
+    for (let y = 5; y >= -5; y -= 0.6) { x = Math.max(-0.35, Math.min(0.35, x + (Math.random() - 0.5) * 0.5)); pts.push(new THREE.Vector3(x, y, 0.5)); }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.07, 5, false);
+  }
+  function syncStrikes(S) {
+    const ks = S.strikes || [];
+    while (boltMeshes.length < ks.length) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 9), warnMat.clone()); const b = new THREE.Mesh(boltShape(), boltMat.clone()); root.add(w, b); boltMeshes.push({ w, b }); }
+    boltMeshes.forEach((m, i) => {
+      const k = ks[i];
+      m.w.visible = m.b.visible = !!k;
+      if (!k) return;
+      m.w.position.set(k.x, 0, 0.2); m.b.position.set(k.x, 0, 0);
+      m.w.material.opacity = k.warn > 0 ? 0.12 + 0.18 * (1 - k.warn) + Math.sin(S.t * 30) * 0.04 : 0.35;
+      m.b.visible = k.warn <= 0; m.b.material.opacity = Math.max(0, k.hot / 0.35);
+      if (k.warn <= 0 && !k.shaped) { m.b.geometry.dispose(); m.b.geometry = boltShape(); k.shaped = true; }
+    });
+  }
   const tableMeshes = new Map();
   let bossMesh = null;
   // glass shards: one instanced mesh, glowing so they read against space
@@ -631,12 +697,25 @@ export function buildSpaceLook(scene, origin) {
     for (const tb of S.tables) {
       live.add(tb.id);
       let m = tableMeshes.get(tb.id);
-      if (!m) { m = makeTable(1.25, tint, false); tableMeshes.set(tb.id, m); }
+      if (!m) { m = tb.minion ? makeMinion() : makeTable(1.25, tint, false); tableMeshes.set(tb.id, m); }
       m.position.set(tb.x, tb.y, 0); m.rotation.y = Math.sin(t * 1.3 + tb.id) * 0.5; m.rotation.z = Math.sin(t + tb.id) * 0.15;
       const hurt = 1 - tb.hp / tb.max; m.children[0].material.opacity = 0.5 - hurt * 0.25;
     }
     for (const [id, m] of tableMeshes) if (!live.has(id)) { root.remove(m); tableMeshes.delete(id); }
-    if (S.boss && S.boss.hp > 0 && S.boss.monster) {
+    syncStrikes(S);
+    if (S.boss && S.boss.hp > 0 && S.boss.jupiter) {
+      if (!bossMesh) bossMesh = makeStorm();
+      const b = S.boss, u = bossMesh.userData, rage = b.stage >= 4;
+      bossMesh.position.set(b.x, b.y, -0.5);
+      bossMesh.rotation.z = Math.sin(t * 0.4) * 0.06 + (rage ? Math.sin(t * 28) * 0.015 : 0);
+      u.swirl.rotation.z = -t * (0.8 + b.stage * 0.5);
+      u.coil.rotation.y = t * 1.5;
+      u.rods.forEach((r, i) => { r.scale.y = 1 + Math.max(0, Math.sin(t * 6 + i)) * (b.stage >= 2 ? 0.35 : 0.1); });
+      u.eyes.forEach((e, i) => { e.scale.y = Math.sin(t * 1.1 + i * 2.3) > 0.97 ? 0.1 : 1; });
+      u.core.scale.setScalar(2.6 + b.stage * 0.5 + Math.sin(t * (rage ? 12 : 4)) * 0.4);
+      const up = S.tables.filter((x) => x.minion && x.hp > 0).length;
+      u.core.material.color.setHSL(up >= 3 ? 0.13 : 0.03, 1, 0.6); // gold while its minions shield it, red-hot once they're down
+    } else if (S.boss && S.boss.hp > 0 && S.boss.monster) {
       if (!bossMesh) bossMesh = makeMonster();
       const b = S.boss, u = bossMesh.userData, rage = b.stage >= 4;
       bossMesh.position.set(b.x, b.y - (b.stomp || 0) * 0.25, -0.4);
@@ -666,7 +745,7 @@ export function buildSpaceLook(scene, origin) {
     tp.setXYZ(0, S.pode.x, S.pode.y, 0.2); tp.setXYZ(1, S.guy.x, S.guy.y, 0.2); tp.needsUpdate = true;
     tether.material.opacity = S.guy.mode === 'held' ? 0.85 : 0.4;
   }
-  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } shard.count = 0; }
+  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } shard.count = 0; for (const m of boltMeshes) m.w.visible = m.b.visible = false; }
   return { root, sync, clear };
 }
 
@@ -734,4 +813,81 @@ export function buildMarsLook(scene, origin) {
     phobos.rotation.y = t * 0.05; deimos.rotation.y = -t * 0.08;
   }
   return { root, step };
+}
+
+
+// ---------- Jupiter: round 3. floating in the storm clouds: banded cloud decks scrolling past, the Great Red Spot,
+// Io and Europa in the sky, far-off lightning flickering in the clouds ----------
+export function buildJupiterLook(scene, origin) {
+  const root = new THREE.Group(); root.position.copy(origin); root.visible = false; scene.add(root);
+  const bandTex = (seed, alpha) => canvasTex(512, 256, (cx, w, h) => {
+    let k = seed; const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
+    const cols = ['#e8cfa8', '#c88a5a', '#f2e2c4', '#a8603a', '#dcb48a', '#8a4a2c', '#f6ead6', '#b87848'];
+    let y = 0;
+    while (y < h) { const bh = 8 + r() * 30; cx.fillStyle = cols[Math.floor(r() * cols.length)]; cx.globalAlpha = alpha; cx.fillRect(0, y, w, bh + 1); y += bh; }
+    // swirls and eddies along the band edges
+    cx.globalAlpha = alpha * 0.5;
+    for (let i = 0; i < 140; i++) { const x = r() * w, yy = r() * h, rr = 3 + r() * 14; cx.strokeStyle = r() < 0.5 ? '#fff4e0' : '#7a3a20'; cx.lineWidth = 1 + r() * 2; cx.beginPath(); cx.ellipse(x, yy, rr * 2.2, rr * 0.6, 0, 0, Math.PI * 1.5); cx.stroke(); }
+    cx.globalAlpha = 1;
+  }, [2, 1]);
+  // the sky: a hazy amber gradient
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(240, 110), new THREE.MeshBasicMaterial({ fog: false, depthWrite: false, map: canvasTex(4, 256, (cx, w, h) => {
+    const g = cx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#0e0a14'); g.addColorStop(0.3, '#3a2230'); g.addColorStop(0.6, '#a2684a'); g.addColorStop(0.85, '#e6b88a'); g.addColorStop(1, '#f4dcb8');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  }) }));
+  sky.position.set(0, 18, -70); root.add(sky);
+  // Io and Europa
+  const moon = (r, c1, c2, x, y) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), new THREE.MeshLambertMaterial({ fog: false, map: canvasTex(128, 64, (cx, w, h) => { cx.fillStyle = c1; cx.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { cx.fillStyle = c2; cx.globalAlpha = 0.5; cx.beginPath(); cx.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 0, 7); cx.fill(); } }) }));
+    m.position.set(x, y, -62); root.add(m); return m;
+  };
+  const io = moon(2.4, '#e8d060', '#b0601a', -24, 22), europa = moon(1.7, '#e8e4dc', '#9a7a5a', 22, 27);
+  // the Great Red Spot, a slow swirl on a far cloud bank
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, map: (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const cx = cv.getContext('2d');
+    const g = cx.createRadialGradient(128, 128, 10, 128, 128, 128); g.addColorStop(0, '#d0583a'); g.addColorStop(0.6, '#b24a2c'); g.addColorStop(0.85, 'rgba(200,110,70,0.6)'); g.addColorStop(1, 'rgba(200,110,70,0)');
+    cx.fillStyle = g; cx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 8; i++) { cx.strokeStyle = i % 2 ? 'rgba(255,220,180,0.55)' : 'rgba(120,30,10,0.5)'; cx.lineWidth = 4; cx.beginPath(); for (let a = 0; a < Math.PI * 4; a += 0.1) { const r = 6 + a * 8 + i * 3; cx.lineTo(128 + Math.cos(a + i) * r, 128 + Math.sin(a + i) * r * 0.55); } cx.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })() }));
+  spot.rotation.x = -Math.PI / 2 + 0.25; spot.position.set(16, -9.6, -46); spot.scale.set(1.6, 1, 1); root.add(spot); // lying in the far cloud deck
+  // cloud decks: layers of banded cloud below and behind, each scrolling at its own speed
+  const decks = [];
+  for (const [y, z, w, d, sp, seed, a] of [[-10, -55, 260, 60, 0.004, 3, 1], [-8.5, -30, 200, 50, 0.008, 7, 0.95], [-7.2, -12, 160, 40, 0.014, 11, 0.9], [-6.2, 2, 120, 26, 0.024, 19, 0.85]]) {
+    const t = bandTex(seed, a); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 60, 10), new THREE.MeshLambertMaterial({ map: t, transparent: a < 1, depthWrite: a >= 1 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, y, z);
+    const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 0.15 + seed) * 0.6 + Math.sin(p.getY(i) * 0.3) * 0.4);
+    m.geometry.computeVertexNormals();
+    root.add(m); decks.push({ m, t, sp });
+  }
+  // far lightning flickering inside the clouds
+  const flash = new THREE.PointLight(0xfff0d0, 0, 60, 1.5); flash.position.set(0, -6, -20); root.add(flash);
+  const flashGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)'), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+  flashGlow.scale.setScalar(26); flashGlow.position.set(0, -7, -25); root.add(flashGlow);
+  // light: warm, hazy
+  root.add(new THREE.HemisphereLight(0xffe2c0, 0x5a3020, 1.0));
+  const key = new THREE.DirectionalLight(0xfff0dc, 1.0); key.position.set(10, 16, 12); root.add(key); root.add(key.target);
+  // drifting haze
+  const HN = 700, hp = new Float32Array(HN * 3), hv = new Float32Array(HN);
+  for (let i = 0; i < HN; i++) { hp[i * 3] = (Math.random() - 0.5) * 70; hp[i * 3 + 1] = -6 + Math.random() * 16; hp[i * 3 + 2] = 4 - Math.random() * 40; hv[i] = 1 + Math.random() * 2.5; }
+  const hGeo = new THREE.BufferGeometry(); hGeo.setAttribute('position', new THREE.BufferAttribute(hp, 3));
+  root.add(new THREE.Points(hGeo, new THREE.PointsMaterial({ color: 0xffe0b8, size: 0.08, transparent: true, opacity: 0.5, depthWrite: false })));
+  let last = 0, nextFlash = 2, fl = 0;
+  function step(t) {
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    for (const d of decks) d.t.offset.x = (d.t.offset.x + dt * d.sp) % 1;
+    spot.rotation.z = -t * 0.05;
+    io.rotation.y = t * 0.03; europa.rotation.y = -t * 0.02;
+    for (let i = 0; i < HN; i++) { let x = hp[i * 3] - hv[i] * dt * 2.5; if (x < -35) x += 70; hp[i * 3] = x; }
+    hGeo.attributes.position.needsUpdate = true;
+    nextFlash -= dt;
+    if (nextFlash <= 0) { nextFlash = 1.5 + Math.random() * 4; fl = 1; flash.position.x = flashGlow.position.x = (Math.random() - 0.5) * 50; }
+    fl = Math.max(0, fl - dt * 5);
+    const f = fl * (0.6 + 0.4 * Math.sin(t * 90));
+    flash.intensity = f * 40; flashGlow.material.opacity = f * 0.6;
+  }
+  function bolt() { fl = 1.4; flash.position.x = flashGlow.position.x = (Math.random() - 0.5) * 20; }
+  return { root, step, bolt };
 }

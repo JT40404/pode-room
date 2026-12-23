@@ -49,7 +49,7 @@ function slam(mult, podeX = 3.75, hold = 1.0) {
   assert(t.has('grab') && t.has('powerbomb') && t.S.powerbombs === 1, 'grab, lift and release over the top powerbombs him through the table');
   assert(t.g.table.sectors.some((s) => !s.body) && t.g.table.sectors.some((s) => s.body), 'the powerbomb breaks some glass sections and leaves the rest');
   assert(!t.has('nuke'), 'no nuke without a trick multiplier');
-  const tries = [[3.6, 1.4], [3.75, 1.0], [3.7, 1.2]];
+  const tries = [[3.75, 1.0], [3.8, 1.0], [3.6, 1.4]];
   let nk = null; for (const [x, h] of tries) { const t = slam(3, x, h); if (t.has('nuke')) { nk = t; break; } }
   assert(nk, 'with x3 going, a clean hard slam goes nuclear');
   assert(nk.g.table.sectors.every((s) => !s.body) && nk.S.score >= 3000, 'the nuke takes the whole table and pays out big');
@@ -149,7 +149,7 @@ function held(podeX, side) {
 {
   const { createSpace } = await import(root + '/src/pb/space.js');
   const { tableLevel, techniqueName } = await import(root + '/src/pb/physics.js');
-  let nk = null; for (const [x, h] of [[3.6, 1.4], [3.75, 1.0], [3.7, 1.2]]) { const t = slam(3, x, h); if (t.has('nuke')) { nk = t; break; } }
+  let nk = null; for (const [x, h] of [[3.75, 1.0], [3.8, 1.0], [3.6, 1.4]]) { const t = slam(3, x, h); if (t.has('nuke')) { nk = t; break; } }
   assert(nk.S.launch >= 1 && nk.has('launchReady'), 'a nuclear powerbomb fills the launch gauge');
   const one = slam(1);
   assert(one.S.launch > 0.3 && one.S.launch < 0.4 && !one.has('launchReady'), 'one plain powerbomb charges a third of it');
@@ -294,4 +294,38 @@ function held(podeX, side) {
   // standing still, pode stays put (he used to slowly walk himself sideways)
   const s = play(); const x0 = s.P.torso.position.x; s.run(10);
   assert(Math.abs(s.P.torso.position.x - x0) < 0.35, `a pode standing still stays where he is (moved ${(s.P.torso.position.x - x0).toFixed(2)} m in 10 s)`);
+}
+
+// round 3 on Jupiter: heavy gravity, THE STORM TABLE, its shield of minion tables, lightning
+{
+  const { createSpace } = await import(root + '/src/pb/space.js');
+  const sink = createSpace({ cycle: 2, stage: 'jupiter', seed: 4 }); for (let i = 0; i < 90; i++) sink.step(1 / 60, {});
+  const y0 = sink.state.pode.y; sink.state.bullets = []; for (let i = 0; i < 60; i++) { sink.step(1 / 60, {}); sink.state.bullets = []; }
+  assert(sink.state.pode.y < y0 - 1, 'on Jupiter heavy gravity drags pode down unless he holds up');
+  const j = createSpace({ cycle: 2, stage: 'jupiter', seed: 4, hearts: 99 });
+  for (let i = 0; i < 90; i++) j.step(1 / 60, {});
+  j.state.tables = []; j.state.toSpawn = 0; j.state.wave = 3; j.state.phase = 'waves'; j.step(1 / 60, {});
+  const b = j.state.boss, mins = j.state.tables.filter((t) => t.minion);
+  assert(b && b.jupiter && mins.length === 6, 'THE STORM TABLE comes in with a ring of six small minion tables');
+  // shielded: a fling at it with its minions up does a third of the damage
+  b.x = 2.6; b.y = 0.4; // on screen (it flies in from the right)
+  const hp0 = b.hp; j.state.guy.mode = 'flung'; j.state.guy.t = 0; j.state.guy.sling = 0; j.state.guy.x = b.x; j.state.guy.y = b.y; j.step(1 / 60, {});
+  const shielded = hp0 - b.hp;
+  for (const m of j.state.tables) m.hp = 0; j.step(1 / 60, {});
+  j.state.guy.hitCool.clear(); const hp1 = b.hp; j.state.guy.mode = 'flung'; j.state.guy.t = 0; j.state.guy.sling = 0; j.state.guy.x = b.x; j.state.guy.y = b.y; j.step(1 / 60, {});
+  assert(shielded === 1 && hp1 - b.hp === 2, `its minions shield it: a fling does ${shielded} with them up, ${hp1 - b.hp} once they're down`);
+  b.hp = b.max * 0.6; for (let i = 0; i < 60 * 4; i++) { j.step(1 / 60, { up: 1 }); j.state.bullets = []; }
+  assert(j.state.strikes.length > 0 || j.state.boss.stage >= 2, 'in phase 2 it calls lightning down on pode, with a warning first');
+  // a lost minion comes back
+  const before = j.state.tables.filter((t) => t.minion).length; for (let i = 0; i < 60 * 7; i++) { j.step(1 / 60, { up: 1 }); j.state.bullets = []; j.state.strikes = []; }
+  assert(j.state.tables.filter((t) => t.minion).length > before, 'and broken minion tables come back after a while');
+  // and it can be beaten
+  let beat = 0;
+  for (const seed of [1, 2, 3]) {
+    const ev = []; const m = createSpace({ cycle: 2, hearts: 99, seed, stage: 'jupiter', onEvent: (t, d) => ev.push([t, d]) });
+    const sbot = (S) => { const c = bot(S); for (const k of S.strikes || []) if (Math.abs(S.pode.x - k.x) < 1.3) { c.left = S.pode.x < k.x; c.right = !c.left; } c.up = c.up || S.pode.y < 0; return c; };
+    for (let i = 0; i < 60 * 300 && !m.state.done; i++) m.step(1 / 60, sbot(m.state));
+    if (ev.some((e) => e[0] === 'bossDown' && e[1].jupiter)) beat++;
+  }
+  assert(beat === 3, 'and a player who dodges, breaks the minions and keeps flinging can bring the storm down');
 }

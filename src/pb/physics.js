@@ -572,7 +572,8 @@ export function createGame(hooks = {}) {
       if (state.gettingUp <= 0) for (const b of P.parts) b.force.x += b.mass * clamp(9 * (target - b.velocity.x), -16, 16) * (move ? 1 : 0.5);
       // standing still, his feet hold their spot. before, his balancing slowly walked him sideways all on its own
       const knocked = state.feetAt && [...P.feet].some((f, i) => Math.abs(f.position.x - state.feetAt[i]) > 0.35);
-      if (move || !state.feetAt || knocked || Math.abs(T.velocity.x) > 1.2) state.feetAt = [...P.feet].map((f) => f.position.x);
+      // (not while he's carrying or heaving a guy: the slam needs his body free to move with the swing)
+      if (move || !state.feetAt || knocked || P.held || input.arms || Math.abs(T.velocity.x) > 1.2) state.feetAt = [...P.feet].map((f) => f.position.x);
       else if (state.gettingUp <= 0) [...P.feet].forEach((f, i) => { f.force.x += f.mass * clamp(60 * (state.feetAt[i] - f.position.x) - 12 * f.velocity.x, -40, 40); });
     } else {
       state.feetAt = null; // he'll plant his feet wherever he lands
