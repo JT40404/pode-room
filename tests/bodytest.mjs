@@ -156,3 +156,30 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   assert(seen.traits.body_ratio && seen.needs[0] === 'big eyes' && seen.svg && seen.svg.includes('circle'), 'a reply with template notes and the blueprint after the json still gives traits and a blueprint');
   assert(B.extractJson('{"sources": ["https://a.com/x"]}').sources[0] === 'https://a.com/x', 'links inside the json are left alone');
 }
+
+// the squishy goes OEM: his research is about squishy factories, and he builds a brief (research only)
+{
+  const sq = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((d) => B.plan(d)).filter((p) => p.track === 'squishy');
+  assert(sq.length && sq.every((p) => /OEM|factor|order|sample|mould|safety|certificat|shipping|duties/i.test(p.theme)), 'squishy sessions research OEM manufacturing');
+  const calls = [];
+  const fake = async (body) => { calls.push(body); return { content: [
+    { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://factory.example/oem', title: 'OEM squishy' }] },
+    { type: 'text', text: JSON.stringify({ options: [{ name: 'Factory A', what: 'oem squishy maker', cost: 'from $0.80 a unit per the listing', difficulty: 2, fit: 4, why: 'they do custom shapes', parts: ['PU slow-rise foam'], sources: ['https://factory.example/oem'] }],
+      findings: [], thought: 'a frog would just buy one. i am drafting a brief.',
+      oem: { facts: [{ topic: 'moq', fact: 'MOQ 1000 pieces per design', source: 'https://factory.example/oem' }, { topic: 'samples', fact: 'invented sample price', source: 'https://made-up.example/x' }, { topic: 'weird', fact: 'mould takes 15 days', source: 'https://factory.example/oem' }],
+        spec: { size: '10 cm tall', material: 'slow-rise PU foam', colours: 'base green #598f3d, spots #5a4521, eyes #f9d51d' }, ask: ['can you match pantone colours from my sheet?'] } }) },
+  ] }; };
+  const p = sq[0];
+  const r = await B.scan(p, null, { call: fake });
+  const pr = calls[0].messages[0].content;
+  assert(/OEM/.test(pr) && /don't contact any factory, ask for a quote, message a seller or sign up/.test(pr), 'the research prompt says plainly: no contacting factories, no quotes, no sign-ups');
+  assert(r.oem && r.oem.facts.length === 2 && r.oem.facts.every((f) => f.source.url === 'https://factory.example/oem') && r.oem.facts[1].topic === 'factories', 'brief facts only keep sources the search really returned');
+  let brief = B.mergeOem(null, r.oem, 1);
+  brief = B.mergeOem(brief, { facts: [{ topic: 'moq', fact: 'MOQ 1000 pieces per design.', source: r.oem.facts[0].source }, { topic: 'prices', fact: 'about $1 a unit at 1000', source: r.oem.facts[0].source }], spec: { feel: 'slow, heavy squish' }, ask: ['Can you match Pantone colours from my sheet?', 'what does a sample cost?'] }, 2);
+  assert(brief.facts.length === 3 && brief.spec.size === '10 cm tall' && brief.spec.feel === 'slow, heavy squish' && brief.ask.length === 2 && brief.sessions === 2, 'the brief builds up across sessions without repeating itself');
+  const plain = await B.scan(B.plan(0), null, { call: async (b) => { calls.push(b); return { content: [{ type: 'text', text: '{"options":[],"thought":"x"}' }] }; } });
+  assert(B.plan(0).track !== 'squishy' ? (plain.oem === null && !/OEM/.test(calls[calls.length - 1].messages[0].content)) : true, 'other goals don\'t get the OEM part');
+  const fs = await import('node:fs'), path = await import('node:path');
+  const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
+  assert(/the OEM brief/.test(page) && /hasn\\'t contacted any factory/.test(page), 'the page shows the brief and says no factory has been contacted');
+}

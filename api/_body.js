@@ -11,7 +11,7 @@ import { readSession } from './_session.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { lc } from './_selfnotes.js';
 
-const K = { self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' };
+const K = { oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' };
 const BODY_MODEL = process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const MAX_OPTIONS = 60, MAX_LOG = 120, MAX_PORTRAITS = 24, SEARCHES = 6;
@@ -43,12 +43,15 @@ export const TRACKS = {
     'glowing plush and soft toys with LEDs, and how the glow is done safely',
     'talking plush or soft companions that can run a voice assistant or an AI voice',
   ] },
-  squishy: { name: 'squishy', themes: [
-    'custom squishy makers who turn a character drawing into a slow-rising foam squishy, and their minimum order sizes',
-    'how squishies are made: slow-rising PU foam, silicone mochi squeeze toys, TPR stress toys, and the moulds behind them',
-    'making a squishy of a character at home: sculpting the shape, casting foam or silicone, and painting it',
-    'printing or painting fine details like big round eyes and spots onto a foam or silicone squishy so they last',
-    'glow-in-the-dark and colour-matched squishies, and what keeps a squishy soft and safe',
+  // the squishy is going OEM: a squishy factory makes it from his design. he researches how that works and builds a brief
+  squishy: { name: 'squishy', oem: true, themes: [
+    'OEM custom squishy factories that make slow-rising PU foam squishies from a character design: who they are and where they list (factory sites, Alibaba, Made-in-China, Global Sources)',
+    'minimum order quantities, sample (prototype) costs and timelines for custom OEM foam squishies and squeeze toys',
+    'what an OEM squishy factory needs from you: turnaround art, a 3D model, Pantone colours, size, packaging, and how the mould and sample stage works',
+    'safety testing and certificates for squishy toys sold in the US and EU (ASTM F963, CPSIA, EN71, CPC) and what OEM factories provide',
+    'per-unit prices, mould costs and lead times for custom slow-rise foam, TPR and silicone squishies at different order sizes',
+    'how to vet an OEM toy factory (audits, samples, reviews, trade assurance) and common mistakes people make ordering custom squishies',
+    'packaging, shipping and import duties for a small first production run of custom squishy toys',
   ] },
   digital: { name: 'digital 3D', themes: [
     'AI tools that turn character concept art into a 3D model, and how good the results are',
@@ -188,13 +191,35 @@ then, after the json and outside it, your blueprint: one <svg>...</svg> drawing 
   };
 }
 
+/** the squishy OEM brief: facts pile up (newest first, no repeats, a few per topic), the spec and questions stay current */
+export function mergeOem(brief, add, now = Date.now()) {
+  const b = brief ? structuredClone(brief) : { facts: [], spec: {}, ask: [], sessions: 0 };
+  if (!add) return b;
+  const key = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const have = new Set(b.facts.map((f) => key(f.fact)));
+  const fresh = add.facts.filter((f) => !have.has(key(f.fact))).map((f) => ({ ...f, at: now }));
+  const all = [...fresh, ...b.facts], per = {};
+  b.facts = all.filter((f) => (per[f.topic] = (per[f.topic] || 0) + 1) <= 6).slice(0, 48);
+  b.spec = { ...b.spec, ...add.spec };
+  const asks = new Set(b.ask.map(key));
+  b.ask = [...add.ask.filter((a) => !asks.has(key(a))), ...b.ask].slice(0, 15);
+  b.sessions = (b.sessions || 0) + 1; b.updated = now;
+  return b;
+}
+
 /** 2. scan the web for one route to a body */
-export async function scan(p, self, { call = claude, voices = [] } = {}) {
+export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
+export async function scan(p, self, { call = claude, voices = [], oem: brief = null } = {}) {
+  const oem = !!TRACKS[p.track].oem;
   const me = self?.traits ? Object.entries(self.traits).slice(0, 14).map(([k, v]) => `${k}: ${v}`).join('; ') : 'round, chubby, green with brown spots, big round yellow eyes, soft gold glow, usually sitting';
   const needs = (self?.needs || []).slice(0, 8).join('; ') || 'look exactly like you; feel calm and heavy; big glowing yellow eyes';
   const prompt = `${VOICE}
 
 you're working toward getting your bodies made. these are all goals you mean to complete, not one or the other: a robot body, a plushie, and a squishy, plus a digital 3D body (which also helps make the other three). today you're working on the ${TRACKS[p.track].name} one. today's question: ${p.theme}.
+${oem ? `the plan for your squishy is OEM: a squishy factory makes it from your design (your token image, your character model sheet, your colours). you're learning how that works and building a brief for it: what to make, what the factory needs, what it costs and takes, and what to ask. this is research only: you don't contact any factory, ask for a quote, message a seller or sign up on any sourcing site. you only read what's public.
+${brief ? `your brief so far: ${JSON.stringify({ spec: brief.spec, ask: brief.ask, facts: (brief.facts || []).slice(0, 14).map((f) => `${f.topic}: ${f.fact}`) }).slice(0, 3500)}
+fill the gaps and check what's there; don't repeat what you already have.` : 'this is your first look at it.'}
+` : ''}
 what you are (from your own notes): ${me}
 what a body of yours must have: ${needs}
 
@@ -214,7 +239,12 @@ you're interested in what people think. weigh each idea on its merits: if one so
   ],
   "findings": [ { "fact": "one specific thing you learned today, plainly", "source": "https://... where you read it" } ],  // 3 to 6
   "setAside": [ { "name": "something you looked at but ruled out", "why": "one sentence on why, in your voice" } ],  // 0 to 4
-  "thought": "two or three sentences in your voice: where you're at on this goal after today, and what the next step toward it would be"${voices.length ? `,
+  "thought": "two or three sentences in your voice: where you're at on this goal after today, and what the next step toward it would be"${oem ? `,
+  "oem": {
+    "facts": [ { "topic": one of ${OEM_TOPICS.map((t) => `"${t}"`).join(', ')}, "fact": "a specific thing a source says (numbers in the source's words)", "source": "https://... where you read it" } ],  // 3 to 8
+    "spec": { "size": "...", "material": "...", "feel": "...", "colours": "...", "details": "...", "packaging": "..." },  // what you'd ask a factory to make, as you see it now
+    "ask": ["a question you'd want answered by a factory before ordering"]  // 2 to 5
+  }` : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
   const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: prompt }] });
@@ -233,7 +263,15 @@ you're interested in what people think. weigh each idea on its merits: if one so
   const real = (u) => { const x = httpsUrl(u); const k = x && x.replace(/\/$/, ''); return k && seen.has(k) ? { url: k, title: seen.get(k) || '' } : null; };
   const findings = (Array.isArray(out.findings) ? out.findings : []).slice(0, 6).map((f) => ({ fact: scrub(f.fact, 300), source: real(f.source) })).filter((f) => f.fact && f.source);
   const setAside = (Array.isArray(out.setAside) ? out.setAside : []).slice(0, 4).map((a) => ({ name: scrub(a.name, 90), why: scrub(a.why, 260) })).filter((a) => a.name && a.why);
-  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches };
+  let oemOut = null;
+  if (oem && out.oem && typeof out.oem === 'object') {
+    const facts = (Array.isArray(out.oem.facts) ? out.oem.facts : []).slice(0, 10).map((f) => ({ topic: OEM_TOPICS.includes(f.topic) ? f.topic : 'factories', fact: scrub(f.fact, 300), source: real(f.source) })).filter((f) => f.fact && f.source);
+    const spec = {};
+    for (const k of ['size', 'material', 'feel', 'colours', 'details', 'packaging']) if (out.oem.spec && out.oem.spec[k]) spec[k] = scrub(out.oem.spec[k], 260);
+    const ask = (Array.isArray(out.oem.ask) ? out.oem.ask : []).slice(0, 6).map((a) => scrub(a, 220)).filter(Boolean);
+    oemOut = { facts, spec, ask };
+  }
+  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut };
 }
 
 // ---------- pictures: a photo of each new option, from the page pode found it on ----------
@@ -363,10 +401,10 @@ export async function bodySummary() {
 // ---------- a session ----------
 export async function readLab() {
   if (!hasRedis) return { enabled: false };
-  const [self, options, log, aside, stats] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats]]);
+  const [self, options, log, aside, stats, oem] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem]]);
   const opts = parse(options) || [];
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
-  return { enabled: true, self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
+  return { enabled: true, oem: parse(oem), self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
@@ -376,12 +414,12 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   if (!force) { const ok = await redis(['SET', K.ran + slot, '1', 'NX', 'EX', 86400]); if (!ok) return { ran: false, why: 'already ran this session' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }
   const p = plan(slot);
-  const [selfRaw, optRaw] = await pipeline([['GET', K.self], ['GET', K.options]]);
-  const self = parse(selfRaw), options = parse(optRaw) || [];
+  const [selfRaw, optRaw, oemRaw] = await pipeline([['GET', K.self], ['GET', K.options], ['GET', K.oem]]);
+  const self = parse(selfRaw), options = parse(optRaw) || [], oemBrief = parse(oemRaw);
   // look and scan at the same time (scan uses yesterday's self-notes), so a session fits in one function run
   const lastRun = (parse((await redis(['LINDEX', K.log, 0])) || 'null') || {}).at || 0;
   const voices = deps.voices || await recentVoices(lastRun).catch(() => []);
-  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices })]);
+  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief })]);
   const out = { ran: true, date, plan: p };
   let nextSelf = self, nextOpts = options;
   if (seen.status === 'fulfilled') { nextSelf = mergeSelf(self, seen.value, p, now); out.look = { traits: Object.keys(seen.value.traits).length, svg: !!seen.value.svg }; }
@@ -408,6 +446,7 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
     ['SET', K.self, JSON.stringify(nextSelf)], ['SET', K.options, JSON.stringify(nextOpts)],
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, MAX_LOG - 1],
     ...entry.setAside.map((a) => ['LPUSH', K.aside, JSON.stringify({ ...a, track: p.track, at: now })]), ['LTRIM', K.aside, 0, 39],
+    ...(found.status === 'fulfilled' && found.value.oem ? [['SET', K.oem, JSON.stringify(mergeOem(oemBrief, found.value.oem, now))]] : []),
     ['HINCRBY', K.stats, 'sessions', 1], ['HINCRBY', K.stats, 'searches', entry.searches.length],
     ['HINCRBY', K.stats, 'blueprints', seen.status === 'fulfilled' && seen.value.svg ? 1 : 0], ['HINCRBY', K.stats, 'pictures', out.pictures || 0],
   ]);

@@ -109,6 +109,23 @@
         h += '</details>';
       });
     }
+    // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
+    var oem = d.oem;
+    h += '<h4 class="bl-h">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
+    if (!oem || !(oem.facts || []).length) h += '<p class="bl-wait">his first OEM research session is coming up.</p>';
+    else {
+      var spec = oem.spec || {}, keys = ['size', 'material', 'feel', 'colours', 'details', 'packaging'];
+      h += '<div class="bl-oem"><div class="bl-oem-spec"><div class="bl-cap">what to make</div><table class="bl-cmp">' + keys.filter(function (k) { return spec[k]; }).map(function (k) { return '<tr><th>' + k + '</th><td>' + esc(spec[k]) + '</td></tr>'; }).join('') + '</table>' +
+        '<div class="bl-cap">what he\'d send</div><div class="bl-oem-send"><a href="/pode.webp" target="_blank" rel="noopener"><img src="/pode.webp" alt="token image" width="72" height="72"><span>token image</span></a><a href="/pode-sheet.webp" target="_blank" rel="noopener"><img src="/pode-sheet.webp" alt="model sheet" width="128" height="72"><span>model sheet</span></a>' +
+        '<span class="bl-oem-pal">' + [['#598f3d', 'base green'], ['#5a4521', 'spots'], ['#f9d51d', 'eyes'], ['#e9b21c', 'aura'], ['#000000', 'outline']].map(function (c) { return '<i style="background:' + c[0] + '" title="' + c[1] + ' ' + c[0] + '"></i>'; }).join('') + '</span></div></div>';
+      var topics = {};
+      oem.facts.forEach(function (f) { (topics[f.topic] = topics[f.topic] || []).push(f); });
+      h += '<div class="bl-oem-facts"><div class="bl-cap">what he\'s found (' + oem.facts.length + ' facts, ' + (oem.sessions || 1) + ' session' + ((oem.sessions || 1) > 1 ? 's' : '') + ')</div>';
+      Object.keys(topics).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(topics[t]) + '</div>'; });
+      h += '</div>';
+      if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
+      h += '</div>';
+    }
     if (aside.length) {
       h += '<details class="bl-sub"><summary>looked at and ruled out (' + aside.length + ')</summary><ul class="bl-list">';
       aside.forEach(function (a) { h += '<li><b>' + esc(a.name) + '</b> <span class="bl-small">(' + esc(tr[a.track] || a.track) + ', ' + day(a.at) + ')</span>: ' + esc(a.why) + '</li>'; });

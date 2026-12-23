@@ -114,3 +114,14 @@
 .cad-like { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin: 4px 0 8px; }
 .cad-like img { width: 340px; max-width: 100%; height: auto; border: 1px solid #c9b28a; border-radius: 4px; background: #fffdf3; }
 .cad-like > div { flex: 1 1 200px; font-size: 14px; }
+
+/* the squishy OEM brief */
+.bl-oem { display: grid; gap: 8px; background: #fffaf0; border: 1px solid #e3d2b0; border-radius: 4px; padding: 8px 10px; margin: 4px 0 10px; }
+.bl-oem .bl-cmp th { text-align: left; width: 90px; color: #6b4a3a; font-weight: normal; }
+.bl-oem-send { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.bl-oem-send a { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: #6b4a3a; text-decoration: none; }
+.bl-oem-send img { object-fit: cover; border: 1px solid #c9b28a; border-radius: 3px; background: #fffdf3; }
+.bl-oem-pal { display: flex; gap: 3px; }
+.bl-oem-pal i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #0003; display: inline-block; }
+.bl-oem-t { margin: 2px 0 4px; font-size: 13px; }
+.bl-oem-t b { text-transform: uppercase; font-size: 11px; color: var(--maroon); letter-spacing: .05em; }
