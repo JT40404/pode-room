@@ -4,7 +4,7 @@ import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from 
 import { createSpace } from './space.js';
 import { createControls } from './controls.js';
 import { makeSfx } from './sfx.js';
-import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildWarp } from './look.js';
+import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildUranusLook, buildWarp } from './look.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('pbStage');
@@ -37,13 +37,14 @@ const SPACE_ORIGIN = new THREE.Vector3(0, 26, 0);
 const spaceLook = buildSpaceLook(scene, SPACE_ORIGIN);
 const marsLook = buildMarsLook(scene, SPACE_ORIGIN);
 const jupiterLook = buildJupiterLook(scene, SPACE_ORIGIN);
+const uranusLook = buildUranusLook(scene, SPACE_ORIGIN);
 // between levels pode gets sucked into the hypercube and shot down a wormhole to the next place
 const WARP_ORIGIN = new THREE.Vector3(0, 90, 0);
 const warpLook = buildWarp(scene, WARP_ORIGIN);
-// the trips up go round in threes: the hypercube, then Mars (round 2), then Jupiter (round 3), then back to the hypercube
-export const STAGES = ['hyper', 'mars', 'jupiter'];
+// the trips up go round in fours: the hypercube, Mars (round 2), Jupiter (round 3), Uranus (round 4), then back to the hypercube
+export const STAGES = ['hyper', 'mars', 'jupiter', 'uranus'];
 const stageFor = (cycle) => STAGES[cycle % STAGES.length];
-const PLANETS = { mars: { look: marsLook, bg: 0x2a0f10, fog: 0xd08850, near: 22, far: 80 }, jupiter: { look: jupiterLook, bg: 0x140c12, fog: 0xd8b08a, near: 26, far: 95 } };
+const PLANETS = { mars: { look: marsLook, bg: 0x2a0f10, fog: 0xd08850, near: 22, far: 80 }, jupiter: { look: jupiterLook, bg: 0x140c12, fog: 0xd8b08a, near: 26, far: 95 }, uranus: { look: uranusLook, bg: 0x03080e, fog: 0x5a9aa2, near: 26, far: 95 } };
 const SPACE_SKY = { bg: scene.background.clone(), fog: scene.fog.color.clone(), near: scene.fog.near, far: scene.fog.far };
 let planetOn = null;
 function setPlanet(name) {
@@ -421,10 +422,11 @@ function enterStage(stage) {
   if (stage !== 'hyper') S.hearts = 3; // the planet rounds start fresh: they're going to need it
   space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage });
   spaceLook.root.visible = true;
-  hud.boss.firstElementChild.textContent = stage === 'mars' ? 'THE MONSTROUS GLASS TABLE' : stage === 'jupiter' ? 'THE STORM TABLE' : 'BOSS GLASS TABLE';
+  hud.boss.firstElementChild.textContent = stage === 'mars' ? 'THE MONSTROUS GLASS TABLE' : stage === 'jupiter' ? 'THE STORM TABLE' : stage === 'uranus' ? 'THE SIDEWAYS TABLE' : 'BOSS GLASS TABLE';
   sfx.pode(); flash('#fff', 900); jiggleAll(5);
   if (stage === 'mars') { pop('ROUND 2', 'nuke', 2200); pop('NEXT STOP: MARS', 'big', 2600); pop('hearts refilled', 'small', 2600); }
   else if (stage === 'jupiter') { pop('ROUND 3', 'nuke', 2200); pop('NEXT STOP: JUPITER', 'big', 2600); pop('heavy gravity: hold ↑ to stay up', 'small', 3200); }
+  else if (stage === 'uranus') { pop('ROUND 4', 'nuke', 2200); pop('NEXT STOP: URANUS', 'big', 2600); pop('it\'s icy: pode slides. and the wind blows sideways', 'small', 3400); }
   else { pop('BLAST OFF', 'nuke', 2200); pop('fling the fat dude at the glass tables', 'small', 3200); }
 }
 function onSpaceEvent(t, d) {
@@ -437,18 +439,23 @@ function onSpaceEvent(t, d) {
     case 'tableHit': sfx.crack(); fx.sparkle(O.x + d.x, O.y + d.y, d.boss ? 16 : 10); break;
     case 'tableDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 40); pop(`glass table shattered  +${d.pts.toLocaleString()}`, 'small'); break;
     case 'bossIn': sfx.pode(); hud.boss.hidden = false;
-      if (d.jupiter) { sfx.nuke(); jiggleAll(6); flash('rgba(255,200,120,0.5)', 900); pad.rumble(1, 700); pop('THE STORM TABLE', 'nuke', 3200); pop(`${d.minions} little tables guard it: break them to get through`, 'small', 3400); }
+      if (d.ice) { sfx.nuke(); jiggleAll(6); flash('rgba(160,235,255,0.5)', 900); pad.rumble(1, 700); pop('THE SIDEWAYS TABLE', 'nuke', 3200); pop('get through the gap in its ring of icicles', 'small', 3200); }
+      else if (d.jupiter) { sfx.nuke(); jiggleAll(6); flash('rgba(255,200,120,0.5)', 900); pad.rumble(1, 700); pop('THE STORM TABLE', 'nuke', 3200); pop(`${d.minions} little tables guard it: break them to get through`, 'small', 3400); }
       else if (d.monster) { sfx.nuke(); jiggleAll(6); flash('rgba(255,60,20,0.5)', 900); pad.rumble(1, 700); pop('THE MONSTROUS GLASS TABLE', 'nuke', 3200); pop('it has legs', 'small', 2800); }
       else pop('BOSS: THE GLASS TABLE', 'nuke', 2600);
       break;
-    case 'bossStage': sfx.pode(); flash('rgba(255,40,20,0.35)', 500); pop((d.jupiter ? ['', '', 'LIGHTNING', 'THE EYE OF THE STORM', 'THE STORM IS ANGRY'] : ['', '', 'IT\'S RAINING GLASS', 'WALLS OF GLASS', 'IT\'S ANGRY NOW'])[d.stage] || '', 'big', 2200); break;
+    case 'bossStage': sfx.pode(); flash('rgba(255,40,20,0.35)', 500); pop((d.ice ? ['', '', 'ICE MINES', 'IT CRACKED IN TWO', 'IT\'S FREEZING MAD'] : d.jupiter ? ['', '', 'LIGHTNING', 'THE EYE OF THE STORM', 'THE STORM IS ANGRY'] : ['', '', 'IT\'S RAINING GLASS', 'WALLS OF GLASS', 'IT\'S ANGRY NOW'])[d.stage] || '', 'big', 2200); break;
     case 'strikeWarn': sfx.whiff(); break;
     case 'strike': sfx.thud(1.3); sfx.crack(); flash('rgba(255,250,220,0.55)', 220); jiggleAll(3); pad.rumble(0.7, 200); jupiterLook.bolt(); spaceShake = Math.max(spaceShake, 0.35); break;
     case 'shielded': if (performance.now() - shieldT > 900) { shieldT = performance.now(); pop('shielded: break the little tables first', 'small', 1400); } break;
     case 'minionBack': break;
+    case 'split': sfx.shatter(); sfx.thud(1.2); flash('rgba(200,245,255,0.6)', 500); jiggleAll(5); pad.rumble(0.9, 400); spaceShake = Math.max(spaceShake, 0.5); fx.sparkle(O.x + d.x, O.y + d.y, 80); pop('IT SPLIT IN TWO: break both halves', 'big', 2600); break;
+    case 'halfDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 90); pop(`one half down  +${d.pts.toLocaleString()}`, 'big', 2200); break;
+    case 'gust': uranusLook.setWind(d.dir); pop(d.dir > 0 ? 'wind from the left  →' : '←  wind from the right', 'small', 1400); sfx.whiff(); break;
+    case 'mines': break;
     case 'stomp': sfx.thud(1.1); jiggleAll(2.5); pad.rumble(0.6, 220); spaceShake = Math.max(spaceShake, 0.45); break;
     case 'wall': sfx.whiff(); break;
-    case 'bossDown': if (d.monster) setTimeout(() => pop('MARS IS SAFE', 'big', 2600), 1200); if (d.jupiter) setTimeout(() => pop('THE STORM IS OVER', 'big', 2600), 1200); pad.rumble(1, 900); sfx.nuke(); flash('#fff', 1600); jiggleAll(7); fx.sparkle(O.x + d.x, O.y + d.y, 140); pop('BOSS TABLE DESTROYED', 'nuke', 3000); pop(`+${d.pts.toLocaleString()}`, 'big', 2600); hud.boss.hidden = true; break;
+    case 'bossDown': if (d.monster) setTimeout(() => pop('MARS IS SAFE', 'big', 2600), 1200); if (d.jupiter) setTimeout(() => pop('THE STORM IS OVER', 'big', 2600), 1200); if (d.ice) setTimeout(() => pop('URANUS THAWS OUT', 'big', 2600), 1200); pad.rumble(1, 900); sfx.nuke(); flash('#fff', 1600); jiggleAll(7); fx.sparkle(O.x + d.x, O.y + d.y, 140); pop('BOSS TABLE DESTROYED', 'nuke', 3000); pop(`+${d.pts.toLocaleString()}`, 'big', 2600); hud.boss.hidden = true; break;
     case 'spaceHit': pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
     case 'spaceDead': pop('pode got shredded', 'bad', 2000); break;
     case 'swat': if (performance.now() - swatT > 250) { swatT = performance.now(); sfx.whiff(); } break;
@@ -472,6 +479,7 @@ function finishSpace(won) {
   camPos.set(0, 6.5, 11); camLook.set(0, 3, 0);
   if (from === 'mars') pop('pode is back from Mars', 'big', 2400);
   if (from === 'jupiter') pop('pode is back from Jupiter', 'big', 2400);
+  if (from === 'uranus') pop('pode is back from Uranus', 'big', 2400);
   pop(`NEW TECHNIQUE: ${techniqueName(S.cycle).toUpperCase()}`, 'nuke', 3400);
   setTimeout(() => pop(`the table is now ${tableLevel(S.cycle).name}`, 'trick', 3000), 900);
 }
@@ -641,7 +649,7 @@ function syncPadLabels() {
 // 0 to 1.4 s: the hypercube swells up and spins, and pode (with the fat dude) spirals up into it
 // a flash, then 1.4 to 3.4 s: down the neon wormhole, then a flash and he's there
 const WARP = { suck: 1.4, tunnel: 2.0 };
-const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, home: { color: 0xfff0c8, name: 'HOME' } };
+const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, uranus: { color: 0x9ff0f0, name: 'URANUS' }, home: { color: 0xfff0c8, name: 'HOME' } };
 let warp = null;
 function startWarp({ from, cube, dest, done }) {
   warp = { t: 0, from, cube, dest, done, stage: 'suck', cubeFrom: hyper.group.position.clone(), scaleFrom: hyper.group.scale.x };
@@ -732,6 +740,7 @@ function frame(now) {
     hyper.setFade(inSpace ? 0.32 : 1); g.visible = hyper.sky.visible = !planetOn; }
   if (marsLook.root.visible) marsLook.step(now / 1000);
   if (jupiterLook.root.visible) jupiterLook.step(now / 1000);
+  if (uranusLook.root.visible) uranusLook.step(now / 1000);
   if (warp && game) warpView(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -748,5 +757,5 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), origin: SPACE_ORIGIN,
+window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), origin: SPACE_ORIGIN,
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };

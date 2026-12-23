@@ -644,6 +644,33 @@ export function buildSpaceLook(scene, origin) {
     root.add(g);
     return g;
   }
+  // THE SIDEWAYS TABLE: a frosted glass table frozen on its side, spinning like Uranus, with icicles hanging off it,
+  // cold blue eyes and a frost glow. once it splits, each half is drawn as half a table
+  function makeIce(half) {
+    const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+    const ice = glassMat(0xbfefff, 0.5), frost = new THREE.MeshBasicMaterial({ color: 0xe8fbff, toneMapped: false });
+    const w = half ? 1.6 : 3.4;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, 1.8), ice); top.position.x = half ? (half > 0 ? 0.8 : -0.8) : 0; spin.add(top);
+    top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: 0x9fe8ff, toneMapped: false })));
+    // legs sticking out sideways, frosted
+    for (const lx of half ? [half > 0 ? 1.4 : -1.4] : [-1.4, 1.4]) for (const lz of [-0.7, 0.7]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 1.3, 6), ice); l.position.set(lx, -0.75, lz); spin.add(l); }
+    // icicles along the edges
+    const rs = (() => { let k = half ? 31 : 13; return () => ((k = (k * 16807) % 2147483647) / 2147483647); })();
+    for (let i = 0; i < (half ? 7 : 14); i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.4 + rs() * 0.6, 5), frost); c.rotation.x = Math.PI; c.position.set(top.position.x + (rs() - 0.5) * w * 0.95, -0.12 - 0.25, (rs() < 0.5 ? -0.85 : 0.85)); spin.add(c); }
+    // a jagged crack edge on a half
+    if (half) for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 4), frost); c.rotation.z = (half > 0 ? 1 : -1) * Math.PI / 2; c.position.set(0, 0, -0.7 + i * 0.35); spin.add(c); }
+    // eyes, cold blue
+    const eyeM = new THREE.MeshBasicMaterial({ color: 0x5ad8ff, toneMapped: false });
+    for (const ex of half ? [top.position.x] : [-0.6, 0.6]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), eyeM); e.position.set(ex, 0.05, 0.92); e.scale.z = 0.5; spin.add(e); const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x00182a })); p.position.set(ex, 0.05, 1.0); spin.add(p); }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(235,250,255,1)', 'rgba(110,210,255,0.5)'), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(half ? 3 : 4.6); g.add(glow);
+    spin.rotation.z = Math.PI / 2; // on its side
+    g.scale.setScalar(1.3);
+    g.userData = { spin, glow };
+    root.add(g);
+    return g;
+  }
+  let twinMesh = null;
   // a small minion table: a little glass end table with an angry eye
   function makeMinion() {
     const g = new THREE.Group();
@@ -703,7 +730,14 @@ export function buildSpaceLook(scene, origin) {
     }
     for (const [id, m] of tableMeshes) if (!live.has(id)) { root.remove(m); tableMeshes.delete(id); }
     syncStrikes(S);
-    if (S.boss && S.boss.hp > 0 && S.boss.jupiter) {
+    // the sideways table and (once it splits) its other half
+    const iceSync = (b, m) => { m.position.set(b.x, b.y, -0.4); m.userData.spin.rotation.x = b.spin || 0; m.userData.glow.scale.setScalar((b.half ? 3 : 4.6) + Math.sin(t * 5) * 0.3 + (b.stage >= 4 ? 0.8 : 0)); };
+    if (S.twin && S.twin.hp > 0) { if (!twinMesh) twinMesh = makeIce(-1); iceSync(S.twin, twinMesh); } else if (twinMesh) { root.remove(twinMesh); twinMesh = null; }
+    if (S.boss && S.boss.hp > 0 && S.boss.ice) {
+      if (bossMesh && bossMesh.userData.half !== !!S.boss.half) { root.remove(bossMesh); bossMesh = null; }
+      if (!bossMesh) { bossMesh = makeIce(S.boss.half ? 1 : 0); bossMesh.userData.half = !!S.boss.half; }
+      iceSync(S.boss, bossMesh);
+    } else if (S.boss && S.boss.hp > 0 && S.boss.jupiter) {
       if (!bossMesh) bossMesh = makeStorm();
       const b = S.boss, u = bossMesh.userData, rage = b.stage >= 4;
       bossMesh.position.set(b.x, b.y, -0.5);
@@ -745,7 +779,7 @@ export function buildSpaceLook(scene, origin) {
     tp.setXYZ(0, S.pode.x, S.pode.y, 0.2); tp.setXYZ(1, S.guy.x, S.guy.y, 0.2); tp.needsUpdate = true;
     tether.material.opacity = S.guy.mode === 'held' ? 0.85 : 0.4;
   }
-  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } shard.count = 0; for (const m of boltMeshes) m.w.visible = m.b.visible = false; }
+  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } if (twinMesh) { root.remove(twinMesh); twinMesh = null; } shard.count = 0; for (const m of boltMeshes) m.w.visible = m.b.visible = false; }
   return { root, sync, clear };
 }
 
@@ -941,4 +975,57 @@ export function buildWarp(scene, origin) {
     end.scale.setScalar(14 + Math.sin(t * 8) * 1.5);
   }
   return { root, step, setDest };
+}
+
+
+// ---------- Uranus: round 4. the pale blue-green ice giant tipped on its side, its faint rings standing up on end,
+// Miranda and Ariel, a cold teal haze, and ice crystals blowing past (which way depends on the wind) ----------
+export function buildUranusLook(scene, origin) {
+  const root = new THREE.Group(); root.position.copy(origin); root.visible = false; scene.add(root);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(240, 110), new THREE.MeshBasicMaterial({ fog: false, depthWrite: false, map: canvasTex(4, 256, (cx, w, h) => {
+    const g = cx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#02060c'); g.addColorStop(0.45, '#0a2230'); g.addColorStop(0.8, '#2f6a78'); g.addColorStop(1, '#7cc4c8');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  }) }));
+  sky.position.set(0, 10, -70); root.add(sky);
+  // stars
+  const SN = 600, sp = new Float32Array(SN * 3);
+  for (let i = 0; i < SN; i++) { sp[i * 3] = (Math.random() - 0.5) * 140; sp[i * 3 + 1] = -10 + Math.random() * 60; sp[i * 3 + 2] = -66; }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  root.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xcfefff, size: 0.18, fog: false, transparent: true, opacity: 0.8 })));
+  // Uranus itself: big, soft, faintly banded, with its rings standing on end
+  const planet = new THREE.Group(); planet.position.set(-17, 13, -58); planet.scale.setScalar(0.72); root.add(planet); // up and to the left, out from behind the boss
+  const body = new THREE.Mesh(new THREE.SphereGeometry(13, 64, 48), new THREE.MeshLambertMaterial({ fog: false, map: canvasTex(256, 128, (cx, w, h) => {
+    const g = cx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#3f8e96'); g.addColorStop(0.5, '#6fc0c4'); g.addColorStop(1, '#3a8088'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 14; i++) { cx.fillStyle = i % 2 ? 'rgba(220,255,255,0.10)' : 'rgba(10,60,70,0.14)'; cx.fillRect(i * w / 14, 0, w / 28, h); }
+    const p = cx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, h * 0.45); p.addColorStop(0, 'rgba(230,255,255,0.35)'); p.addColorStop(1, 'rgba(230,255,255,0)'); cx.fillStyle = p; cx.fillRect(0, 0, w, h); // the pole, facing the sun
+  }) }));
+  body.rotation.z = Math.PI / 2; planet.add(body);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(170,240,240,0.5)', 'rgba(120,210,220,0.2)'), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  halo.scale.setScalar(40); planet.add(halo);
+  for (const [r, w, op] of [[17, 0.35, 0.75], [18.6, 0.6, 0.5], [20.6, 0.25, 0.85]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + w, 160), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: op, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
+    ring.rotation.set(0.15, 0.85, 0); planet.add(ring); // standing up on end round the planet: Uranus is on its side
+  }
+  // Miranda and Ariel
+  for (const [r, x, y] of [[1.6, -22, 18], [1.1, -8, 26]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), new THREE.MeshLambertMaterial({ color: 0xb8c8cc, fog: false })); m.position.set(x, y, -60); root.add(m); }
+  // a faint icy floor of cloud far below
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(200, 80), new THREE.MeshLambertMaterial({ color: 0x1c4650, map: canvasTex(256, 64, (cx, w, h) => { cx.fillStyle = '#1c4650'; cx.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { cx.fillStyle = i % 2 ? 'rgba(120,200,210,0.12)' : 'rgba(5,30,40,0.25)'; cx.fillRect(0, Math.random() * h, w, 1 + Math.random() * 4); } }, [3, 2]) }));
+  deck.rotation.x = -Math.PI / 2; deck.position.set(0, -9, -30); root.add(deck);
+  root.add(new THREE.HemisphereLight(0xd8fbff, 0x16323a, 1.0));
+  const key = new THREE.DirectionalLight(0xeaffff, 1.0); key.position.set(-8, 10, 12); root.add(key); root.add(key.target);
+  // ice crystals in the wind
+  const CN = 700, cp = new Float32Array(CN * 3), cv = new Float32Array(CN);
+  for (let i = 0; i < CN; i++) { cp[i * 3] = (Math.random() - 0.5) * 60; cp[i * 3 + 1] = -7 + Math.random() * 16; cp[i * 3 + 2] = 5 - Math.random() * 30; cv[i] = 2 + Math.random() * 4; }
+  const cGeo = new THREE.BufferGeometry(); cGeo.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+  root.add(new THREE.Points(cGeo, new THREE.PointsMaterial({ color: 0xf0ffff, size: 0.07, transparent: true, opacity: 0.75, depthWrite: false })));
+  let last = 0, wind = 1, windNow = 1;
+  function step(t) {
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    windNow += (wind - windNow) * Math.min(1, dt * 1.5);
+    for (let i = 0; i < CN; i++) { let x = cp[i * 3] + windNow * cv[i] * dt * 1.6; if (x > 30) x -= 60; if (x < -30) x += 60; cp[i * 3] = x; cp[i * 3 + 1] += Math.sin(t * 1.3 + i) * dt * 0.15; }
+    cGeo.attributes.position.needsUpdate = true;
+    body.rotation.x = t * 0.03;
+  }
+  return { root, step, setWind(d) { wind = d; } };
 }

@@ -330,3 +330,42 @@ function held(podeX, side) {
   }
   assert(beat === 3, 'and a player who dodges, breaks the minions and keeps flinging can bring the storm down');
 }
+
+// round 4 on Uranus: ice, sideways gusts, and THE SIDEWAYS TABLE that cracks in two
+{
+  const { createSpace } = await import(root + '/src/pb/space.js');
+  const clean = (u) => { u.state.bullets = []; u.state.tables = []; u.state.toSpawn = 99; u.state.strikes = []; };
+  // ice: let go and he keeps sliding
+  const icy = createSpace({ cycle: 3, stage: 'uranus', seed: 2 }), dry = createSpace({ cycle: 0, stage: 'hyper', seed: 2 });
+  for (const u of [icy, dry]) { for (let i = 0; i < 90; i++) u.step(1 / 60, {}); clean(u); u.state.gust.t = 99; for (let i = 0; i < 40; i++) { u.step(1 / 60, { right: 1 }); clean(u); } }
+  const x0 = [icy.state.pode.x, dry.state.pode.x];
+  for (const u of [icy, dry]) for (let i = 0; i < 20; i++) { u.step(1 / 60, {}); clean(u); }
+  assert(icy.state.pode.x - x0[0] > (dry.state.pode.x - x0[1]) * 2, 'on Uranus pode slides on the ice after you let go');
+  // gusts push him sideways and switch direction
+  const g = createSpace({ cycle: 3, stage: 'uranus', seed: 5 }); const gev = [];
+  const g2 = createSpace({ cycle: 3, stage: 'uranus', seed: 5, onEvent: (t, d) => { if (t === 'gust') gev.push(d.dir); } });
+  for (let i = 0; i < 60 * 25; i++) { g2.step(1 / 60, {}); clean(g2); }
+  assert(gev.length >= 2 && gev[0] !== gev[1], 'the wind blows him sideways and keeps switching direction');
+  // the boss: ring of icicles, then it splits, and both halves have to go
+  const ev = [];
+  const u = createSpace({ cycle: 3, stage: 'uranus', seed: 6, hearts: 99, onEvent: (t, d) => ev.push(t) });
+  for (let i = 0; i < 90; i++) u.step(1 / 60, {});
+  u.state.tables = []; u.state.toSpawn = 0; u.state.wave = 3; u.state.phase = 'waves'; u.step(1 / 60, {});
+  const b = u.state.boss; b.x = 3; b.y = 0.3;
+  for (let i = 0; i < 60 * 2; i++) u.step(1 / 60, { up: 1 });
+  assert(b.ice && u.state.bullets.filter((x) => x.ring === b.id).length >= 12, 'THE SIDEWAYS TABLE hides inside a ring of icicles, with a gap in it');
+  b.hp = Math.round(b.max * 0.45); for (let i = 0; i < 10; i++) u.step(1 / 60, {});
+  const tw = u.state.twin;
+  assert(ev.includes('split') && tw && b.half && tw.hp > 0 && b.hp + tw.hp <= Math.round(b.max * 0.45) + 1, 'halfway down it cracks in two halves that share what\'s left of it');
+  tw.hp = 0.5; Object.assign(u.state.guy, { mode: 'flung', t: 0, sling: 0, x: tw.x, y: tw.y }); u.state.guy.hitCool.clear(); u.step(1 / 60, {});
+  assert(ev.includes('halfDown') && !u.state.won && u.state.boss && u.state.boss.hp > 0, 'breaking one half isn\'t enough: the other keeps going');
+  // and it can be beaten
+  let beat = 0;
+  const ubot = (S) => { const P = S.pode; let ax = 0, ay = 0, threat = 0; for (const q of S.bullets) { const dx = P.x - q.x, dy = P.y - q.y, d = Math.hypot(dx, dy); if (d < 2.2) { const w = (2.2 - d) / d; ax += dx * w; ay += dy * w; threat++; } } ax += (-4.5 - P.x) * 0.3; ay += (0 - P.y) * 0.15; const tg = S.boss || S.tables[0]; if (tg) ay += (tg.y - P.y) * 0.25; return { left: ax < -0.2, right: ax > 0.2, up: ay > 0.2, down: ay < -0.2, fling: S.guy.mode === 'held' && threat < 3, spin: threat >= 3 }; };
+  for (const seed of [1, 2, 3]) {
+    const e2 = []; const m = createSpace({ cycle: 3, hearts: 99, seed, stage: 'uranus', onEvent: (t, d) => e2.push([t, d]) });
+    for (let i = 0; i < 60 * 300 && !m.state.done; i++) m.step(1 / 60, ubot(m.state));
+    if (e2.some((e) => e[0] === 'bossDown' && e[1].ice)) beat++;
+  }
+  assert(beat === 3, 'and a player who keeps dodging and flinging can thaw it out');
+}

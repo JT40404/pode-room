@@ -16,6 +16,9 @@ const len = (x, y) => Math.hypot(x, y);
 // stage 'jupiter' is round 3, in Jupiter's storm clouds: heavy gravity drags pode down, and THE STORM TABLE is
 // guarded by a ring of small minion tables that shield it (it takes a third of the damage while three or more are
 // up), calls lightning down on pode, sucks him toward its storm eye, and in the end sends its minions homing.
+// stage 'uranus' is round 4, by the planet that spins on its side: pode slides on ice (momentum), sideways gusts
+// shove him and switch direction, and THE SIDEWAYS TABLE, frozen and spinning on its side, hides inside a rotating
+// ring of icicles, leaves ice mines about, and halfway down cracks in two: both halves have to go.
 export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent, stage = 'hyper' } = {}) {
   rnd.seed(seed);
   const emit = (t, d = {}) => onEvent && onEvent(t, d);
@@ -28,8 +31,9 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     guy: { x: -4, y: 0, vx: 0, vy: 0, mode: 'held', t: 0, ang: 0, spin: 0, hitCool: new Map() },
     flail: 0, // >0 while whirling
     tables: [], bullets: [], boss: null,
-    wave: 0, waves: (stage === 'mars' ? [4, 6, 7] : stage === 'jupiter' ? [5, 6, 7] : [5, 7, 9]).map((n) => n + Math.floor(cycle / 3)), toSpawn: 0, spawnT: 0,
+    wave: 0, waves: (stage === 'mars' ? [4, 6, 7] : stage === 'jupiter' ? [5, 6, 7] : stage === 'uranus' ? [3, 4, 5] : [5, 7, 9]).map((n) => n + Math.floor(cycle / 3)), toSpawn: 0, spawnT: 0,
     strikes: [], // jupiter: lightning, a warning glow and then the bolt
+    gust: { dir: 1, t: 4 }, twin: null, // uranus: the sideways wind, and the second half of the boss once it splits
     won: false, dead: false, nextId: 1,
   };
 
@@ -121,6 +125,51 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     }
   }
 
+  // ---- THE SIDEWAYS TABLE (Uranus) ----
+  const RING = 20, RING_GAP = 5;
+  function spawnIce() {
+    const hp = Math.round(72 * hard);
+    S.boss = { id: S.nextId++, kind: 'boss', ice: true, x: SPACE.w + 5, y: 0.3, hp, max: hp, r: 1.8, cool: 2, t: 0, stage: 1, spinA: 0, ringA: 0, ringT: 0.5, mineT: 4, spin: 0 };
+    S.phase = 'boss';
+    emit('bossIn', { hp, ice: true });
+  }
+  const iceHp = () => (S.boss ? Math.max(0, S.boss.hp) : 0) + (S.twin ? Math.max(0, S.twin.hp) : 0);
+  function iceFire(b, dt, main) {
+    const sp = 3.8 * hard, f = iceHp() / (main ? b.max : S.boss.max);
+    const st = f > 0.75 ? 1 : f > 0.5 ? 2 : f > 0.25 ? 3 : 4;
+    if (main && st !== b.stage) { b.stage = st; emit('bossStage', { stage: st, ice: true }); }
+    if (!main) b.stage = S.boss.stage;
+    b.spin += dt * (1.2 + b.stage * 0.6);
+    // the ring of icicles: a spinning wall with a gap in it. the fat dude's flail can smash shards out of it
+    if (main && !b.half) {
+      b.ringA += dt * (0.7 + b.stage * 0.2);
+      b.ringT -= dt;
+      const have = new Set(S.bullets.filter((x) => x.ring === b.id).map((x) => x.slot));
+      if (b.ringT <= 0) { b.ringT = 3.5; for (let i = 0; i < RING; i++) if (i >= RING_GAP && !have.has(i)) S.bullets.push({ x: b.x, y: b.y, vx: 0, vy: 0, r: 0.16, life: 1e9, home: 0, ring: b.id, slot: i }); }
+      for (const x of S.bullets) if (x.ring === b.id) { const a = b.ringA + (x.slot / RING) * Math.PI * 2; x.x = b.x + Math.cos(a) * 3.1; x.y = b.y + Math.sin(a) * 3.1; }
+    }
+    // phase 2 on: ice mines left hanging about for a few seconds
+    if (b.stage >= 2) {
+      b.mineT -= dt;
+      if (b.mineT <= 0) { b.mineT = b.stage >= 4 ? 2.6 : 3.6; for (let i = 0; i < (main ? 3 : 1); i++) S.bullets.push({ x: -SPACE.w + 1 + rnd.next() * (SPACE.w * 1.4), y: -SPACE.h + 1 + rnd.next() * (SPACE.h * 2 - 2), vx: 0, vy: 0, r: 0.2, life: 4.5, home: 0, mine: true }); emit('mines', {}); }
+    }
+    // and icicles at pode: a fan, homing once it's angry
+    b.cool -= dt;
+    if (b.cool <= 0) {
+      const a = aimAt(b.x, b.y), n = b.half ? 3 : 5;
+      for (let i = 0; i < n; i++) shoot(b.x, b.y, a + (i - (n - 1) / 2) * 0.22, sp * 1.1, 0.14, b.stage >= 4 ? 0.6 : 0);
+      b.cool = (b.stage >= 4 ? 1.5 : 1.8) / hard * (b.half ? 1.3 : 1);
+    }
+    // halfway down it cracks in two
+    if (main && !b.half && b.stage >= 3) {
+      const h = Math.max(1, Math.floor(b.hp / 2));
+      S.twin = { ...b, id: S.nextId++, hp: b.hp - h, half: true, y: b.y + 2.2, t: b.t + 2, cool: 1, mineT: 2 };
+      b.hp = h; b.half = true;
+      S.bullets = S.bullets.filter((x) => x.ring !== b.id); // the ring shatters with it
+      emit('split', { x: b.x, y: b.y });
+    }
+  }
+
   function monsterFire(b, dt) {
     const sp = 3.5 * hard, f = b.hp / b.max;
     const st = f > 0.75 ? 1 : f > 0.5 ? 2 : f > 0.25 ? 3 : 4;
@@ -206,7 +255,13 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     target.hp -= dmg;
     emit('tableHit', { id: target.id, boss: target.kind === 'boss', x: target.x, y: target.y, hp: target.hp });
     if (target.hp <= 0) {
-      if (target.kind === 'boss') { const pts = Math.round((target.jupiter ? 14000 : target.monster ? 9000 : 5000) * hard); S.score += pts; S.won = true; S.phase = 'win'; S.phaseT = 0; S.bullets = []; S.tables = []; S.strikes = []; emit('bossDown', { x: target.x, y: target.y, pts, monster: !!target.monster, jupiter: !!target.jupiter }); return true; }
+      // the sideways table split in two: one half down, the other still going
+      if (target.kind === 'boss' && target.ice && (target === S.twin ? S.boss && S.boss.hp > 0 : S.twin && S.twin.hp > 0)) {
+        if (target === S.twin) S.twin = null; else { S.boss = S.twin; S.twin = null; }
+        S.score += Math.round(3000 * hard); emit('halfDown', { x: target.x, y: target.y, pts: Math.round(3000 * hard) });
+        return true;
+      }
+      if (target.kind === 'boss') { S.twin = null; const pts = Math.round((target.ice ? 18000 : target.jupiter ? 14000 : target.monster ? 9000 : 5000) * hard); S.score += pts; S.won = true; S.phase = 'win'; S.phaseT = 0; S.bullets = []; S.tables = []; S.strikes = []; emit('bossDown', { x: target.x, y: target.y, pts, monster: !!target.monster, jupiter: !!target.jupiter, ice: !!target.ice }); return true; }
       S.score += Math.round(300 * hard); emit('tableDown', { x: target.x, y: target.y, pts: Math.round(300 * hard) });
     }
     return true;
@@ -221,8 +276,17 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     if (S.phase !== 'dead') {
       const ax = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), ay = (inp.up ? 1 : 0) - (inp.down ? 1 : 0);
       const n = len(ax, ay) || 1, speed = 6.5;
-      P.vx += ((ax / n) * speed - P.vx) * Math.min(1, dt * 10);
-      P.vy += ((ay / n) * speed - P.vy) * Math.min(1, dt * 10);
+      // on Uranus pode's on ice: he speeds up and slows down slowly, and slides
+      // (steering still bites, but let go and he glides a long way)
+      const grip = S.stage === 'uranus' ? (ax || ay ? 7 : 1.6) : 10;
+      P.vx += ((ax / n) * speed - P.vx) * Math.min(1, dt * grip);
+      P.vy += ((ay / n) * speed - P.vy) * Math.min(1, dt * grip);
+      // and the wind blows sideways, switching every so often
+      if (S.stage === 'uranus' && (S.phase === 'waves' || S.phase === 'boss')) {
+        S.gust.t -= dt;
+        if (S.gust.t <= 0) { S.gust.dir *= -1; S.gust.t = 6 + rnd.next() * 3; emit('gust', { dir: S.gust.dir }); }
+        P.vx += S.gust.dir * 0.6 * dt;
+      }
       // Jupiter's gravity drags pode down: hold up to stay level
       const sink = S.stage === 'jupiter' && S.phase !== 'intro' && S.phase !== 'win' ? 1.6 : 0;
       P.x = clamp(P.x + P.vx * dt, -SPACE.w + 0.6, SPACE.w - 0.6);
@@ -231,7 +295,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     // the fat dude
     const spinning = !!inp.spin && G.mode === 'held';
     S.flail = spinning ? Math.min(1, S.flail + dt * 4) : Math.max(0, S.flail - dt * 3);
-    const targets = [...S.tables.filter((t) => t.hp > 0), ...(S.boss && S.boss.hp > 0 ? [S.boss] : [])];
+    const targets = [...S.tables.filter((t) => t.hp > 0), ...(S.boss && S.boss.hp > 0 ? [S.boss] : []), ...(S.twin && S.twin.hp > 0 ? [S.twin] : [])];
     // the wind-up: holding spin whirls pode round and the fat dude speeds up the longer it's held
     if (spinning) {
       if (S.windT === 0) S.windDir = inp.spinDir || S.windDir || 1;
@@ -320,14 +384,22 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     }
     S.tables = S.tables.filter((t) => t.hp > 0);
     if (S.phase === 'waves' && S.toSpawn === 0 && !S.tables.length) {
-      if (S.wave < S.waves.length) startWave(); else if (S.stage === 'mars') spawnMonster(); else if (S.stage === 'jupiter') spawnStorm(); else spawnBoss();
+      if (S.wave < S.waves.length) startWave(); else if (S.stage === 'mars') spawnMonster(); else if (S.stage === 'jupiter') spawnStorm(); else if (S.stage === 'uranus') spawnIce(); else spawnBoss();
     }
     if (S.boss && S.boss.hp > 0 && S.phase === 'boss') {
       const b = S.boss; b.t += dt;
-      const hx = b.monster ? 4.3 + Math.sin(b.t * 0.4) * 0.5 : b.jupiter ? 2.6 + Math.sin(b.t * 0.3) * 1.2 : 5.2 + Math.sin(b.t * 0.6) * 0.8;
-      const hy = b.monster ? 0.6 + Math.sin(b.t * 0.35) * 1.6 : b.jupiter ? 0.4 + Math.sin(b.t * 0.28) * 1.3 : Math.sin(b.t * 0.45) * 2.6;
+      const hx = b.monster ? 4.3 + Math.sin(b.t * 0.4) * 0.5 : b.jupiter ? 2.6 + Math.sin(b.t * 0.3) * 1.2 : b.ice ? 3.4 + Math.sin(b.t * 0.33) * 1.2 : 5.2 + Math.sin(b.t * 0.6) * 0.8;
+      const hy = b.monster ? 0.6 + Math.sin(b.t * 0.35) * 1.6 : b.jupiter ? 0.4 + Math.sin(b.t * 0.28) * 1.3 : b.ice ? (b.half ? -1.6 : 0.3) + Math.sin(b.t * 0.4) * 1.2 : Math.sin(b.t * 0.45) * 2.6;
       b.x += (hx - b.x) * Math.min(1, dt * 1.2); b.y += (hy - b.y) * Math.min(1, dt * 1.6);
-      if (b.x < SPACE.w) (b.monster ? monsterFire : b.jupiter ? stormFire : bossFire)(b, dt);
+      if (b.x < SPACE.w) { if (b.ice) iceFire(b, dt, true); else (b.monster ? monsterFire : b.jupiter ? stormFire : bossFire)(b, dt); }
+      // the other half of the sideways table, once it's split
+      if (S.twin && S.twin.hp > 0) {
+        const w = S.twin; w.t += dt;
+        const tx = 3.0 + Math.sin(w.t * 0.37) * 1.4, ty = 1.8 + Math.sin(w.t * 0.45) * 1.3;
+        w.x += (tx - w.x) * Math.min(1, dt * 1.4); w.y += (ty - w.y) * Math.min(1, dt * 1.6);
+        iceFire(w, dt, false);
+        if (len(w.x - P.x, w.y - P.y) < w.r + 0.4) hurtPode();
+      }
       // phase 3 on, the storm eye pulls pode in
       if (b.jupiter && b.stage >= 3 && S.phase === 'boss') { const dx = b.x - P.x, dy = b.y - P.y, d = len(dx, dy) || 1; P.x = clamp(P.x + (dx / d) * 2.6 * dt, -SPACE.w + 0.6, SPACE.w - 0.6); P.y = clamp(P.y + (dy / d) * 2.6 * dt, -SPACE.h + 0.6, SPACE.h - 0.6); }
       // ramming the boss hurts
