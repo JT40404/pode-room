@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
 import { createControls } from './controls.js';
+import { makeSfx } from './sfx.js';
 import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildWarp } from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -81,37 +82,8 @@ function audio() {
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
-function noise(dur, { freq = 3000, q = 1, type = 'bandpass', vol = 0.5, decay = dur } = {}) {
-  const a = audio(); if (!a) return;
-  const len = Math.max(1, Math.floor(a.sampleRate * dur));
-  const buf = a.createBuffer(1, len, a.sampleRate); const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
-  const src = a.createBufferSource(); src.buffer = buf;
-  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + decay);
-  src.connect(f); f.connect(g); g.connect(master); src.start();
-}
-function tone(f0, f1, dur, { type = 'sine', vol = 0.4, delay = 0 } = {}) {
-  const a = audio(); if (!a) return;
-  const t = a.currentTime + delay;
-  const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
-}
-const sfx = {
-  jump: () => tone(220, 520, 0.18, { type: 'triangle', vol: 0.25 }),
-  grab: () => noise(0.15, { freq: 800, vol: 0.4 }),
-  whiff: () => noise(0.12, { freq: 1600, q: 0.5, vol: 0.15 }),
-  crack: () => { noise(0.08, { freq: 5000, q: 2, vol: 0.4 }); tone(3000, 1800, 0.06, { type: 'square', vol: 0.05 }); },
-  shatter: () => { noise(0.6, { freq: 6000, q: 0.6, type: 'highpass', vol: 0.7 }); for (let i = 0; i < 6; i++) tone(2500 + Math.random() * 3000, 2000, 0.12, { type: 'triangle', vol: 0.06, delay: Math.random() * 0.4 }); },
-  thud: (v = 1) => { tone(120, 40, 0.3, { vol: 0.5 * v }); noise(0.2, { freq: 300, vol: 0.4 * v }); },
-  chomp: () => { tone(90, 50, 0.25, { type: 'sawtooth', vol: 0.3 }); noise(0.1, { freq: 1200, vol: 0.5 }); },
-  trick: (n = 1) => { for (let i = 0; i < Math.min(n + 1, 5); i++) tone(520 * Math.pow(1.26, i), 520 * Math.pow(1.26, i), 0.12, { type: 'square', vol: 0.08, delay: i * 0.07 }); },
-  bail: () => tone(400, 90, 0.5, { type: 'sawtooth', vol: 0.15 }),
-  wave: () => { tone(660, 660, 0.15, { type: 'triangle', vol: 0.2 }); tone(880, 880, 0.25, { type: 'triangle', vol: 0.2, delay: 0.15 }); },
-  nuke: () => { tone(80, 25, 3.5, { vol: 0.9 }); noise(3.0, { freq: 200, type: 'lowpass', vol: 1.0, decay: 3.0 }); noise(0.8, { freq: 2000, vol: 0.6 }); },
-  pode: () => { for (let i = 0; i < 4; i++) tone(440 * Math.pow(1.5, i / 2), 440 * Math.pow(1.5, i / 2), 0.2, { type: 'square', vol: 0.1, delay: i * 0.1 }); },
-};
+// the sound effects themselves live in sfx.js (layered, so they don't sound like default beeps)
+const sfx = makeSfx(() => audio(), () => master);
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
   const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 } };
