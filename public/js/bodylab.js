@@ -43,11 +43,11 @@
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
-    var h = '<p class="bl-intro">every day pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the other three. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
-    if (d.today) h += '<p class="bl-today">today: studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' ? '' : ' body') + '</p>';
+    var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the other three. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
+    if (d.today) h += '<p class="bl-today">' + (d.nextAt ? 'next session ' + new Date(d.nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ': ' : 'next: ') + 'studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' ? '' : ' body') + '</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
       .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';
-    if (!ports.length && !opts.length) h += '<p class="bl-wait">he hasn\'t had his first session yet. check back tomorrow.</p>';
+    if (!ports.length && !opts.length) h += '<p class="bl-wait">he hasn\'t had his first session yet. check back in a couple of hours.</p>';
 
     // where his head is at right now
     var last = log[0];

@@ -19,7 +19,7 @@ assert(!/toad|frog/i.test(B.scrub('the toad has big frog eyes, Pode says')) && /
 
 // the daily plan rotates through what he studies and which body route he researches
 const days = [0, 1, 2, 3, 4, 5].map((d) => B.plan(20000 + d));
-assert(new Set(days.slice(0, 4).map((p) => p.track)).size === 4 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each day studies a new part of himself and the routes rotate robot / plush / squishy / digital');
+assert(new Set(days.slice(0, 4).map((p) => p.track)).size === 4 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each session studies a new part of himself and the routes rotate robot / plush / squishy / digital');
 assert(B.TRACKS.squishy && B.TRACKS.plush && B.TRACKS.squishy.themes.every((t) => /squish|foam|silicone|mould|squeeze/i.test(t)), 'squishies are a route of their own, next to plush');
 
 // ranking: better fit and easier wins, every route keeps its own spots
@@ -135,4 +135,14 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const fs = await import('node:fs'), path = await import('node:path');
   const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
   assert(/his goals/.test(page) && /not one or the other/.test(page) && !/a robot, a plush, a squishy, or a 3D body/.test(page), 'and the page says so');
+}
+
+// every 2 hours, not once a day: the schedule and the rotation step per session
+{
+  const fs = await import('node:fs'), path = await import('node:path');
+  const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  assert(v.crons.some((c) => c.path === '/api/practice?job=body' && c.schedule === '21 */2 * * *'), 'the body lab runs every 2 hours');
+  const t0 = Date.UTC(2026, 11, 24, 0, 30);
+  const ps = [0, 1, 2, 3].map((i) => B.plan(B.slotIndex(t0 + i * B.SESSION_MS)));
+  assert(new Set(ps.map((p) => p.track)).size === 4 && B.slotIndex(t0) !== B.slotIndex(t0 + B.SESSION_MS), 'each 2-hour session moves on to the next goal, instead of repeating one all day');
 }

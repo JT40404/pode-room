@@ -30,7 +30,7 @@
     },
     {
       "path": "/api/practice?job=body",
-      "schedule": "21 6 * * *"
+      "schedule": "21 */2 * * *"
     }
   ],
   "headers": [

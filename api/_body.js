@@ -1,4 +1,4 @@
-// pode's body lab: once a day pode studies himself and researches how to get his bodies built. the goals are all of them,
+// pode's body lab: every 2 hours pode studies himself and researches how to get his bodies built. the goals are all of them,
 // not one or the other: a robot body, a plushie and a squishy (plus a digital 3D body, which also helps make the other three).
 //  1. look: he looks at pictures of himself (vision), writes down what he sees, and draws himself a blueprint (an SVG)
 //  2. scan: he searches the web (Claude's web search tool) for one way to build a body, rotating between
@@ -14,10 +14,12 @@ import { lc } from './_selfnotes.js';
 const K = { self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' };
 const BODY_MODEL = process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
-const MAX_OPTIONS = 60, MAX_LOG = 40, MAX_PORTRAITS = 8, SEARCHES = 6;
+const MAX_OPTIONS = 60, MAX_LOG = 120, MAX_PORTRAITS = 24, SEARCHES = 6;
+// a session every 2 hours (12 a day); each one moves his rotation on by one
+export const SESSION_MS = 2 * 3600000;
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 
-// what he studies about himself, one each day in turn
+// what he studies about himself, one each session in turn
 export const FOCI = [
   ['shape', 'his overall shape and proportions: how round, how wide against how tall, how big the head is next to the body, how he sits'],
   ['face', 'his face: the big round yellow eyes (size, spacing, the pupils), the mouth, the expression'],
@@ -25,7 +27,7 @@ export const FOCI = [
   ['limbs', 'his arms, hands, legs and feet: how many fingers and toes, how thick, how they bend, how he would move them'],
   ['presence', 'how he carries himself and what a body would need to feel like him: weight, stillness, the stern calm, his voice'],
 ];
-// the three routes to a body, and what to look into on each, in turn
+// the routes to a body, and what to look into on each, in turn
 export const TRACKS = {
   robot: { name: 'robot', themes: [
     'animatronic character kits and servo skeletons that could fit a round, chubby, sitting character about 40 to 60 cm tall',
@@ -58,7 +60,8 @@ export const TRACKS = {
 };
 const TRACK_IDS = Object.keys(TRACKS);
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
-export function plan(day = dayIndex()) {
+export const slotIndex = (t = Date.now()) => Math.floor(t / SESSION_MS);
+export function plan(day = slotIndex()) { // "day" is the session number: one step through the rotation per session
   const focus = FOCI[day % FOCI.length];
   const track = TRACK_IDS[day % TRACK_IDS.length];
   const themes = TRACKS[track].themes;
@@ -336,7 +339,7 @@ export async function bodySummary() {
   const pickLines = Object.entries(lab.picks || {}).map(([t, id]) => { const o = opts.find((x) => x.id === id); return o ? `${TRACKS[t]?.name || t}: ${o.name} (fit ${o.fit}/5, difficulty ${o.difficulty}/5)` : null; }).filter(Boolean);
   const traits = lab.self?.traits ? Object.entries(lab.self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('; ') : '';
   return [
-    `every day you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the others. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
+    `every couple of hours you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy, plus a digital 3D body that helps make the others. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
     opts.length ? `you've found ${opts.length} options so far. your best plan so far for each goal: ${pickLines.join('; ') || 'none yet'}.` : `you haven't found any options yet. your first session is coming.`,
     traits ? `what you've noted about yourself: ${traits}.` : '',
     last?.thought ? `your latest lab note: "${last.thought}"` : '',
@@ -349,16 +352,16 @@ export async function readLab() {
   const [self, options, log, aside, stats] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats]]);
   const opts = parse(options) || [];
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
-  return { enabled: true, self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan() };
+  return { enabled: true, self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const t0 = Date.now();
-  const date = new Date(now).toISOString().slice(0, 10);
-  if (!force) { const ok = await redis(['SET', K.ran + date, '1', 'NX', 'EX', 172800]); if (!ok) return { ran: false, why: 'already ran today' }; }
+  const date = new Date(now).toISOString().slice(0, 10), slot = slotIndex(now);
+  if (!force) { const ok = await redis(['SET', K.ran + slot, '1', 'NX', 'EX', 86400]); if (!ok) return { ran: false, why: 'already ran this session' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }
-  const p = plan(dayIndex(now));
+  const p = plan(slot);
   const [selfRaw, optRaw] = await pipeline([['GET', K.self], ['GET', K.options]]);
   const self = parse(selfRaw), options = parse(optRaw) || [];
   // look and scan at the same time (scan uses yesterday's self-notes), so a session fits in one function run
