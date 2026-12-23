@@ -77,7 +77,11 @@ export function extractJson(text) {
   const s = String(text);
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
   const cand = fence ? fence[1] : s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1);
-  return parse(cand);
+  const first = parse(cand);
+  if (first) return first;
+  // models sometimes copy the // notes from the template or leave a trailing comma: drop those and try once more
+  // (only // after a space, comma or bracket, so https:// links inside strings are left alone)
+  return parse(cand.replace(/(^|[\s,{\[])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'));
 }
 // the blueprint pode draws of himself: only plain drawing elements and attributes survive, nothing that can run or load
 const SVG_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient', 'stop', 'title']);
@@ -154,23 +158,25 @@ these are pictures of you. study yourself like you're going to have a body built
 today's focus: ${p.focusText}.
 what you already wrote about yourself before: ${known}
 
-reply with only a json object:
-{
-  "traits": { short_key: "what you see, specific and measurable where you can (ratios, counts, colours as hex)" },  // 4 to 8 traits about today's focus
-  "needs": ["one thing a body of yours must have to be you"],  // 2 to 4
-  "note": "two or three sentences in your voice about what you noticed looking at yourself today",
-  "svg": "<svg ...>...</svg>"  // a clean blueprint drawing of yourself from the front for today's focus: viewBox 0 0 400 400, simple shapes, your real colours, with thin measurement lines and short labels. no scripts, no images, no links.
-}`;
-  const j = await call({ max_tokens: 4000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] });
-  const out = extractJson(textOf(j));
-  if (!out) throw new Error('look: no json');
+reply in two parts.
+first, a json object (plain json, no comments) with:
+- "traits": an object of 4 to 8 traits about today's focus, short_key: "what you see, specific and measurable where you can (ratios, counts, colours as hex)"
+- "needs": a list of 2 to 4 things a body of yours must have to be you
+- "note": two or three sentences in your voice about what you noticed looking at yourself today
+then, after the json and outside it, your blueprint: one <svg>...</svg> drawing of yourself from the front for today's focus. viewBox 0 0 400 400, simple shapes, your real colours, thin measurement lines and short labels. no scripts, no images, no links.`;
+  const j = await call({ max_tokens: 8000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] });
+  const text = textOf(j);
+  // the drawing comes after the json; take it out first so its quotes can't break the json
+  const svgAt = text.search(/<svg[\s>]/i);
+  const out = extractJson(svgAt > 0 ? text.slice(0, svgAt) : text) || extractJson(text);
+  if (!out) throw new Error(`look: no json (${j.stop_reason || 'no stop reason'}, ${text.length} chars)`);
   const traits = {};
   for (const [k, v] of Object.entries(out.traits || {}).slice(0, 10)) { const key = scrub(k, 40).toLowerCase().replace(/[^a-z0-9_ ]/g, '').replace(/\s+/g, '_'); if (key) traits[key] = scrub(v, 240); }
   return {
     traits,
     needs: (Array.isArray(out.needs) ? out.needs : []).slice(0, 5).map((n) => scrub(n, 200)).filter(Boolean),
     note: scrub(out.note, 700),
-    svg: cleanSvg(out.svg),
+    svg: cleanSvg(out.svg) || cleanSvg(text),
   };
 }
 
@@ -387,7 +393,9 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
     findings: found.status === 'fulfilled' ? found.value.findings : [], setAside: found.status === 'fulfilled' ? found.value.setAside : [],
     searches: found.status === 'fulfilled' ? found.value.searches : [], found: found.status === 'fulfilled' ? found.value.options.map((o) => optionId(p.track, o.name)) : [],
     picks: picks(nextOpts), ok: seen.status === 'fulfilled' && found.status === 'fulfilled',
+    ...(out.lookError ? { lookError: out.lookError } : {}), ...(out.scanError ? { scanError: out.scanError } : {}),
   };
+  if (out.lookError || out.scanError) console.error('body session', out.lookError || '', out.scanError || '');
   await pipeline([
     ['SET', K.self, JSON.stringify(nextSelf)], ['SET', K.options, JSON.stringify(nextOpts)],
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, MAX_LOG - 1],

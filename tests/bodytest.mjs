@@ -146,3 +146,13 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const ps = [0, 1, 2, 3].map((i) => B.plan(B.slotIndex(t0 + i * B.SESSION_MS)));
   assert(new Set(ps.map((p) => p.track)).size === 4 && B.slotIndex(t0) !== B.slotIndex(t0 + B.SESSION_MS), 'each 2-hour session moves on to the next goal, instead of repeating one all day');
 }
+
+// the look step copes with how models really answer: notes copied from the template, and the drawing after the json
+{
+  const p = B.plan(0), img = [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }];
+  const svg = '<svg viewBox="0 0 400 400"><circle cx="200" cy="220" r="140" fill="#5a8f3c"/><circle cx="150" cy="150" r="30" fill="#f4c430"/><line x1="60" y1="380" x2="340" y2="380" stroke="#333"/><text x="170" y="395">280 wide</text></svg>';
+  const reply = '{\n  "traits": { "body_ratio": "1.1 wide to 1 tall" },  // round\n  "needs": ["big eyes",],\n  "note": "i am round."\n}\n\n' + svg;
+  const seen = await B.look(p, null, { call: async () => ({ content: [{ type: 'text', text: reply }] }), images: img });
+  assert(seen.traits.body_ratio && seen.needs[0] === 'big eyes' && seen.svg && seen.svg.includes('circle'), 'a reply with template notes and the blueprint after the json still gives traits and a blueprint');
+  assert(B.extractJson('{"sources": ["https://a.com/x"]}').sources[0] === 'https://a.com/x', 'links inside the json are left alone');
+}
