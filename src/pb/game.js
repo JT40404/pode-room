@@ -1,6 +1,6 @@
 // pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
 import * as THREE from 'three';
-import { createGame, ARENA, JUMP_CHARGE, tableLevel, techniqueName } from './physics.js';
+import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
 import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook } from './look.js';
 
@@ -191,13 +191,13 @@ function onEvent(t, d) {
     case 'table': if (tableLook) { for (const s of tableLook.sectors) { s.mesh.visible = true; tableLook.drawCracks(s, 100); } if (game) tableLook.setTint(tableLevel(game.state.cycle).tint); } if (game && !game.state.space) pop('fresh glass delivered', 'small'); break;
     case 'launchReady': if (!space) { launchAt = performance.now() + 1700; pop('LAUNCH READY', 'mode', 1800); } break;
     case 'tableGone': pop('the table is gone. new one coming', 'small', 2400); break;
-    case 'powerbomb': pad.rumble(0.8, 260); sfx.thud(1.2); jiggleAll(4.6); flash('rgba(255,255,255,0.6)', 400); pop(`${(d.technique || 'powerbomb').toUpperCase()}!  +${d.pts.toLocaleString()}`, 'big', 2200); if (d.mult > 1) pop(`x${d.mult} multiplier`, 'trick'); break;
-    case 'nuke': pad.rumble(1, 900); sfx.nuke(); jiggleAll(7); flash('#fff', 1800); fx.nuke(d.x); pop(`NUCLEAR ${(d.technique || 'powerbomb').toUpperCase()}`, 'nuke', 3600); pop(`+${d.pts.toLocaleString()}`, 'big', 3000); break;
+    case 'powerbomb': punch(ARENA.tableX, 1.6, 0.7, 0.4, 0.28); pad.rumble(0.8, 260); sfx.thud(1.2); jiggleAll(4.6); flash('rgba(255,255,255,0.6)', 400); pop(`${(d.technique || 'powerbomb').toUpperCase()}!  +${d.pts.toLocaleString()}`, 'big', 2200); if (d.mult > 1) pop(`x${d.mult} multiplier`, 'trick'); break;
+    case 'nuke': punch(ARENA.tableX, 2.4, 1.4, 0.25, 0.9); pad.rumble(1, 900); sfx.nuke(); jiggleAll(7); flash('#fff', 1800); fx.nuke(d.x); pop(`NUCLEAR ${(d.technique || 'powerbomb').toUpperCase()}`, 'nuke', 3600); pop(`+${d.pts.toLocaleString()}`, 'big', 3000); break;
     case 'bonk': { pad.rumble(0.4, 140); const w = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'QUAD BONK!']; sfx.thud(0.9); if (S) S.shake = Math.max(S.shake || 0, 0.25); jiggleAll(2); pop(`${w[d.n - 1] || `x${d.n} BONK CHAIN!`}  +${d.pts}`, d.n >= 2 ? 'big' : 'small'); fx.puff(d.x, Math.max(0.3, d.y)); break; }
     case 'ko': if (d.how === 'slam') { sfx.thud(0.8); pop(`slammed  +${d.pts}`, 'small'); } if (d.how === 'blast') pop(`caught in the blast  +${d.pts}`, 'small'); fx.puff(d.x, 0.3); break;
     case 'chomp': pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
     case 'getup': fx.puff(game.pode.torso.position.x, 0.2, 0xd8cbb0, 6); break;
-    case 'wave': sfx.wave(); pop(`wave ${d.wave}`, 'wave', 2000); break;
+    case 'wave': sfx.wave(); if (d.wave > 1) pop('wave cleared', 'trick', 1300); pop(`wave ${d.wave}`, 'wave', 2000); break;
     case 'spawn': break;
     case 'gameover': endGame(d); break;
     default: break;
@@ -323,7 +323,7 @@ function sync(dt) {
     const open = en.ko ? 0.2 : Math.min(1, 0.3 + en.chomp * 1.6 + (en.grabbed ? 0.6 : 0) + Math.max(0, Math.sin(S.time * 9 + en.phase)) * 0.15);
     look.mouth.scale.set(1, 0.6 + open * 1.6, 1);
     for (const e of look.eyes) { e.w.visible = e.p.visible = !en.ko; e.x1.visible = e.x2.visible = en.ko; }
-    if (en.ko) { const f = Math.max(0, 1 - Math.max(0, S.time - en.koAt - 3) / 1.4); for (const m of look.mats) m.opacity = f; look.fade(f); }
+    if (en.ko) { const f = Math.max(0, 1 - Math.max(0, S.time - en.koAt - (PACE.koLinger - 1.1)) / 1.0); for (const m of look.mats) m.opacity = f; look.fade(f); }
   }
   for (const [id, look] of enemyLooks) if (!alive.has(id)) { look.dispose(); enemyLooks.delete(id); }
   // glass shards
@@ -345,17 +345,36 @@ function sync(dt) {
     camera.lookAt(camLook.x, camLook.y, 0);
     return;
   }
-  // camera follows pode, with a bit of the table always in mind
-  const px = P.torso.position.x;
-  const tx = Math.max(ARENA.left + 3.2, Math.min(ARENA.right - 3.0, px * 0.8 + ARENA.tableX * 0.2));
-  const k = 1 - Math.exp(-dt * 3);
-  camPos.x += (tx - camPos.x) * k; camLook.x += (tx - camLook.x) * k;
+  // the camera frames the action: pode, the guys closing in on him, and the glass table when it matters
+  // (he's carrying someone, or he's near it), zooming in when it's just pode and a guy and out when it's busy
+  const px = P.torso.position.x, py = P.torso.position.y;
+  let lo = px - 1.3, hi = px + 1.3;
+  const near = game.enemies.filter((e) => !e.ko && !e.grabbed && Math.abs(e.torso.position.x - px) < 6.5)
+    .sort((a, b) => Math.abs(a.torso.position.x - px) - Math.abs(b.torso.position.x - px)).slice(0, 2);
+  for (const e of near) { lo = Math.min(lo, e.torso.position.x - 0.9); hi = Math.max(hi, e.torso.position.x + 0.9); }
+  const tableMatters = !game.table.gone && (P.held || Math.abs(ARENA.tableX - px) < 5);
+  if (tableMatters) { lo = Math.min(lo, ARENA.tableX - ARENA.tableW - 0.5); hi = Math.max(hi, ARENA.tableX + ARENA.tableW + 0.5); }
+  lo -= Math.max(-0.6, Math.min(0.6, -P.torso.velocity.x * 0.25)); hi += Math.max(-0.6, Math.min(0.6, P.torso.velocity.x * 0.25)); // look a little ahead
+  // tall phone screens get in closer (the room is narrow on them) and keep the action up above the touch buttons
+  const tall = camera.aspect < 1;
+  const halfW = Math.max(tall ? 2.2 : 3.0, (hi - lo) / 2 + (tall ? 0.3 : 0.6));
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect;
+  let dist = Math.min(tall ? 9.5 : 11.5, Math.max(tall ? 4.8 : 6.4, halfW / tanH));
+  let cx = Math.max(ARENA.left + halfW * 0.55, Math.min(ARENA.right - halfW * 0.5, (lo + hi) / 2));
+  // a powerbomb punches in on the table for a moment
+  if (camPunch.t > 0) {
+    camPunch.t = Math.max(0, camPunch.t - dt);
+    const e = Math.sin(Math.PI * Math.min(1, 1 - camPunch.t / camPunch.dur)) ;
+    dist -= camPunch.amount * e; cx += (camPunch.x - cx) * 0.6 * e;
+  }
+  const k = 1 - Math.exp(-dt * 2.6), kz = 1 - Math.exp(-dt * (camPunch.t > 0 ? 6 : 1.8));
+  camPos.x += (cx - camPos.x) * k; camLook.x += (cx - camLook.x) * k;
   // big jumps go way up: the camera rises with pode (and tilts up toward the hypercube)
-  const py = P.torso.position.y;
   const ky = 1 - Math.exp(-dt * 6); // height tracks faster than side to side, so pode never flies off the top
-  camPos.y += (Math.max(2.6, py * 0.85 + 1.0) - camPos.y) * ky;
-  camLook.y += (Math.max(1.3, py * 1.0 - 0.2) - camLook.y) * ky;
-  camPos.z += ((py > 3 ? 9.5 + Math.min(4, (py - 3) * 0.6) : 9.5) - camPos.z) * ky; // and backs off a little
+  const baseY = tall ? 1.35 + dist * 0.04 : 1.45 + dist * 0.05;
+  camPos.y += (Math.max(baseY, py * 0.85 + 1.0) - camPos.y) * ky;
+  camLook.y += (Math.max(tall ? 0.55 : 1.3, py * 1.0 - (tall ? 0.9 : 0.2)) - camLook.y) * ky;
+  camPos.z += ((py > 3 ? dist + Math.min(4, (py - 3) * 0.6) : dist) - camPos.z) * kz; // and backs off a little on big jumps
   camera.position.copy(camPos);
   if (S.shake > 0) { const a = S.shake * 0.12; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; }
   camera.lookAt(camLook);
@@ -364,6 +383,9 @@ function sync(dt) {
 
 // ---------- space: pode and a fat dude blast off for the bullet-hell stage ----------
 let spaceShake = 0;
+const camPunch = { t: 0, dur: 0.6, amount: 0, x: 0 };
+let slowMo = { t: 0, scale: 1 };
+function punch(x, amount, dur, slow, slowFor) { camPunch.t = camPunch.dur = dur; camPunch.amount = amount; camPunch.x = x; slowMo = { t: slowFor, scale: slow }; }
 let space = null, spaceGuy = null, launchAt = 0, podeRig = null, guyRig = null, groundStart = null, armsWas = 0, swatT = 0;
 const ZAXIS = { x: 0, y: 0, z: 1 };
 // freeze a ragdoll's pose (upright) so it can be flown around as one piece
@@ -586,7 +608,8 @@ function frame(now) {
   if (game && running && !document.hidden) {
     if (space) stepSpace(dt);
     else {
-      game.step(dt, { ...inputNow(), grabPressed: grabQueued, throwPressed: throwQueued });
+      const sd = slowMo.t > 0 ? dt * slowMo.scale : dt; if (slowMo.t > 0) slowMo.t -= dt;
+      game.step(sd, { ...inputNow(), grabPressed: grabQueued, throwPressed: throwQueued });
       if (launchAt && now >= launchAt && !game.state.over) startSpace();
     }
     grabQueued = false; throwQueued = false;

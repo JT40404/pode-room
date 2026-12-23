@@ -75,6 +75,16 @@ export const GRABS = {
   down: { name: 'stalefish spud', hipL: -0.7, hipR: -0.7, kneeL: -1.6, kneeR: -1.6 },
   up: { name: 'method podey', hipL: -0.9, hipR: 1.3, kneeL: -1.4, kneeR: -0.6 },
 };
+// pacing: how quickly the action starts and comes back around (seconds unless said)
+export const PACE = {
+  firstSpawn: 0.5,   // the first guy comes through the door right away
+  waveBreak: 1.4,    // a short breather after a wave is cleared
+  gap0: 2.8, gapPerWave: 0.25, gapMin: 1.1, // time between guys coming in
+  pairsFrom: 4,      // from this wave, they come in two at a time
+  hurry: 1.9, hurryDist: 2.2, // far from pode they jog over, close up they slow to a walk
+  tableBack: 3.2,    // a new glass table after the last one is wiped out
+  koLinger: 2.8,     // knocked-out guys clear off the floor
+};
 export const JUMP_CHARGE = 1.2; // seconds of holding space for a full-power jump
 const spinName = (deg) => ({ 180: '180', 360: '360', 540: '540', 720: '720', 900: '900', 1080: '1080' }[deg] || `${deg}`);
 
@@ -184,7 +194,7 @@ export function createGame(hooks = {}) {
       s.body = null; s.hp = 0;
       spawnShards(sectorX(s.i), 8, power);
       emit('sectorBreak', { i: s.i });
-      if (table.sectors.every((t) => !t.body)) { table.gone = true; table.respawnAt = state.time + 7; emit('tableGone', {}); }
+      if (table.sectors.every((t) => !t.body)) { table.gone = true; table.respawnAt = state.time + PACE.tableBack; emit('tableGone', {}); }
     } else if (Math.floor(before / 34) !== Math.floor(s.hp / 34)) emit('crack', { i: s.i, hp: s.hp });
   }
   function onSectorHit(s, e) {
@@ -514,8 +524,8 @@ export function createGame(hooks = {}) {
 
   function startWave() {
     state.wave++;
-    state.toSpawn = Math.min(1 + state.wave, 6);
-    state.spawnAt = state.time + 1.5;
+    state.toSpawn = Math.min(1 + state.wave, 7);
+    state.spawnAt = state.time + (state.wave === 1 ? PACE.firstSpawn : PACE.waveBreak);
     emit('wave', { wave: state.wave });
   }
 
@@ -560,7 +570,12 @@ export function createGame(hooks = {}) {
       // carry him along: a steady push toward walking speed (and a brake when no key is held)
       const target = move * (P.held ? 2.4 : 3.3);
       if (state.gettingUp <= 0) for (const b of P.parts) b.force.x += b.mass * clamp(9 * (target - b.velocity.x), -16, 16) * (move ? 1 : 0.5);
+      // standing still, his feet hold their spot. before, his balancing slowly walked him sideways all on its own
+      const knocked = state.feetAt && [...P.feet].some((f, i) => Math.abs(f.position.x - state.feetAt[i]) > 0.35);
+      if (move || !state.feetAt || knocked || Math.abs(T.velocity.x) > 1.2) state.feetAt = [...P.feet].map((f) => f.position.x);
+      else if (state.gettingUp <= 0) [...P.feet].forEach((f, i) => { f.force.x += f.mass * clamp(60 * (state.feetAt[i] - f.position.x) - 12 * f.velocity.x, -40, 40); });
     } else {
+      state.feetAt = null; // he'll plant his feet wherever he lands
       // a little steering in the air
       if (move) for (const b of P.parts) b.force.x += b.mass * clamp(3 * (move * 3 - b.velocity.x), -5, 5);
       // grab tricks: hold K, and the arrow picks the grab. while grabbing, the arrows don't flip him
@@ -666,7 +681,7 @@ export function createGame(hooks = {}) {
       const t = en.torso;
       // he turns solid to pode again only once they aren't overlapping
       if (en.solidAt && state.time > en.solidAt && t.position.distanceTo(P.torso.position) > 1.1) { en.solidAt = 0; for (const b of en.parts) b.collisionFilterMask |= G.PODE; }
-      if (en.ko) { if (state.time - en.koAt > 4.5) en.gone = true; continue; }
+      if (en.ko) { if (state.time - en.koAt > PACE.koLinger) en.gone = true; continue; }
       if (en.grabbed) {
         // floppy: legs flail wildly and his head lolls about
         en.legL.torque.z += Math.sin(state.time * 13 + en.phase) * 16;
@@ -683,8 +698,9 @@ export function createGame(hooks = {}) {
       const dx = P.torso.position.x - t.position.x;
       const dir = Math.sign(dx) || 1;
       const close = Math.abs(dx) < 1.05 && Math.abs(P.torso.position.y - en.head.position.y) < 1.4;
-      const speed = close || state.time < en.cool ? 0 : 1.0 + Math.min(state.wave, 8) * 0.08;
-      t.force.x += clamp((dir * speed - t.velocity.x) * 39, -90, 90);
+      const walk = 1.0 + Math.min(state.wave, 8) * 0.08;
+      const speed = close || state.time < en.cool ? 0 : Math.abs(dx) > PACE.hurryDist ? walk * PACE.hurry : walk;
+      for (const b of en.parts) b.force.x += b.mass * clamp(14 * (dir * speed - b.velocity.x), -30, 30); // the whole guy moves, so his feet don't drag him back
       en.phase += dt * (speed > 0 ? 7 : 2);
       pd(t, en.legL, Math.sin(en.phase) * 0.45 * (speed > 0 ? 1 : 0.2), 60, 4, 80);
       pd(t, en.legR, -Math.sin(en.phase) * 0.45 * (speed > 0 ? 1 : 0.2), 60, 4, 80);
@@ -768,7 +784,12 @@ export function createGame(hooks = {}) {
     if (P.grip && state.time - P.gripAt > 0.5 && state.holdErr > (state.air ? 1.5 : 1.25)) release();
     if (!state.over) {
       if (state.toSpawn > 0 && state.time >= state.spawnAt) {
-        if (spawnEnemy()) { state.toSpawn--; state.spawnAt = state.time + Math.max(1.6, 4.5 - state.wave * 0.4); }
+        if (spawnEnemy()) {
+          state.toSpawn--;
+          // from wave 4 on they come through the door two at a time
+          if (state.wave >= PACE.pairsFrom && state.toSpawn > 0 && spawnEnemy()) state.toSpawn--;
+          state.spawnAt = state.time + Math.max(PACE.gapMin, PACE.gap0 - state.wave * PACE.gapPerWave);
+        }
         else state.spawnAt = state.time + 1;
       }
       if (state.wave > 0 && state.toSpawn === 0 && enemies.every((e) => e.ko)) startWave();

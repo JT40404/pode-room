@@ -280,3 +280,18 @@ function held(podeX, side) {
   for (const x of [0, 0.5, 1]) { const f = held(x, 1); f.run(1.2); const en = f.P.held; for (let i = 0; i < 70; i++) { f.step({ down: 1 }); lowest = Math.min(lowest, en.torso.position.y - f.P.torso.position.y); } if (lowest < -0.2) break; }
   assert(lowest < -0.2, `↓ slams him back down in front (he drops to ${lowest.toFixed(2)})`);
 }
+
+// pacing: the action starts quickly and comes back around quickly
+{
+  const { PACE } = await import(root + '/src/pb/physics.js');
+  const t = play(); t.g.startWave(); let bite = null;
+  for (let i = 0; i < 60 * 15 && bite === null; i++) { t.step(); if (t.has('chomp')) bite = t.S.time; }
+  assert(bite !== null && bite < 8, `the first guy reaches a pode standing still within a few seconds (${bite?.toFixed(1)}s)`);
+  assert(PACE.tableBack <= 4 && PACE.koLinger <= 3, 'a wiped-out table comes back in a few seconds, and knocked-out guys clear off the floor quickly');
+  const w = play(); w.S.wave = 4; w.g.startWave(); let maxNew = 0, last = 0;
+  for (let i = 0; i < 60 * 6; i++) { w.step(); const n = w.g.enemies.length; if (n - last > maxNew) maxNew = n - last; last = n; }
+  assert(maxNew >= 2, 'from wave 4 on, they come through the door two at a time');
+  // standing still, pode stays put (he used to slowly walk himself sideways)
+  const s = play(); const x0 = s.P.torso.position.x; s.run(10);
+  assert(Math.abs(s.P.torso.position.x - x0) < 0.35, `a pode standing still stays where he is (moved ${(s.P.torso.position.x - x0).toFixed(2)} m in 10 s)`);
+}
