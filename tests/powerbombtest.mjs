@@ -320,6 +320,7 @@ function held(podeX, side) {
   const before = j.state.tables.filter((t) => t.minion).length; for (let i = 0; i < 60 * 7; i++) { j.step(1 / 60, { up: 1 }); j.state.bullets = []; j.state.strikes = []; }
   assert(j.state.tables.filter((t) => t.minion).length > before, 'and broken minion tables come back after a while');
   // and it can be beaten
+  const bot = (S) => { const P = S.pode; let ax = 0, ay = 0, threat = 0; for (const b of S.bullets) { const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy); if (d < 2.2) { const w = (2.2 - d) / d; ax += dx * w; ay += dy * w; threat++; } } ax += (-4.5 - P.x) * 0.3; ay += (0 - P.y) * 0.15; const tg = S.boss || S.tables[0]; if (tg) ay += (tg.y - P.y) * 0.25; return { left: ax < -0.2, right: ax > 0.2, up: ay > 0.2, down: ay < -0.2, fling: S.guy.mode === 'held' && threat < 3, spin: threat >= 3 }; };
   let beat = 0;
   for (const seed of [1, 2, 3]) {
     const ev = []; const m = createSpace({ cycle: 2, hearts: 99, seed, stage: 'jupiter', onEvent: (t, d) => ev.push([t, d]) });
