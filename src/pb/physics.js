@@ -421,7 +421,6 @@ export function createGame(hooks = {}) {
       const tt = clamp(Math.abs(target.torso.position.x - et.position.x) / 9 + 0.25, 0.3, 0.8);
       const tx = target.torso.position.x + target.torso.velocity.x * tt * 0.6, ty = target.torso.position.y + 0.15;
       vx = (tx - et.position.x) / tt; vy = (ty - et.position.y) / tt + 0.5 * GRAV * tt;
-      const kd = 1 / Math.pow(1 - (et.linearDamping || 0), tt * 0.6); vx *= kd; vy *= kd; // make up for air drag, same as a throw at the table
     } else if (mode === 'throw') {
       // a throw always goes at the table (that's the point of it). no table: he goes flying the way he's already headed
       if (!table.gone) { vx = vx * 0.1 + aim.x * 0.9; vy = vy * 0.1 + aim.y * 0.9; }
