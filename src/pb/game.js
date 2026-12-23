@@ -87,7 +87,7 @@ function audio() {
 const sfx = makeSfx(() => audio(), () => master);
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
-  const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 } };
+  const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 }, uranus: { url: '/audio/pb-uranus.mp3', loopEnd: 163.5 } };
   let an = null, bins = null;
   let want = null;
   function load(a, k) {
@@ -116,7 +116,7 @@ const music = (() => {
     // how hard the title song's low end is hitting right now, 0..1 (the title screen pulses with it)
     bass() { if (!an || want !== 'title') return 0; an.getByteFrequencyData(bins); let v = 0; for (let i = 1; i < 7; i++) v += bins[i]; return v / (6 * 255); },
     level: (k = 'room') => (T[k].gain ? T[k].gain.gain.value : 0), playing: (k = 'room') => !!T[k].src,
-    restart() { if (!ac) return; load(ac, 'room'); load(ac, 'space'); load(ac, 'mars'); if (T.room.buf) start(ac, 'room'); },
+    restart() { if (!ac) return; load(ac, 'room'); load(ac, 'space'); load(ac, 'mars'); load(ac, 'uranus'); if (T.room.buf) start(ac, 'room'); },
     preload() { if (ac) load(ac, 'title'); },
     // which: 'room', 'space' or null. the room song keeps its place while he's away; the space song starts from the top each launch
     want(which) {
@@ -126,7 +126,7 @@ const music = (() => {
       if (!which) return;
       load(ac, which);
       if (!T[which].buf) return;
-      if (which === 'space' || which === 'mars' || !T[which].src) start(ac, which);
+      if (which === 'space' || which === 'mars' || which === 'uranus' || !T[which].src) start(ac, which);
       if (which === 'room' && prev === 'title') start(ac, 'room'); // a fresh game starts the room song from the top
       fade(ac, which, 1);
     },
@@ -731,8 +731,9 @@ function frame(now) {
   }
   const titling = !hud.start.hidden;
   stage.classList.toggle('titling', titling);
-  // each stage's own song where it has one (Mars has "Mars Boss: The Glass Table"), the space song for the rest
-  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space ? (space.state.stage === 'mars' ? 'mars' : 'space') : 'room') : null);
+  // each stage's own song where it has one (Mars: "Mars Boss: The Glass Table", Uranus: "Uranus Boss: The Frozen Abyss"), the space song for the rest
+  const stageSong = space && (space.state.stage === 'mars' || space.state.stage === 'uranus') ? space.state.stage : 'space';
+  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space ? stageSong : 'room') : null);
   if (titling) title.step(dt, now);
   if (game) { sync(dt); renderHud(); }
   else {
