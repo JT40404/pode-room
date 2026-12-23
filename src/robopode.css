@@ -126,3 +126,9 @@
 .bl-oem-t { margin: 2px 0 4px; font-size: 13px; }
 .bl-oem-t b { text-transform: uppercase; font-size: 11px; color: var(--maroon); letter-spacing: .05em; }
 .bl-oem-3d { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border: 1px solid #c9b28a; border-radius: 3px; background: #598f3d; color: #f9d51d; font-weight: 900; font-size: 22px; }
+.bl-oem-refs { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 8px; }
+.bl-oem-refs .bl-cap { flex-basis: 100%; }
+.bl-oem-refs a { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: #6b4a3a; text-decoration: none; }
+.bl-oem-refs img { width: 96px; height: 96px; object-fit: cover; border: 1px solid #c9b28a; border-radius: 3px; }
+.bl-oem-refs .bl-small { flex: 1 1 200px; margin: 0; }
+.bl-oem-var td, .bl-oem-var th { font-size: 12.5px; vertical-align: top; }

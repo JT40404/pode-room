@@ -109,9 +109,12 @@
         h += '</details>';
       });
     }
+    // the plushie's reference picture (whether the golden glow goes on it is still undecided)
+    h += '<h4 class="bl-h">plushie: the reference</h4><div class="bl-oem-refs"><a href="/plush-ref.webp" target="_blank" rel="noopener"><img src="/plush-ref.webp" alt="plushie reference" width="96" height="96" loading="lazy"><span>plushie reference</span></a><span class="bl-small">what a plushie of him could look like: soft minky fabric, embroidered eyes, mouth and spots. whether the golden glow (the fluffy aura border) goes on it is still to be decided, so he looks at it both ways. his look always comes from his token image.</span></div>';
     // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
     var oem = d.oem;
     h += '<h4 class="bl-h">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
+    h += '<div class="bl-oem-refs"><span class="bl-cap">variation references</span>' + [['/squishy-ref-golden.webp', 'glitter gel, collector box'], ['/squishy-ref-aura.webp', 'foam relief, aura border']].map(function (r) { return '<a href="' + r[0] + '" target="_blank" rel="noopener"><img src="' + r[0] + '" alt="' + r[1] + '" width="96" height="96" loading="lazy"><span>' + r[1] + '</span></a>'; }).join('') + '<span class="bl-small">ideas for material, finish, format and packaging. his look always comes from his token image.</span></div>';
     if (!oem || !(oem.facts || []).length) h += '<p class="bl-wait">his first OEM research session is coming up.</p>';
     else {
       var spec = oem.spec || {}, keys = ['size', 'material', 'feel', 'colours', 'details', 'packaging'];
@@ -123,6 +126,10 @@
       h += '<div class="bl-oem-facts"><div class="bl-cap">what he\'s found (' + oem.facts.length + ' facts, ' + (oem.sessions || 1) + ' session' + ((oem.sessions || 1) > 1 ? 's' : '') + ')</div>';
       Object.keys(topics).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(topics[t]) + '</div>'; });
       h += '</div>';
+      if ((oem.variations || []).length) {
+        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s considering (always his own design)</div><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
+          oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div>';
+      }
       if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
       h += '</div>';
     }

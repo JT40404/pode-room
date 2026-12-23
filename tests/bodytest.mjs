@@ -173,16 +173,32 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
         spec: { size: '10 cm tall', material: 'slow-rise PU foam', colours: 'base green #598f3d, spots #5a4521, eyes #f9d51d' }, ask: ['can you match pantone colours from my sheet?'] } }) },
   ] }; };
   const p = sq[0];
-  const r = await B.scan(p, null, { call: fake });
-  const pr = calls[0].messages[0].content;
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'AA==' } };
+  const r = await B.scan(p, null, { call: fake, refImages: [img, img, img] });
+  const content = calls[0].messages[0].content, pr = content[content.length - 1].text;
+  assert(content.filter((c) => c.type === 'image').length === 3 && /token image: this is your design/.test(pr) && /stick to your own design from your token image/.test(pr) && /never what you look like/.test(pr), 'squishy sessions see the variation references, but his design always comes from his token image');
   assert(/OEM/.test(pr) && /don't contact any factory, ask for a quote, message a seller or sign up/.test(pr), 'the research prompt says plainly: no contacting factories, no quotes, no sign-ups');
   assert(r.oem && r.oem.facts.length === 2 && r.oem.facts.every((f) => f.source.url === 'https://factory.example/oem') && r.oem.facts[1].topic === 'factories', 'brief facts only keep sources the search really returned');
   let brief = B.mergeOem(null, r.oem, 1);
   brief = B.mergeOem(brief, { facts: [{ topic: 'moq', fact: 'MOQ 1000 pieces per design.', source: r.oem.facts[0].source }, { topic: 'prices', fact: 'about $1 a unit at 1000', source: r.oem.facts[0].source }], spec: { feel: 'slow, heavy squish' }, ask: ['Can you match Pantone colours from my sheet?', 'what does a sample cost?'] }, 2);
+  let vb = B.mergeOem(null, { facts: [], spec: {}, ask: [], variations: [{ name: 'Golden Edition', material: 'clear glitter TPR gel' }] }, 1);
+  vb = B.mergeOem(vb, { facts: [], spec: {}, ask: [], variations: [{ name: 'golden edition', packaging: 'collector box + card' }, { name: 'Aura Relief', material: 'slow-rise PU foam' }] }, 2);
+  assert(vb.variations.length === 2 && vb.variations.find((v) => /golden/i.test(v.name)).material === 'clear glitter TPR gel' && vb.variations.find((v) => /golden/i.test(v.name)).packaging === 'collector box + card', 'variations build up by name');
   assert(brief.facts.length === 3 && brief.spec.size === '10 cm tall' && brief.spec.feel === 'slow, heavy squish' && brief.ask.length === 2 && brief.sessions === 2, 'the brief builds up across sessions without repeating itself');
   const plain = await B.scan(B.plan(0), null, { call: async (b) => { calls.push(b); return { content: [{ type: 'text', text: '{"options":[],"thought":"x"}' }] }; } });
   assert(B.plan(0).track !== 'squishy' ? (plain.oem === null && !/OEM/.test(calls[calls.length - 1].messages[0].content)) : true, 'other goals don\'t get the OEM part');
   const fs = await import('node:fs'), path = await import('node:path');
   const page = fs.readFileSync(path.join(root, 'public/js/bodylab.js'), 'utf8');
   assert(/the OEM brief/.test(page) && /hasn\\'t contacted any factory/.test(page), 'the page shows the brief and says no factory has been contacted');
+}
+
+// the plushie has a reference picture too; the golden glow is undecided, so he weighs it both ways
+{
+  const calls = [];
+  const fake = async (b) => { calls.push(b); return { content: [{ type: 'text', text: '{"options":[],"thought":"x"}' }] }; };
+  const pl = Array.from({ length: 12 }, (_, d) => B.plan(d)).find((p) => p.track === 'plush');
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'AA==' } };
+  await B.scan(pl, null, { call: fake, refImages: [img, img] });
+  const c = calls[0].messages[0].content, t = c[c.length - 1].text;
+  assert(c.filter((x) => x.type === 'image').length === 2 && /plushie reference/.test(t) && /golden glow \(the aura border around you\) isn't decided yet/.test(t) && /both with it and without it/.test(t) && !/the plan for your squishy is OEM/.test(t), 'plushie sessions see the plush reference, weigh the golden glow both ways, and stick to his own design');
 }

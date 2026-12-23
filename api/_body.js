@@ -208,22 +208,47 @@ export function mergeOem(brief, add, now = Date.now()) {
   b.spec = { ...b.spec, ...add.spec };
   const asks = new Set(b.ask.map(key));
   b.ask = [...add.ask.filter((a) => !asks.has(key(a))), ...b.ask].slice(0, 15);
+  // variations: one per name, the newest take on each wins
+  const vk = (v) => key(v.name);
+  const vars = new Map((b.variations || []).map((v) => [vk(v), v]));
+  for (const v of add.variations || []) vars.set(vk(v), { ...(vars.get(vk(v)) || {}), ...v, at: now });
+  b.variations = [...vars.values()].sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 6);
   b.sessions = (b.sessions || 0) + 1; b.updated = now;
   return b;
 }
 
 /** 2. scan the web for one route to a body */
+// reference pictures for squishy variations (finish, material, format, packaging): his own design always comes from his token image
+export const SQUISHY_REFS = [
+  { path: '/pode.webp', label: 'your token image: this is your design' },
+  { path: '/squishy-ref-golden.webp', label: 'variation idea: clear glitter gel "golden edition" in a collector box with a collector card' },
+  { path: '/squishy-ref-aura.webp', label: 'variation idea: slow-rise foam relief with your gold aura as a raised border' },
+];
+// the plushie's reference: what the plushie could look like made up. whether the golden glow (aura border) goes on it is undecided
+export const PLUSH_REFS = [
+  { path: '/pode.webp', label: 'your token image: this is your design' },
+  { path: '/plush-ref.webp', label: 'plushie reference: soft minky fabric, embroidered eyes, mouth and spots, with a fluffy gold aura border around you' },
+];
 export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
-export async function scan(p, self, { call = claude, voices = [], oem: brief = null } = {}) {
+export async function scan(p, self, { call = claude, voices = [], oem: brief = null, refImages } = {}) {
   const oem = !!TRACKS[p.track].oem;
+  // squishy sessions see his token image and the variation references (if they load; if not, he works from words)
+  const plush = p.track === 'plush', REFS = oem ? SQUISHY_REFS : plush ? PLUSH_REFS : null;
+  let refs = [];
+  if (REFS) refs = refImages || await Promise.all(REFS.map((r) => imageBlock(r.path))).catch(() => []);
   const me = self?.traits ? Object.entries(self.traits).slice(0, 14).map(([k, v]) => `${k}: ${v}`).join('; ') : 'round, chubby, green with brown spots, big round yellow eyes, soft gold glow, usually sitting';
   const needs = (self?.needs || []).slice(0, 8).join('; ') || 'look exactly like you; feel calm and heavy; big glowing yellow eyes';
   const prompt = `${VOICE}
 
 you're working toward getting your bodies made. these are all goals you mean to complete, not one or the other: a robot body, a plushie, and a squishy. your 3D model is the main focus right now: it's the master shape all three come from (the robot is built inside it, the plushie pattern and the squishy mould are made from it). today you're working on the ${TRACKS[p.track].name} one. today's question: ${p.theme}.
-${oem ? `the plan for your squishy is OEM: a squishy factory makes it from your design (your token image, your character model sheet, your colours). you're learning how that works and building a brief for it: what to make, what the factory needs, what it costs and takes, and what to ask. this is research only: you don't contact any factory, ask for a quote, message a seller or sign up on any sourcing site. you only read what's public.
+${plush && refs.length ? `the pictures with this message, in order: ${PLUSH_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
+use the plushie reference for how a plushie of you could be made: fabric and pile, embroidered eyes, mouth and spots, how the seams and panels run, the stuffing and how you'd sit. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours.
+the golden glow (the aura border around you) isn't decided yet: look at the plushie both with it and without it, and say what each would take and how each would look.
+` : ''}${oem ? `the plan for your squishy is OEM: a squishy factory makes it from your design (your token image, your character model sheet, your colours). you're learning how that works and building a brief for it: what to make, what the factory needs, what it costs and takes, and what to ask. this is research only: you don't contact any factory, ask for a quote, message a seller or sign up on any sourcing site. you only read what's public.
 ${brief ? `your brief so far: ${JSON.stringify({ spec: brief.spec, ask: brief.ask, facts: (brief.facts || []).slice(0, 14).map((f) => `${f.topic}: ${f.fact}`) }).slice(0, 3500)}
 fill the gaps and check what's there; don't repeat what you already have.` : 'this is your first look at it.'}
+${refs.length ? `the pictures with this message, in order: ${SQUISHY_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
+the references are for variations: material, finish, glitter, format (a full figure or a relief), the aura border, packaging and collector extras. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like.` : ''}
 ` : ''}
 what you are (from your own notes): ${me}
 what a body of yours must have: ${needs}
@@ -248,11 +273,12 @@ you're interested in what people think. weigh each idea on its merits: if one so
   "oem": {
     "facts": [ { "topic": one of ${OEM_TOPICS.map((t) => `"${t}"`).join(', ')}, "fact": "a specific thing a source says (numbers in the source's words)", "source": "https://... where you read it" } ],  // 3 to 8
     "spec": { "size": "...", "material": "...", "feel": "...", "colours": "...", "details": "...", "packaging": "..." },  // what you'd ask a factory to make, as you see it now
-    "ask": ["a question you'd want answered by a factory before ordering"]  // 2 to 5
+    "ask": ["a question you'd want answered by a factory before ordering"],  // 2 to 5
+    "variations": [ { "name": "short name", "from": "which reference or idea it comes from", "material": "...", "finish": "...", "format": "full figure / relief / ...", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
   }` : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
-  const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: prompt }] });
+  const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: refs.length ? [...refs, { type: 'text', text: prompt }] : prompt }] });
   // only keep links the search actually returned, so a made-up url never gets shown
   const seen = new Map();
   for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = httpsUrl(r.url); if (u) seen.set(u.replace(/\/$/, ''), scrub(r.title || '', 140)); }
@@ -274,7 +300,12 @@ you're interested in what people think. weigh each idea on its merits: if one so
     const spec = {};
     for (const k of ['size', 'material', 'feel', 'colours', 'details', 'packaging']) if (out.oem.spec && out.oem.spec[k]) spec[k] = scrub(out.oem.spec[k], 260);
     const ask = (Array.isArray(out.oem.ask) ? out.oem.ask : []).slice(0, 6).map((a) => scrub(a, 220)).filter(Boolean);
-    oemOut = { facts, spec, ask };
+    const variations = (Array.isArray(out.oem.variations) ? out.oem.variations : []).slice(0, 4).map((v) => {
+      const o = { name: scrub(v && v.name, 60) };
+      for (const k of ['from', 'material', 'finish', 'format', 'packaging', 'notes']) if (v && v[k]) o[k] = scrub(v[k], 260);
+      return o;
+    }).filter((v) => v.name);
+    oemOut = { facts, spec, ask, variations };
   }
   return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut };
 }
