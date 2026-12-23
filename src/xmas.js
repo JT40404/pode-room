@@ -50,7 +50,8 @@ export function startXmas(now = new Date()) {
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
 
   /* ---------------- music */
-  // the playlist plays in order and starts over after the last song
+  // the playlist: shuffled by default (everyone starts on a different song), or in order with shuffle off.
+  // shuffle plays every song once before reshuffling, and the ⏮ button goes back through what you heard
   const PLAYLIST = [
     ['/audio/xmas-9.m4a', 'Let It Coal, Let It Coal, Let It Coal (Coal Mine Remix)'],
     ['/audio/xmas-10.m4a', 'Silver Bells (Coal Mine Remix)'],
@@ -65,13 +66,44 @@ export function startXmas(now = new Date()) {
     ['/audio/xmas-11.m4a', "It's Beginning to Look a Lot Like Christmas (Coal Mine Remix)"],
     ['/audio/xmas-12.m4a', "I'll Be Home for Christmas (Coal Mine Remix)"],
     ['/audio/xmas-13.m4a', 'The Christmas Waltz (Coal Mine Remix)'],
+    ['/audio/xmas-14.m4a', "Gnome Floyd's Christmas Spirit"],
+    ['/audio/xmas-15.m4a', 'The Boss Takes the Shaft'],
+    ['/audio/xmas-16.m4a', "She Wants Me Home But the Coal Won't Let Me Go"],
+    ['/audio/xmas-17.m4a', 'Coal Mine Christmas'],
   ];
-  let track = 0;
-  const song = new Audio(PLAYLIST[0][0]);
+  let shuffle = get('pode:b:shuffle') !== 'off';
+  let repeat = ['all', 'one', 'off'].includes(get('pode:b:repeat')) ? get('pode:b:repeat') : 'all';
+  const mix = (first) => {
+    const a = PLAYLIST.map((_, i) => i).filter((i) => i !== first);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return first == null ? a : [first, ...a];
+  };
+  let order = shuffle ? mix() : PLAYLIST.map((_, i) => i);
+  let pos = 0;
+  let track = order[0];
+  const song = new Audio(PLAYLIST[track][0]);
   song.preload = 'metadata';
   const v0 = Number(get('pode:b:vol')); song.volume = get('pode:b:vol') !== null && Number.isFinite(v0) ? Math.min(1, Math.max(0, v0)) : 0.45; // a saved 0 stays 0
   const load = (i, go) => { track = (i + PLAYLIST.length) % PLAYLIST.length; song.src = PLAYLIST[track][0]; paint(); if (go) song.play().catch(() => {}); };
-  song.addEventListener('ended', () => load(track + 1, musicOn));
+  // step through the play order. at the end of a shuffled round, reshuffle (never the same song twice in a row)
+  const step = (d, go) => {
+    pos += d;
+    if (pos >= order.length) { order = shuffle ? mix() : order; if (shuffle && order[0] === track) order.push(order.shift()); pos = 0; }
+    if (pos < 0) pos = order.length - 1;
+    load(order[pos], go);
+  };
+  const setShuffle = (on) => {
+    shuffle = on; set('pode:b:shuffle', on ? 'on' : 'off');
+    if (on) { order = mix(track); pos = 0; } else { order = PLAYLIST.map((_, i) => i); pos = track; }
+    paint();
+  };
+  const setRepeat = (m) => { repeat = m; set('pode:b:repeat', m); song.loop = m === 'one'; paint(); };
+  song.loop = repeat === 'one';
+  // when a song ends: repeat one loops it (song.loop), repeat all keeps going forever, repeat off stops after the last song
+  song.addEventListener('ended', () => {
+    if (repeat === 'off' && pos >= order.length - 1) { step(1, false); return; } // end of the list: stop on the first song, music setting unchanged
+    step(1, musicOn);
+  });
   let waiting = false;
   let justKicked = false; // the tap that started the song shouldn't also count as pressing a button
   const kick = () => { waiting = false; if (musicOn) song.play().catch(() => {}); };
@@ -118,14 +150,19 @@ export function startXmas(now = new Date()) {
   const seek = mk('input', 'amp-seek'); seek.type = 'range'; seek.min = '0'; seek.max = '1000'; seek.value = '0'; seek.setAttribute('aria-label', 'position in song');
   const ctl = mk('div', 'amp-ctl');
   const btn = (label, txt, fn) => { const b = mk('button', null, txt); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.addEventListener('click', (e) => { e.stopPropagation(); if (justKicked) { justKicked = false; paint(); return; } fn(); }); return b; };
-  const bPrev = btn('previous song', '⏮', () => load(song.currentTime > 3 ? track : track - 1, musicOn || !song.paused));
+  const bPrev = btn('previous song', '⏮', () => (song.currentTime > 3 ? load(track, musicOn || !song.paused) : step(-1, musicOn || !song.paused)));
   const bPlay = btn('play', '▶', () => setMusic(true));
   const bPause = btn('pause', '⏸', () => setMusic(false));
   const bStop = btn('stop', '⏹', () => { setMusic(false); song.currentTime = 0; tick(); });
-  const bNext = btn('next song', '⏭', () => load(track + 1, musicOn || !song.paused));
+  const bNext = btn('next song', '⏭', () => step(1, musicOn || !song.paused));
+  const ICON_SHUF = '<svg viewBox="0 0 16 12" width="14" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h3c3 0 5 6 8 6h2"/><path d="M1 9h3c1.2 0 2.2-.9 3-2"/><path d="M9 5c.8-1.1 1.8-2 3-2h2"/><path d="M12.5 1L14.5 3l-2 2"/><path d="M12.5 7l2 2-2 2"/></svg>';
+  const ICON_REP = '<svg viewBox="0 0 16 12" width="14" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5V4a1.5 1.5 0 0 1 1.5-1.5H13"/><path d="M11 .8L13 2.5 11 4.2"/><path d="M13 7v1a1.5 1.5 0 0 1-1.5 1.5H3"/><path d="M5 7.8L3 9.5l2 1.7"/></svg>';
+  const bShuf = btn('shuffle', '', () => setShuffle(!shuffle)); bShuf.classList.add('amp-shuf', 'amp-ico'); bShuf.innerHTML = ICON_SHUF;
+  // repeat: all (default) -> one song -> off -> all ...
+  const bRep = btn('repeat', '', () => setRepeat(repeat === 'all' ? 'one' : repeat === 'one' ? 'off' : 'all')); bRep.classList.add('amp-rep', 'amp-ico'); bRep.innerHTML = ICON_REP + '<i>1</i>';
   const vol = mk('input', 'amp-vol'); vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.value = String(Math.round(song.volume * 100)); vol.setAttribute('aria-label', 'volume');
   vol.addEventListener('input', () => { song.volume = Number(vol.value) / 100; set('pode:b:vol', String(song.volume)); });
-  ctl.append(bPrev, bPlay, bPause, bStop, bNext, vol);
+  ctl.append(bPrev, bPlay, bPause, bStop, bNext, bShuf, bRep, vol);
   // the folded-up player: one thin bar with small buttons, the time and the scrolling song title
   const shade = mk('div', 'amp-shade');
   const sBtn = (label, txt, fn) => { const b = btn(label, txt, fn); b.className = 'amp-sbtn'; return b; };
@@ -192,6 +229,9 @@ export function startXmas(now = new Date()) {
     bMusic.setAttribute('aria-pressed', String(musicOn));
     state.textContent = !song.paused ? '▶' : song.currentTime > 0 ? '❚❚' : '■';
     amp.classList.toggle('playing', !song.paused);
+    bShuf.classList.toggle('on', shuffle); bShuf.setAttribute('aria-pressed', String(shuffle)); bShuf.title = shuffle ? 'shuffle: on (tap to play in order)' : 'shuffle: off (tap to shuffle)';
+    bRep.classList.toggle('on', repeat !== 'off'); bRep.classList.toggle('one', repeat === 'one'); bRep.setAttribute('aria-pressed', String(repeat !== 'off'));
+    bRep.title = repeat === 'all' ? 'repeat: all songs (tap for repeat one)' : repeat === 'one' ? 'repeat: this song (tap to turn repeat off)' : 'repeat: off (tap to repeat all)'; bRep.setAttribute('aria-label', bRep.title);
     tick();
   }
   bSnow.addEventListener('click', () => { snowOn = !snowOn; set(KEY_SNOW, snowOn ? 'on' : 'off'); snowOn ? play() : stop(); paint(); });

@@ -1660,16 +1660,15 @@ export async function scanTxVotes({ list = null, force = false } = {}) {
  * community poll. they never decide anything: only holder votes sent from a wallet app do. */
 const POLL = (id) => `pode:gov:poll:${id}`;
 const POLLIP = (id, ip) => `pode:gov:pollip:${id}:${crypto.createHash('sha256').update(`${id}:${ip}`).digest('hex').slice(0, 24)}`;
-const POLLCH = (id) => `pode:gov:pollchanges:${id}`;
 const VISITOR_RE = /^[a-z0-9-]{8,64}$/i;
 export const POLL_PER_IP = Math.max(1, Math.floor(Number(process.env.GOV_VOTES_PER_IP || 3)));
 const pollKey = (visitor) => `s:${crypto.createHash('sha256').update(`pode-poll:${visitor}`).digest('hex').slice(0, 24)}`;
 
-export async function castSiteVote({ visitor, ip, choice, answer }, now = Date.now(), { answerOk = null } = {}) {
+export async function castSiteVote({ visitor, ip, choice, answer, remove = false }, now = Date.now(), { answerOk = null } = {}) {
   const round = await current();
   if (!round || round.status !== 'voting') return { ok: false, reason: 'no vote is open right now' };
   if (now >= round.endsAt) return { ok: false, reason: 'voting for this round just closed' };
-  if (!choicesOf(round).includes(choice)) return { ok: false, reason: `pick ${choiceWords(round)}` };
+  if (!remove && !choicesOf(round).includes(choice)) return { ok: false, reason: `pick ${choiceWords(round)}` };
   if (!VISITOR_RE.test(String(visitor || ''))) return { ok: false, reason: 'reload the page and try again' };
   const check = answerOk || (await import('./_board.js')).boardAnswerOk;
   const good = await check(answer);
@@ -1677,11 +1676,14 @@ export async function castSiteVote({ visitor, ip, choice, answer }, now = Date.n
   if (!good) return { ok: false, wrong: true, reason: 'that\'s not it. what was pode born in?' };
   const key = pollKey(visitor);
   const prev = await redis(['HGET', POLL(round.id), key]);
+  // taking a site vote back: the browser's vote comes off the poll
+  if (remove) {
+    if (prev) await redis(['HDEL', POLL(round.id), key]);
+    return { ok: true, round: round.id, removed: prev || null, poll: true };
+  }
   if (prev === choice) return { ok: true, round: round.id, choice, same: true, poll: true };
-  if (prev) {
-    const n = Number(await redis(['HINCRBY', POLLCH(round.id), key, 1]));
-    if (n > GOV.maxVoteChanges) return { ok: false, reason: `you've changed your vote ${GOV.maxVoteChanges} times this round. it's locked in.` };
-  } else {
+  // a browser can change its site vote as often as it likes; the endpoint's rate limit keeps that sane
+  if (!prev) {
     const k = POLLIP(round.id, ip || 'none');
     await redis(['SADD', k, key]);
     if (Number(await redis(['SCARD', k])) > POLL_PER_IP) {

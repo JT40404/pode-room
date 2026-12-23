@@ -299,7 +299,7 @@ body.embed #hud h1, body.embed #hint, body.embed #back { display: none; }
 
 /* no-3D fallback */
 .fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 90px 16px calc(var(--dock-h, 110px) + 16px); }
-.fallback img { width: min(420px, 80vw, 55vh); height: auto; border: 2px solid var(--maroon); box-shadow: 3px 3px 0 rgba(0,0,0,.35); image-rendering: pixelated; }
+.fallback img { width: min(420px, 80vw, 55vh); height: auto; aspect-ratio: 1; background: #2a1c0e; border: 2px solid var(--maroon); box-shadow: 3px 3px 0 rgba(0,0,0,.35); image-rendering: pixelated; }
 .fallback p { margin: 0; background: var(--cream); border: 1px solid var(--maroon); padding: 4px 10px; font-size: 13px; text-align: center; }
 body.no3d #bubble { left: 50%; top: 146px; transform: none !important; }
 body.no3d #bubble-text { transform: translateX(-50%); }
@@ -524,3 +524,13 @@ html.pode-has-ticker #journal, html.pode-has-ticker #feedqr, html.pode-has-ticke
   #btn-faq { font-size: 10.5px; padding: 1px 6px; }
   #vote-banner { font-size: 11px; padding: 2px 7px; max-width: calc(100vw - 70px); }
 }
+
+/* pode's locks tab */
+.lk-table th { text-align: left; font-weight: bold; color: var(--maroon); }
+.lk-table th, .lk-table td { text-align: left !important; vertical-align: top; padding: 2px 3px; }
+.lk-table .lk-sub td { font-size: 10.5px; color: #6b4a3a; padding-bottom: 6px; border-bottom: 1px dotted #c9b89a; }
+.lk-local { font-size: 10.5px; color: #6b4a3a; }
+.lk-open { color: #2d7a2d; font-weight: bold; }
+.lk-note { font-size: 11px; color: #6b4a3a; }
+#lockbox a { color: var(--maroon); }
+

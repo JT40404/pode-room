@@ -221,3 +221,10 @@ select.onchain { font-size: 13px; }
 .ftypes { font-size: 11px; color: #707070; margin-left: 4px; white-space: nowrap; }
 html.pode-has-ticker .broom { top: 26px; }
 @media (max-width: 760px) { html.pode-has-ticker .broom { top: auto; } }
+/* the shuffle switch on the player: lit green when it's on */
+.amp-ctl .amp-ico { position: relative; display: inline-grid; place-items: center; color: #4a4a5a; }
+.amp-ctl .amp-ico svg { display: block; }
+.amp-ctl .amp-ico.on { color: #29d14a; background: linear-gradient(#2b2b3a, #151520); filter: drop-shadow(0 0 2px #29d14a88); }
+.amp-ctl .amp-rep i { display: none; position: absolute; right: 2px; bottom: 0; font: bold 7px/1 Tahoma, Verdana, sans-serif; font-style: normal; color: #29d14a; }
+.amp-ctl .amp-rep.one i { display: block; }
+@media (max-width: 480px) { .amp-ctl button { width: 21px; } .amp-ctl .amp-vol { min-width: 44px; flex: 1; } }

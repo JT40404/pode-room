@@ -211,7 +211,7 @@ export class Council {
           el('div', { className: 'cn-bar' }, el('i', { style: `width:${pct.toFixed(1)}%` })),
           el('p', { className: 'pd-small', textContent: grp ? grp.what(r) : c.what(r, s.apprentice?.scorecard?.trust, s.duties) }),
           picks,
-          el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: siteMine ? 'your vote here ✓' : 'vote here (no wallet)', disabled: siteMine, on: { click: () => this.siteVote(members[0]) } })));
+          el('button', { type: 'button', className: `cn-btn${siteMine ? '' : ' cn-quiet'}`, textContent: siteMine ? 'your vote here ✓ · tap to take it back' : 'vote here (no wallet)', on: { click: () => (siteMine ? this.siteVote(null, true) : this.siteVote(members[0])) } })));
       }
       kids.push(choices);
       if (s.voteTo) kids.push(this.txVoteBox(r, s));
@@ -703,12 +703,14 @@ export class Council {
    * and the wallet builds the transaction itself. */
   txVoteBox(r, s) {
     const opts = choicesOf(r);
-    if (!this.txChoice || !opts.includes(this.txChoice)) this.txChoice = opts[0];
+    // nothing is picked until the voter picks it (a default pick looked like a vote for the first choice)
+    if (this.txChoice && !opts.includes(this.txChoice)) this.txChoice = null;
     if (!this.txTo) this.txTo = 'pode';
     const out = el('div', { className: 'cn-txv-out' });
     const short = (a) => `${a.slice(0, 8)}…${a.slice(-5)}`;
     const draw = () => {
       out.replaceChildren();
+      if (!this.txChoice) { out.append(el('p', { className: 'pd-small', textContent: 'tap "pick this" on a choice above (or pick one here) and the code shows up.' })); return; }
       const self = this.txTo === 'self';
       let to = s.voteTo;
       if (self) {
@@ -737,7 +739,8 @@ export class Council {
           ? el('p', { className: 'pd-small', textContent: 'sending to yourself: the SOL goes from your wallet back to your wallet, so nothing leaves it. pode can\'t see it on his own, so press "i sent it" below afterwards.' })
           : el('p', { className: 'pd-small ap-dim', textContent: `pode's only wallet is ${s.voteTo}. it's also at the bottom of podechan.org and on pode's X. check it matches before you approve.` }));
     };
-    const pick = el('select', { className: 'cn-answer', on: { change: (e) => { this.txChoice = e.target.value; draw(); } } },
+    const pick = el('select', { className: 'cn-answer', on: { change: (e) => { this.txChoice = e.target.value || null; draw(); } } },
+      el('option', { value: '', textContent: 'pick one…', selected: !this.txChoice }),
       ...opts.map((k) => el('option', { value: k, textContent: SUB[k] || CHOICES[k]?.label || k, selected: k === this.txChoice })));
     const selfIn = el('input', { type: 'text', className: 'cn-answer', placeholder: 'your wallet address', autocomplete: 'off', value: this.txSelf || '', on: { input: (e) => { this.txSelf = e.target.value; draw(); } } });
     const selfRow = el('label', { className: 'cn-q', hidden: this.txTo !== 'self' }, el('b', { textContent: 'your wallet address' }), selfIn);
@@ -784,13 +787,16 @@ export class Council {
   }
 
   /** the site poll: no wallet. pode's question pops up first (like a captcha), the same one /b/ asks before posting */
-  siteVote(choice) {
+  siteVote(choice, remove = false) {
+    const name = (k) => SUB[k] || CHOICES[k]?.label || k;
     const send = async (answer) => {
       try {
-        const r = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'sitevote', choice, answer, visitor: visitorId() }) });
+        const r = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'sitevote', choice: choice || '', remove, answer, visitor: visitorId() }) });
         if (!r.ok) { if (r.wrong) { try { localStorage.removeItem('pode:banswer'); } catch { /* fine */ } return ask(true); } return this.ui.toast(r.reason || 'vote didn\'t count'); }
         try { localStorage.setItem('pode:banswer', answer); } catch { /* fine */ }
-        this.ui.toast(r.same ? `you already voted ${choice} in the site poll` : `site poll: you voted ${choice}. the site poll counts for 25% of the result; holders count for 75%.`);
+        this.ui.toast(remove ? 'site poll: your vote is taken back. you can vote again any time before the round closes.'
+          : r.same ? `you already voted ${name(choice)} in the site poll`
+          : `site poll: you voted ${name(choice)}${r.changed ? ` (was ${name(r.changed)})` : ''}. you can change it any time before the round closes. the site poll counts for 25% of the result; holders count for 75%.`);
         await this.refresh();
       } catch (e) { this.ui.toast(String(e?.message || e)); }
     };
@@ -802,7 +808,7 @@ export class Council {
       const wrap = el('div', { id: 'cn-ask', on: { click: (e) => { if (e.target === wrap) close(); } } },
         el('form', { className: 'pd-card cn-ask-card', on: { submit: go } },
           el('button', { type: 'button', className: 'wl-close', textContent: '×', on: { click: close } }),
-          el('b', { textContent: `before you vote ${choice}` }),
+          el('b', { textContent: remove ? 'before you take your vote back' : `before you vote ${name(choice)}` }),
           el('p', { className: 'pd-small', textContent: wrong ? 'that\'s not it. what was pode born in?' : 'pode asks: what was pode born in?' }),
           input,
           el('div', { className: 'cn-ask-btns' }, el('button', { type: 'submit', className: 'cn-btn', textContent: 'vote' }))));
@@ -818,8 +824,8 @@ export class Council {
   pickButton(choice, me) {
     const voted = me?.choice === choice;
     const picked = this.txChoice === choice;
-    return el('button', { type: 'button', className: `cn-btn${picked ? '' : ' cn-quiet'}`, textContent: voted ? 'your vote ✓' : picked ? 'picked ✓ · scan the code below' : 'pick this', on: { click: () => {
-      this.txChoice = choice;
+    return el('button', { type: 'button', className: `cn-btn${picked ? '' : ' cn-quiet'}`, textContent: voted ? 'your vote ✓' : picked ? 'picked ✓ · tap again to un-pick' : 'pick this', on: { click: () => {
+      this.txChoice = picked ? null : choice; // tap again to un-pick
       this.render();
       setTimeout(() => this.txBox?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
     } } });

@@ -68,6 +68,8 @@ export default async function handler(req, res) {
 
     const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
     const askedLean = /\blean\b|||/i.test(message);
+    const bodyLab = await import('./_body.js');
+    const askedBody = bodyLab.BODY_TALK.test(message);
     const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow] = await Promise.all([
       memoryEnabled() ? touch(id).catch(() => null) : null,
       memoryEnabled() ? getNotebook(25).catch(() => []) : [],
@@ -80,6 +82,7 @@ export default async function handler(req, res) {
       })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',
       Promise.race([journal(1).catch(() => []), new Promise((r) => setTimeout(() => r([]), 1500))]),
     ]);
+    const bodyNow = askedBody ? await Promise.race([bodyLab.bodySummary().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1500))]) : '';
     // the numbers: always known, rarely mentioned (PODE_MARKET_CHATTER = share of replies nudged to drop one)
     const asked = /price|market ?cap|mcap|holders?|volume|liquidity|chart|numbers|stats|metrics|how('?s| is) (the )?(coin|token|pode|it) doing|hold(ing)? time|how long.*hold/i.test(message);
     const chatter = Number(process.env.PODE_MARKET_CHATTER ?? 0.2);
@@ -95,6 +98,7 @@ export default async function handler(req, res) {
 (who this is: ${who})${learned}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
 ${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
 ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
+${askedBody ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they'd go with or why, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
 (use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
 
     const reply = parseReply(await askClaude([...merged, { role: 'user', content }]));
@@ -103,6 +107,8 @@ ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at)
     reply.tag = tagLine(clean(reply.say, 600));
     // learn from this exchange after the reply has gone out
     if (memoryEnabled() && id) waitUntil(learn(id, message, reply.say).catch((e) => console.error('learn', e.message)));
+    // what they said about his body goes in the pile he weighs at his next body-lab session (one per visitor a minute)
+    if (askedBody) waitUntil((async () => { if (await rateLimit('bodyvoice', clientIp(req), 1)) await bodyLab.addVoice(message); })().catch(() => {}));
     if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
     return res.status(200).json(reply);
   } catch (err) {

@@ -36,8 +36,10 @@ function paint() {
     $('when').textContent = 'devnet test mint concluded. the real mint isn\'t open yet. check back soon.';
     $('paySol').hidden = $('payPode').hidden = true;
     $('showMine').hidden = true;
+    document.querySelector('.mt-count').hidden = document.querySelector('.mt-bar').hidden = true; // no "– / 777" while it's closed
     return;
   }
+  document.querySelector('.mt-count').hidden = document.querySelector('.mt-bar').hidden = false;
   $('showMine').hidden = false;
   $('cluster').hidden = cfg.cluster !== 'devnet';
   $('minted').textContent = fmt(cfg.minted); $('total').textContent = fmt(cfg.total);

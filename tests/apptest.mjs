@@ -233,3 +233,14 @@ assert(AP.isAdmin('ADMINwa11et1111111111111111111111111111111') && !AP.isAdmin(W
   const pub = await D.dutiesPublic(JSON.parse(store.get('pode:gov:current')));
   assert(pub.notes.r20.open && pub.notes.r20.close && pub.next.vetoed, 'the room shows his notes and the proposed ballot');
 }
+
+// short testing rounds (2h votes) still get a sealed call early on, just not late in the vote
+{
+  const t0 = Date.UTC(2027, 0, 20, 12);
+  store.set('pode:gov:current', JSON.stringify({ id: 'r90', n: 90, status: 'voting', openedAt: t0, endsAt: t0 + 2 * 3600e3, budget: 1000, eligible: 50, openMemoQueued: true }));
+  const r1 = await AP.runApprentice(t0 + 10 * 60e3, deps);
+  assert(r1.call && store.get('pode:app:call:r90'), 'a 2-hour test round gets pode\'s sealed call 10 minutes in');
+  store.set('pode:gov:current', JSON.stringify({ id: 'r91', n: 91, status: 'voting', openedAt: t0, endsAt: t0 + 2 * 3600e3, budget: 1000, eligible: 50, openMemoQueued: true }));
+  const r2 = await AP.runApprentice(t0 + 90 * 60e3, deps);
+  assert(!r2.call && !store.get('pode:app:call:r91'), 'but no call in the last 40% of a short round');
+}

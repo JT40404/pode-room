@@ -11,6 +11,8 @@ export default defineConfig({
         room: resolve(__dirname, 'room/index.html'),
         archive: resolve(__dirname, 'archive/index.html'), // same page as the board, in archive mode
         mint: resolve(__dirname, 'mint/index.html'), // the 777 pode mint
+        powerbomb: resolve(__dirname, 'powerbomb/index.html'), // the pode powerbomb game
+        robopode: resolve(__dirname, 'robopode/index.html'), // pode's body lab (unlisted: nothing on the site links to it)
       },
     },
   },

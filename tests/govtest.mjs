@@ -362,6 +362,12 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
     const a1 = await sv('browser-aaaa1111', '1.1.1.1', 'burn', 'a shoebox');
     assert(a1.ok && a1.poll, 'the right answer casts a site vote, no wallet needed');
     assert((await sv('browser-aaaa1111', '1.1.1.1', 'lock', 'a shoebox')).changed === 'burn', 'the same browser can change its site vote');
+    let flips = true;
+    for (let i = 0; i < 8; i++) flips = flips && (await sv('browser-aaaa1111', '1.1.1.1', i % 2 ? 'lock' : 'burn', 'a shoebox')).ok;
+    assert(flips && (await G.mySiteVote('browser-aaaa1111')).choice === 'lock', 'a site vote never locks in: it can change as many times as you like');
+    const back = await G.castSiteVote({ visitor: 'browser-aaaa1111', ip: '1.1.1.1', choice: '', answer: 'a shoebox', remove: true }, t0 + 8000, { answerOk: ans });
+    assert(back.ok && back.removed === 'lock' && (await G.mySiteVote('browser-aaaa1111')).choice === null, 'a browser can take its site vote back');
+    assert((await sv('browser-aaaa1111', '1.1.1.1', 'lock', 'a shoebox')).ok, 'and vote again after taking it back');
     for (const v of ['browser-bbbb2222', 'browser-cccc3333']) assert((await sv(v, '1.1.1.1', 'burn', 'a shoebox')).ok, 'more browsers on one connection, up to the cap');
     assert(!(await sv('browser-dddd4444', '1.1.1.1', 'burn', 'a shoebox')).ok, 'one connection can only cast 3 site votes a round');
     assert(!(await sv('bad id!', '3.3.3.3', 'burn', 'a shoebox')).ok && !(await sv('browser-eeee5555', '3.3.3.3', 'rug', 'a shoebox')).ok, 'bad browser ids and choices are refused');

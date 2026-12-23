@@ -1,0 +1,627 @@
+// pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
+import * as THREE from 'three';
+import { createGame, ARENA, JUMP_CHARGE, tableLevel, techniqueName } from './physics.js';
+import { createSpace } from './space.js';
+import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook } from './look.js';
+
+const $ = (id) => document.getElementById(id);
+const stage = $('pbStage');
+const hud = { score: $('pbScore'), mult: $('pbMult'), hearts: $('pbHearts'), wave: $('pbWave'), meter: $('pbMeter'), pops: $('pbPops'), flash: $('pbFlash'), start: $('pbStart'), over: $('pbOver'), overText: $('pbOverText'), best: $('pbBest'), mute: $('pbMute'), power: $('pbPower'), live: $('pbLive'), launch: $('pbLaunch'), boss: $('pbBoss') };
+
+// ---------- renderer ----------
+// browsers without 3D graphics get a friendly note instead of a broken stage
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07050f); // deep space above the open room
+scene.fog = new THREE.Fog(0x07050f, 18, 34);
+const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 120);
+scene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a2a1a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.6);
+sun.position.set(2, 8, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -2, near: 1, far: 20 });
+scene.add(sun); scene.add(sun.target);
+buildRoom(scene, ARENA);
+const hyper = buildHypercube(scene, { x: -0.4, y: 10.5, z: -12, size: 1.35 });
+// space: the bullet-hell stage happens up here, by the hypercube
+const SPACE_ORIGIN = new THREE.Vector3(0, 26, 0);
+const spaceLook = buildSpaceLook(scene, SPACE_ORIGIN);
+const marsLook = buildMarsLook(scene, SPACE_ORIGIN);
+// round 2 of every new game plus (odd trips up) is on Mars: the sky, fog and hypercube change while it's on screen
+const SPACE_SKY = { bg: scene.background.clone(), fog: scene.fog.color.clone(), near: scene.fog.near, far: scene.fog.far };
+function setMars(on) {
+  if (marsLook.root.visible === on) return;
+  marsLook.root.visible = on;
+  if (on) { scene.background.set(0x2a0f10); scene.fog.color.set(0xd08850); scene.fog.near = 22; scene.fog.far = 80; }
+  else { scene.background.copy(SPACE_SKY.bg); scene.fog.color.copy(SPACE_SKY.fog); scene.fog.near = SPACE_SKY.near; scene.fog.far = SPACE_SKY.far; }
+}
+const fx = makeFx(scene);
+
+function resize() {
+  const w = stage.clientWidth;
+  // wide screens get 16:9; phones get a taller stage so the buttons have room
+  const h = w < 700 ? Math.round(Math.min(window.innerHeight * 0.74, w * 1.3)) : Math.round(w * 9 / 16);
+  stage.style.height = h + 'px';
+  renderer.setSize(w, h, false);
+  renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
+  camera.aspect = w / h;
+  // keep about the same width of room in view whatever the shape of the screen
+  camera.fov = camera.aspect >= 1.5 ? 40 : camera.aspect >= 1 ? 48 : 56;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- sound, all made on the spot ----------
+let ac = null, master = null, muted = false;
+try { muted = localStorage.getItem('pbMute') === '1'; } catch {}
+function audio() {
+  if (!ac) {
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination); } catch { return null; }
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function noise(dur, { freq = 3000, q = 1, type = 'bandpass', vol = 0.5, decay = dur } = {}) {
+  const a = audio(); if (!a) return;
+  const len = Math.max(1, Math.floor(a.sampleRate * dur));
+  const buf = a.createBuffer(1, len, a.sampleRate); const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + decay);
+  src.connect(f); f.connect(g); g.connect(master); src.start();
+}
+function tone(f0, f1, dur, { type = 'sine', vol = 0.4, delay = 0 } = {}) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  jump: () => tone(220, 520, 0.18, { type: 'triangle', vol: 0.25 }),
+  grab: () => noise(0.15, { freq: 800, vol: 0.4 }),
+  whiff: () => noise(0.12, { freq: 1600, q: 0.5, vol: 0.15 }),
+  crack: () => { noise(0.08, { freq: 5000, q: 2, vol: 0.4 }); tone(3000, 1800, 0.06, { type: 'square', vol: 0.05 }); },
+  shatter: () => { noise(0.6, { freq: 6000, q: 0.6, type: 'highpass', vol: 0.7 }); for (let i = 0; i < 6; i++) tone(2500 + Math.random() * 3000, 2000, 0.12, { type: 'triangle', vol: 0.06, delay: Math.random() * 0.4 }); },
+  thud: (v = 1) => { tone(120, 40, 0.3, { vol: 0.5 * v }); noise(0.2, { freq: 300, vol: 0.4 * v }); },
+  chomp: () => { tone(90, 50, 0.25, { type: 'sawtooth', vol: 0.3 }); noise(0.1, { freq: 1200, vol: 0.5 }); },
+  trick: (n = 1) => { for (let i = 0; i < Math.min(n + 1, 5); i++) tone(520 * Math.pow(1.26, i), 520 * Math.pow(1.26, i), 0.12, { type: 'square', vol: 0.08, delay: i * 0.07 }); },
+  bail: () => tone(400, 90, 0.5, { type: 'sawtooth', vol: 0.15 }),
+  wave: () => { tone(660, 660, 0.15, { type: 'triangle', vol: 0.2 }); tone(880, 880, 0.25, { type: 'triangle', vol: 0.2, delay: 0.15 }); },
+  nuke: () => { tone(80, 25, 3.5, { vol: 0.9 }); noise(3.0, { freq: 200, type: 'lowpass', vol: 1.0, decay: 3.0 }); noise(0.8, { freq: 2000, vol: 0.6 }); },
+  pode: () => { for (let i = 0; i < 4; i++) tone(440 * Math.pow(1.5, i / 2), 440 * Math.pow(1.5, i / 2), 0.2, { type: 'square', vol: 0.1, delay: i * 0.1 }); },
+};
+// ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
+const music = (() => {
+  const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 } };
+  let an = null, bins = null;
+  let want = null;
+  function load(a, k) {
+    const t = T[k];
+    if (t.buf || t.loading) return; t.loading = true;
+    fetch(t.url).then((r) => r.arrayBuffer()).then((d) => new Promise((ok, no) => a.decodeAudioData(d, ok, no)))
+      .then((b) => { t.buf = b; if (want === k) { start(a, k); fade(a, k, 1); } }).catch(() => { t.loading = false; });
+  }
+  function start(a, k) {
+    const t = T[k];
+    if (!t.buf) return;
+    if (t.src) { try { t.src.stop(); } catch {} t.src.disconnect(); }
+    if (!t.gain) {
+      t.gain = a.createGain(); t.gain.gain.value = 0;
+      if (k === 'title') { an = a.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = 0.5; bins = new Uint8Array(an.frequencyBinCount); t.gain.connect(an); an.connect(master); }
+      else t.gain.connect(master);
+    }
+    t.src = a.createBufferSource(); t.src.buffer = t.buf; t.src.loop = true; t.src.loopEnd = Math.min(t.buf.duration, t.loopEnd);
+    t.src.connect(t.gain); t.src.start();
+  }
+  function fade(a, k, to) {
+    const g = T[k].gain; if (!g) return;
+    const n = a.currentTime; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(to * 0.55, n + (to ? 0.8 : 0.6));
+  }
+  return {
+    // how hard the title song's low end is hitting right now, 0..1 (the title screen pulses with it)
+    bass() { if (!an || want !== 'title') return 0; an.getByteFrequencyData(bins); let v = 0; for (let i = 1; i < 7; i++) v += bins[i]; return v / (6 * 255); },
+    level: (k = 'room') => (T[k].gain ? T[k].gain.gain.value : 0), playing: (k = 'room') => !!T[k].src,
+    restart() { if (!ac) return; load(ac, 'room'); load(ac, 'space'); if (T.room.buf) start(ac, 'room'); },
+    preload() { if (ac) load(ac, 'title'); },
+    // which: 'room', 'space' or null. the room song keeps its place while he's away; the space song starts from the top each launch
+    want(which) {
+      if (which === want || !ac) return;
+      const prev = want; want = which;
+      if (prev) fade(ac, prev, 0);
+      if (!which) return;
+      load(ac, which);
+      if (!T[which].buf) return;
+      if (which === 'space' || !T[which].src) start(ac, which);
+      if (which === 'room' && prev === 'title') start(ac, 'room'); // a fresh game starts the room song from the top
+      fade(ac, which, 1);
+    },
+  };
+})();
+hud.mute.textContent = muted ? 'sound: off' : 'sound: on';
+hud.mute.addEventListener('click', () => {
+  muted = !muted; hud.mute.textContent = muted ? 'sound: off' : 'sound: on';
+  try { localStorage.setItem('pbMute', muted ? '1' : '0'); } catch {}
+  if (master) master.gain.value = muted ? 0 : 0.5;
+  const ts = document.getElementById('pbtSound'); if (ts) ts.textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
+});
+
+// ---------- pop-up text, SSX style ----------
+function pop(text, cls = '', life = 1600) {
+  const d = document.createElement('div'); d.className = 'pb-pop ' + cls; d.textContent = text;
+  hud.pops.appendChild(d);
+  while (hud.pops.children.length > 6) hud.pops.firstChild.remove();
+  setTimeout(() => d.remove(), life);
+}
+function flash(color = '#fff', ms = 700) {
+  hud.flash.style.transition = 'none'; hud.flash.style.background = color; hud.flash.style.opacity = '1';
+  requestAnimationFrame(() => { hud.flash.style.transition = `opacity ${ms}ms ease-out`; hud.flash.style.opacity = '0'; });
+}
+
+// ---------- game state ----------
+let game, podeMesh, tableLook, enemyLooks, shardMeshes, running = false, best = 0;
+try { best = +localStorage.getItem('pbBest') || 0; } catch {}
+hud.best.textContent = best ? `best: ${best.toLocaleString()}` : '';
+
+function onEvent(t, d) {
+  if (window.__pbLog) window.__pbLog.push([t, d || {}]); // only when a recorder asks for it (the promo video)
+  const S = game ? game.state : null;
+  switch (t) {
+    case 'jump': sfx.jump(); podeMesh?.jelly?.kick(d.full ? -2.6 : -1.6); if (d.full) { pop('FULL POWER', 'small'); sfx.trick(3); } break;
+    case 'grab': sfx.grab(); pop('GRABBED', 'small'); podeMesh?.jelly?.kick(1.2); break;
+    case 'whiff': sfx.whiff(); break;
+    case 'release': break;
+    case 'throw': sfx.whiff(); sfx.jump(); podeMesh?.jelly?.kick(d.mode === 'fling' ? -2.2 : 1.8); pop(d.mode === 'fling' ? 'FLUNG!' : 'THROWN!', 'small'); break;
+    case 'trick': sfx.trick(Math.round(d.mult)); pop(`${d.name}  +${d.pts.toLocaleString()}`, 'trick'); if (d.count > 1) pop(`${d.count}x COMBO`, 'big', 1600); break;
+    case 'grabTrick': sfx.whiff(); podeMesh?.jelly?.kick(-0.8); break;
+    case 'bail': sfx.bail(); pop(d.lost > 1 ? `BAILED  x${d.lost} lost` : 'BAILED', 'bad'); break;
+    case 'podemode': sfx.pode(); pop('P O D E   M O D E', 'mode', 2600); break;
+    case 'podemodeEnd': pop('pode mode over', 'small'); break;
+    case 'crack': sfx.crack(); if (tableLook && game) tableLook.drawCracks(tableLook.sectors[d.i], (d.hp / game.sectorMaxNow()) * 100); break;
+    case 'sectorBreak': sfx.shatter(); if (tableLook) { tableLook.sectors[d.i].mesh.visible = false; fx.sparkle(game.sectorX(d.i), ARENA.tableH, 30); } break;
+    case 'table': if (tableLook) { for (const s of tableLook.sectors) { s.mesh.visible = true; tableLook.drawCracks(s, 100); } if (game) tableLook.setTint(tableLevel(game.state.cycle).tint); } if (game && !game.state.space) pop('fresh glass delivered', 'small'); break;
+    case 'launchReady': if (!space) { launchAt = performance.now() + 1700; pop('LAUNCH READY', 'mode', 1800); } break;
+    case 'tableGone': pop('the table is gone. new one coming', 'small', 2400); break;
+    case 'powerbomb': pad.rumble(0.8, 260); sfx.thud(1.2); jiggleAll(4.6); flash('rgba(255,255,255,0.6)', 400); pop(`${(d.technique || 'powerbomb').toUpperCase()}!  +${d.pts.toLocaleString()}`, 'big', 2200); if (d.mult > 1) pop(`x${d.mult} multiplier`, 'trick'); break;
+    case 'nuke': pad.rumble(1, 900); sfx.nuke(); jiggleAll(7); flash('#fff', 1800); fx.nuke(d.x); pop(`NUCLEAR ${(d.technique || 'powerbomb').toUpperCase()}`, 'nuke', 3600); pop(`+${d.pts.toLocaleString()}`, 'big', 3000); break;
+    case 'bonk': { pad.rumble(0.4, 140); const w = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'QUAD BONK!']; sfx.thud(0.9); if (S) S.shake = Math.max(S.shake || 0, 0.25); jiggleAll(2); pop(`${w[d.n - 1] || `x${d.n} BONK CHAIN!`}  +${d.pts}`, d.n >= 2 ? 'big' : 'small'); fx.puff(d.x, Math.max(0.3, d.y)); break; }
+    case 'ko': if (d.how === 'slam') { sfx.thud(0.8); pop(`slammed  +${d.pts}`, 'small'); } if (d.how === 'blast') pop(`caught in the blast  +${d.pts}`, 'small'); fx.puff(d.x, 0.3); break;
+    case 'chomp': pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
+    case 'getup': fx.puff(game.pode.torso.position.x, 0.2, 0xd8cbb0, 6); break;
+    case 'wave': sfx.wave(); pop(`wave ${d.wave}`, 'wave', 2000); break;
+    case 'spawn': break;
+    case 'gameover': endGame(d); break;
+    default: break;
+  }
+  if (S && d && d.mult !== undefined) renderHud();
+}
+
+// everybody in the room jiggles from a big hit
+function jiggleAll(amt) {
+  podeMesh?.jelly?.kick(amt * 0.7, Math.random() < 0.5 ? -1 : 1);
+  if (enemyLooks) for (const l of enemyLooks.values()) l.jelly.kick(amt, Math.random() < 0.5 ? -1 : 1);
+}
+function clearScene() {
+  if (!podeMesh) return;
+  space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setMars(false);
+  podeMesh.dispose();
+  for (const l of enemyLooks.values()) l.dispose();
+  for (const m of shardMeshes.values()) scene.remove(m);
+  scene.remove(tableLook.group);
+}
+function newGame() {
+  clearScene();
+  game = null;
+  game = createGame({ onEvent });
+  podeMesh = buildPodeToon(scene);
+  tableLook = buildTable(scene, ARENA, game.sectorX, game.SW);
+  enemyLooks = new Map(); shardMeshes = new Map();
+  hud.over.hidden = true; hud.start.hidden = true;
+  // the play button must not keep focus, or letting go of space would press it again
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  running = true; stage.classList.add('playing');
+  music.restart();
+  game.startWave();
+  renderHud();
+}
+function endGame(d) {
+  running = false; stage.classList.remove('playing');
+  if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
+  hud.best.textContent = `best: ${best.toLocaleString()}`;
+  hud.overText.textContent = `${d.space ? 'pode got shredded in space' : 'pode got eaten'}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
+  setTimeout(() => { hud.over.hidden = false; }, 900);
+}
+
+let lastHud = '';
+function renderHud() {
+  if (!game) return;
+  const S = game.state;
+  // the jump power meter fills while space is held; full power glows
+  const pc = Math.min(1, S.charge / JUMP_CHARGE);
+  hud.power.hidden = !(pc > 0.02 && !S.air);
+  if (!hud.power.hidden) { hud.power.firstElementChild.style.width = `${Math.round(pc * 100)}%`; hud.power.classList.toggle('full', pc >= 0.99); }
+  if (hud.live.textContent !== S.liveText) { hud.live.textContent = S.liveText; hud.live.hidden = !S.liveText; }
+  hud.launch.firstElementChild.style.width = `${Math.round((space ? 1 : S.launch) * 100)}%`;
+  hud.launch.classList.toggle('full', S.launch >= 1 || !!space);
+  if (space && space.state.boss) hud.boss.firstElementChild.nextElementSibling.style.width = `${Math.max(0, space.state.boss.hp / space.state.boss.max) * 100}%`;
+  const sw = space ? (space.state.phase === 'boss' ? 'BOSS' : `space ${space.state.wave}/${space.state.waves.length}`) : '';
+  const key = [S.score + (space ? space.state.score : 0), S.mult, S.hearts, S.wave, sw, Math.floor(S.meter / 100), S.podeMode > 0, S.cycle].join('|');
+  if (key === lastHud) return; lastHud = key;
+  hud.score.textContent = (S.score + (space ? space.state.score : 0)).toLocaleString();
+  hud.mult.textContent = `x${S.mult}${S.podeMode > 0 ? ' x2' : ''}`;
+  hud.mult.className = 'pb-mult' + (S.mult >= 3 ? ' hot' : '') + (S.podeMode > 0 ? ' mode' : '');
+  hud.hearts.textContent = '●'.repeat(Math.max(0, S.hearts)) + '○'.repeat(Math.max(0, 3 - S.hearts));
+  hud.wave.textContent = sw || `wave ${S.wave}${S.cycle ? ` · NG+${S.cycle}` : ''}`;
+  const lit = S.podeMode > 0 ? 4 : Math.min(4, Math.floor(S.meter / 500));
+  hud.meter.innerHTML = '';
+  'PODE'.split('').forEach((ch, i) => { const s = document.createElement('span'); s.textContent = ch; if (i < lit) s.className = 'on'; hud.meter.appendChild(s); });
+}
+
+// ---------- controls ----------
+const keys = { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0, left: 0, right: 0, down: 0, spinL: 0, spinR: 0, trick: 0 };
+let grabQueued = false, throwQueued = false;
+// A/D or ←/→ walk (and flip in the air), S/↓ tucks, space/↑ jumps. Q/W/O/P still work for flips and poses in the air
+const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'down', ArrowDown: 'down', ArrowUp: 'jump', KeyQ: 'q', KeyW: 'w', KeyO: 'o', KeyP: 'p', KeyE: 'arms', Space: 'jump', KeyJ: 'spinL', KeyL: 'spinR', KeyK: 'trick' };
+window.addEventListener('keydown', (e) => {
+  if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = KEYMAP[e.code];
+  if (k || e.code === 'KeyR' || e.code === 'KeyT' || e.code === 'Enter') {
+    if (!inView()) return;
+    e.preventDefault();
+    audio();
+    if (!hud.start.hidden && !running) { title.key(e); return; }
+    if (!running && (e.code === 'Enter' || e.code === 'Space')) { if (!hud.start.hidden || !hud.over.hidden) { newGame(); return; } }
+    if (k) keys[k] = 1;
+    if (e.code === 'KeyR' && !e.repeat) grabQueued = true;
+    if (e.code === 'KeyT' && !e.repeat) throwQueued = true;
+  }
+});
+window.addEventListener('keyup', (e) => {
+  const k = KEYMAP[e.code];
+  if (k) { keys[k] = 0; if (inView()) e.preventDefault(); }
+});
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+function inView() { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
+$('pbPlay').addEventListener('click', () => { audio(); newGame(); });
+$('pbAgain').addEventListener('click', () => { audio(); newGame(); });
+// touch buttons
+for (const b of document.querySelectorAll('[data-key]')) {
+  const k = b.dataset.key;
+  const down = (e) => { e.preventDefault(); audio(); if (k === 'grab') grabQueued = true; else if (k === 'throw') throwQueued = true; else keys[k] = 1; b.classList.add('on'); };
+  const up = (e) => { e.preventDefault(); if (k !== 'grab' && k !== 'throw') keys[k] = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+}
+
+// ---------- drawing the physics ----------
+const camPos = new THREE.Vector3(0, 2.6, 9.5), camLook = new THREE.Vector3(0, 1.3, 0);
+function place(mesh, body, z = 0) {
+  mesh.position.set(body.position.x, body.position.y, z);
+  mesh.rotation.set(0, 0, game.angleOf(body));
+}
+function sync(dt) {
+  const P = game.pode, S = game.state;
+  podeMesh.update(P, game.angleOf, S.lastStep || 1, dt);
+  podeMesh.setTwist?.(S.twist, P.torso.position.x, P.torso.position.y);
+  // the hungry guys
+  const alive = new Set();
+  for (const en of game.enemies) {
+    alive.add(en.id);
+    let look = enemyLooks.get(en.id);
+    if (!look) { look = buildEnemy(scene, en); enemyLooks.set(en.id, look); }
+    place(look.torso, en.torso); place(look.head, en.head);
+    look.wobble(dt, en); look.head.rotation.z += look.jelly.r * 0.5;
+    place(look.legs[0], en.legL, look.legs[0].userData.z); place(look.legs[1], en.legR, look.legs[1].userData.z);
+    const open = en.ko ? 0.2 : Math.min(1, 0.3 + en.chomp * 1.6 + (en.grabbed ? 0.6 : 0) + Math.max(0, Math.sin(S.time * 9 + en.phase)) * 0.15);
+    look.mouth.scale.set(1, 0.6 + open * 1.6, 1);
+    for (const e of look.eyes) { e.w.visible = e.p.visible = !en.ko; e.x1.visible = e.x2.visible = en.ko; }
+    if (en.ko) { const f = Math.max(0, 1 - Math.max(0, S.time - en.koAt - 3) / 1.4); for (const m of look.mats) m.opacity = f; look.fade(f); }
+  }
+  for (const [id, look] of enemyLooks) if (!alive.has(id)) { look.dispose(); enemyLooks.delete(id); }
+  // glass shards
+  const live = new Set();
+  for (const s of game.table.shards) {
+    live.add(s.body.id);
+    let m = shardMeshes.get(s.body.id);
+    if (!m) { m = fx.shardMesh(s.body); shardMeshes.set(s.body.id, m); }
+    m.position.copy(s.body.position); m.quaternion.copy(s.body.quaternion);
+  }
+  for (const [id, m] of shardMeshes) if (!live.has(id)) { scene.remove(m); shardMeshes.delete(id); }
+  // in space the camera frames the whole arena
+  if (space) {
+    const Sp = space.state, O = SPACE_ORIGIN, k = 1 - Math.exp(-dt * (Sp.phase === 'intro' ? 2.5 : 4));
+    camPos.x += (O.x + Sp.pode.x * 0.1 - camPos.x) * k; camPos.y += (O.y + Sp.pode.y * 0.08 - camPos.y) * k; camPos.z += (14.5 - camPos.z) * k;
+    camLook.x += (O.x + Sp.pode.x * 0.1 - camLook.x) * k; camLook.y += (O.y - camLook.y) * k;
+    camera.position.copy(camPos);
+    if (spaceShake > 0) { spaceShake = Math.max(0, spaceShake - dt); const a = spaceShake * 0.6; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; }
+    camera.lookAt(camLook.x, camLook.y, 0);
+    return;
+  }
+  // camera follows pode, with a bit of the table always in mind
+  const px = P.torso.position.x;
+  const tx = Math.max(ARENA.left + 3.2, Math.min(ARENA.right - 3.0, px * 0.8 + ARENA.tableX * 0.2));
+  const k = 1 - Math.exp(-dt * 3);
+  camPos.x += (tx - camPos.x) * k; camLook.x += (tx - camLook.x) * k;
+  // big jumps go way up: the camera rises with pode (and tilts up toward the hypercube)
+  const py = P.torso.position.y;
+  const ky = 1 - Math.exp(-dt * 6); // height tracks faster than side to side, so pode never flies off the top
+  camPos.y += (Math.max(2.6, py * 0.85 + 1.0) - camPos.y) * ky;
+  camLook.y += (Math.max(1.3, py * 1.0 - 0.2) - camLook.y) * ky;
+  camPos.z += ((py > 3 ? 9.5 + Math.min(4, (py - 3) * 0.6) : 9.5) - camPos.z) * ky; // and backs off a little
+  camera.position.copy(camPos);
+  if (S.shake > 0) { const a = S.shake * 0.12; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; }
+  camera.lookAt(camLook);
+  sun.position.set(camPos.x + 2, 8, 6); sun.target.position.set(camPos.x, 0, 0);
+}
+
+// ---------- space: pode and a fat dude blast off for the bullet-hell stage ----------
+let spaceShake = 0;
+let space = null, spaceGuy = null, launchAt = 0, podeRig = null, guyRig = null, groundStart = null, armsWas = 0, swatT = 0;
+const ZAXIS = { x: 0, y: 0, z: 1 };
+// freeze a ragdoll's pose (upright) so it can be flown around as one piece
+function captureRig(parts, ref) {
+  const a0 = game.angleOf(ref), c = Math.cos(-a0), sn = Math.sin(-a0);
+  return parts.map((b) => { const dx = b.position.x - ref.position.x, dy = b.position.y - ref.position.y; return { b, dx: dx * c - dy * sn, dy: dx * sn + dy * c, a: game.angleOf(b) - a0 }; });
+}
+function placeRig(rig, x, y, ang) {
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  for (const r of rig) { r.b.position.set(x + r.dx * c - r.dy * sn, y + r.dx * sn + r.dy * c, 0); r.b.quaternion.setFromAxisAngle(ZAXIS, r.a + ang); r.b.velocity.set(0, 0, 0); r.b.angularVelocity.set(0, 0, 0); }
+}
+function startSpace() {
+  launchAt = 0;
+  const S = game.state;
+  groundStart = { x: game.pode.torso.position.x, y: game.pode.torso.position.y };
+  spaceGuy = game.beginSpace();
+  podeRig = captureRig(game.pode.parts, game.pode.torso);
+  guyRig = captureRig(spaceGuy.parts, spaceGuy.torso);
+  const mars = S.cycle % 2 === 1;
+  if (mars) S.hearts = 3; // round 2 starts fresh: it's going to need it
+  space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage: mars ? 'mars' : 'hyper' });
+  spaceLook.root.visible = true;
+  hud.boss.firstElementChild.textContent = mars ? 'THE MONSTROUS GLASS TABLE' : 'BOSS GLASS TABLE';
+  sfx.pode(); flash('#fff', 900); jiggleAll(5);
+  if (mars) { pop('ROUND 2', 'nuke', 2200); pop('NEXT STOP: MARS', 'big', 2600); pop('hearts refilled', 'small', 2600); }
+  else { pop('BLAST OFF', 'nuke', 2200); pop('fling the fat dude at the glass tables', 'small', 3200); }
+}
+function onSpaceEvent(t, d) {
+  if (window.__pbLog) window.__pbLog.push([t, d || {}]);
+  const O = SPACE_ORIGIN;
+  switch (t) {
+    case 'spaceWave': sfx.wave(); pop(`SPACE WAVE ${d.wave} / ${d.of}`, 'wave', 1800); break;
+    case 'fling': sfx.whiff(); podeMesh?.jelly?.kick(1.4); break;
+    case 'sling': sfx.whiff(); sfx.jump(); podeMesh?.jelly?.kick(2.2); pad.rumble(0.3 + d.power * 0.5, 160); pop(d.power > 0.85 ? 'MAX SLING!' : d.power > 0.45 ? 'SLING!' : 'sling', d.power > 0.85 ? 'big' : 'trick'); break;
+    case 'tableHit': sfx.crack(); fx.sparkle(O.x + d.x, O.y + d.y, d.boss ? 16 : 10); break;
+    case 'tableDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 40); pop(`glass table shattered  +${d.pts.toLocaleString()}`, 'small'); break;
+    case 'bossIn': sfx.pode(); hud.boss.hidden = false;
+      if (d.monster) { sfx.nuke(); jiggleAll(6); flash('rgba(255,60,20,0.5)', 900); pad.rumble(1, 700); pop('THE MONSTROUS GLASS TABLE', 'nuke', 3200); pop('it has legs', 'small', 2800); }
+      else pop('BOSS: THE GLASS TABLE', 'nuke', 2600);
+      break;
+    case 'bossStage': sfx.pode(); flash('rgba(255,40,20,0.35)', 500); pop(['', '', 'IT\'S RAINING GLASS', 'WALLS OF GLASS', 'IT\'S ANGRY NOW'][d.stage] || '', 'big', 2200); break;
+    case 'stomp': sfx.thud(1.1); jiggleAll(2.5); pad.rumble(0.6, 220); spaceShake = Math.max(spaceShake, 0.45); break;
+    case 'wall': sfx.whiff(); break;
+    case 'bossDown': if (d.monster) setTimeout(() => pop('MARS IS SAFE', 'big', 2600), 1200); pad.rumble(1, 900); sfx.nuke(); flash('#fff', 1600); jiggleAll(7); fx.sparkle(O.x + d.x, O.y + d.y, 140); pop('BOSS TABLE DESTROYED', 'nuke', 3000); pop(`+${d.pts.toLocaleString()}`, 'big', 2600); hud.boss.hidden = true; break;
+    case 'spaceHit': pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
+    case 'spaceDead': pop('pode got shredded', 'bad', 2000); break;
+    case 'swat': if (performance.now() - swatT > 250) { swatT = performance.now(); sfx.whiff(); } break;
+    case 'spaceDone': finishSpace(d.won); break;
+    default: break;
+  }
+}
+function finishSpace(won) {
+  const Sp = space.state, S = game.state;
+  S.score += Sp.score; S.hearts = Math.max(0, Sp.hearts);
+  const wasMars = Sp.stage === 'mars';
+  spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setMars(false);
+  space = null;
+  if (!won) { S.over = true; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, space: true }); return; }
+  game.endSpace(true); // new game plus: the technique and the table level up, the next wave comes
+  game.movePodeTo(0, 7); // and pode falls back in through the open roof
+  if (wasMars) pop('pode is back from Mars', 'big', 2400);
+  pop(`NEW TECHNIQUE: ${techniqueName(S.cycle).toUpperCase()}`, 'nuke', 3400);
+  setTimeout(() => pop(`the table is now ${tableLevel(S.cycle).name}`, 'trick', 3000), 900);
+}
+function stepSpace(dt) {
+  const K = inputNow();
+  const inp = { left: K.left, right: K.right, up: K.jump || K.w || pad.up, down: K.down, spin: K.spinL || K.spinR || K.trick, spinDir: K.spinR ? -1 : 1, fling: throwQueued || grabQueued || (K.arms && !armsWas) };
+  armsWas = K.arms;
+  space.step(dt, inp);
+  if (!space) return; // finished during that step
+  // on Mars, the planet appears as pode punches up through the white flash of the launch
+  if (space.state.stage === 'mars' && !marsLook.root.visible && (space.state.phase !== 'intro' || space.state.phaseT > 0.8)) { setMars(true); flash('#ffd2a0', 700); }
+  const Sp = space.state, O = SPACE_ORIGIN;
+  game.state.hearts = Math.max(0, Sp.hearts);
+  let px = O.x + Sp.pode.x, py = O.y + Sp.pode.y, gx = O.x + Sp.guy.x, gy = O.y + Sp.guy.y;
+  if (Sp.phase === 'intro') { // rocketing up out of the room
+    const k = Math.min(1, Sp.phaseT / 1.2), e = k * k * (3 - 2 * k);
+    px = groundStart.x + (px - groundStart.x) * e; py = groundStart.y + (py - groundStart.y) * e;
+    gx = groundStart.x + 0.9 + (gx - groundStart.x - 0.9) * e; gy = groundStart.y + (gy - groundStart.y) * e;
+  }
+  const blink = Sp.inv > 0 && Math.floor(Sp.t * 14) % 2 === 0;
+  placeRig(podeRig, px, py, -Sp.pode.vx * 0.04 + Math.sin(Sp.t * 3) * 0.05 + Sp.pode.spin);
+  placeRig(guyRig, gx, gy, Sp.guy.spin);
+  if (podeMesh?.torso) podeMesh.torso.visible = !blink;
+  spaceLook.sync(Sp, tableLevel(game.state.cycle).tint, Sp.t);
+}
+
+// ---------- title screen: press start, then a little menu, all pulsing with the title song ----------
+const title = (() => {
+  const el = hud.start, shards = $('pbtShards'), tflash = $('pbtFlash'), bestEl = $('pbtBest');
+  const items = [...el.querySelectorAll('.pbt-item')];
+  let sel = 0, p = 0, avg = 0, lastShard = 0;
+  const o = { unlocked: false };
+  function showBest() { bestEl.textContent = best ? `HI-SCORE  ${best.toLocaleString()}` : 'HI-SCORE  ---'; }
+  function select(i) { sel = (i + items.length) % items.length; items.forEach((b, j) => b.classList.toggle('sel', j === sel)); if (o.unlocked) items[sel].focus({ preventScroll: true }); }
+  function burst(n, big) {
+    for (let i = 0; i < n; i++) {
+      if (shards.childElementCount > 60) shards.firstElementChild.remove();
+      const d = document.createElement('i'); d.className = 'pbt-shard';
+      const a = Math.random() * Math.PI * 2, r = (big ? 30 : 18) + Math.random() * (big ? 45 : 30);
+      const pts = Array.from({ length: 3 + (Math.random() * 2 | 0) }, () => `${(Math.random() * 100) | 0}% ${(Math.random() * 100) | 0}%`).join(',');
+      d.style.cssText = `--x:${Math.cos(a) * r}cqw;--y:${Math.sin(a) * r * 0.6}cqw;--r:${(Math.random() - 0.5) * 900}deg;--d:${0.8 + Math.random() * 0.9}s;clip-path:polygon(${pts});width:${1.5 + Math.random() * 3.5}cqw;height:${1.5 + Math.random() * 3.5}cqw`;
+      d.addEventListener('animationend', () => d.remove());
+      shards.appendChild(d);
+    }
+  }
+  function blink(ms) { tflash.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' }); }
+  o.unlock = () => {
+    if (o.unlocked) return;
+    audio(); music.preload();
+    o.unlocked = true;
+    el.classList.remove('gate'); el.classList.add('slam');
+    setTimeout(() => el.classList.remove('slam'), 900);
+    select(0); showBest();
+    blink(500); burst(28, true); sfx.shatter();
+  };
+  o.act = (i = sel) => {
+    const a = items[i].dataset.act;
+    if (a === 'play') { newGame(); return; }
+    if (a === 'how') { document.querySelector('.pb-how')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (a === 'sound') hud.mute.click();
+  };
+  o.key = (e) => {
+    if (!o.unlocked) { o.unlock(); return; }
+    if (e.repeat) return;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { select(sel - 1); sfx.whiff(); }
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') { select(sel + 1); sfx.whiff(); }
+    else if (e.code === 'Enter' || e.code === 'Space') o.act();
+  };
+  // any key at all gets past "press start" (not just the game's keys)
+  window.addEventListener('keydown', (e) => {
+    if (o.unlocked || el.hidden || !inView() || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return;
+    if (!KEYMAP[e.code] && !['KeyR', 'KeyT', 'Enter'].includes(e.code)) { e.preventDefault(); o.unlock(); }
+  });
+  $('pbPress').addEventListener('click', o.unlock);
+  el.addEventListener('pointerdown', (e) => { if (!o.unlocked && !e.target.closest('.pbt-item')) { e.preventDefault(); o.unlock(); } });
+  items.forEach((b, i) => {
+    b.addEventListener('pointermove', () => { if (sel !== i) select(i); });
+    if (b.dataset.act !== 'play') b.addEventListener('click', () => { select(i); o.act(i); }); // play already has its own click
+  });
+  o.step = (dt, now) => {
+    // pulse with the kick: compare the low end to its running average so it reacts to hits, not loudness
+    const b = music.bass();
+    avg += (b - avg) * Math.min(1, dt * 3);
+    const hit = Math.max(0, (b - avg) * 4.5);
+    p = Math.max(hit, p - dt * 4);
+    el.style.setProperty('--p', Math.min(1, p).toFixed(3));
+    if (o.unlocked && hit > 0.55 && now - lastShard > 280) { lastShard = now; burst(5 + (hit * 6 | 0)); }
+  };
+  o.show = () => { hud.over.hidden = true; el.hidden = false; showBest(); select(0); };
+  $('pbToMenu')?.addEventListener('click', o.show);
+  showBest();
+  return o;
+})();
+
+// ---------- game controller (any pad the browser sees, standard layout: Xbox / PlayStation / Switch Pro) ----------
+// stick or d-pad: walk / flip · A (cross): jump, hold to power up · X (square): grab + lift · B (circle): throw
+// Y (triangle): grab / drop · LB RB: spin · LT RT: grab tricks · ↓: tuck, or slam him down in front · start: menu / play
+const pad = (() => {
+  const o = { keys: {}, up: 0, connected: false };
+  let was = {};
+  const btn = (g, i) => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.5));
+  function first() {
+    let list = [];
+    try { list = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { return null; }
+    return list.find((g) => g && g.connected && g.mapping === 'standard') || list.find((g) => g && g.connected) || null;
+  }
+  o.poll = () => {
+    const g = first();
+    o.connected = !!g;
+    if (!g) { o.keys = {}; o.up = 0; was = {}; return null; }
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0, DZ = 0.4;
+    const now = {
+      left: btn(g, 14) || ax < -DZ, right: btn(g, 15) || ax > DZ, down: btn(g, 13) || ay > 0.6, up: btn(g, 12) || ay < -0.6,
+      a: btn(g, 0), b: btn(g, 1), x: btn(g, 2), y: btn(g, 3), lb: btn(g, 4), rb: btn(g, 5), lt: btn(g, 6), rt: btn(g, 7), start: btn(g, 9),
+    };
+    const pressed = {}; for (const k in now) pressed[k] = now[k] && !was[k];
+    was = now;
+    if (o.holdA && !now.a) o.holdA = false; // the A press that started the game doesn't also charge a jump
+    o.keys = { left: +now.left, right: +now.right, down: +now.down, jump: +(now.a && !o.holdA), arms: +now.x, spinL: +now.lb, spinR: +now.rb, trick: +(now.lt || now.rt) };
+    o.up = +now.up;
+    o.gp = g;
+    return { now, pressed };
+  };
+  o.rumble = (strong, ms) => {
+    const a = o.gp && o.gp.vibrationActuator;
+    if (!a || muted) return;
+    try { a.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: Math.min(1, strong + 0.2) }); } catch {}
+  };
+  window.addEventListener('gamepadconnected', () => { if (game && running) pop('controller connected', 'small'); });
+  return o;
+})();
+// keyboard and controller together
+function inputNow() {
+  const k = { ...keys };
+  for (const n in pad.keys) k[n] = k[n] || pad.keys[n];
+  return k;
+}
+function pollPad() {
+  const r = pad.poll();
+  if (!r) return;
+  const { pressed: p } = r;
+  if (!hud.start.hidden && !running) {
+    const fake = (code) => title.key({ code, repeat: false });
+    if (p.a || p.start || p.b || p.x || p.y) { if (!title.unlocked) title.unlock(); else if (p.a || p.start) { pad.holdA = true; fake('Enter'); } }
+    if (p.up) fake('ArrowUp');
+    if (p.down) fake('ArrowDown');
+    return;
+  }
+  if (!running) { if (!hud.over.hidden && (p.a || p.start)) { pad.holdA = true; newGame(); } return; }
+  if (p.b) throwQueued = true;
+  if (p.y) grabQueued = true;
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  pollPad();
+  if (game && running && !document.hidden) {
+    if (space) stepSpace(dt);
+    else {
+      game.step(dt, { ...inputNow(), grabPressed: grabQueued, throwPressed: throwQueued });
+      if (launchAt && now >= launchAt && !game.state.over) startSpace();
+    }
+    grabQueued = false; throwQueued = false;
+  }
+  const titling = !hud.start.hidden;
+  stage.classList.toggle('titling', titling);
+  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space ? 'space' : 'room') : null);
+  if (titling) title.step(dt, now);
+  if (game) { sync(dt); renderHud(); }
+  else {
+    const t = now / 1000;
+    camera.position.set(camPos.x + Math.sin(t * 0.21) * 2.4, camPos.y + 0.4 + Math.sin(t * 0.33) * 0.3, camPos.z - 0.6 + Math.cos(t * 0.21) * 0.8);
+    camera.lookAt(camLook.x + 1.2, camLook.y, 0);
+  }
+  fx.step(dt);
+  hyper.step(now / 1000);
+  { const inSpace = !!space, kk = 1 - Math.exp(-dt * 2); const g = hyper.group;
+    g.position.x += ((inSpace ? 0 : -0.4) - g.position.x) * kk; g.position.y += ((inSpace ? 27 : 10.5) - g.position.y) * kk; g.position.z += ((inSpace ? -42 : -12) - g.position.z) * kk;
+    g.scale.setScalar(g.scale.x + ((inSpace ? 3.4 : 1) - g.scale.x) * kk);
+    hyper.setFade(inSpace ? 0.32 : 1); g.visible = hyper.sky.visible = !marsLook.root.visible; }
+  if (marsLook.root.visible) marsLook.step(now / 1000);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+// an empty room behind the title screen, with the table in it
+tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA.tableW / ARENA.sectors) * (2 * i + 1), ARENA.tableW / ARENA.sectors);
+// pode standing in his room behind the title card
+{
+  const demo = createGame({});
+  for (let i = 0; i < 40; i++) demo.step(1 / 60, { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0 });
+  podeMesh = buildPodeToon(scene);
+  podeMesh.update(demo.pode, demo.angleOf, 1);
+}
+enemyLooks = new Map(); shardMeshes = new Map();
+camPos.x = camLook.x = 0.5;
+requestAnimationFrame(frame);
+window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, origin: SPACE_ORIGIN,
+  project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };

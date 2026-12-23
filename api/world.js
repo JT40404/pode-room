@@ -15,6 +15,10 @@ async function readStats() {
 export default async function handler(req, res) {
   // /api/board is rewritten here (the site is at its route limit): the image board lives in _board.js
   if (req.query?.mod === 'board') return (await import('./_board.js')).default(req, res);
+  // /api/ideas: the "what should the dev be doing?" suggestion box
+  if (req.query?.mod === 'ideas') return (await import('./_ideas.js')).default(req, res);
+  // /api/body: pode's body lab (he studies himself and researches how to get a body built)
+  if (req.query?.mod === 'body') return (await import('./_body.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');
   if (!hasRedis) return res.status(200).json({ enabled: false });
   try {

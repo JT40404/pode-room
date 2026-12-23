@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pode powerbomb - podechan</title>
+<meta name="description" content="hungry guys want to eat pode. flip, grab, and powerbomb them through the glass table in his living room.">
+<meta property="og:title" content="pode powerbomb">
+<meta property="og:description" content="hungry guys want to eat pode. flip, grab, and powerbomb them through the glass table.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.podechan.org/powerbomb/">
+<meta property="og:image" content="https://www.podechan.org/powerbomb/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@podetoken">
+<meta name="twitter:image" content="https://www.podechan.org/powerbomb/card.jpg">
+<script src="/js/ticker.js" defer></script>
+<link rel="stylesheet" href="/src/b.css">
+<link rel="stylesheet" href="/src/pb.css">
+</head>
+<body>
+<header class="bh">
+  <nav class="bnav">[<a href="/">/b/ board</a> / <a href="/room/">pode's room</a> / <a href="/podemap/">podemap</a> / <a href="/archive/">archive</a> / <a href="/mint/">mint</a> / <a href="/paint/">pode paint</a> / <a href="https://x.com/podetoken" target="_blank" rel="noopener">pode @ x</a>]</nav>
+  <h1 class="btitle"><img src="/icon-192.png" alt="" width="44" height="44"> pode powerbomb</h1>
+  <p class="bsub">hungry guys want to eat pode. flip, grab, and powerbomb them through the glass table.</p>
+</header>
+<hr>
+<main class="pb">
+  <div class="pb-stage" id="pbStage">
+    <div class="pb-hud" aria-live="polite">
+      <div class="pb-left"><div class="pb-score" id="pbScore">0</div><div class="pb-mult" id="pbMult">x1</div></div>
+      <div class="pb-mid"><div class="pb-meter" id="pbMeter" title="land tricks to light up P-O-D-E for pode mode (double everything)"></div><div class="pb-launch" id="pbLaunch" title="powerbombs charge this (a nuke fills it): full = pode blasts off to space"><i></i><span>LAUNCH</span></div></div>
+      <div class="pb-right"><div class="pb-hearts" id="pbHearts" title="bites pode can take">●●●</div><div class="pb-wave" id="pbWave">wave 0</div></div>
+    </div>
+    <div class="pb-pops" id="pbPops"></div>
+    <div class="pb-live" id="pbLive" hidden></div>
+    <div class="pb-boss" id="pbBoss" hidden><b>BOSS GLASS TABLE</b><i></i></div>
+    <div class="pb-power" id="pbPower" hidden><i></i><span>POWER</span></div>
+    <div class="pb-flash" id="pbFlash"></div>
+    <div class="pb-title gate" id="pbStart">
+      <div class="pbt-rays"></div>
+      <div class="pbt-stars"></div>
+      <div class="pbt-shards" id="pbtShards"></div>
+      <div class="pbt-center">
+        <div class="pbt-pre">[pode industries] presents</div>
+        <div class="pbt-logo" id="pbtLogo" aria-label="pode powerbomb">
+          <img class="pbt-pode" src="/icon-192.png" alt="" width="96" height="96">
+          <span class="pbt-sticker">pode</span>
+          <h2 class="pbt-word"><span>P</span><span>O</span><span>W</span><span>E</span><span>R</span><span class="gap"> </span><span>B</span><span>O</span><span>M</span><span>B</span></h2>
+        </div>
+        <div class="pbt-tag">hungry guys · one glass table · no ceiling</div>
+        <button type="button" class="pbt-press" id="pbPress">PRESS START</button>
+        <nav class="pbt-menu" id="pbtMenu" aria-label="menu">
+          <button type="button" id="pbPlay" class="pbt-item sel" data-act="play">PLAY</button>
+          <button type="button" class="pbt-item" data-act="how">HOW TO PLAY</button>
+          <button type="button" class="pbt-item" data-act="sound" id="pbtSound">SOUND: ON</button>
+        </nav>
+        <div class="pbt-best" id="pbtBest"></div>
+        <div class="pbt-hint pb-enter">↑ ↓ pick · enter or Ⓐ go</div>
+      </div>
+      <div class="pbt-crawl"><div>WARNING: HUNGRY GUYS DETECTED ★ POWERBOMB THEM THROUGH THE GLASS ★ FLIP · SPIN · GRAB · THROW ★ FILL THE LAUNCH GAUGE ★ THE HYPERCUBE AWAITS ★ [pode industries] ★ WARNING: HUNGRY GUYS DETECTED ★ POWERBOMB THEM THROUGH THE GLASS ★ FLIP · SPIN · GRAB · THROW ★ FILL THE LAUNCH GAUGE ★ THE HYPERCUBE AWAITS ★ [pode industries] ★&nbsp;</div></div>
+      <div class="pbt-scan"></div>
+      <div class="pbt-flash" id="pbtFlash"></div>
+    </div>
+    <div class="pb-card" id="pbOver" hidden>
+      <h2>CHOMP</h2>
+      <p id="pbOverText"></p>
+      <button type="button" id="pbAgain" class="pb-go">again</button>
+      <p class="pb-small"><button type="button" id="pbToMenu" class="pb-link">back to the title screen</button></p>
+      <p class="pb-small pb-enter">or press enter</p>
+    </div>
+    <div class="pb-touch" aria-hidden="true">
+      <div class="pb-pad"><button data-key="left" aria-label="left">◀</button><button data-key="right" aria-label="right">▶</button><button data-key="down" class="wide">TUCK</button><button data-key="spinR" class="wide">SPIN</button><button data-key="trick" class="wide">TRICK</button></div>
+      <div class="pb-pad"><button data-key="jump" class="wide">JUMP</button><button data-key="arms" class="wide">LIFT</button><button data-key="throw" class="wide">THROW</button><button data-key="grab" class="wide">DROP</button></div>
+    </div>
+  </div>
+  <div class="pb-under">
+    <span id="pbBest"></span>
+    <button type="button" id="pbMute" class="pb-link">sound: on</button>
+  </div>
+  <section class="pb-how">
+    <h2>how to play</h2>
+    <table>
+      <tr><td><kbd>A</kbd> <kbd>D</kbd> <span class="pb-or">or</span> <kbd>←</kbd> <kbd>→</kbd></td><td>walk. pode keeps himself on his feet. in the air they flip him: back toward ← / A, front toward → / D.</td></tr>
+      <tr><td><kbd>space</kbd> <span class="pb-or">or</span> <kbd>↑</kbd></td><td>hold to power up (watch the meter), let go to jump. full power sends him way up toward the hypercube.</td></tr>
+      <tr><td><kbd>S</kbd> <span class="pb-or">or</span> <kbd>↓</kbd></td><td>tuck in the air: spins faster, and counts as a pose. (<kbd>P</kbd> spreads, both together is the full podey.)</td></tr>
+      <tr><td><kbd>J</kbd> <kbd>L</kbd></td><td>spin in the air (180, 360, 540…). let go and he settles onto the nearest half turn. land still spinning sideways and he eats it.</td></tr>
+      <tr><td><kbd>K</kbd> + arrow</td><td>grab tricks: K alone is the pode grab, ← indy bean, → melon pode, ↓ stalefish spud, ↑ method podey. hold it longer to tweak it for more points.</td></tr>
+      <tr><td><kbd>E</kbd></td><td>grab the guy in front and he goes up over pode's head. keep holding to heave him past straight up, then let go and he goes over the top behind pode. tap <kbd>↓</kbd> / <kbd>S</kbd> while carrying him to slam him down in front instead.</td></tr>
+      <tr><td><kbd>T</kbd></td><td>throw him at the table. from standing it's a toss (it powerbombs, but it can't go nuclear). throw him halfway through a lift, or in the air, and it's a full slam that can. hold the arrow away from the table while you press <kbd>T</kbd> to throw him at the nearest guy that way instead.</td></tr>
+      <tr><td><kbd>R</kbd></td><td>grab him (he goes up over pode's head) or drop him. drop him while pode is mid-flip and the spin flings him (aim the flip at the table).</td></tr>
+      <tr><td>controller</td><td>plug in or pair any game controller and press a button. stick or d-pad walks and flips, <b>A</b> jumps (hold to power up), <b>X</b> grabs and lifts, <b>B</b> throws, <b>Y</b> grabs or drops, <b>LB</b> / <b>RB</b> spin, <b>LT</b> / <b>RT</b> do grab tricks, <b>start</b> picks on the title screen. (on PlayStation: cross, square, circle, triangle.)</td></tr>
+    </table>
+    <ul>
+      <li>every trick in one jump is a combo: the points add up, then multiply by how many tricks you landed. land flips, spins and grabs to raise your multiplier. tricks done while carrying a guy count double. bail a landing or get bitten and the multiplier is gone.</li>
+      <li>the multiplier goes onto your next powerbomb. fill P-O-D-E with trick points for pode mode, which doubles it.</li>
+      <li>the glass table breaks a piece at a time. slam a guy through a clean, unbroken piece in the middle, hard enough, with x3 or more going, and it goes nuclear.</li>
+      <li>powerbombs charge the LAUNCH gauge (three do it, a nuke fills it at once). full, and pode blasts off into space with a fat dude.</li>
+      <li>bonk: a guy you throw (or swing hard while holding him) knocks over anyone he hits, and the guys he knocks flying bowl over more. chain them for double and triple bonks.</li>
+      <li>in space: fly with the arrows or WASD, fling the fat dude at the glass tables with <kbd>T</kbd> or <kbd>E</kbd> (he aims himself and comes back), hold <kbd>J</kbd> / <kbd>L</kbd> (LB / RB) to spin pode round and whirl the fat dude as a flail that swats glass shards. keep holding to wind him up faster, then let go to sling him out the way he's swinging: the longer the wind-up, the harder he hits. clear three waves, then beat the boss glass table.</li>
+      <li>round 2 is on Mars: the next launch after you beat the hypercube boss takes pode to the red planet, hearts refilled, to face THE MONSTROUS GLASS TABLE. it stomps, rains glass, sends walls of glass and little tables at you, and gets angry at the end. rounds after that go back and forth between the hypercube and Mars, a bit meaner each time.</li>
+      <li>beat the boss and you fall back home with a new powerbomb technique (worth more, and the nuke needs less of a multiplier), but the table comes back upgraded: tempered glass, then bulletproof, then hypercube glass…</li>
+      <li>three bites (or three glass shards in space) and pode is done.</li>
+    </ul>
+  </section>
+</main>
+<hr>
+<footer class="bfoot">- <a href="/">podechan</a> -<br><span class="pi-mark">[pode industries]</span></footer>
+<script type="module" src="/src/powerbomb.js"></script>
+</body>
+</html>

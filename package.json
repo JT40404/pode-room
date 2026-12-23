@@ -25,6 +25,7 @@
     "@vercel/functions": "^4.0.3",
     "@wallet-standard/app": "^1.1.1",
     "bs58": "^6.0.0",
+    "cannon-es": "^0.20.0",
     "qrcode-generator": "^1.4.4",
     "sharp": "^0.35.6",
     "three": "^0.170.0",

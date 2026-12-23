@@ -4,6 +4,19 @@
 (function () {
   if (window.__podeTicker) return;
   window.__podeTicker = true;
+  // pode's four Streamflow token locks. fixed on-chain: they can't be canceled, edited or transferred,
+  // so this list only changes if a new lock is made. the room's lock tab reads it too.
+  window.PODE_LOCKS = window.PODE_LOCKS || {
+    supply: 969e6, asOf: 'Dec 22, 2026',
+    dashboard: 'https://app.streamflow.finance/token-dashboard/solana/mainnet/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump?type=lock',
+    locks: [
+      { amount: 30e6, unlock: '2026-12-25T06:00:00Z', id: 'cXw8AwvUUEDMBVq8kF9DPKtWPh3WK2JHJDaAAkgzxCM', to: 'DovTWRa6K1PHG37beBSYQGBVPFBVhhDdqjCUSu3GqXuy' },
+      { amount: 20e6, unlock: '2027-01-01T06:00:00Z', created: '2026-12-19', id: '6LDSiWGjt8DSA6agvRSzeUG3zapL3RBDQ6nLyCQZT9Mc', to: 'pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt' },
+      { amount: 20e6, unlock: '2027-01-07T06:00:00Z', created: '2026-12-20', id: '5QWbzjy6DDvJYQsRTxx49oaifpEh3jVrsbd97S51X5aU', to: 'pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt' },
+      { amount: 20e6, unlock: '2027-01-14T06:00:00Z', created: '2026-12-21', id: 'Dga5di1LrwLXhhXJyCSvjPXssnsymNMAUcvp7Ea5yiBh', to: 'pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt' }
+    ]
+  };
+  var LOCKS = window.PODE_LOCKS;
   var H = 26;
   var css = '' +
     '#pode-ticker{position:fixed;top:0;left:0;right:0;height:' + H + 'px;z-index:2147483000;background:#050505;border-bottom:1px solid #2b2b2b;overflow:hidden;' +
@@ -18,6 +31,7 @@
     '#pode-ticker .pt-live{color:#ff3b3b;margin-right:6px;animation:pt-blink 1.6s steps(2,start) infinite}' +
     '#pode-ticker .pt-pi{color:#8a8a8a;font-weight:500}' +
     '#pode-ticker sub{font-size:9px;vertical-align:-2px}' +
+    '#pode-ticker .pt-lock{color:#ffd81c}#pode-ticker .pt-lk{cursor:pointer}#pode-ticker .pt-lk:hover .pt-k{color:#fff}' +
     '@keyframes pt-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}' +
     '@keyframes pt-blink{to{visibility:hidden}}' +
     '@media (prefers-reduced-motion:reduce){#pode-ticker .pt-track{animation:none}#pode-ticker .pt-live{animation:none}}' +
@@ -37,7 +51,12 @@
   bar.appendChild(track);
 
   var pair = null;
-  bar.addEventListener('click', function () {
+  bar.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-locks]')) {
+      if (location.pathname.replace(/\/$/, '') === '/room') { location.hash = 'locks'; window.dispatchEvent(new Event('pode-open-locks')); }
+      else location.href = '/room/#locks';
+      return;
+    }
     var url = pair ? 'https://dexscreener.com/solana/' + pair : 'https://dexscreener.com/solana/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump';
     window.open(url, '_blank', 'noopener');
   });
@@ -77,6 +96,21 @@
   }
   function item(k, v) { return '<span class="pt-i"><span class="pt-k">' + k + '</span>' + v + '</span>'; }
 
+  function mil(n) { return (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M'; }
+  function day(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toUpperCase(); }
+  function left(ms) {
+    var m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+    return d ? d + 'D ' + h + 'H' : h ? h + 'H ' + (m % 60) + 'M' : (m % 60) + 'M';
+  }
+  function lockItems() {
+    var now = Date.now(), still = LOCKS.locks.filter(function (l) { return Date.parse(l.unlock) > now; });
+    if (!still.length) return '';
+    var tot = still.reduce(function (a, l) { return a + l.amount; }, 0), next = still[0];
+    var lk = function (k, v) { return '<span class="pt-i pt-lk" data-locks="1"><span class="pt-k">' + k + '</span>' + v + '</span>'; };
+    return lk('🔒 LOCKED', '<span class="pt-lock">' + mil(tot) + ' $pode</span> <span class="fl">(' + (tot / LOCKS.supply * 100).toFixed(1) + '% of supply) in ' + still.length + ' lock' + (still.length > 1 ? 's' : '') + '</span>') +
+      lk('NEXT UNLOCK', '<span class="pt-lock">' + mil(next.amount) + '</span> <span class="fl">' + day(next.unlock) + ' 06:00 UTC · in ' + left(Date.parse(next.unlock) - now) + '</span>') +
+      lk('UNLOCKS', '<span class="fl">' + still.map(function (l) { return day(l.unlock) + ' ' + mil(l.amount); }).join(' · ') + '</span>');
+  }
   var last = null;
   function render(d) {
     var up = d && d.change24hPct != null ? d.change24hPct : null;
@@ -93,8 +127,10 @@
         item('VOL 24H', '<span class="fl">' + usd(d.volume24hUsd) + '</span>') +
         item('BUYS / SELLS 24H', flow) +
         item('HOLDERS', '<span class="fl">' + int(d.holders) + '</span>') +
+        lockItems() +
         item('CA', '<span class="fl">8VWH…pump</span>') +
         item('AS OF', '<span class="fl">' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span>') : '') +
+      (d ? '' : lockItems()) +
       '<span class="pt-i pt-pi">[pode industries] · market data, not advice</span>' +
       '</span>';
     // two copies side by side so the loop is seamless
@@ -109,11 +145,12 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d && d.ok) { last = d; pair = d.pairAddress || pair; render(d); }
-        else if (!last) track.innerHTML = '<span class="pt-run"><span class="pt-i"><span class="pt-sym">$pode</span> <span class="fl">market data unavailable right now</span></span></span>';
+        else if (!last) { var r = '<span class="pt-run"><span class="pt-i"><span class="pt-sym">$pode</span> <span class="fl">market data unavailable right now</span></span>' + lockItems() + '</span>'; track.innerHTML = r + r; }
       })
       .catch(function () {});
   }
   load();
   setInterval(function () { if (!document.hidden) load(); }, 30000);
+  setInterval(function () { if (!document.hidden && last) render(last); }, 60000); // keep the unlock countdown fresh
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();

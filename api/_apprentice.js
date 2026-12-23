@@ -447,7 +447,11 @@ export async function runApprentice(now = Date.now(), deps = {}, { light = false
   const out = {};
   try {
     const round = await current();
-    if (!light && round?.status === 'voting' && round.endsAt - now > APP.minHoursLeft * 3600_000 && !(await redis(['EXISTS', K.call(round.id)]))) {
+    // no call late in a vote: the last couple of hours, or the last 40% of a short (testing) round, whichever is less.
+    // a fixed 2h cutoff meant 2h test rounds never got a call at all
+    const span = round?.openedAt && round?.endsAt ? round.endsAt - round.openedAt : Infinity;
+    const needLeft = Math.min(APP.minHoursLeft * 3600_000, span * 0.4);
+    if (!light && round?.status === 'voting' && round.endsAt - now > needLeft && !(await redis(['EXISTS', K.call(round.id)]))) {
       try { out.call = (await makeCall(round, now, deps)).hash; } catch (e) { out.callError = e.message; }
     }
     // reveal any call whose round has closed

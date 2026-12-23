@@ -27,6 +27,10 @@
     {
       "path": "/api/tick?job=gov",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/practice?job=body",
+      "schedule": "21 6 * * *"
     }
   ],
   "headers": [
@@ -121,13 +125,21 @@
       "maxDuration": 120
     },
     "api/world.js": {
-      "maxDuration": 60
+      "maxDuration": 120
     }
   },
   "rewrites": [
     {
+      "source": "/api/body",
+      "destination": "/api/world?mod=body"
+    },
+    {
       "source": "/api/board",
       "destination": "/api/world?mod=board"
+    },
+    {
+      "source": "/api/ideas",
+      "destination": "/api/world?mod=ideas"
     }
   ],
   "redirects": [

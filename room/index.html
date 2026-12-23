@@ -18,6 +18,8 @@
     <meta name="theme-color" content="#2a1c0e" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='58' r='38' fill='%2357943d' stroke='%23111' stroke-width='5'/><circle cx='33' cy='30' r='13' fill='%23ffd81c' stroke='%23111' stroke-width='5'/><circle cx='67' cy='30' r='13' fill='%23ffd81c' stroke='%23111' stroke-width='5'/><circle cx='33' cy='30' r='4' fill='%23111'/><circle cx='67' cy='30' r='4' fill='%23111'/></svg>" />
   <script src="/js/ticker.js" defer></script>
+  <script src="/js/lockbox.js" defer></script>
+  <script src="/js/devbox.js" defer></script>
 </head>
   <body>
     <div id="stage"></div>
@@ -51,6 +53,14 @@
       <div id="chain-policy" class="cb-row small"></div>
       <button id="btn-airdrop" type="button">airdrop: check a wallet</button>
       <button id="btn-council" type="button" hidden>council</button>
+    </details>
+    <details id="lockbox" class="sidebox">
+      <summary title="pode's locks" aria-label="pode's locks"><img class="sb-ico" src="/icons/sb-lock.svg" alt="" width="22" height="22"><span class="sb-name">pode's locks</span></summary>
+      <div class="sb-body"></div>
+    </details>
+    <details id="devideas" class="sidebox">
+      <summary title="what should the dev be doing?" aria-label="what should the dev be doing?"><img class="sb-ico" src="/icons/sb-idea.svg" alt="" width="22" height="22"><span class="sb-name">WHAT SHOULD THE DEV BE DOING?</span></summary>
+      <div class="sb-body" data-devbox="room"></div>
     </details>
     <details id="practicebox" class="sidebox" hidden>
       <summary title="pode's practice desk" aria-label="pode's practice desk"><img class="sb-ico" src="/icons/sb-practice.svg" alt="" width="22" height="22"><span class="sb-name">pode's practice desk</span></summary>

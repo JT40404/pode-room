@@ -1,0 +1,282 @@
+// pode powerbomb: the game's physics, played by script. usage: node tests/powerbombtest.mjs [root]
+const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
+const { createGame } = await import(root + '/src/pb/physics.js');
+const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+const dt = 1 / 60;
+function play(setup) {
+  const ev = [];
+  const g = createGame({ onEvent: (t, d) => ev.push([t, d]) });
+  const step = (inp = {}) => g.step(dt, { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0, ...inp });
+  const run = (sec, fn) => { for (let i = 0; i < Math.round(sec * 60); i++) step(fn ? fn(i / 60) : {}); };
+  const has = (t) => ev.some((e) => e[0] === t);
+  const moveTo = (parts, x, ref) => { const d = x - ref.position.x; for (const b of parts) b.position.x += d; };
+  if (setup) setup(g);
+  return { g, S: g.state, P: g.pode, ev, step, run, has, moveTo };
+}
+
+// pode can stand on his own without falling over
+{
+  const t = play(); t.run(8);
+  assert(!t.has('getup') && Math.abs(t.g.angleOf(t.P.torso)) < 0.8 && t.P.torso.position.y > 0.7, 'pode stands up on his own for 8 seconds');
+}
+// a single backflip lands and raises the multiplier; spinning way too long bails
+{
+  const t = play(); t.run(1);
+  t.run(3, (u) => (u < 0.6 ? { jump: 1 } : u > 0.7 && u < 1.0 ? { q: 1, o: 1 } : {}));
+  const tr = t.ev.find((e) => e[0] === 'trick');
+  assert(tr && /back pode/.test(tr[1].name) && t.S.mult > 1, 'a timed backflip lands as a trick and raises the multiplier');
+  const b = play(); b.run(1);
+  b.run(3, (u) => (u < 0.6 ? { jump: 1 } : u > 0.7 && u < 1.6 ? { w: 1, o: 1 } : {}));
+  assert(b.has('bail') && b.S.mult === 1, 'over-spinning bails and the multiplier is lost');
+}
+// a double flip is possible with a tuck
+{
+  const t = play(); t.run(1);
+  t.run(3.5, (u) => (u < 0.6 ? { jump: 1 } : u > 0.7 && u < 1.4 ? { q: 1, o: 1 } : {}));
+  assert(t.ev.some((e) => e[0] === 'trick' && /double/.test(e[1].name)), 'a tucked double flip lands');
+}
+// grab a guy, heave him overhead, let go past vertical: powerbomb through the glass
+function slam(mult, podeX = 3.75, hold = 1.0) {
+  const t = play();
+  t.moveTo(t.P.parts, podeX, t.P.torso); t.run(0.5);
+  const en = t.g.spawnEnemy(); t.moveTo(en.parts, podeX - 1.05, en.torso); en.stunUntil = 99;
+  t.run(0.33); t.step({ grabPressed: true }); t.S.mult = mult;
+  t.run(3, (u) => ({ arms: u < hold ? 1 : 0 }));
+  return t;
+}
+{
+  const t = slam(1);
+  assert(t.has('grab') && t.has('powerbomb') && t.S.powerbombs === 1, 'grab, lift and release over the top powerbombs him through the table');
+  assert(t.g.table.sectors.some((s) => !s.body) && t.g.table.sectors.some((s) => s.body), 'the powerbomb breaks some glass sections and leaves the rest');
+  assert(!t.has('nuke'), 'no nuke without a trick multiplier');
+  const tries = [[3.6, 1.4], [3.75, 1.0], [3.7, 1.2]];
+  let nk = null; for (const [x, h] of tries) { const t = slam(3, x, h); if (t.has('nuke')) { nk = t; break; } }
+  assert(nk, 'with x3 going, a clean hard slam goes nuclear');
+  assert(nk.g.table.sectors.every((s) => !s.body) && nk.S.score >= 3000, 'the nuke takes the whole table and pays out big');
+}
+
+// throwing: T throws a held guy at the table (on the ground or halfway through a lift), and letting go mid-flip flings him
+function held(podeX, side) {
+  const t = play();
+  t.moveTo(t.P.parts, podeX, t.P.torso); t.run(0.5);
+  const en = t.g.spawnEnemy(); t.moveTo(en.parts, podeX + side * 1.05, en.torso); en.stunUntil = 99;
+  t.run(0.33); t.step({ grabPressed: true });
+  return t;
+}
+{
+  let ground = 0;
+  for (const [x, side] of [[0, 1], [1, -1], [1.8, 1], [2.5, 1], [2.5, -1]]) { const t = held(x, side); t.run(0.3); t.step({ throwPressed: true }); t.run(2.5); if (t.has('throw') && t.has('powerbomb')) ground++; }
+  assert(ground >= 4, `a throw from the ground flies onto the glass and counts as a powerbomb (${ground}/5)`);
+  let mid = 0;
+  for (const h of [0.2, 0.5, 0.8]) { const t = held(2.5, -1); t.run(h, () => ({ arms: 1 })); t.step({ arms: 1, throwPressed: true }); t.run(2.5); if (t.has('powerbomb')) mid++; }
+  assert(mid >= 2, `a throw halfway through a powerbomb lift still powerbombs (${mid}/3)`);
+  let nuke = false, toss = false;
+  for (const x of [1, 1.8, 2.5]) { const t = held(x, -1); t.S.mult = 4; t.run(0.7, () => ({ arms: 1 })); t.step({ arms: 1, throwPressed: true }); t.run(2.5); if (t.has('nuke')) nuke = true; }
+  for (const x of [1, 1.8, 2.5]) { const t = held(x, -1); t.S.mult = 4; t.run(0.3); t.step({ throwPressed: true }); t.run(2.5); if (t.has('nuke')) toss = true; }
+  assert(nuke, 'a full-power throw mid-lift onto clean glass with x4 going can go nuclear');
+  assert(!toss, 'a flat-footed toss powerbombs but never nukes (the big slam still matters)');
+  let flung = 0, fpb = 0;
+  for (let rt = 0.75; rt < 1.0; rt += 0.03) {
+    const t = held(2.5, 1); t.run(0.3); let done = false;
+    t.run(3, (u) => { if (u < 0.6) return { jump: 1 }; if (u > 0.65 && u < 1.4) { if (!done && u > rt) { done = true; return { w: 1, o: 1, grabPressed: true }; } return { w: 1, o: 1 }; } return {}; });
+    const th = t.ev.find((e) => e[0] === 'throw');
+    if (th && th[1].mode === 'fling') { flung++; if (t.has('powerbomb')) fpb++; }
+  }
+  assert(flung >= 3 && fpb >= 1, `letting go mid-flip flings him with the spin, and good timing lands it on the table (${flung} flings, ${fpb} powerbombs)`);
+  const g = held(1, 1); g.run(0.3); g.step({ grabPressed: true });
+  assert(!g.has('throw') && !g.P.held, 'letting go on the ground (not flipping) is still just a plain release');
+}
+
+// arcade walking: left/right moves pode and he stays on his feet, even carrying a guy overhead
+{
+  const t = play(); t.run(1);
+  const x0 = t.P.torso.position.x;
+  let tilt = 0;
+  t.run(2, () => { tilt = Math.max(tilt, Math.abs(t.g.angleOf(t.P.torso))); return { right: 1 }; });
+  assert(t.P.torso.position.x - x0 > 2 && tilt < 0.5 && !t.has('getup'), `holding right walks pode across the room without falling (${(t.P.torso.position.x - x0).toFixed(1)} m)`);
+  const x1 = t.P.torso.position.x;
+  t.run(2, () => ({ left: 1 }));
+  assert(x1 - t.P.torso.position.x > 2 && !t.has('getup'), 'holding left walks him back');
+  const c = play(); c.moveTo(c.P.parts, 1, c.P.torso); c.run(0.5);
+  const en = c.g.spawnEnemy(); c.moveTo(en.parts, 2.0, en.torso); en.stunUntil = 99; c.run(0.4);
+  c.run(1.2, () => ({ arms: 1 }));
+  assert(c.P.held === en && Math.abs(c.S.armAngle) > 2.5, 'one press of E grabs the guy in front and heaves him overhead');
+  let carryTilt = 0;
+  c.run(1.5, () => { carryTilt = Math.max(carryTilt, Math.abs(c.g.angleOf(c.P.torso))); return { arms: 1, right: 1 }; });
+  assert(c.P.held === en && carryTilt < 0.5 && !c.has('getup'), 'he can walk with a guy overhead without tipping over');
+  const f = play(); f.run(1);
+  f.run(3, (u) => (u < 0.6 ? { jump: 1 } : u > 0.7 && u < 1.0 ? { right: 1, down: 1 } : {}));
+  assert(f.ev.some((e) => e[0] === 'trick' && /front/.test(e[1].name)), 'in the air, → with a tuck lands a front flip');
+}
+
+// THPS / SSX tricks: a powered jump, spins that settle on half turns, held grabs, and combos that multiply
+{
+  const peak = (hold) => { const t = play(); t.run(1); let top = 0; t.run(3.5, (u) => { top = Math.max(top, t.P.torso.position.y); return u < hold ? { jump: 1 } : {}; }); return top; };
+  const tap = peak(0.1), full = peak(1.25);
+  assert(full > 6 && full > tap * 4, `holding space powers the jump: a tap hops ${tap.toFixed(1)} m, full power flies ${full.toFixed(1)} m`);
+  const s = play(); s.run(1);
+  s.run(4, (u) => { if (u < 1.25) return { jump: 1 }; const i = {}; if (u > 1.3 && u < 2.05) i.spinR = 1; if (u > 1.35 && u < 1.75) i.q = 1; return i; });
+  const st = s.ev.find((e) => e[0] === 'trick');
+  assert(st && /360/.test(st[1].name) && /back pode/.test(st[1].name) && st[1].count === 2, 'a 360 with a backflip lands as a two-trick combo');
+  const g = play(); g.run(1);
+  g.run(4, (u) => { if (u < 1.25) return { jump: 1 }; if (u > 1.4 && u < 2.3) return { trick: 1, right: 1 }; return {}; });
+  assert(g.ev.some((e) => e[0] === 'trick' && /melon pode \(tweaked\)/.test(e[1].name)), 'holding K with → is a melon grab, and holding it long tweaks it');
+  const c = play(); c.run(1);
+  c.run(4.5, (u) => { if (u < 1.25) return { jump: 1 }; const i = {}; if (u > 1.3 && u < 1.9) i.spinL = 1; if (u > 1.95 && u < 2.5) { i.trick = 1; i.down = 1; } if (u > 2.55 && u < 2.95) i.w = 1; return i; });
+  const ct = c.ev.find((e) => e[0] === 'trick');
+  assert(ct && ct[1].count === 3 && /stalefish/.test(ct[1].name), `spin + grab + flip in one jump is a 3x combo (${ct && ct[1].name})`);
+  const b = play(); b.run(1);
+  b.run(3, (u) => (u < 0.3 ? { jump: 1 } : { spinR: 1 }));
+  assert(b.has('bail') && b.S.mult === 1, 'landing while still spinning sideways bails');
+}
+// the hungry guys come in and eat pode if he just stands there
+{
+  const t = play(); t.g.startWave(); t.run(45);
+  assert(t.has('chomp') && t.S.over && t.has('gameover'), 'standing still gets pode eaten');
+}
+// nothing blows up under random key mashing
+{
+  const t = play(); t.g.startWave(); let keys = {}; let bad = false;
+  for (let i = 0; i < 60 * 40; i++) {
+    if (i % 9 === 0) keys = { q: Math.random() < 0.4, w: Math.random() < 0.4, o: Math.random() < 0.3, p: Math.random() < 0.3, arms: Math.random() < 0.3, jump: Math.random() < 0.15 };
+    t.step({ ...keys, grabPressed: Math.random() < 0.02 });
+    for (const b of t.g.world.bodies) if (!Number.isFinite(b.position.x) || !Number.isFinite(b.position.y)) bad = true;
+  }
+  assert(!bad, '40 seconds of random mashing keeps the physics sane');
+}
+
+// space: powerbombs charge the launch, a nuke fills it; the bullet-hell stage is beatable; new game plus upgrades
+{
+  const { createSpace } = await import(root + '/src/pb/space.js');
+  const { tableLevel, techniqueName } = await import(root + '/src/pb/physics.js');
+  let nk = null; for (const [x, h] of [[3.6, 1.4], [3.75, 1.0], [3.7, 1.2]]) { const t = slam(3, x, h); if (t.has('nuke')) { nk = t; break; } }
+  assert(nk.S.launch >= 1 && nk.has('launchReady'), 'a nuclear powerbomb fills the launch gauge');
+  const one = slam(1);
+  assert(one.S.launch > 0.3 && one.S.launch < 0.4 && !one.has('launchReady'), 'one plain powerbomb charges a third of it');
+  // a simple dodging bot plays the stage
+  const bot = (S) => { const P = S.pode; let ax = 0, ay = 0, threat = 0; for (const b of S.bullets) { const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy); if (d < 2.2) { const w = (2.2 - d) / d; ax += dx * w; ay += dy * w; threat++; } } ax += (-4.5 - P.x) * 0.3; ay += (0 - P.y) * 0.15; const tg = S.boss || S.tables[0]; if (tg) ay += (tg.y - P.y) * 0.25; return { left: ax < -0.2, right: ax > 0.2, up: ay > 0.2, down: ay < -0.2, fling: S.guy.mode === 'held' && threat < 3, spin: threat >= 3 }; };
+  let wins = 0, bossSeen = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const ev = []; const sp = createSpace({ cycle: 0, hearts: 3, seed, onEvent: (t) => ev.push(t) });
+    for (let i = 0; i < 60 * 200 && !sp.state.done; i++) sp.step(1 / 60, bot(sp.state));
+    if (ev.includes('bossIn')) bossSeen++;
+    if (sp.state.won && ev.includes('bossDown') && ev.includes('spaceDone')) wins++;
+  }
+  assert(bossSeen === 4 && wins >= 3, `three space waves lead to the boss glass table, and a dodging player can beat it (${wins}/4)`);
+  const idle = createSpace({ seed: 2 }); let t = 0; while (!idle.state.done && t < 60 * 90) { idle.step(1 / 60, {}); t++; }
+  assert(idle.state.dead && idle.state.hearts <= 0, 'a pode who just floats there gets shredded by glass');
+  const fl = createSpace({ seed: 5 }); for (let i = 0; i < 60 * 3; i++) fl.step(1 / 60, {});
+  fl.state.bullets.push({ x: fl.state.guy.x, y: fl.state.guy.y + 1.4, vx: 0, vy: 0, r: 0.13, life: 5 });
+  for (let i = 0; i < 40; i++) fl.step(1 / 60, { spin: 1 });
+  assert(fl.state.bullets.every((b) => Math.hypot(b.x - fl.state.guy.x, b.y - fl.state.guy.y) > 0.5), 'whirling the fat dude as a flail swats glass shards out of the air');
+  // the sling: hold spin to whirl pode and wind the fat dude up, let go to sling him out the way he's swinging
+  {
+    const ev = []; const w = createSpace({ seed: 7, onEvent: (t, d) => ev.push([t, d]) }); for (let i = 0; i < 60 * 1.5; i++) w.step(1 / 60, {});
+    w.state.bullets = []; w.state.tables = []; w.state.toSpawn = 0;
+    let spun = 0; const s0 = w.state.pode.spin;
+    for (let i = 0; i < 60; i++) { w.step(1 / 60, { spin: 1, spinDir: 1 }); w.state.bullets = []; }
+    spun = Math.abs(w.state.pode.spin - s0);
+    const G = w.state.guy, tang = G.ang + Math.PI / 2;
+    w.step(1 / 60, {});
+    const sl = ev.find((e) => e[0] === 'sling');
+    const dir = Math.atan2(G.vy, G.vx), off = Math.abs(Math.atan2(Math.sin(dir - tang), Math.cos(dir - tang)));
+    assert(spun > 3, `holding spin up there spins pode round (${spun.toFixed(1)} rad)`);
+    assert(sl && G.mode === 'flung' && off < 0.6 && Math.hypot(G.vx, G.vy) > 20, `letting go slings the fat dude out along his swing, hard (power ${sl ? sl[1].power.toFixed(2) : '-'})`);
+    const q = createSpace({ seed: 7 }); for (let i = 0; i < 90; i++) q.step(1 / 60, {});
+    q.state.bullets = [];
+    for (let i = 0; i < 10; i++) q.step(1 / 60, { spin: 1 }); q.step(1 / 60, {});
+    assert(q.state.guy.mode === 'held', 'a quick tap of spin is just a flail, no sling');
+    // a big wind-up hits harder than a plain fling
+    const mk = () => { const z = createSpace({ seed: 3 }); for (let i = 0; i < 90; i++) z.step(1 / 60, {}); z.state.bullets = []; z.state.tables = [{ id: 99, kind: 'table', x: 0, y: 0, hp: 9, max: 9, r: 0.75, cool: 99, home: { x: 0, y: 0 }, drift: 0, pattern: 'aim' }]; z.state.toSpawn = 0; return z; };
+    const plain = mk(); plain.state.pode.x = -3; plain.state.guy.x = -2.05; plain.state.guy.y = -0.15; plain.step(1 / 60, { fling: 1 }); for (let i = 0; i < 40; i++) plain.step(1 / 60, {});
+    const hp1 = plain.state.tables[0] ? plain.state.tables[0].hp : 0;
+    assert(hp1 === 7, `a plain fling takes 2 off a table (${9 - hp1})`);
+  }
+  // round 2 on Mars: THE MONSTROUS GLASS TABLE, four phases, tougher than the hypercube boss but beatable
+  {
+    let beat = 0, phases = 0, bigger = 0;
+    for (const seed of [1, 2, 3]) {
+      const ev = []; const m = createSpace({ cycle: 1, hearts: 99, seed, stage: 'mars', onEvent: (t, d) => ev.push([t, d]) });
+      for (let i = 0; i < 60 * 300 && !m.state.done; i++) m.step(1 / 60, bot(m.state));
+      const bin = ev.find((e) => e[0] === 'bossIn');
+      if (bin && bin[1].monster) { const h = createSpace({ cycle: 1, seed, stage: 'hyper' }); bigger += bin[1].hp > 36 * 1.32 ? 1 : 0; }
+      if (new Set(ev.filter((e) => e[0] === 'bossStage').map((e) => e[1].stage)).size === 3) phases++;
+      if (ev.some((e) => e[0] === 'bossDown' && e[1].monster) && m.state.won) beat++;
+    }
+    assert(bigger === 3, 'on Mars the boss is the monstrous glass table, with more glass to break than the hypercube boss');
+    assert(phases === 3, 'it goes through all four phases (stomps, then glass rain, walls and minions, then the angry homing spiral)');
+    assert(beat === 3, 'and a player who keeps dodging and flinging can bring it down');
+  }
+  // new game plus: back home, the table and the technique are upgraded
+  const g = play(); g.run(0.5);
+  g.g.beginSpace();
+  assert(g.S.space && g.g.enemies.length === 1 && g.g.enemies[0].space, 'blasting off clears the room and brings one fat dude along');
+  g.g.endSpace(true);
+  assert(g.S.cycle === 1 && g.g.table.sectors.every((s) => s.hp === tableLevel(1).hp) && tableLevel(1).hp > tableLevel(0).hp, `beating the boss upgrades the table to ${tableLevel(1).name}`);
+  assert(techniqueName(1) !== techniqueName(0) && g.S.launch === 0 && !g.S.space, `and unlocks a new technique (${techniqueName(1)})`);
+}
+
+// throwing guys at guys: T + the arrow away from the table aims at the nearest guy that way, and hits chain
+{
+  let hits = 0, chains = 0;
+  for (const x of [0, 1, 2, 0.5, 1.5]) {
+    const t = held(x, 1); t.run(0.3);
+    const a = t.g.spawnEnemy(); t.moveTo(a.parts, x - 3, a.torso); a.stunUntil = 99;
+    const b = t.g.spawnEnemy(); t.moveTo(b.parts, x - 4.1, b.torso); b.stunUntil = 99;
+    t.run(0.3);
+    t.step({ left: 1, throwPressed: true }); t.run(2.5);
+    const th = t.ev.find((e) => e[0] === 'throw');
+    if (th && th[1].atGuy && t.has('bonk')) hits++;
+    if (t.ev.some((e) => e[0] === 'bonk' && e[1].n >= 2)) chains++;
+  }
+  assert(hits >= 4, `T + left throws the held guy at the guy behind pode and bonks him (${hits}/5)`);
+  assert(chains >= 1, `a bonked guy flies into the next one for a double bonk (${chains}/5)`);
+  let plain = 0;
+  for (const x of [1, 1.5]) { const t = held(x, 1); t.run(0.3); t.step({ throwPressed: true }); t.run(2.5); const th = t.ev.find((e) => e[0] === 'throw'); if (th && !th[1].atGuy && t.has('powerbomb')) plain++; }
+  assert(plain >= 1, 'a plain T still goes at the table');
+}
+// jumping while walking: every tap jumps, whatever point of his stride it lands on
+{
+  let jumped = 0, n = 0;
+  for (let ph = 0; ph < 0.6; ph += 0.05) {
+    const t = play(); t.run(0.5); n++;
+    t.run(1.0 + ph, () => ({ right: 1 }));
+    const before = t.ev.filter((e) => e[0] === 'jump').length;
+    t.run(0.12, () => ({ right: 1, jump: 1 }));
+    t.run(0.6, () => ({ right: 1 }));
+    if (t.ev.filter((e) => e[0] === 'jump').length > before) jumped++;
+  }
+  assert(jumped === n, `a quick jump tap while walking always jumps (${jumped}/${n})`);
+  let charged = 0, m = 0;
+  for (let ph = 0; ph < 0.4; ph += 0.1) {
+    const t = play(); t.run(0.5); m++;
+    t.run(1.0 + ph, () => ({ right: 1 }));
+    t.run(1.25, () => ({ right: 1, jump: 1 }));
+    t.run(0.1, () => ({ right: 1 }));
+    const j = t.ev.find((e) => e[0] === 'jump');
+    if (j && j[1].full) charged++;
+  }
+  assert(charged === m, `a full charge while walking gives a full-power jump (${charged}/${m})`);
+  // let go a moment before he's back on the floor: the jump still comes out when he lands
+  const b = play(); b.run(1);
+  b.run(0.15, () => ({ jump: 1 })); b.run(0.05);
+  let landAt = -1, k = 0;
+  b.run(2, (u) => { k++; if (landAt < 0 && !b.S.air && u > 0.3) landAt = u; return u > 0.3 && landAt < 0 && b.S.air ? { jump: 1 } : {}; });
+  assert(b.ev.filter((e) => e[0] === 'jump').length >= 2, 'a jump let go just before landing still fires on the landing');
+}
+
+// picking a guy up puts him over pode's head, and he stays there while pode walks
+{
+  for (const side of [1, -1]) {
+    const t = held(0, side); t.run(1.2);
+    const en = t.P.held, dx = en ? en.torso.position.x - t.P.torso.position.x : 9, dy = en ? en.torso.position.y - t.P.torso.position.y : -9;
+    assert(en && dy > 0.9 && Math.abs(dx) < 0.6, `a grabbed guy ends up held over pode's head (${side > 0 ? 'right' : 'left'}: dx ${dx.toFixed(2)}, dy ${dy.toFixed(2)})`);
+  }
+  const w = held(-2, 1); w.run(1.2); const x0 = w.P.torso.position.x;
+  let low = 9; w.run(2, () => ({ right: 1 }));
+  for (let i = 0; i < 60; i++) { w.step({ right: 1 }); if (w.P.held) low = Math.min(low, w.P.held.torso.position.y - w.P.torso.position.y); }
+  assert(w.P.held && low > 0.8 && w.P.torso.position.x - x0 > 1.5 && !w.has('getup'), `he walks with the guy kept overhead (lowest ${low.toFixed(2)} above him)`);
+  let lowest = 9;
+  for (const x of [0, 0.5, 1]) { const f = held(x, 1); f.run(1.2); const en = f.P.held; for (let i = 0; i < 70; i++) { f.step({ down: 1 }); lowest = Math.min(lowest, en.torso.position.y - f.P.torso.position.y); } if (lowest < -0.2) break; }
+  assert(lowest < -0.2, `↓ slams him back down in front (he drops to ${lowest.toFixed(2)})`);
+}

@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     // the site poll: no wallet, pode's question first (wrong answers count against a slow limit). counts for a quarter of the result, never toward quorum
     if (b.step === 'sitevote') {
       if (!(await rateLimit('gov-sitevote', ip, 12, 600))) return res.status(429).json({ ok: false, reason: 'too many tries. wait a few minutes.' });
-      return res.status(200).json(await castSiteVote({ visitor: String(b.visitor || ''), ip, choice: String(b.choice || ''), answer: String(b.answer || '').slice(0, 200) }));
+      return res.status(200).json(await castSiteVote({ visitor: String(b.visitor || ''), ip, choice: String(b.choice || ''), answer: String(b.answer || '').slice(0, 200), remove: b.remove === true }));
     }
     if (b.step === 'txvote') {
       // "i sent my vote, here's the transaction": check that one now instead of waiting for the scan
