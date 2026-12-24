@@ -11,12 +11,17 @@ let st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0
 
 // drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
 // capped at about 20 megapixels so a big monitor doesn't choke
+// the canvas is sized from its own box on screen, not the window: on a phone the window's height changes while the
+// address bar or keyboard is open, and a size taken then would squash the picture. it's checked every frame, so
+// coming back to the page always redraws at the right shape.
+let VW = 1, VH = 1;
 function size() {
+  VW = cv.clientWidth || innerWidth; VH = cv.clientHeight || innerHeight;
   let d = Math.min(3, Math.max(2, (devicePixelRatio || 1) * 1.5));
-  const px = innerWidth * innerHeight * d * d, MAX = 20e6; if (px > MAX) d *= Math.sqrt(MAX / px);
-  cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d);
+  const px = VW * VH * d * d, MAX = 20e6; if (px > MAX) d *= Math.sqrt(MAX / px);
+  cv.width = Math.round(VW * d); cv.height = Math.round(VH * d);
 }
-addEventListener('resize', size); size();
+addEventListener('resize', size); addEventListener('pageshow', size); visualViewport && visualViewport.addEventListener('resize', size); size();
 
 async function tune() {
   try {
@@ -43,9 +48,9 @@ function jumpTo(text) { const k = chains().findIndex((c) => c.text === text); if
 // zoom: scroll wheel or pinch, drag to look around, double-tap or 0 to reset. a plain tap is still the next thought.
 let zoom = 1, panX = 0, panY = 0, moved = false;
 const pts = new Map(); let pinch0 = 0, zoom0 = 1;
-const clampPan = () => { const lim = (zoom - 1) * Math.min(innerWidth, innerHeight) * 0.55; panX = Math.max(-lim, Math.min(lim, panX)); panY = Math.max(-lim, Math.min(lim, panY)); };
+const clampPan = () => { const lim = (zoom - 1) * Math.min(VW, VH) * 0.55; panX = Math.max(-lim, Math.min(lim, panX)); panY = Math.max(-lim, Math.min(lim, panY)); };
 function zoomAt(f, mx, my) {
-  const z = Math.max(1, Math.min(4, zoom * f)), k = z / zoom, cx = innerWidth / 2 + panX, cy = innerHeight / 2 + panY;
+  const z = Math.max(1, Math.min(4, zoom * f)), k = z / zoom, cx = VW / 2 + panX, cy = VH / 2 + panY;
   panX += (mx - cx) * (1 - k); panY += (my - cy) * (1 - k); zoom = z; if (zoom === 1) panX = panY = 0; clampPan();
 }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
@@ -60,17 +65,18 @@ const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('dblclick', () => { zoom = 1; panX = panY = 0; });
 cv.addEventListener('click', () => { if (moved) return; const n = chains().length; if (n) { i0 = (i0 + 1) % n; lastSwap = performance.now(); } });
-addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, innerWidth / 2 + panX, innerHeight / 2 + panY); if (e.key === '-') zoomAt(0.8, innerWidth / 2 + panX, innerHeight / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } const n = chains().length; if (!n) return; if (e.key === 'ArrowRight' || e.key === ' ') { i0 = (i0 + 1) % n; lastSwap = performance.now(); } if (e.key === 'ArrowLeft') { i0 = (i0 - 1 + n) % n; lastSwap = performance.now(); } });
+addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, VW / 2 + panX, VH / 2 + panY); if (e.key === '-') zoomAt(0.8, VW / 2 + panX, VH / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } const n = chains().length; if (!n) return; if (e.key === 'ArrowRight' || e.key === ' ') { i0 = (i0 + 1) % n; lastSwap = performance.now(); } if (e.key === 'ArrowLeft') { i0 = (i0 - 1 + n) % n; lastSwap = performance.now(); } });
 
 function frame(now) {
+  if (cv.clientWidth !== VW || cv.clientHeight !== VH) size();
   const t = (now - tStart) / 1000, n = chains().length;
   if (n && now - lastSwap > SECS * 1000) { i0 = (i0 + 1) % n; lastSwap = now; }
-  const W = cv.width, H = cv.height, s = W / innerWidth;
+  const W = cv.width, H = cv.height, s = W / VW;
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
   if (st.length) {
     // the square that holds the mind. on a phone: between the header and the caption with its key inside it, as it
     // was at first, so nothing overlaps. on a wider screen: as big as fits, key pinned up top. zoom and pan on top.
-    const phone = innerWidth < 700;
+    const phone = VW < 700;
     const top = (phone ? 96 : 44) * s, bottom = (phone ? 150 : 96) * s;
     const base = phone ? Math.min(W - 16 * s, H - top - bottom) : Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
     const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
