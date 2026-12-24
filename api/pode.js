@@ -25,6 +25,8 @@ export default async function handler(req, res) {
   const body = readJson(req);
   // /mind checks this every few seconds: one redis read, no thinking, so it sits outside the rate limit
   if (body.mode === 'mindrev') return res.status(200).json({ rev: await (await import('./_mindmap.js')).mindRev().catch(() => 0) });
+  // the full picture for /mind and /thoughts: read from the cache (rebuilt only after a cycle saves), no thinking, so no limit either
+  if (body.mode === 'mindmap') return res.status(200).json(await (await import('./_mindmap.js')).mindmap().catch(() => ({ v: 2, s: [] })));
   const mode = body.mode === 'think' || body.mode === 'deep' || body.mode === 'deeplist' || body.mode === 'mindmap' ? 'think' : 'chat';
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);
@@ -39,7 +41,6 @@ export default async function handler(req, res) {
     // the terminal at /init: a thought surfacing from the bottom of his mind (shared, at most one every ten minutes)
     // the thought transmitter: the last thoughts that surfaced down there, read only (no new thinking)
     // the thought transmitter's full picture: every stream of what's on his mind (public things only)
-    if (body.mode === 'mindmap') return res.status(200).json(await (await import('./_mindmap.js')).mindmap().catch(() => ({ v: 2, s: [] })));
     if (body.mode === 'deeplist') {
       const { hasRedis: hr, redis: rd } = await import('./_lib.js'), { ROOM_WORDS: RW } = await import('./_brain.js');
       const list = hr ? ((await rd(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])) || []) : [];

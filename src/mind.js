@@ -9,7 +9,13 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SECS = 7, CHECK = 10e3, FULL = 5 * 60e3;
 let st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
-function size() { const d = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }
+// drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
+// capped at about 20 megapixels so a big monitor doesn't choke
+function size() {
+  let d = Math.min(3, Math.max(2, (devicePixelRatio || 1) * 1.5));
+  const px = innerWidth * innerHeight * d * d, MAX = 20e6; if (px > MAX) d *= Math.sqrt(MAX / px);
+  cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d);
+}
 addEventListener('resize', size); size();
 
 async function tune() {
@@ -34,8 +40,27 @@ async function tune() {
 }
 function chains() { return st.length ? layout(st).chains : []; }
 function jumpTo(text) { const k = chains().findIndex((c) => c.text === text); if (k >= 0) { i0 = k; lastSwap = performance.now(); } }
-cv.addEventListener('click', () => { const n = chains().length; if (n) { i0 = (i0 + 1) % n; lastSwap = performance.now(); } });
-addEventListener('keydown', (e) => { const n = chains().length; if (!n) return; if (e.key === 'ArrowRight' || e.key === ' ') { i0 = (i0 + 1) % n; lastSwap = performance.now(); } if (e.key === 'ArrowLeft') { i0 = (i0 - 1 + n) % n; lastSwap = performance.now(); } });
+// zoom: scroll wheel or pinch, drag to look around, double-tap or 0 to reset. a plain tap is still the next thought.
+let zoom = 1, panX = 0, panY = 0, moved = false;
+const pts = new Map(); let pinch0 = 0, zoom0 = 1;
+const clampPan = () => { const lim = (zoom - 1) * Math.min(innerWidth, innerHeight) * 0.55; panX = Math.max(-lim, Math.min(lim, panX)); panY = Math.max(-lim, Math.min(lim, panY)); };
+function zoomAt(f, mx, my) {
+  const z = Math.max(1, Math.min(4, zoom * f)), k = z / zoom, cx = innerWidth / 2 + panX, cy = innerHeight / 2 + panY;
+  panX += (mx - cx) * (1 - k); panY += (my - cy) * (1 - k); zoom = z; if (zoom === 1) panX = panY = 0; clampPan();
+}
+cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = zoom; } });
+cv.addEventListener('pointermove', (e) => {
+  const p = pts.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+  if (pts.size === 2) { pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) zoomAt((zoom0 * d / pinch0) / zoom, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }
+  if (zoom > 1) { panX += dx; panY += dy; clampPan(); } pts.set(e.pointerId, [e.clientX, e.clientY]);
+});
+const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('dblclick', () => { zoom = 1; panX = panY = 0; });
+cv.addEventListener('click', () => { if (moved) return; const n = chains().length; if (n) { i0 = (i0 + 1) % n; lastSwap = performance.now(); } });
+addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, innerWidth / 2 + panX, innerHeight / 2 + panY); if (e.key === '-') zoomAt(0.8, innerWidth / 2 + panX, innerHeight / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } const n = chains().length; if (!n) return; if (e.key === 'ArrowRight' || e.key === ' ') { i0 = (i0 + 1) % n; lastSwap = performance.now(); } if (e.key === 'ArrowLeft') { i0 = (i0 - 1 + n) % n; lastSwap = performance.now(); } });
 
 function frame(now) {
   const t = (now - tStart) / 1000, n = chains().length;
@@ -43,11 +68,17 @@ function frame(now) {
   const W = cv.width, H = cv.height, s = W / innerWidth;
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
   if (st.length) {
-    // the square that holds the mind: as big as fits between the header and the caption
-    const top = 96 * s, bottom = 150 * s, side = Math.min(W - 16 * s, H - top - bottom);
-    const X = (W - side) / 2, Y = top + (H - top - bottom - side) / 2;
+    // the square that holds the mind: as big as the screen allows. it may tuck under the header and the caption a
+    // little (both fade over it), then zoom and pan on top of that
+    const top = (innerWidth < 600 ? 70 : 44) * s, bottom = (innerWidth < 600 ? 120 : 96) * s;
+    const base = Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
+    const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
-    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: true });
+    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: false });
+    // the key, pinned under the header (not to the picture, so zooming never moves it)
+    x.save(); x.font = `${Math.round(12 * s)}px ui-monospace, Menlo, monospace`;
+    st.forEach((S, si) => { const yy = (106 + si * 18) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
+    x.restore();
     if (A) {
       const since = (now - lastSwap) / 1000;
       $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';

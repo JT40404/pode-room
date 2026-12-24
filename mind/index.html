@@ -9,8 +9,8 @@
 <link rel="icon" href="/favicon.ico">
 <style>
   html, body { margin: 0; height: 100%; background: #010203; color: #c9d4d8; font: 15px/1.45 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; overflow: hidden; }
-  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; cursor: pointer; }
-  .top { position: fixed; top: 0; left: 0; right: 0; padding: 12px 16px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; cursor: pointer; touch-action: none; }
+  .top { position: fixed; top: 0; left: 0; right: 0; padding: 12px 16px 18px; background: linear-gradient(#010203 55%, transparent); display: flex; justify-content: space-between; gap: 12px; pointer-events: none; }
   .top a, .top button { pointer-events: auto; }
   .mark { color: #ffb347; }
   nav { font-size: 13px; color: #556; }
@@ -35,7 +35,7 @@
   <nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/room/">pode's room</a> / <a href="/robopode/">robopode</a>]</nav>
 </div>
 <div id="new">something new surfaced</div>
-<div id="cap"><div id="lab"></div><div id="txt"></div><div class="hint">every ring is a stream of thought, every light an idea, bigger the more he comes back to it. threads across rings are where his thoughts connect. tap for the next thought.</div></div>
+<div id="cap"><div id="lab"></div><div id="txt"></div><div class="hint">every ring is a stream of thought, every light an idea, bigger the more he comes back to it. threads across rings are where his thoughts connect. tap for the next thought, scroll or pinch to zoom, drag to look around, double-tap to reset.</div></div>
 <script type="module" src="/src/mind.js"></script>
 </body>
 </html>
