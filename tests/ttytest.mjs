@@ -3,11 +3,11 @@ import { terminalPrompt, systemPrompt, ROOM_WORDS, VOID } from '../api/_brain.js
 let pass = 0, fail = 0;
 const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fail++; console.log('FAIL', name); } };
 const p = terminalPrompt(), rest = p.replace(VOID, '');
-t('the terminal pode has no room, plant, box or beans in his head', !ROOM_WORDS.test(rest) && !/Where you live|plant voice|born in these conditions/.test(rest));
+t('the terminal pode has no room, plant, box or beans in his head', !ROOM_WORDS.test(rest.replace(/\bmake room\b/g, '')) && !/Where you live|plant voice|born in these conditions/.test(rest));
 t('he keeps his voice and his rules', /calm, stern, unbothered/.test(p) && /no financial advice/.test(p) && /Output format/.test(p));
 t('and the dark is where he is', /nothing here/.test(p) && /never answer it straight/.test(p));
 t('the room pode is unchanged', /Where you live/.test(systemPrompt()) && /born in these conditions/.test(systemPrompt()));
-t('the check catches the room', ['welcome to my box', 'the plant is family', 'drop some beans', 'pode was born in these conditions', 'this room is mine'].every((x) => ROOM_WORDS.test(x)));
+t('the check catches the room', ['welcome to my box', 'the plant is family', 'drop some beans', 'pode was born in these conditions', 'this room is mine', 'no room, no walls'].every((x) => ROOM_WORDS.test(x)));
 t('and lets ordinary words through', !['open a window in your browser', 'the floor of the market', 'walls of text', 'a box of pasta'].some((x) => ROOM_WORDS.test(x)));
 const api = fs.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../src/tty.js', import.meta.url), 'utf8'), html = fs.readFileSync(new URL('../tty/index.html', import.meta.url), 'utf8');
 t('the api keeps the room state, notes, diary and chain lore out of the terminal', /terminal \? '\(this is the hidden terminal/.test(api) && /learned = terminal \? ''/.test(api) && /diaryNow\?\.\[0\] && !terminal/.test(api) && /ROOM_WORDS\.test\(reply\.say/.test(api));
