@@ -11,7 +11,7 @@ import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
-import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -20,7 +20,12 @@ const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token
 const KEEP_SPECS = 48, KEEP_LOG = 120, SHOW_SPECS = 24;
 // he works on it every 2 hours: it's his main focus, the master shape his robot, plushie and squishy all come from
 export const CAD_MS = 2 * 3600000;
-export const cadSlot = (t = Date.now()) => Math.floor(t / CAD_MS);
+// a sprint: for a while the keeper can run his body work near-continuously (PODE_BODY_SPRINT_UNTIL, an ISO time;
+// PODE_BODY_SPRINT_MIN minutes a session, 10 by default). when it ends, it's back to every 2 hours on its own.
+export const sprintUntil = () => Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0;
+export const sprintOn = (t = Date.now()) => sprintUntil() > t;
+export const bodyMs = (t = Date.now()) => (sprintOn(t) ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : CAD_MS);
+export const cadSlot = (t = Date.now()) => (sprintOn(t) ? 's' : '') + Math.floor(t / bodyMs(t));
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 
 export function extractJson(text) {
@@ -144,6 +149,11 @@ batteries (kind power) give "max_current_a". sensors (kind sensor) give "senses"
 
 how much it looks like you (outline overlap with your model sheet, worked out by code): front ${lk.front.score}%, side ${lk.side.score}%.
 width to height: front ${lk.front.ratio} (you: ${lk.front.refRatio}), side ${lk.side.ratio} (you: ${lk.side.refRatio}).
+where your outline is off right now (cells on the outline picture, worked out by code): ${likenessHints(spec).join(' / ')}.
+matching your token image and your model sheet comes first: close the biggest red and blue areas with your outer shape (the lofts'
+sections, the eye bumps, the legs and arms), and compare every feature with the sheet: the pear of the body, the eyes bulging up on top,
+the wide closed mouth, the nostrils, the arms resting on the belly, the folded back legs with long toes, the spots. code checks every
+change: if your outside ends up looking less like you, those outside changes are undone and only your inside work is kept.
 where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
@@ -299,12 +309,22 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     return { ran: true, error: String(e.message || e).slice(0, 200) };
   }
   r.spec.shape = 1;
+  // only keep outside changes that make him look more like himself (or no less): otherwise put his old outside back, keep the insides
+  let reverted = null;
+  if (likeness(r.spec).score < likeness(spec).score) {
+    const outer = (p) => p.kind === 'shell' || p.kind === 'eye';
+    const insides = r.spec.parts.filter((p) => !outer(p)), outs = spec.parts.filter(outer);
+    const back = cleanSpec({ ...r.spec, parts: [...outs, ...insides] }); back.shape = 1;
+    reverted = { from: likeness(r.spec).score, to: likeness(back).score };
+    r.applied = r.applied.filter((a) => { const p = spec.parts.find((q) => q.id === a.id) || r.spec.parts.find((q) => q.id === a.id); return !p || !outer(p); });
+    r.spec = back;
+  }
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
   const approved = approve(await readShape().catch(() => null), r.spec, now);
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],

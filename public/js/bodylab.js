@@ -44,6 +44,7 @@
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
     var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, and he\'s designing the brain his robot body will carry. his main focus right now is the 3D model of himself (below), the master shape all three come from. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
+    if (d.sprint) h += '<p class="bl-today"><b>sprint:</b> he\'s working on his body nearly nonstop right now, a session every few minutes, until ' + new Date(d.sprint).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + '.</p>';
     if (d.today) h += '<p class="bl-today">' + (d.nextAt ? 'next session ' + new Date(d.nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ': ' : 'next: ') + 'studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' || d.today.track === 'brain' ? '' : ' body') + '</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
       .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';
@@ -114,7 +115,7 @@
     // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
     var oem = d.oem;
     h += '<h4 class="bl-h">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
-    h += '<div class="bl-oem-refs"><span class="bl-cap">variation references</span>' + [['/squishy-ref-golden.webp', 'glitter gel, collector box'], ['/squishy-ref-aura.webp', 'foam relief, aura border']].map(function (r) { return '<a href="' + r[0] + '" target="_blank" rel="noopener"><img src="' + r[0] + '" alt="' + r[1] + '" width="96" height="96" loading="lazy"><span>' + r[1] + '</span></a>'; }).join('') + '<span class="bl-small">ideas for material, finish, format and packaging. his look always comes from his token image.</span></div>';
+    h += '<div class="bl-oem-refs"><span class="bl-cap">reference pictures</span>' + [['/squishy-ref-golden.webp', 'glitter gel, collector box'], ['/squishy-ref-aura.webp', 'foam relief, aura border']].map(function (r) { return '<a href="' + r[0] + '" target="_blank" rel="noopener"><img src="' + r[0] + '" alt="' + r[1] + '" width="96" height="96" loading="lazy"><span>' + r[1] + '</span></a>'; }).join('') + '<span class="bl-small">reference pictures from the dev, shown here for you. pode doesn\'t design from them: his squishy and its variations are his own, from his token image.</span></div>';
     if (!oem || !(oem.facts || []).length) h += '<p class="bl-wait">his first OEM research session is coming up.</p>';
     else {
       var spec = oem.spec || {}, keys = ['size', 'material', 'feel', 'colours', 'details', 'packaging'];
@@ -127,7 +128,7 @@
       Object.keys(topics).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(topics[t]) + '</div>'; });
       h += '</div>';
       if ((oem.variations || []).length) {
-        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s considering (always his own design)</div><div class="cad-scroll"><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
+        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s come up with (always his own design)</div><div class="cad-scroll"><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
           oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div></div>';
       }
       if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';

@@ -33,6 +33,22 @@ let t = C.applyOps(S, [{ op: 'set', id: 'battery', field: 'at', value: [0, 36, 3
 assert(has(t, /battery pack sits outside his shell/, 'fail'), 'a part moved outside his shell is caught');
 t = C.applyOps(S, [{ op: 'set', id: 'driver', field: 'at', value: [0, 150, -25] }]).spec;
 assert(has(t, /servo driver and controller take up the same space|controller and servo driver take up the same space/), 'two parts in the same space are caught');
+{
+  const dup = C.applyOps(S, [{ op: 'add', part: { ...S.parts.find((p) => p.id === 'neck_servo'), id: 'neck_servo2', name: 'neck servo again' } }]).spec;
+  assert(has(dup, /neck servo again is a duplicate of neck servo/, 'fail'), 'the same part added twice in the same place fails, so he removes the copy first');
+  assert(!C.checks(t).some((c) => /duplicate/.test(c.text)), 'two different parts that overlap are only a warning');
+}
+{
+  const D = await import('../api/_cad.js');
+  process.env.PODE_BODY_SPRINT_UNTIL = new Date(Date.UTC(2030, 0, 1)).toISOString(); process.env.PODE_BODY_SPRINT_MIN = '10';
+  const t0 = Date.UTC(2029, 0, 1, 12, 0), a = D.cadSlot(t0), b = D.cadSlot(t0 + 10 * 60000);
+  assert(D.sprintOn(t0) && a !== b && D.bodyMs(t0) === 600000, 'in a sprint a new session opens every 10 minutes');
+  const after = Date.UTC(2030, 0, 2);
+  assert(!D.sprintOn(after) && D.cadSlot(after) === D.cadSlot(after + 30 * 60000) && D.bodyMs(after) === 2 * 3600000, 'when the sprint ends it goes back to every 2 hours on its own');
+  const B = await import('../api/_body.js');
+  assert(B.slotIndex(t0) !== B.slotIndex(t0 + 10 * 60000) && B.slotMs(t0) === 600000 && B.slotMs(after) === 2 * 3600000, 'the body lab follows the same sprint');
+  delete process.env.PODE_BODY_SPRINT_UNTIL; delete process.env.PODE_BODY_SPRINT_MIN;
+}
 t = C.applyOps(S, [{ op: 'remove', id: 'neck_servo' }]).spec;
 assert(has(t, /head shell's joint has no motor/, 'fail'), 'a joint with its motor removed is caught');
 t = C.applyOps(S, [{ op: 'set', id: 'neck_servo', field: 'torque_kgcm', value: 1 }]).spec;
@@ -91,6 +107,15 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const retry = await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 13, 40) });
   assert(retry.ran && retry.v === 3, 'and a day that went wrong can be tried again');
   assert(!(await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 13, 55) })).ran, 'but once it has worked, that session is done');
+  {
+    const squash = { look: 'x', ops: [{ op: 'set', id: 'brow_l', field: 'size', value: [300, 300, 300], why: 'bigger' }, { op: 'set', id: 'leg_l', field: 'at', value: [-300, 250, -10], why: 'move it' }, { op: 'set', id: 'battery', field: 'at', value: [-20, 40, -8], why: 'move it' }] };
+    const r = await D.runCad({ deps: { ...deps, call: async () => ({ content: [{ type: 'text', text: JSON.stringify(squash) }], stop_reason: 'end_turn' }) }, now: Date.UTC(2026, 11, 27, 13) });
+    assert(r.ran && r.looks[1] === r.looks[0] && r.changes === 1 && r.looks[1] >= 79, 'an outside change that makes him look less like himself is undone (the likeness never drops)');
+    const log = await D.readCad();
+    assert(/undone/.test(log.log[0].reverted || '') && log.spec.parts.find((p) => p.id === 'battery').at[0] === -20, 'it says so, and his inside work in the same session stays');
+    const pr2 = D.buildPrompt(C.SEED, {});
+    assert(/where your outline is off right now/.test(pr2) && /missing \(red: add shape here\)/.test(pr2) && /matching your token image and your model sheet comes first/.test(pr2), 'every session he is told exactly where his outline is off, and that matching himself comes first');
+  }
   const sheet = await D.renderSheet(S);
   const meta = await (await import('sharp')).default(sheet).metadata();
   assert(meta.format === 'png' && meta.width === 1260 && meta.height === 420, 'his model is drawn front, side and x-ray for him to look at');
@@ -103,7 +128,7 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const js = fs.readFileSync(path.join(root, 'src/cad.js'), 'utf8');
   assert(/STLExporter/.test(js) && /toScad/.test(js) && /data-dl="json"/.test(js) && /nothing here has been built or tested yet/.test(js), 'with STL, OpenSCAD and parts-list downloads, and it says plainly it is a concept');
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-  assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && v.crons.find((c) => c.path === '/api/practice?job=cad').schedule === '51 */2 * * *', 'it is his main focus: he works on it every 2 hours');
+  assert(v.crons.filter((c) => c.path === '/api/practice?job=cad').length === 1 && /^\d+(,\d+)+ \* \* \* \*$/.test(v.crons.find((c) => c.path === '/api/practice?job=cad').schedule), 'it is his main focus: checked every few minutes, a session every 2 hours (or every few minutes in a sprint)');
   assert(/outer shape \(\.stl\)/.test(js) && /stl\(true\)/.test(js) && /master shape all three/.test(js), 'the outer shape alone downloads as the master for the plushie and the squishy');
   assert(/its outer shape is the master for all three of your bodies/.test(D.buildPrompt(C.SEED, {})), 'he is told the outer shape is the master for all three bodies');
 }

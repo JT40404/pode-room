@@ -248,7 +248,13 @@ export function checks(spec) {
     const a = ins[i], c = ins[j];
     if (a.p.parent === c.p.id || c.p.parent === a.p.id) continue;
     const v = overlap(a.b, c.b);
-    if (v > 0.15 * Math.min(boxVol(a.b), boxVol(c.b))) { hits++; if (hits <= 6) add('warn', `${a.p.name} and ${c.p.name} take up the same space`); }
+    if (v > 0.15 * Math.min(boxVol(a.b), boxVol(c.b))) {
+      hits++;
+      // the same kind of part stacked almost exactly on top of another is a copy, not a design: it has to go first
+      const twin = a.p.kind === c.p.kind && v > 0.8 * Math.min(boxVol(a.b), boxVol(c.b)) && !!a.p.ref && a.p.ref === c.p.ref;
+      if (twin) add('fail', `${c.p.name} is a duplicate of ${a.p.name} (same part in the same place): remove one`);
+      else if (hits <= 6) add('warn', `${a.p.name} and ${c.p.name} take up the same space`);
+    }
   }
   if (!hits && ins.length > 1) add('ok', 'no inside parts collide');
   // joints are driven
@@ -511,6 +517,25 @@ export function likeness(spec) {
       ratio: +((mb.x1 - mb.x0 + 1) / Math.max(1, mb.y1 - mb.y0 + 1)).toFixed(2), refRatio: +((rb.x1 - rb.x0 + 1) / (rb.y1 - rb.y0 + 1)).toFixed(2) };
   }
   out.score = Math.round((out.front.score + out.side.score) / 2);
+  return out;
+}
+/** where the outline is off, in words: for each view, the zones (a 3 x 3 grid over the sheet) with the most red (the sheet
+ *  has him there, the model doesn't) and the most blue (the model sticks out where he doesn't) */
+export function likenessHints(spec) {
+  const out = [];
+  for (const view of ['front', 'side']) {
+    const m = silhouette(spec, view), r = REFG[view], H = r.length, W = r[0].length;
+    const rows = ['top', 'middle', 'bottom'], cols = view === 'front' ? ['his right', 'centre', 'his left'] : ['back', 'middle', 'front'];
+    const miss = {}, extra = {};
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const z = `${rows[Math.min(2, Math.floor((y * 3) / H))]} ${cols[Math.min(2, Math.floor((x * 3) / W))]}`;
+      if (r[y][x] && !m[y][x]) miss[z] = (miss[z] || 0) + 1;
+      if (m[y][x] && !r[y][x]) extra[z] = (extra[z] || 0) + 1;
+    }
+    const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).filter(([, n]) => n >= 3).slice(0, 3).map(([z, n]) => `${z} (${n})`).join(', ');
+    const a = top(miss), b = top(extra);
+    out.push(`${view} view: ${a ? `missing (red: add shape here) at ${a}` : 'nothing missing'}; ${b ? `sticking out (blue: take shape away here) at ${b}` : 'nothing sticking out'}`);
+  }
   return out;
 }
 /** the difference, drawn: grey = matches the sheet, red = the sheet has him there but the model doesn't, blue = the model sticks out where he doesn't */

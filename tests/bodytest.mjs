@@ -143,7 +143,7 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
 {
   const fs = await import('node:fs'), path = await import('node:path');
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-  assert(v.crons.some((c) => c.path === '/api/practice?job=body' && c.schedule === '21 */2 * * *'), 'the body lab runs every 2 hours');
+  assert(v.crons.some((c) => c.path === '/api/practice?job=body' && /^\d+(,\d+)+ \* \* \* \*$/.test(c.schedule)), 'the body lab is checked every few minutes (sessions are every 2 hours, or every few minutes in a sprint)');
   const t0 = Date.UTC(2026, 11, 24, 0, 30);
   const ps = [0, 1, 2, 3, 4, 5].map((i) => B.plan(B.slotIndex(t0 + i * B.SESSION_MS)));
   assert(new Set(ps.map((p) => p.track + p.theme)).size === 6 && B.slotIndex(t0) !== B.slotIndex(t0 + B.SESSION_MS), 'each 2-hour session moves on to something new, instead of repeating one all day');
@@ -181,9 +181,11 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   assert(r.oem && r.oem.facts.length === 2 && r.oem.facts.every((f) => f.source.url === 'https://factory.example/oem') && r.oem.facts[1].topic === 'factories', 'brief facts only keep sources the search really returned');
   let brief = B.mergeOem(null, r.oem, 1);
   brief = B.mergeOem(brief, { facts: [{ topic: 'moq', fact: 'MOQ 1000 pieces per design.', source: r.oem.facts[0].source }, { topic: 'prices', fact: 'about $1 a unit at 1000', source: r.oem.facts[0].source }], spec: { feel: 'slow, heavy squish' }, ask: ['Can you match Pantone colours from my sheet?', 'what does a sample cost?'] }, 2);
-  let vb = B.mergeOem(null, { facts: [], spec: {}, ask: [], variations: [{ name: 'Golden Edition', material: 'clear glitter TPR gel' }] }, 1);
-  vb = B.mergeOem(vb, { facts: [], spec: {}, ask: [], variations: [{ name: 'golden edition', packaging: 'collector box + card' }, { name: 'Aura Relief', material: 'slow-rise PU foam' }] }, 2);
+  let vb = B.mergeOem(null, { facts: [], spec: {}, ask: [], variations: [{ name: 'Golden Edition', material: 'clear glitter TPR gel' }] }, B.OWN_VARIATIONS_FROM + 1);
+  vb = B.mergeOem(vb, { facts: [], spec: {}, ask: [], variations: [{ name: 'golden edition', packaging: 'collector box + card' }, { name: 'Aura Relief', material: 'slow-rise PU foam' }] }, B.OWN_VARIATIONS_FROM + 2);
   assert(vb.variations.length === 2 && vb.variations.find((v) => /golden/i.test(v.name)).material === 'clear glitter TPR gel' && vb.variations.find((v) => /golden/i.test(v.name)).packaging === 'collector box + card', 'variations build up by name');
+  assert(B.mergeOem({ facts: [], spec: {}, ask: [], variations: [{ name: 'from the old pictures', at: B.OWN_VARIATIONS_FROM - 1 }] }, { facts: [], spec: {}, ask: [], variations: [] }, B.OWN_VARIATIONS_FROM + 5).variations.length === 0, 'variations worked out from the old reference pictures are dropped, so his own ideas start clean');
+  assert(B.SQUISHY_REFS.length === 1 && B.SQUISHY_REFS[0].path === '/pode.webp', 'his squishy sessions only see his token image, not the reference pictures');
   assert(brief.facts.length === 3 && brief.spec.size === '10 cm tall' && brief.spec.feel === 'slow, heavy squish' && brief.ask.length === 2 && brief.sessions === 2, 'the brief builds up across sessions without repeating itself');
   const plain = await B.scan(B.plan(0), null, { call: async (b) => { calls.push(b); return { content: [{ type: 'text', text: '{"options":[],"thought":"x"}' }] }; } });
   assert(B.plan(0).track !== 'squishy' ? (plain.oem === null && !/OEM/.test(calls[calls.length - 1].messages[0].content)) : true, 'other goals don\'t get the OEM part');

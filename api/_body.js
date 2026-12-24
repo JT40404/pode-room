@@ -86,7 +86,10 @@ const TRACK_IDS = Object.keys(TRACKS);
 // the 3D model gets every other session; robot, brain, plushie and squishy share the rest
 export const ROTATION = ['digital', 'robot', 'digital', 'brain', 'digital', 'plush', 'digital', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
-export const slotIndex = (t = Date.now()) => Math.floor(t / SESSION_MS);
+const sprintMs = (t) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0; return u > t ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : 0; };
+// one session a slot: every 2 hours, or every few minutes during a sprint (see api/_cad.js)
+export const slotIndex = (t = Date.now()) => Math.floor(t / (sprintMs(t) || SESSION_MS)) + (sprintMs(t) ? 1e7 : 0);
+export const slotMs = (t = Date.now()) => sprintMs(t) || SESSION_MS;
 export function plan(day = slotIndex()) { // "day" is the session number: one step through the rotation per session
   const focus = FOCI[day % FOCI.length];
   const at = day % ROTATION.length, track = ROTATION[at];
@@ -239,7 +242,7 @@ export function mergeOem(brief, add, now = Date.now()) {
   b.ask = [...add.ask.filter((a) => !asks.has(key(a))), ...b.ask].slice(0, 15);
   // variations: one per name, the newest take on each wins
   const vk = (v) => key(v.name);
-  const vars = new Map((b.variations || []).map((v) => [vk(v), v]));
+  const vars = new Map((b.variations || []).filter((v) => (v.at || 0) >= OWN_VARIATIONS_FROM).map((v) => [vk(v), v]));
   for (const v of add.variations || []) vars.set(vk(v), { ...(vars.get(vk(v)) || {}), ...v, at: now });
   b.variations = [...vars.values()].sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 6);
   b.sessions = (b.sessions || 0) + 1; b.updated = now;
@@ -247,12 +250,13 @@ export function mergeOem(brief, add, now = Date.now()) {
 }
 
 /** 2. scan the web for one route to a body */
-// reference pictures for squishy variations (finish, material, format, packaging): his own design always comes from his token image
+// the squishy: he designs it himself from his token image (no outside squishy references: variations are his own ideas)
 export const SQUISHY_REFS = [
   { path: '/pode.webp', label: 'your token image: this is your design' },
-  { path: '/squishy-ref-golden.webp', label: 'variation idea: clear glitter gel "golden edition" in a collector box with a collector card' },
-  { path: '/squishy-ref-aura.webp', label: 'variation idea: slow-rise foam relief with your gold aura as a raised border' },
 ];
+// variations he worked out from the old reference pictures (before this) are dropped, so his own ideas start clean
+export const OWN_VARIATIONS_FROM = Date.UTC(2026, 11, 24, 9, 15);
+const ownVariations = (b) => (b ? { ...b, variations: (b.variations || []).filter((v) => (v.at || 0) >= OWN_VARIATIONS_FROM) } : b);
 // the plushie's reference: what the plushie could look like made up. whether the golden glow (aura border) goes on it is undecided
 export const PLUSH_REFS = [
   { path: '/pode.webp', label: 'your token image: this is your design' },
@@ -261,7 +265,7 @@ export const PLUSH_REFS = [
 export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
 export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [] } = {}) {
   const oem = !!TRACKS[p.track].oem, brain = !!TRACKS[p.track].brain;
-  // squishy sessions see his token image and the variation references (if they load; if not, he works from words)
+  // squishy sessions see his token image (if it loads; if not, he works from words)
   const plush = p.track === 'plush', REFS = oem ? SQUISHY_REFS : plush ? PLUSH_REFS : null;
   let refs = [];
   if (REFS) refs = refImages || await Promise.all(REFS.map((r) => imageBlock(r.path))).catch(() => []);
@@ -278,7 +282,7 @@ the golden glow (the aura border around you) isn't decided yet: look at the plus
 ${brief ? `your brief so far: ${JSON.stringify({ spec: brief.spec, ask: brief.ask, facts: (brief.facts || []).slice(0, 14).map((f) => `${f.topic}: ${f.fact}`) }).slice(0, 3500)}
 fill the gaps and check what's there; don't repeat what you already have.` : 'this is your first look at it.'}
 ${refs.length ? `the pictures with this message, in order: ${SQUISHY_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
-the references are for variations: material, finish, glitter, format (a full figure or a relief), the aura border, packaging and collector extras. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
+the variations are your own ideas: material, finish, format, packaging, anything you'd want to try. there are no outside squishy designs to go by, so design them yourself. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
 ` : ''}${brain ? `${brainPrompt(brainDesign)}
 ` : ''}
 ${lessons ? `${lessons}
@@ -307,7 +311,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
     "facts": [ { "topic": one of ${OEM_TOPICS.map((t) => `"${t}"`).join(', ')}, "fact": "a specific thing a source says (numbers in the source's words)", "source": "https://... where you read it" } ],  // 3 to 8
     "spec": { "size": "...", "material": "...", "feel": "...", "colours": "...", "details": "...", "packaging": "..." },  // what you'd ask a factory to make, as you see it now
     "ask": ["a question you'd want answered by a factory before ordering"],  // 2 to 5
-    "variations": [ { "name": "short name", "from": "which reference or idea it comes from", "material": "...", "finish": "...", "format": "full figure / relief / ...", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
+    "variations": [ { "name": "short name", "from": "where the idea came from (your own thinking, your research)", "material": "...", "finish": "...", "format": "full figure / relief / ...", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
   }` : ''}${brain ? BRAIN_JSON : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
@@ -480,7 +484,7 @@ export async function readLab() {
   const fixNote = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !/\bnot a pode\b/i.test(x)).join(' ');
   const selfObj = parse(self);
   if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
-  return { enabled: true, brain: parse(brain), oem: parse(oem), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
+  return { enabled: true, brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? Date.parse(process.env.PODE_BODY_SPRINT_UNTIL) : null };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {

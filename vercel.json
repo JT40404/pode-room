@@ -30,11 +30,11 @@
     },
     {
       "path": "/api/practice?job=body",
-      "schedule": "21 */2 * * *"
+      "schedule": "6,16,26,36,46,56 * * * *"
     },
     {
       "path": "/api/practice?job=cad",
-      "schedule": "51 */2 * * *"
+      "schedule": "1,11,21,31,41,51 * * * *"
     },
     {
       "path": "/api/practice?job=loop",
