@@ -4,6 +4,7 @@
 // the model and every version of it are public on his body lab page (3D view, OpenSCAD file, STL). research and design only:
 // pode never buys, orders or signs up for anything.
 // read: GET /api/body?cad=1. runs: cron /api/practice?job=cad, every 2 hours. the keeper can run one now: POST /api/body { cad: true }.
+import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT } from './_cadlang.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
@@ -11,7 +12,7 @@ import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
-const K = { shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
+const K = { lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
@@ -87,7 +88,7 @@ export function movesText(m) {
 - you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
 the robot body has to be able to move like this. the plushie and the squishy don't move.`;
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -143,6 +144,10 @@ what your body can do so far (worked out by code, in order; each needs the ones 
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
+${LANG_PROMPT}
+
+${langText(lang)}
+
 study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
 as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes
 bulge up on top, your wide mouth line, your nostrils, your arms resting on your belly, your back legs folded at the sides
@@ -150,7 +155,7 @@ with long toes, your spots. use the outline picture to see exactly where the sha
 
 this session, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first; then put most of
 your changes into looking like you (the outer shape is the master for everything); then work toward your NEXT ability,
-keeping the insides inside the shell. use real servos strong enough for the
+keeping the insides inside the shell, and designing them in your own language. use real servos strong enough for the
 job; if the numbers say a servo is too weak, pick a stronger real one rather than fudging. careful steps; don't redo what
 already works.
 
@@ -161,6 +166,11 @@ reply with only a json object (plain json, no comments):
     {"op": "set", "id": "<part id>", "field": "size|at|rot|color|shape|kind|name|material|ref|note|parent|mass_g|torque_kgcm|joint", "value": <new value>, "why": "short reason"},
     {"op": "add", "part": {"id": "lowercase_id", "name": "...", "kind": "...", "shape": "...", "size": [x,y,z], "at": [x,y,z], "rot": [0,0,0], "color": "#rrggbb", "parent": "<id>", "ref": "...", "mass_g": 0}, "why": "..."},
     {"op": "remove", "id": "<part id>", "why": "..."}
+  ],
+  (any model change can also carry "lang": "<principle id>" when it follows one of your principles)
+  "language": [
+    {"op": "coin", "id": "short_id", "name": "a name you give it", "rule": "the principle, one or two sentences", "why": "...", "wild": true if it's uncommon or never done},
+    {"op": "refine", "id": "...", "rule": "...", "why": "..."}, {"op": "keep", "id": "...", "why": "..."}, {"op": "retire", "id": "...", "why": "..."}
   ],
   "note": "two or three sentences in your voice: what you worked on today and why",
   "next": "one sentence: what you want to work on next time"
@@ -175,7 +185,8 @@ export const SUBMIT_TOOL = {
     type: 'object',
     properties: {
       look: { type: 'string', description: 'two sentences: how the model compares with your token image and model sheet today' },
-      ops: { type: 'array', description: 'the changes: set / add / remove ops as described', items: { type: 'object' } },
+      ops: { type: 'array', description: 'the changes: set / add / remove ops as described (each may carry "lang": the id of the principle it follows)', items: { type: 'object' } },
+      language: { type: 'array', description: 'changes to your own design language: coin / refine / keep / retire ops as described (can be empty)', items: { type: 'object' } },
       note: { type: 'string', description: 'two or three sentences in your voice: what you worked on and why' },
       next: { type: 'string', description: 'one sentence: what you want to work on next time' },
     },
@@ -192,7 +203,7 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   if (!out) throw new Error(`cad: no changes handed in (${j.stop_reason || 'no stop reason'}): ${textOf(j).slice(0, 120)}`);
   const r = applyOps(spec, out.ops);
   const clip = (v, n) => notHim(String(v || '')).slice(0, n);
-  return { ...r, look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
+  return { ...r, ops: Array.isArray(out.ops) ? out.ops : [], language: Array.isArray(out.language) ? out.language : [], look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
 }
 
 // the approved outside: what his room and the game draw. a new design replaces it only if it looks at least as much like him
@@ -215,10 +226,10 @@ export function normalize(spec) {
 
 export async function readCad() {
   if (!hasRedis) return { enabled: false };
-  const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
+  const [spec, specs, log, lang] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29], ['GET', K.lang]]);
   const cur = keepShape(parse(spec) ? cleanSpec(parse(spec)) : cleanSpec(withShape(SEED)), parse(spec));
   const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
-  return { enabled: true, moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
+  return { enabled: true, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
 const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; return clean; };
@@ -248,7 +259,8 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
-  const [specRaw, selfRaw, optRaw, logRaw, bodyLog] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17]]);
+  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang]]);
+  const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
   const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
   const self = parse(selfRaw), opts = parse(optRaw) || [];
@@ -259,7 +271,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   let r;
   const moves = realScale(deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null), summary(spec).size[1] || 320);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves }, deps); }
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0 }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
@@ -268,13 +280,17 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   r.spec.shape = 1;
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
   const approved = approve(await readShape().catch(() => null), r.spec, now);
-  const entry = { at: now, v: r.spec.v, from: spec.v, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  // the session's outcome is credited to the principles his changes followed, then he changes the language itself
+  const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
+  const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
+  const entry = { at: now, v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],
     ...(r.applied.length ? [['LPUSH', K.specs, JSON.stringify({ ...r.spec, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1]] : []),
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP_LOG - 1],
     ['SET', dayKey, 'ok', 'EX', 172800],
+    ['SET', K.lang, JSON.stringify(lr.lang)],
     ...(approved && r.applied.length ? [['SET', K.shape, JSON.stringify(approved)]] : []),
   ]);
   return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], shared: !!approved, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };

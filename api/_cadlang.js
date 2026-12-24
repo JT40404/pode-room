@@ -1,0 +1,108 @@
+// pode's own design language for the engineering inside his robot body: principles he makes up himself, names, tries on the
+// model and keeps or drops by what the code's checks say. the outside is not part of it: the outside is always his token image.
+// he is free to invent uncommon or never-done ideas, as long as they stay buildable and the checks agree.
+export const LANG_LIMITS = { active: 12, kept: 40, coinPerSession: 2, opsPerSession: 6 };
+export const STATUS = ['trying', 'kept', 'retired'];
+const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const slug = (v) => str(v, 40).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+
+export function cleanLang(l) {
+  const seen = new Set(), principles = [];
+  for (const p of (l && Array.isArray(l.principles) ? l.principles : [])) {
+    const id = slug(p?.id || p?.name);
+    if (!id || seen.has(id)) continue;
+    const name = str(p.name, 60), rule = str(p.rule, 280);
+    if (!name || !rule) continue;
+    seen.add(id);
+    principles.push({
+      id, name, rule, why: str(p.why, 240), status: STATUS.includes(p.status) ? p.status : 'trying',
+      wild: !!p.wild, born: Math.max(1, Math.floor(Number(p.born) || 1)), bornAt: Number(p.bornAt) || 0,
+      used: Math.max(0, Math.floor(Number(p.used) || 0)), score: Math.round((Number(p.score) || 0) * 10) / 10,
+      verdict: str(p.verdict, 240), last: Number(p.last) || 0,
+    });
+  }
+  return { v: Math.max(0, Math.floor(Number(l?.v) || 0)), principles: principles.slice(0, LANG_LIMITS.kept), at: Number(l?.at) || 0 };
+}
+
+const active = (l) => l.principles.filter((p) => p.status !== 'retired');
+
+/** his changes to the language this session: coin a new principle, refine one, keep one (it has proven itself) or retire one */
+export function applyLang(lang, ops, { v = 1, now = Date.now() } = {}) {
+  const l = cleanLang(lang), applied = [], rejected = [];
+  let coined = 0;
+  for (const op of (Array.isArray(ops) ? ops : []).slice(0, LANG_LIMITS.opsPerSession)) {
+    const kind = op?.op, id = slug(op?.id || op?.name), p = l.principles.find((q) => q.id === id), why = str(op?.why, 240);
+    if (kind === 'coin') {
+      if (!id || p) { rejected.push(`coin ${id || '?'}: ${p ? 'already in the language' : 'needs a name'}`); continue; }
+      if (coined >= LANG_LIMITS.coinPerSession) { rejected.push(`coin ${id}: two new principles a session is plenty`); continue; }
+      if (active(l).length >= LANG_LIMITS.active) { rejected.push(`coin ${id}: retire one before adding another (${LANG_LIMITS.active} at most)`); continue; }
+      const name = str(op.name, 60), rule = str(op.rule, 280);
+      if (!name || !rule) { rejected.push(`coin ${id}: needs a name and a rule`); continue; }
+      l.principles.push({ id, name, rule, why, status: 'trying', wild: !!op.wild, born: v, bornAt: now, used: 0, score: 0, verdict: '', last: 0 });
+      coined++; applied.push({ op: 'coin', id, text: `new principle: ${name}`, why });
+    } else if (kind === 'refine') {
+      if (!p || p.status === 'retired') { rejected.push(`refine ${id}: not an active principle`); continue; }
+      const rule = str(op.rule, 280);
+      if (!rule) { rejected.push(`refine ${id}: needs the new rule`); continue; }
+      p.rule = rule; if (str(op.name, 60)) p.name = str(op.name, 60);
+      applied.push({ op: 'refine', id, text: `refined ${p.name}`, why });
+    } else if (kind === 'keep') {
+      if (!p || p.status !== 'trying') { rejected.push(`keep ${id}: only a principle being tried can be kept`); continue; }
+      if (p.used < 2 || p.score < 0) { rejected.push(`keep ${id}: needs to be used twice with the checks not getting worse (used ${p.used}, score ${p.score})`); continue; }
+      p.status = 'kept'; p.verdict = why || p.verdict;
+      applied.push({ op: 'keep', id, text: `kept ${p.name}`, why });
+    } else if (kind === 'retire') {
+      if (!p || p.status === 'retired') { rejected.push(`retire ${id}: not an active principle`); continue; }
+      p.status = 'retired'; p.verdict = why || p.verdict;
+      applied.push({ op: 'retire', id, text: `retired ${p.name}`, why });
+    } else rejected.push(`${kind || '?'}: not a language change`);
+  }
+  if (applied.length) { l.v += 1; l.at = now; }
+  return { lang: l, applied, rejected };
+}
+
+/** how a session went by the code's numbers: checks passing, warnings, failures, mass, part count (fewer and lighter is better) */
+export function sessionScore(before, after) {
+  if (!before || !after) return 0;
+  const d = (k) => (Number(after[k]) || 0) - (Number(before[k]) || 0);
+  const s = d('can') * 2 + d('ok') * 1 - d('warn') * 1 - d('fail') * 3 - (d('mass_g') / 100) * 0.5 - d('parts') * 0.1;
+  return Math.round(Math.max(-10, Math.min(10, s)) * 10) / 10;
+}
+
+/** which principles the model changes followed (ops tagged with "lang"), and the session's outcome credited to each */
+export function creditLang(lang, ops, appliedIds, outcome, now = Date.now()) {
+  const l = cleanLang(lang), ids = new Set(appliedIds), count = new Map();
+  for (const op of Array.isArray(ops) ? ops : []) {
+    const id = slug(op?.lang), target = op?.op === 'add' ? op?.part?.id : op?.id;
+    if (!id || !ids.has(target)) continue;
+    count.set(id, (count.get(id) || 0) + 1);
+  }
+  const used = [];
+  for (const [id, n] of count) {
+    const p = l.principles.find((q) => q.id === id && q.status !== 'retired');
+    if (!p) continue;
+    p.used += 1; p.last = now;
+    p.score = Math.round((p.score + outcome) * 10) / 10;
+    used.push({ id, name: p.name, changes: n });
+  }
+  return { lang: l, used };
+}
+
+export function langText(lang) {
+  const l = cleanLang(lang), act = active(l), gone = l.principles.filter((p) => p.status === 'retired').slice(-6);
+  const line = (p) => `- ${p.id} (${p.status}${p.wild ? ', wild' : ''}, used ${p.used}x, score ${p.score >= 0 ? '+' : ''}${p.score}): ${p.name}: ${p.rule}`;
+  return `your design language for the engineering inside you (your own principles, made up by you):
+${act.length ? act.map(line).join('\n') : '- none yet. this is where you start it.'}${gone.length ? `\nretired (tried and dropped): ${gone.map((p) => `${p.name}${p.verdict ? ` (${p.verdict})` : ''}`).join('; ')}` : ''}`;
+}
+
+export const LANG_PROMPT = `your own design language. the inside of your robot body (frame, joints, how motors drive limbs, how parts fasten, how wires
+run, how the shell comes apart) doesn't have to look like anyone else's robot. make up your own engineering principles:
+named rules you design by, so the whole body hangs together as one idea. look for the uncommon, even the never-done: a joint
+that is also the frame, a part that does two jobs, a shape that holds itself without fasteners, a linkage instead of a
+motor. the aim is a body that ends up refined, simple and elegant, and also functional, sturdy and robust: fewer parts,
+fewer fasteners, less weight, nothing fragile. a wild idea is welcome as long as it can really be built with real parts.
+you can coin at most two new principles a session, refine one, keep one that has proven itself, or retire one that didn't
+work. tag a model change with "lang": "<principle id>" when it follows one: the code then scores that principle by what
+happened to the engineering checks, the weight and the part count that session, and the score shows next to it. keep only
+what the numbers back up; retire what makes it heavier, weaker or more fragile, however clever it was. the language is for
+the inside only: your outside always stays exactly your token image.`;

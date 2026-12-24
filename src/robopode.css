@@ -171,3 +171,11 @@ main.rp { display: block !important; width: auto; }
   .cad-parts td:first-child, .cad-parts th:first-child { min-width: 78px; }
   .cad-parts td:nth-child(2) { min-width: 64px; }
 }
+.cad-lang { list-style: none; padding: 0; margin: 6px 0 10px; display: grid; gap: 8px; }
+.cad-lang li { background: #fffaf0; border: 1px solid #e3d2b0; border-left: 4px solid #c9a86a; padding: 8px 10px; font-size: 14px; }
+.cad-lang li.kept { border-left-color: #3f8a3a; }
+.cad-lang-h { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 2px; }
+.cad-tag { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #efe3c8; color: #6b4a1a; }
+.cad-tag.kept { background: #dcefd6; color: #2f6a2b; }
+.cad-tag.wild { background: #e7def5; color: #553a86; }
+.cad-lang b.up { color: #2f7a2b; } .cad-lang b.down { color: #a33; }
