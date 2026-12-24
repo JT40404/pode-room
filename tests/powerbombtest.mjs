@@ -387,3 +387,45 @@ function held(podeX, side) {
   for (let i = 0; i < 10; i++) s.step(1 / 60, { spin: 1 });
   assert(after === 'flung' && s.state.guy.mode !== 'held', 'slinging him with spin still held doesn\'t yank him straight back (let go of spin first)');
 }
+// space combos: hits build a combo and a multiplier, a hit on pode breaks it, a combo that runs out cashes in
+{
+  const { createSpace } = await import(root + '/src/pb/space.js');
+  const setup = (seed) => { const ev = []; const s = createSpace({ seed, hearts: 99, onEvent: (t, d) => ev.push([t, d]) }); for (let i = 0; i < 90; i++) s.step(1 / 60, {}); s.state.toSpawn = 0; s.state.bullets = []; return { s, ev, has: (t) => ev.some((e) => e[0] === t), get: (t) => ev.filter((e) => e[0] === t) }; };
+  const table = (s, x, y, hp = 20) => { const t = { id: s.state.nextId++, kind: 'table', x, y, hp, max: hp, r: 0.75, cool: 99, home: { x, y }, drift: 0, pattern: 'aim' }; s.state.tables.push(t); return t; };
+  const run = (s, n, inp = {}) => { for (let i = 0; i < n; i++) { s.step(1 / 60, typeof inp === 'function' ? inp(i) : inp); s.state.bullets = []; for (const t of s.state.tables) { t.cool = 99; t.home = { x: t.x, y: t.y }; } } };
+  // juggle: fling, hit, fling again in the air at the next table
+  { const T = setup(21); const S = T.s.state; S.pode.x = -4; S.pode.y = 0; const a = table(T.s, 0, 0), b = table(T.s, 0, 3.2);
+    run(T.s, 1, { fling: true });
+    let i = 0; while (!S.guy.hitThrow && i < 120) { run(T.s, 1); i++; }
+    const comboAfterOne = S.combo;
+    run(T.s, 1, { fling: true });
+    assert(T.has('juggle') && S.guy.mode === 'flung' && S.guy.juggle === 1, 'tapping fling while the fat dude is in the air after a hit juggles him on to the next table');
+    i = 0; while (S.combo < 2 && i < 120) { run(T.s, 1); i++; }
+    assert(comboAfterOne === 1 && S.combo === 2 && b.hp < 20, `and that second hit keeps the combo going (combo ${S.combo})`);
+    assert(a.hp === 20 - 2 && b.hp === 20 - 3, `a juggled hit lands harder (first ${20 - a.hp}, juggled ${20 - b.hp})`); }
+  // no juggle without a hit first
+  { const T = setup(22); const S = T.s.state; S.tables = []; run(T.s, 1, { fling: true }); run(T.s, 3); run(T.s, 1, { fling: true });
+    assert(!T.has('juggle'), 'no juggle until he has hit something on that throw'); }
+  // perfect sling: NOW! at full wind-up, let go in the window, and it bounces on from table to table
+  { const T = setup(23); const S = T.s.state; S.pode.x = -4; S.pode.y = 0;
+    let i = 0; while (!T.has('slingReady') && i < 200) { run(T.s, 1, { spin: 1, spinDir: 1 }); i++; }
+    assert(T.has('slingReady') && S.perfectT > 0, `holding the wind-up to full flashes NOW! (after ${(i / 60).toFixed(2)} s)`);
+    // put three tables in a row ahead of where he'll go
+    const ang = S.guy.ang + S.windDir * Math.PI / 2, gx = S.guy.x, gy = S.guy.y;
+    const ts = [2, 4.2, 6.4].map((d, k) => table(T.s, gx + Math.cos(ang) * d + (k ? 0.3 : 0), gy + Math.sin(ang) * d));
+    run(T.s, 1, {});
+    const sl = T.get('sling')[0];
+    assert(sl && sl[1].perfect && S.guy.bounces >= 3, `letting go right then is a PERFECT SLING with extra bounces (${S.guy.bounces})`);
+    i = 0; while (S.guy.mode === 'flung' && i < 200) { run(T.s, 1); i++; }
+    assert(T.has('ricochet') && ts.filter((t) => t.hp < 20).length >= 2, `a perfect sling ricochets from table to table (${ts.filter((t) => t.hp < 20).length} hit)`);
+    assert(S.cmult >= 1 && S.combo >= 2, `each bounce adds to the combo (${S.combo})`); }
+  // the multiplier climbs, a combo that runs out cashes in, getting hit breaks it
+  { const T = setup(24); const S = T.s.state; const t = table(T.s, 3, 0, 999);
+    for (let k = 0; k < 9; k++) { S.guy.hitCool = new Map(); S.t += 1; T.s.state.guy.x = 3; T.s.state.guy.y = 0; T.s.state.guy.mode = 'return'; T.s.step(1 / 60, {}); }
+    assert(S.combo >= 8 && S.cmult >= 2 && T.has('comboUp'), `hits raise the combo multiplier (${S.combo} hits, x${S.cmult})`);
+    const before = S.score; run(T.s, 200, {});
+    assert(T.has('comboEnd') && S.combo === 0 && S.score > before, 'a combo that runs out cashes in a bonus');
+    for (let k = 0; k < 4; k++) { S.guy.hitCool = new Map(); S.t += 1; t.x = 3; t.y = 0; S.guy.x = 3; S.guy.y = 0; S.guy.mode = 'return'; T.s.step(1 / 60, {}); }
+    const had = S.combo; S.inv = 0; S.bullets.push({ x: S.pode.x, y: S.pode.y, vx: 0, vy: 0, r: 0.2, life: 3 }); T.s.step(1 / 60, {});
+    assert(had >= 3 && T.has('comboBroken') && S.combo === 0, `getting hit breaks the combo (had ${had}, now ${S.combo}, hearts ${S.hearts})`); }
+}

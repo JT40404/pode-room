@@ -167,3 +167,4 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pb-pausebtn:hover { background: rgba(0,0,0,0.55); }
 .pb-stage.titling .pb-pausebtn, .pb-stage:not(.playing) .pb-pausebtn { visibility: hidden; }
 .pb-stage.paused canvas { filter: brightness(0.6) saturate(0.7); }
+.pb-mult { white-space: nowrap; }

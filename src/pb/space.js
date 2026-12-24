@@ -35,7 +35,34 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     strikes: [], // jupiter: lightning, a warning glow and then the bolt
     gust: { dir: 1, t: 4 }, twin: null, // uranus: the sideways wind, and the second half of the boss once it splits
     won: false, dead: false, nextId: 1,
+    // combos: every hit, swat and shattered table keeps the chain going and raises the multiplier. get hit and it breaks
+    combo: 0, comboT: 0, cmult: 1, comboBest: 0,
+    perfectT: 0, perfectDone: false, // the sling's sweet spot: let go in this window at full wind-up for a perfect sling
   };
+  const COMBO = { window: 2.6, per: 4, step: 0.5, max: 3 };
+  function addCombo(n, base) {
+    const was = S.cmult;
+    S.combo += n; S.comboT = COMBO.window;
+    S.cmult = Math.min(COMBO.max, 1 + Math.floor(S.combo / COMBO.per) * COMBO.step);
+    S.comboBest = Math.max(S.comboBest, S.combo);
+    const pts = Math.round(base * S.cmult); S.score += pts;
+    if (S.cmult > was) emit('comboUp', { mult: S.cmult, combo: S.combo });
+    return pts;
+  }
+  function endCombo(broken) {
+    const n = S.combo;
+    if (!n) return;
+    if (broken) { if (n >= 3) emit('comboBroken', { n }); }
+    else if (n >= 5) { const bonus = Math.round(n * n * 8 * hard); S.score += bonus; emit('comboEnd', { n, bonus }); }
+    S.combo = 0; S.comboT = 0; S.cmult = 1;
+  }
+  // the next thing for the fat dude to hit: the closest target to him, not the one he just hit if there's another
+  function nextTarget(G, targets) {
+    let best = null, bd = 1e9;
+    for (const t of targets) { if (t.id === G.lastHit && targets.length > 1) continue; const d = len(t.x - G.x, t.y - G.y); if (d < bd) { bd = d; best = t; } }
+    return best;
+  }
+  function launchAt(G, t, v) { const a = Math.atan2(t.y - G.y, t.x - G.x); G.vx = Math.cos(a) * v; G.vy = Math.sin(a) * v; G.mode = 'flung'; G.t = 0; }
 
   function startWave() {
     S.wave++;
@@ -242,6 +269,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
   function hurtPode() {
     if (S.inv > 0 || S.dead || S.won) return;
     S.hearts--; S.inv = 1.6;
+    endCombo(true);
     emit('spaceHit', { hearts: S.hearts });
     if (S.hearts <= 0) { S.dead = true; S.phase = 'dead'; S.phaseT = 0; emit('spaceDead', {}); }
   }
@@ -253,6 +281,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     // the storm table is shielded while three or more of its minions are still up
     if (target.jupiter && minionsUp() >= 3) { dmg = Math.max(1, Math.round(dmg / 3)); emit('shielded', { x: target.x, y: target.y }); }
     target.hp -= dmg;
+    addCombo(1, (target.kind === 'boss' ? 80 : 60) * hard);
     emit('tableHit', { id: target.id, boss: target.kind === 'boss', x: target.x, y: target.y, hp: target.hp });
     if (target.hp <= 0) {
       // the sideways table split in two: one half down, the other still going
@@ -262,7 +291,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
         return true;
       }
       if (target.kind === 'boss') { S.twin = null; const pts = Math.round((target.ice ? 18000 : target.jupiter ? 14000 : target.monster ? 9000 : 5000) * hard); S.score += pts; S.won = true; S.phase = 'win'; S.phaseT = 0; S.bullets = []; S.tables = []; S.strikes = []; emit('bossDown', { x: target.x, y: target.y, pts, monster: !!target.monster, jupiter: !!target.jupiter, ice: !!target.ice }); return true; }
-      S.score += Math.round(300 * hard); emit('tableDown', { x: target.x, y: target.y, pts: Math.round(300 * hard) });
+      const pts = Math.round(300 * hard * S.cmult); S.score += pts; emit('tableDown', { x: target.x, y: target.y, pts, mult: S.cmult });
     }
     return true;
   }
@@ -270,6 +299,8 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
   function step(dt, inp = {}) {
     S.t += dt; S.phaseT += dt;
     if (S.inv > 0) S.inv -= dt;
+    if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) endCombo(false); }
+    if (S.perfectT > 0) S.perfectT -= dt;
     const P = S.pode, G = S.guy;
     if (S.phase === 'intro') { if (S.phaseT > 1.2) startWave(); }
     // pode flies: arrows / WASD, a little momentum so it feels like floating
@@ -296,15 +327,16 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     // SUPER SLING MODE: hold spin any time. if he's off flying, the tether yanks him straight back into the whirl
     if (!inp.spin) S.spinLock = false; // after a sling, let go of spin before the next one
     if (inp.spin && !S.spinLock && (G.mode === 'flung' || G.mode === 'return')) {
-      G.mode = 'held'; G.ang = Math.atan2(G.y - P.y, G.x - P.x); S.flail = Math.max(S.flail, 0.35); emit('yank', {});
+      G.mode = 'held'; G.ang = Math.atan2(G.y - P.y, G.x - P.x); S.flail = Math.max(S.flail, 0.35); G.juggle = 0; G.bounces = 0; G.perfect = false; emit('yank', {});
     }
     const spinning = !!inp.spin && !S.spinLock && G.mode === 'held';
     S.flail = spinning ? Math.min(1, S.flail + dt * 4) : Math.max(0, S.flail - dt * 3);
     const targets = [...S.tables.filter((t) => t.hp > 0), ...(S.boss && S.boss.hp > 0 ? [S.boss] : []), ...(S.twin && S.twin.hp > 0 ? [S.twin] : [])];
     // the wind-up: holding spin whirls pode round and the fat dude speeds up the longer it's held
     if (spinning) {
-      if (S.windT === 0) S.windDir = inp.spinDir || S.windDir || 1;
+      if (S.windT === 0) { S.windDir = inp.spinDir || S.windDir || 1; S.perfectDone = false; S.perfectT = 0; }
       S.windT += dt; S.wind = Math.min(1, S.wind + dt * 0.9);
+      if (S.wind >= 1 && !S.perfectDone) { S.perfectDone = true; S.perfectT = 0.45; emit('slingReady', {}); }
       if (S.windT >= 0.25 && !S.superOn) { S.superOn = true; emit('superSling', {}); }
     }
     const letGo = (!inp.spin && S.windT > 0) || (inp.fling && S.windT > 0);
@@ -315,20 +347,27 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
         let best = null, bd = 0.7;
         for (const t of targets) { const ta = Math.atan2(t.y - G.y, t.x - G.x); const d = Math.abs(Math.atan2(Math.sin(ta - a), Math.cos(ta - a))); if (d < bd) { bd = d; best = ta; } }
         if (best !== null) a += Math.atan2(Math.sin(best - a), Math.cos(best - a)) * 0.6;
-        const power = S.wind;
-        const v = 14 + 12 * power;
+        const power = S.wind, perfect = S.perfectT > 0;
+        const v = (14 + 12 * power) * (perfect ? 1.15 : 1);
         G.vx = Math.cos(a) * v; G.vy = Math.sin(a) * v; G.mode = 'flung'; G.t = 0; G.sling = 1 + Math.round(power * 2); // 1-3 damage
-        emit('sling', { power, x: G.x, y: G.y });
+        // a strong sling ricochets on from table to table; a perfect one hits harder and bounces once more
+        G.perfect = perfect; G.bounces = G.sling - 1 + (perfect ? 1 : 0); G.juggle = 0; G.hitThrow = false; G.lastHit = null;
+        emit('sling', { power, perfect, x: G.x, y: G.y });
         if (inp.spin) S.spinLock = true;
       }
-      S.windT = 0; S.wind = 0; S.superOn = false;
+      S.windT = 0; S.wind = 0; S.superOn = false; S.perfectT = 0;
     } else if (!spinning) { S.windT = 0; S.wind = Math.max(0, S.wind - dt * 2); S.superOn = false; }
-    if (inp.fling && G.mode === 'held' && S.flail < 0.3) {
+    if (inp.fling && G.hitThrow && (G.mode === 'flung' || G.mode === 'return')) {
+      // JUGGLE: he hit something, he's still in the air: fling him on at the next table, a little harder each time
+      const t = nextTarget(G, targets);
+      if (t) { G.juggle = (G.juggle || 0) + 1; G.hitThrow = false; launchAt(G, t, 18 + 2 * Math.min(4, G.juggle)); G.bounces = 0; emit('juggle', { n: G.juggle + 1, x: G.x, y: G.y }); }
+    } else if (inp.fling && G.mode === 'held' && S.flail < 0.3) {
       // auto-aim at the nearest table (the dodging is the hard part)
       let best = null, bd = 1e9;
       for (const t of targets) { const d = len(t.x - P.x, t.y - P.y); if (d < bd) { bd = d; best = t; } }
       const a = best ? Math.atan2(best.y - G.y, best.x - G.x) : (P.vx < -0.5 ? Math.PI : 0);
       G.vx = Math.cos(a) * 17; G.vy = Math.sin(a) * 17; G.mode = 'flung'; G.t = 0; G.sling = 0;
+      G.juggle = 0; G.bounces = 0; G.perfect = false; G.hitThrow = false; G.lastHit = null;
       emit('fling', {});
     }
     if (G.mode === 'held') {
@@ -350,21 +389,29 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
       const dx = P.x - G.x, dy = P.y - G.y, d = len(dx, dy) || 1;
       G.vx += ((dx / d) * 20 - G.vx) * Math.min(1, dt * 8); G.vy += ((dy / d) * 20 - G.vy) * Math.min(1, dt * 8);
       G.x += G.vx * dt; G.y += G.vy * dt; G.spin += dt * 10;
-      if (d < 0.9) { G.mode = 'held'; emit('catch', {}); }
+      if (d < 0.9) { G.mode = 'held'; emit('catch', { juggle: G.juggle || 0 }); G.juggle = 0; G.hitThrow = false; G.bounces = 0; G.perfect = false; }
     }
     // pode himself spins with the whirl, and settles back upright when he stops
     if (G.mode === 'held' && S.flail > 0.05) P.spin += dt * (6 + 16 * S.wind) * S.windDir * S.flail; // faster the longer he winds up
     else { const up = Math.round(P.spin / (Math.PI * 2)) * Math.PI * 2; P.spin += (up - P.spin) * Math.min(1, dt * 8); }
     // the guy smashes what he touches: hard when flung, a bit when flailed
     if (G.mode !== 'held' || S.flail > 0.3) {
-      const dmg = G.mode === 'flung' ? (G.sling ? 2 + G.sling : 2) : 1;
-      for (const t of targets) if (len(t.x - G.x, t.y - G.y) < t.r + 0.6) { if (guyHits(t, dmg) && G.mode === 'flung') G.mode = 'return'; }
+      const dmg = G.mode === 'flung' ? (G.sling ? 2 + G.sling : 2) + Math.min(3, G.juggle || 0) + (G.perfect ? 2 : 0) : 1;
+      for (const t of targets) if (len(t.x - G.x, t.y - G.y) < t.r + 0.6) {
+        if (!guyHits(t, dmg) || G.mode !== 'flung') continue;
+        G.hitThrow = true; G.lastHit = t.id;
+        const live = targets.filter((x) => x.hp > 0);
+        const next = G.bounces > 0 ? nextTarget(G, live) : null;
+        if (next && next.id !== t.id) { G.bounces--; launchAt(G, next, Math.max(16, len(G.vx, G.vy))); emit('ricochet', { x: G.x, y: G.y }); }
+        else G.mode = 'return';
+        break;
+      }
     }
     // the flail swats glass shards out of the air
     if (S.flail > 0.3 || G.mode !== 'held') {
       const before = S.bullets.length;
       S.bullets = S.bullets.filter((b) => len(b.x - G.x, b.y - G.y) > 0.62 + b.r);
-      if (S.bullets.length < before) emit('swat', { n: before - S.bullets.length });
+      if (S.bullets.length < before) { const n = before - S.bullets.length; addCombo(n, 15 * n * hard); emit('swat', { n }); }
     }
     // tables drift to their spot, bob about, and shoot
     if (S.phase === 'waves') {
@@ -434,6 +481,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
       for (const b of S.bullets) if (len(b.x - P.x, b.y - P.y) < 0.42 + b.r) { hurtPode(); b.life = 0; break; }
       for (const t of S.tables) if (len(t.x - P.x, t.y - P.y) < t.r + 0.35) hurtPode();
     }
+    if ((S.phase === 'win' || S.phase === 'dead') && S.combo) endCombo(S.phase === 'dead');
     if (S.phase === 'win' && S.phaseT > 2.6 && !S.done) { S.done = true; emit('spaceDone', { won: true, score: S.score }); }
     if (S.phase === 'dead' && S.phaseT > 1.6 && !S.done) { S.done = true; emit('spaceDone', { won: false, score: S.score }); }
   }

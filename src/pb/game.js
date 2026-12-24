@@ -302,11 +302,12 @@ function renderHud() {
   hud.launch.classList.toggle('full', S.launch >= 1 || !!space);
   if (space && space.state.boss) hud.boss.firstElementChild.nextElementSibling.style.width = `${Math.max(0, space.state.boss.hp / space.state.boss.max) * 100}%`;
   const sw = space ? (space.state.phase === 'boss' ? 'BOSS' : `space ${space.state.wave}/${space.state.waves.length}`) : '';
-  const key = [S.score + (space ? space.state.score : 0), S.mult, S.hearts, S.wave, sw, Math.floor(S.meter / 100), S.podeMode > 0, S.cycle].join('|');
+  const sc = space ? space.state : null;
+  const key = [S.score + (sc ? sc.score : 0), S.mult, S.hearts, S.wave, sw, Math.floor(S.meter / 100), S.podeMode > 0, S.cycle, sc ? `${sc.combo}x${sc.cmult}` : ''].join('|');
   if (key === lastHud) return; lastHud = key;
   hud.score.textContent = (S.score + (space ? space.state.score : 0)).toLocaleString();
-  hud.mult.textContent = `x${S.mult}${S.podeMode > 0 ? ' x2' : ''}`;
-  hud.mult.className = 'pb-mult' + (S.mult >= 3 ? ' hot' : '') + (S.podeMode > 0 ? ' mode' : '');
+  if (sc) { hud.mult.textContent = `x${sc.cmult}${sc.combo ? ` · ${sc.combo} hit${sc.combo === 1 ? '' : 's'}` : ''}`; hud.mult.className = 'pb-mult' + (sc.cmult >= 2 ? ' hot' : ''); }
+  else { hud.mult.textContent = `x${S.mult}${S.podeMode > 0 ? ' x2' : ''}`; hud.mult.className = 'pb-mult' + (S.mult >= 3 ? ' hot' : '') + (S.podeMode > 0 ? ' mode' : ''); }
   hud.hearts.textContent = '●'.repeat(Math.max(0, S.hearts)) + '○'.repeat(Math.max(0, 3 - S.hearts));
   hud.wave.textContent = sw || `wave ${S.wave}${S.cycle ? ` · NG+${S.cycle}` : ''}`;
   const lit = S.podeMode > 0 ? 4 : Math.min(4, Math.floor(S.meter / 500));
@@ -514,11 +515,20 @@ function onSpaceEvent(t, d) {
   switch (t) {
     case 'spaceWave': sfx.wave(); pop(`SPACE WAVE ${d.wave} / ${d.of}`, 'wave', 1800); break;
     case 'fling': sfx.whiff(); podeMesh?.jelly?.kick(1.4); break;
-    case 'sling': sfx.whiff(); sfx.jump(); if (d.power > 0.85) sfx.thud(0.7); podeMesh?.jelly?.kick(2.2); pad.rumble(0.3 + d.power * 0.5, 160); pop(d.power > 0.85 ? 'SUPER SLING!' : d.power > 0.45 ? 'SLING!' : 'sling', d.power > 0.85 ? 'big' : 'trick'); break;
+    case 'sling': sfx.whiff(); sfx.jump(); if (d.power > 0.85) sfx.thud(0.7); podeMesh?.jelly?.kick(2.2); pad.rumble(0.3 + d.power * 0.5, d.perfect ? 260 : 160);
+      if (d.perfect) { sfx.pode(); flash('rgba(255,230,120,0.35)', 260); spaceShake = Math.max(spaceShake, 0.25); pop('PERFECT SLING!', 'nuke', 1600); }
+      else pop(d.power > 0.85 ? 'SUPER SLING!' : d.power > 0.45 ? 'SLING!' : 'sling', d.power > 0.85 ? 'big' : 'trick');
+      break;
+    case 'slingReady': sfx.crack(); pad.rumble(0.25, 60); pop('NOW!', 'trick', 450); break;
+    case 'juggle': sfx.whiff(); podeMesh?.jelly?.kick(1.2); pad.rumble(0.25, 90); pop(`JUGGLE x${d.n}`, d.n >= 4 ? 'big' : 'trick', 1100); break;
+    case 'ricochet': sfx.crack(); fx.sparkle(O.x + d.x, O.y + d.y, 14); pop('RICOCHET', 'trick', 900); break;
+    case 'comboUp': pop(`COMBO x${d.mult}`, d.mult >= 3 ? 'big' : 'trick', 1200); break;
+    case 'comboEnd': sfx.pode(); pop(`${d.n} HIT COMBO  +${d.bonus.toLocaleString()}`, d.n >= 15 ? 'nuke' : 'big', 2200); break;
+    case 'comboBroken': pop(`${d.n} hit combo broken`, 'bad', 1400); break;
     case 'superSling': sfx.pode(); pop('SUPER SLING MODE', 'mode', 1600); break;
     case 'yank': sfx.whiff(); break;
     case 'tableHit': sfx.crack(); fx.sparkle(O.x + d.x, O.y + d.y, d.boss ? 16 : 10); break;
-    case 'tableDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 40); pop(`glass table shattered  +${d.pts.toLocaleString()}`, 'small'); break;
+    case 'tableDown': sfx.shatter(); fx.sparkle(O.x + d.x, O.y + d.y, 40); pop(`glass table shattered  +${d.pts.toLocaleString()}${d.mult > 1 ? ` (x${d.mult})` : ''}`, 'small'); break;
     case 'bossIn': sfx.pode(); hud.boss.hidden = false;
       if (d.ice) { sfx.nuke(); jiggleAll(6); flash('rgba(160,235,255,0.5)', 900); pad.rumble(1, 700); pop('THE SIDEWAYS TABLE', 'nuke', 3200); pop('get through the gap in its ring of icicles', 'small', 3200); }
       else if (d.jupiter) { sfx.nuke(); jiggleAll(6); flash('rgba(255,200,120,0.5)', 900); pad.rumble(1, 700); pop('THE STORM TABLE', 'nuke', 3200); pop(`${d.minions} little tables guard it: break them to get through`, 'small', 3400); }
