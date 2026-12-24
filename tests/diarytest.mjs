@@ -57,7 +57,6 @@ store.set('pode:app:ideas', [J({ title: 'add a $10k airdrop tier', reviewedAt: n
 store.set('pode:app:queue', new Map([['x', J({ kind: 'idea', title: 'UNAPPROVED IDEA' })]]));
 store.set('pode:practice:proofreviews', [J({ at: now - 3600e3, reviews: [{ id: 'source-solvent', title: 'A ledger model preserves vault backing' }] })]);
 store.set('pode:practice:delegation', [J({ at: now - 3600e3, title: 'SECRET DESIGN TITLE' })]);
-store.set('pode:leangit:digests', [J({ at: now - 3600e3, digest: 'lean shipped a v0.2.0 kit release.' })]);
 store.set('pode:app:calls', ['r2', 'r1']);
 store.set('pode:app:call:r2', J({ round: 'r2', revealed: false, sealed: '{"call":"burn"}', hash: 'h' }));
 store.set('pode:app:call:r1', J({ round: 'r1', revealed: true, revealedAt: now - 3600e3, call: 'lock', result: 'lock', score: { matched: true } }));
@@ -69,12 +68,12 @@ const m = await D.material(now, { rounds });
 const ms = J(m);
 assert(m.learned.length === 2 && m.learned.some((l) => /quorum/.test(l)) && m.learned.some((l) => /proof covers/.test(l)) && !ms.includes('old lesson'), 'learned: today\'s approved council + developer lessons only');
 assert(!ms.includes('SECRET') && !ms.includes('UNAPPROVED'), 'never sees trading lessons, market reads, unapproved ideas, or design details');
-assert(m.ideas[0] === 'add a $10k airdrop tier' && m.studied.some((x) => /vault backing/.test(x)) && m.studied.some((x) => /delegate their council vote/.test(x)), 'approved idea, proof study and design topic included');
+assert(m.ideas[0] === 'add a $10k airdrop tier' && m.studied.some((x) => /delegate their council vote/.test(x)), 'approved idea and design topic included');
 assert(m.council.sealedNow === true && !ms.includes('burn') && m.council.revealed[0].call === 'lock' && m.council.revealed[0].matched === true && m.council.closed[0].winner === 'lock', 'council: revealed call yes, sealed call never (only that one is sealed)');
 
 // writing
 const prompts = [];
-let drafts = ['{"entry":"holders picked lock. pode called lock too, sealed and everything. studied how lean proves vaults stay backed. the plant is fine.","learned":["proofs cover one build"]}'];
+let drafts = ['{"entry":"holders picked lock. pode called lock too, sealed and everything. studied how a vote can be delegated. the plant is fine.","learned":["proofs cover one build"]}'];
 const ask = async ({ messages }) => { prompts.push(messages[0].content); return drafts.shift() || '{"entry":"ok."}'; };
 let r = await D.writeDiary(now, { ask, mat: async () => m });
 const j = await D.journal(7);
@@ -89,9 +88,9 @@ assert((await D.journal(1))[0].text === 'holders chose lock. pode studied proofs
 drafts = ['{"entry":"bullish on everything"}', '{"entry":"$5 by friday"}'];
 r = await D.writeDiary(now + 2 * DAY, { ask, mat: async () => m });
 assert(r.fallback && !D.FORBIDDEN.test((await D.journal(1))[0].text), 'two bad drafts: a plain safe fallback is posted instead');
-for (const bad of ['the price is up', 'i would buy', 'selling soon', 'feeling bullish', 'fear & greed is 10', 'my portfolio', 'paper trading went well', 'not financial advice', ' is great', 'to the moon'])
+for (const bad of ['the price is up', 'i would buy', 'selling soon', 'feeling bullish', 'fear & greed is 10', 'my portfolio', 'paper trading went well', 'not financial advice', 'to the moon'])
   assert(D.FORBIDDEN.test(bad), `blocked: "${bad}"`);
-for (const ok of ['holders chose lock', 'studied lean proofs', 'the plant understands the light', 'beans on the floor again'])
+for (const ok of ['holders chose lock', 'studied delegation', 'the plant understands the light', 'beans on the floor again'])
   assert(!D.FORBIDDEN.test(ok), `allowed: "${ok}"`);
 drafts = ['{"entry":"the keeper approved my idea: add a $10k airdrop tier. good."}'];
 const r9 = await D.writeDiary(now + 3 * DAY, { ask, mat: async () => m });

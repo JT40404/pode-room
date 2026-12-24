@@ -7,16 +7,13 @@ import { PublicKey } from '@solana/web3.js';
 import { rateLimit, clientIp, readJson, onceEvery } from './_lib.js';
 import { readSession } from './_session.js';
 import { waitUntil } from '@vercel/functions';
-import { GOV, govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder, leanLockDesk, leanLockAct, txVote, scanTxVotes, castSiteVote, mySiteVote, scanWalletVotes } from './_gov.js';
+import { GOV, govActive, advance, publicGov, castVote, myVote, flushMemos, roundRecord, getHold, setHold, startNow, setAnyHolder, keeperSignDesk, keeperSignAct, txVote, scanTxVotes, castSiteVote, mySiteVote, scanWalletVotes } from './_gov.js';
 import { runApprentice, apprenticePublic, isAdmin, review, dropLesson } from './_apprentice.js';
 import { redis } from './_lib.js';
 import { practiceAdmin } from './_practice.js';
 import { ecoAdmin } from './_eco.js';
 import { scoutView } from './_scout.js';
 import { approveProgram, preflight, preflightStatus, TREASURY_PROGRAMS } from './_preflight.js';
-import { checkLeanGit } from './_leangit.js';
-import { leanOn } from './_lean.js';
-import { leanSnapshot } from './_lean.js';
 import { marketMetrics } from './_metrics.js';
 import { AIRDROP } from './_airdrop.js';
 import { POLICY, spendableRaw, log as ledgerLog } from './_treasury.js';
@@ -68,10 +65,8 @@ export default async function handler(req, res) {
       // votes sent as a transaction from a wallet app (no connection): pick up new ones, at most every 15s
       await Promise.race([scanTxVotes().catch((e) => console.error('tx votes', e.message)), new Promise((r) => setTimeout(r, 3000))]);
       // pode's practice call / reveal / scoring / ideas, then write whatever memos are queued
-      // keep up with github (at most every 30 min; cheap when nothing changed)
       // background chores run at most once a minute site-wide, however many people load the page
       if (await onceEvery('gov-chores', 60)) {
-        if (leanOn()) waitUntil(leanSnapshot().catch(() => null).then((l) => checkLeanGit({ program: l?.program || null })).catch((e) => console.error('leangit', e.message)));
         waitUntil(runApprentice(Date.now(), {}, { light: true }).catch((e) => console.error('apprentice', e.message)).then(() => flushMemos(4)).catch((e) => console.error('gov memos', e.message)));
       }
       if (req.query?.record) {
@@ -105,7 +100,6 @@ export default async function handler(req, res) {
         out.eco = deep(out.eco);
       }
       if (!admin) {
-        if (out.practice?.lean) out.practice.lean = { ...out.practice.lean, errors: undefined };
         if (out.eco?.snapshot) out.eco.snapshot = { ...out.eco.snapshot, errors: undefined, xConnected: undefined };
       }
       if (admin) {
@@ -115,6 +109,8 @@ export default async function handler(req, res) {
         out.hold = await getHold().catch(() => null); // the reminder note is keeper-only
         // optional private keeper desks (not part of the public repo)
         out.desks = await import('./_private/desks.js').then((d) => d.desks()).catch(() => null);
+        const ks = await keeperSignDesk().catch((e) => { console.error('keeper sign desk', e.message); return null; });
+        if (ks) out.desks = [ks, ...(Array.isArray(out.desks) ? out.desks : [])];
         const kq0 = await keeperDesk().catch((e) => { console.error('keeper desk', e.message); return null; });
         // in keeper mode always; otherwise only when there's something for you (a queued action or an unsigned diary entry)
         const kq = POLICY.mode === 'keeper' || kq0?.count || kq0?.blocks?.some((x) => x.action === 'diarysign') ? kq0 : null;
@@ -171,7 +167,7 @@ export default async function handler(req, res) {
         const r = await queueDiaryMemo(Number(b.fields?.ts));
         return res.status(200).json(r.ok ? { ok: true, toast: r.already ? 'already in the queue' : 'added to the queue: sign it above', refresh: true } : r);
       }
-      if (leanOn() && String(b.desk) === 'leanlock') { try { return res.status(200).json(await leanLockAct(String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); } }
+      if (String(b.desk) === 'keepersign') { try { return res.status(200).json(await keeperSignAct(String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); } }
       const d = await import('./_private/desks.js').catch(() => null);
       if (!d) return res.status(404).json({ error: 'no such desk' });
       try { return res.status(200).json(await d.act(String(b.desk || ''), String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); }

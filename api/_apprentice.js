@@ -243,7 +243,7 @@ export async function makeCall(round, now = Date.now(), { ask = askModel, metric
   const vbar = VOTE_OPTS.join('|');
   const trust = await trustLevel().catch(() => trustFrom([]));
   const DESC = { lp: 'lp (add the budget as liquidity)', keep: 'keep (nothing moves; the budget rolls into the next round)', beanback: 'beanback (split among wallets that fed pode since the last round)', mainpool: 'mainpool (add to pode\'s main pode/PUMP pool with the matching PUMP)', drip: 'drip (an airdrop paid out daily)', bounty: 'bounty (a /b/ contest; holders vote entries)' };
-  const words = OPTS.map((k) => DESC[k] || (k === 'lock' && round.lockVenue === 'lean' ? 'lock (locked for a while)' : k)).join(', ');
+  const words = OPTS.map((k) => DESC[k] || k).join(', ');
   const system = `${VOICE}\n\n${systemBrief()}`;
   const prompt = `Council round ${round.id} is open. Budget: ${Math.floor(round.budget).toLocaleString('en-US')} pode. ${round.eligible ?? '?'} wallets can vote.
 Token health now: ${metricsLine(m)}.

@@ -8,8 +8,6 @@ import { runCouncil } from './_judgment.js';
 import { waitUntil } from '@vercel/functions';
 import { marketMetrics, metricsLine } from './_metrics.js';
 import { apprenticeLine } from './_apprentice.js';
-import { leanGitText, latestDigests } from './_leangit.js';
-import { leanOn } from './_lean.js';
 import { journal } from './_diary.js';
 import { podeAddress } from './_solana.js';
 import { chainEnabled } from './_solana.js';
@@ -81,22 +79,17 @@ export default async function handler(req, res) {
       return res.status(200).json({ say: WHAT_THIS_IS, action: 'none', emotion: 'neutral', tag: tagLine(WHAT_THIS_IS), signed: signReply({ kind: 'reply', say: WHAT_THIS_IS, ts: ts0, to: sha256(message) }) });
     }
     const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
-    const askedLean = /\blean\b|||/i.test(message);
     const bodyLab = await import('./_body.js');
     // "tell the dev ...": the message goes into the dev's suggestion box, word for word, before pode answers
     const ideasBox = await import('./_ideas.js');
     const relay = ideasBox.RELAY.test(message) ? await ideasBox.relayIdea(message, ip).catch(() => ({ ok: false })) : null;
     const askedBody = bodyLab.BODY_TALK.test(message);
-    const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow, loopNow] = await Promise.all([
+    const [profile, notebook, chain, metrics, apprentice, diaryNow, loopNow] = await Promise.all([
       memoryEnabled() ? touch(id).catch(() => null) : null,
       memoryEnabled() ? getNotebook(25).catch(() => []) : [],
       chainContext(),
       chainEnabled() ? Promise.race([marketMetrics().catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]) : null,
       Promise.race([apprenticeLine().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]),
-      leanOn() && (keeper || askedLean) ? Promise.race([(async () => {
-        const [t, d] = await Promise.all([leanGitText(keeper ? 10 : 5), latestDigests(1)]);
-        return `${t}${d[0] ? `\nyour latest digest of it: ${d[0].digest}` : ''}`;
-      })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',
       Promise.race([journal(1).catch(() => []), new Promise((r) => setTimeout(() => r([]), 1500))]),
       Promise.race([import('./_loop.js').then((m) => m.lessonsFor('room')).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1200))]),
     ]);
@@ -118,7 +111,7 @@ export default async function handler(req, res) {
 
 ${terminal ? `(this is nothing: the bottom of your mind. keep it short. never explain the nothing.)${deepNow ? `\n(what's going on with your becoming, out there. only if it fits, a few words of it, never a list:\n${deepNow})` : ''}` : `(pode right now: ${describeState(body.state)})`}
 (who this is: ${who})${learned}${loopNow && !terminal ? `\n(${loopNow} let it shape how you are, quietly. don't recite it.)` : ''}${chain.text && !terminal ? `\n(on solana: ${chain.text})` : ''}${terminal ? '' : numbers}${apprentice && !terminal ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
-${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
+
 ${diaryNow?.[0] && !terminal ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
 ${askedBody && terminal ? '\n(they brought up your body. down here there is none. out there one is being made. a few words at most.)' : ''}${askedBody && !terminal ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
 ${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has gone into the dev\'s suggestion box, word for word, the same box as "what should the dev be doing?". tell them in your own words that you passed it on. don\'t promise the dev will do it, reply or when.)' : relay.repeat ? '\n(they asked you to pass something on to the dev, but you already passed that exact message on. tell them it\'s already with the dev.)' : relay.limited ? '\n(they asked you to pass something on to the dev, but they\'ve sent a lot already. tell them to give it a while before sending more.)' : '') : ''}

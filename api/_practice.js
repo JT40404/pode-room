@@ -19,9 +19,6 @@ import { askModel } from './_brain.js';
 import { getMarket } from './_price.js';
 import { marketMetrics } from './_metrics.js';
 import { APP, systemBrief, extractJson } from './_apprentice.js';
-import { leanSnapshot, leanSummary } from './_lean.js';
-import { leanOn } from './_lean.js';
-import { checkLeanGit, digestIfNew, leanGitText, leanGitState, recentEvents, latestDigests } from './_leangit.js';
 import { ecoLine } from './_eco.js';
 import { history as govHistory, publicConfig } from './_gov.js';
 import { marketMetrics as mm2 } from './_metrics.js';
@@ -159,12 +156,11 @@ function table(log) {
     `${e.day} | ${e.price.toPrecision(4)} | ${Math.round(e.liquidity)} | ${Math.round(e.volume)} | ${e.buys ?? '?'}/${e.sells ?? '?'} | ${e.traderPct} | ${e.v.trader} | ${e.v.traderHold} | ${e.mmPct} | ${e.v.mm} | ${e.v.mmHold} | ${round2(e.feeToday || 0)}`)).join('\n');
 }
 
-async function decide(s, m, log, ask, lean = '') {
+async function decide(s, m, log, ask) {
   const eco = (await ecoLine().catch(() => '')).slice(0, 900);
   const v = valuations(s, m);
   const prompt = `Today's pode pool: price $${m.priceUsd.toPrecision(5)}, liquidity $${Math.round(m.liquidityUsd || 0)}, 24h volume $${Math.round(m.volume24hUsd || 0)}, 24h buys/sells ${m.buys24h ?? '?'}/${m.sells24h ?? '?'}, holders ${m.holders ?? '?'}.
-${lean ? `(read-only data, not advice): ${lean}
-` : ''}${eco ? `The wider Solana market (your ecosystem desk): ${eco}\n` : ''}Costs: each swap pays ${PRACTICE.swapFeePct}% plus price impact (about trade size / pool liquidity). LP earns ${PRACTICE.lpFeePct}% of volume times its share of the pool.
+${eco ? `The wider Solana market (your ecosystem desk): ${eco}\n` : ''}Costs: each swap pays ${PRACTICE.swapFeePct}% plus price impact (about trade size / pool liquidity). LP earns ${PRACTICE.lpFeePct}% of volume times its share of the pool.
 
 History (newest first):
 ${table(log)}
@@ -234,8 +230,6 @@ Token health now: holders ${m?.holders ?? '?'}, top-10 share ${m?.top10Pct ?? '?
 Your approved developer lessons:
 ${await lessons('dev')}
 
-(a project whose tools you read, read-only) recently: ${(await gitText(5)).slice(0, 1200)}
-
 As pode the apprentice developer:
 1. ${target ? 'Write an implementation spec for that idea a developer could build from: which parts of the system change, new settings (with safe defaults), edge cases, tests, how to roll it out safely, and how to roll back.' : 'Skip the spec.'}
 2. Review your approved ideas: for each, can its "measure" be checked with the numbers we have? Say briefly.
@@ -254,56 +248,6 @@ Reply with JSON only:
   if (review) await redis(['SET', 'pode:practice:devreview', JSON.stringify({ at: Date.now(), text: review }), 'EX', 86400 * 60]);
   const lesson = await queueLesson('dev', out?.lesson);
   return { spec: spec?.idea || null, lesson };
-}
-
-/**
- * developer training: read what lean's AMM proofs actually guarantee, and what they don't.
- * pode never relies on a program because it has proofs; he learns to read exactly what's proven.
- */
-export async function proofReview(ask = askModel, lean = null) {
-  const snap = lean || (await leanRead({ fresh: true }).catch(() => null));
-  if (!snap?.proofs?.claims?.length) return { skipped: 'no proof data from lean' };
-  const done = ((await redis(['LRANGE', 'pode:practice:proofreviews', 0, 9])) || []).map(parse).filter(Boolean);
-  const seen = new Set(done.flatMap((r) => r.claims || []));
-  const pick = snap.proofs.claims.filter((c) => !seen.has(c.id)).slice(0, 3);
-  const claims = pick.length ? pick : snap.proofs.claims.slice(0, 3);
-  const prompt = `You're training as a developer. publishes machine-checked proofs for its AMM v2 program. Never treat "it has proofs" as "it's safe": learn exactly what each proof covers.
-
-Program status: ${snap.program ? `${snap.program.frozen ? 'frozen' : 'upgradeable (not frozen), upgrade authority ' + snap.program.upgradeAuthority}; on-chain build sha256 ${snap.program.sha256}` : 'unknown'}.
-Proofs are for build sha256 ${snap.proofs.sha256} (${snap.proofs.matchesProgram ? 'matches' : snap.proofs.matchesProgram === false ? 'DOES NOT match' : 'unknown vs'} the on-chain build).
-Their own stated limitations:
-${snap.proofs.limitations.map((l) => `- ${l}`).join('\n')}
-
-What changed recently on Lean's GitHub and on-chain:
-${await gitText(8)}
-
-Claims to review today:
-${claims.map((c) => `- [${c.id}] (${c.kind}) ${c.title}: ${c.statement}`).join('\n')}
-
-Your approved developer lessons:
-${await lessons('dev')}
-
-For each claim: say in plain words what it guarantees for someone providing liquidity or swapping, and what it does NOT guarantee. Then give a short checklist pode would need satisfied before ever putting his own wallet's tokens into this program, and one lesson (under 220 chars) about reading proofs.
-Reply with JSON only:
-{"claims":[{"id":"...","guarantees":"under 220 chars","not_covered":"under 220 chars"}],"checklist":["under 140 chars each, max 6"],"verdict":"under 240 chars, no price talk","lesson":"..."}`;
-  const out = extractJson(await ask({ system: 'You are pode, an apprentice developer learning to read formal proofs critically. Precise, plain words, no hype, no price talk.', messages: [{ role: 'user', content: prompt }], maxTokens: 1800, model: APP.model }));
-  if (!out) return { skipped: 'unreadable' };
-  const rec = {
-    at: Date.now(),
-    programFrozen: snap.program?.frozen ?? null,
-    proofsMatch: snap.proofs.matchesProgram,
-    claims: claims.map((c) => c.id),
-    reviews: (Array.isArray(out.claims) ? out.claims : []).slice(0, 3).map((c) => {
-      const src = claims.find((x) => x.id === c.id);
-      return { id: clip(c.id, 60), title: src?.title || '', guarantees: clip(c.guarantees, 240), notCovered: clip(c.not_covered, 240) };
-    }),
-    checklist: (Array.isArray(out.checklist) ? out.checklist : []).slice(0, 6).map((x) => clip(x, 160)).filter(Boolean),
-    verdict: clip(out.verdict, 260),
-  };
-  await redis(['LPUSH', 'pode:practice:proofreviews', JSON.stringify(rec)]);
-  await redis(['LTRIM', 'pode:practice:proofreviews', 0, 9]);
-  const lesson = await queueLesson('dev', out.lesson);
-  return { reviewed: rec.claims, lesson };
 }
 
 /**
@@ -354,13 +298,6 @@ Reply with JSON only:
   return { design: doc.title, idea, lesson };
 }
 
-/** lean data, swappable in tests */
-let leanRead = leanSnapshot;
-export function setLeanReader(fn) { leanRead = fn; }
-let gitCheck = checkLeanGit;
-let gitDigest = digestIfNew;
-let gitText = leanGitText;
-export function setGitPieces(p) { if (p.check) gitCheck = p.check; if (p.digest) gitDigest = p.digest; if (p.text) gitText = p.text; }
 
 /* ------------------------------------------------------------ the daily cycle */
 
@@ -382,14 +319,12 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
     const m = { ...mk, holders: mt?.holders ?? null };
     if (!s) s = newState(m, now);
     const log = ((await redis(['LRANGE', K.log, 0, 13])) || []).map(parse).filter(Boolean);
-    const lean = !leanOn() ? null : await Promise.race([leanRead({ fresh: true }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
-    const git = !leanOn() ? null : await Promise.race([gitCheck({ force: true, program: lean?.program || null }).catch((e) => ({ error: e.message })), new Promise((r) => setTimeout(() => r({ error: 'timeout' }), 20000))]);
 
     // the market maker's day passed: fees on yesterday's stake (the trader's book just re-prices)
     const passiveShare = m.liquidityUsd > 0 ? Math.min(1, lpValue(s.mmPassiveK, m.priceUsd) / m.liquidityUsd) : 0;
     s.mmPassiveFees += (m.volume24hUsd || 0) * (PRACTICE.lpFeePct / 100) * (s.days ? passiveShare : 0);
 
-    const d = await decide(s, m, log, ask, lean ? leanSummary(lean) : '');
+    const d = await decide(s, m, log, ask);
     const tb = rebalanceTrader(s.trader, d.trader.pct, m.priceUsd, m.liquidityUsd);
     s.trader = { cash: tb.cash, tokens: tb.tokens, pct: d.trader.pct };
     // fees come from today's 24h volume on the stake held through it (none on day one: no stake yet)
@@ -403,7 +338,6 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
       day: today, at: now, price: m.priceUsd, liquidity: m.liquidityUsd || 0, volume: m.volume24hUsd || 0, buys: m.buys24h, sells: m.sells24h,
       traderPct: d.trader.pct, traderConf: d.trader.confidence, traderWhy: d.trader.why, traderCost: round2(tb.costPaid),
       mmPct: d.mm.pct, mmWhy: d.mm.why, mmCost: round2(mb.costPaid), feeToday: round2(feeToday), readable: d.readable, v,
-      lean: lean ? { podePools: lean.pools?.count ?? null, routes: lean.route?.routes ?? null, impactBps: lean.route?.best?.priceImpactBps ?? null } : null,
     };
     await redis(['SET', K.state, JSON.stringify(s)]);
     await redis(['LPUSH', K.log, JSON.stringify(entry)]);
@@ -412,19 +346,16 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
     // retraining: one job a day, rotating, once there's a week of history
     const out = { day: today, v, trader: d.trader.pct, mm: d.mm.pct };
     // optional private keeper desks (not part of the public repo) get a nightly turn too
-    try { const kd = await import('./_private/desks.js'); out.desks = await kd.nightly?.(m, now, { lean }); } catch (e) { if (!/Cannot find|not found/i.test(e.message)) out.desksError = e.message; }
+    try { const kd = await import('./_private/desks.js'); out.desks = await kd.nightly?.(m, now); } catch (e) { if (!/Cannot find|not found/i.test(e.message)) out.desksError = e.message; }
     if (s.days >= 7) {
-      const job = ['trader', 'mm', 'dev', 'proofs', 'delegation'][s.days % 7] || null; // days 7..11 / 14..18 ...
+      const job = ['trader', 'mm', 'dev', 'delegation'][s.days % 7] || null; // days 7..10 / 14..17 ...
       const fullLog = [entry, ...log];
       try {
         if (job === 'trader' || job === 'mm') out.lesson = await roleLesson(job, fullLog, ask);
         if (job === 'dev') out.dev = await devCycle(ask, metrics);
-        if (job === 'proofs') out.proofs = await proofReview(ask, lean);
         if (job === 'delegation') out.delegation = await delegationCycle(ask);
       } catch (e) { out.retrainError = e.message; }
     }
-    out.git = git?.error ? { error: git.error } : { events: git?.events?.length ?? 0 };
-    try { out.gitDigest = await gitDigest({ ask, model: APP.model, lessonQueue: queueLesson, now }); } catch (e) { out.gitDigestError = e.message; }
     return out;
   } finally {
     await redis(['DEL', K.busy]);
@@ -445,15 +376,7 @@ export async function practiceAdmin() {
     lessonsBy[r] = ls.map((l) => l.text);
     lessonDates[r] = ls.map((l) => ({ written: l.at || null, kept: l.reviewedAt || null }));
   }
-  const lean = leanOn() ? await leanRead().catch(() => null) : null; // cached copy from the daily run
-  const proofReviews = ((await redis(['LRANGE', 'pode:practice:proofreviews', 0, 2])) || []).map(parse).filter(Boolean);
   return { active: true, startedAt: s?.startedAt || null, days: s?.days || 0, latest: log[0] || null, log, specs, devReview: review, lessons: lessonsBy, lessonDates,
-    lean: lean ? { at: lean.at, summary: leanSummary(lean), program: lean.program, pools: lean.pools, route: lean.route, proofClaims: lean.proofs?.claims?.length ?? null, proofsMatch: lean.proofs?.matchesProgram ?? null, errors: lean.errors } : null,
-    proofReviews,
     delegation: ((await redis(['LRANGE', 'pode:practice:delegation', 0, 2])) || []).map(parse).filter(Boolean),
-    leanGit: !leanOn() ? null : await (async () => {
-      const st = await leanGitState().catch(() => null);
-      if (!st) return null;
-      return { checkedAt: st.checkedAt, programSha: st.programSha, programFrozen: st.programFrozen, repos: st.repos.slice(0, 10), events: await recentEvents(15).catch(() => []), digests: await latestDigests(3).catch(() => []) };
-    })(), settings: { startUsd: PRACTICE.startUsd, swapFeePct: PRACTICE.swapFeePct, lpFeePct: PRACTICE.lpFeePct } };
+    settings: { startUsd: PRACTICE.startUsd, swapFeePct: PRACTICE.swapFeePct, lpFeePct: PRACTICE.lpFeePct } };
 }

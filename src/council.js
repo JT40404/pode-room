@@ -61,7 +61,7 @@ const RESULT = {
     const inner = RESULT[p.call] ? RESULT[p.call](o).replace(/^[^·]*won · /, '') : p.call;
     return `pode's pick won · he chose ${CHOICES[p.call]?.label || p.call}${p.call !== 'keep' ? ` at ${p.pct}% of the pot (trust level ${p.level})` : ''} · ${inner}`;
   },
-  lock: (o) => (o.venue === 'lean' ? `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}` : `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`),
+  lock: (o) => `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`,
 };
 
 async function api(path, opts = {}) {
@@ -662,13 +662,6 @@ export class Council {
       box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `developer spec: ${sp.idea}` }),
         el('p', { textContent: sp.summary }), ...list('changes', sp.changes), ...list('settings', sp.settings), ...list('edge cases', sp.edgeCases), ...list('tests', sp.tests),
         el('p', {}, el('b', { textContent: 'rollout: ' }), sp.rollout), el('p', {}, el('b', { textContent: 'rollback: ' }), sp.rollback)));
-    }
-    for (const r of p.proofReviews || []) {
-      box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `developer: proof review ${new Date(r.at).toLocaleDateString()} (${r.claims.length} claims)` }),
-        el('p', { className: 'ap-dim', textContent: `program ${r.programFrozen ? 'frozen' : 'upgradeable'} · proofs ${r.proofsMatch ? 'match' : r.proofsMatch === false ? 'do NOT match' : '?'} the on-chain build` }),
-        ...r.reviews.map((c) => el('div', { className: 'ap-idea' }, el('b', { textContent: c.title || c.id }), el('p', { textContent: `covers: ${c.guarantees}` }), el('p', { className: 'ap-dim', textContent: `doesn't cover: ${c.notCovered}` }))),
-        r.checklist.length ? el('div', {}, el('b', { textContent: 'before pode would ever use it' }), el('ul', {}, ...r.checklist.map((x) => el('li', { textContent: x })))) : null,
-        r.verdict ? el('p', {}, el('b', { textContent: 'verdict: ' }), r.verdict) : null));
     }
     if (p.devReview?.text) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'developer: review of his past ideas' }), el('p', { textContent: p.devReview.text })));
     const names = { trader: 'trader', mm: 'market maker', dev: 'developer' };

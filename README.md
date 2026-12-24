@@ -41,7 +41,7 @@ api/                    Vercel serverless functions (files starting with _ are m
   pode.js               chat + thoughts            gov.js       council (+ keeper actions)
   airdrop.js            check / claim              launch.js    pump.fun launches
   tick.js / practice.js daily cron jobs            auth.js      wallet sign-in
-  _gov.js _airdrop.js _treasury.js _preflight.js _apprentice.js _practice.js _lean.js _leangit.js ...
+  _gov.js _airdrop.js _treasury.js _preflight.js _apprentice.js _practice.js ...
 public/proofs/PodeCouncil.lean   the proofs (receipt.json: what the site shows)
 scripts/leancheck.mjs   the check every commit has to pass
 tests/                  318 checks: npm test

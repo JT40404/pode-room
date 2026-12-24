@@ -1,5 +1,5 @@
 // Pre-flight: before pode's wallet sends anything, check that every program the transaction calls is
-// still the exact code that was approved. Read straight from the chain (pode's own RPC), not from Lean.
+// still the exact code that was approved. Read straight from the chain (pode's own RPC).
 //
 //  - upgradeable programs: the program points at a "programdata" account. Its header holds the slot the code
 //    was last deployed at and the upgrade authority. Any upgrade changes the deploy slot. We also keep the
@@ -26,7 +26,6 @@ export const KNOWN = {
   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: 'SPL Token',
   ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL: 'Associated Token Account',
   LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn: 'Jupiter Lock (round 1 locks)',
-  E7t84KhzNoYonT5UmzYKPVvW3WJKazj2Q34A1fhiCDJs: '(council locks)',
   MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: 'Memo (on-chain records)',
 };
 /** the programs pode's treasury can touch; watched daily even when nothing is being sent */

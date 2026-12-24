@@ -3,8 +3,7 @@
 //
 // Public, so it only uses things that are already public or harmless:
 //   council results + his REVEALED practice calls (never a sealed one), lessons and ideas the keeper APPROVED
-//   (council + developer only), what he studied (proof claim titles, the topic of his governance design work),
-//   and what changed on GitHub.
+//   (council + developer only), and what he studied (the topic of his governance design work).
 // Never: his paper trading, market reads, sentiment, prices, anything unapproved, any sealed call.
 import { hasRedis, redis } from './_lib.js';
 import { askModel } from './_brain.js';
@@ -18,15 +17,15 @@ const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const since = (x, t) => (x?.reviewedAt || x?.at || 0) > t;
 
 /** things that must never appear in a public diary entry */
-export const FORBIDDEN = /\$\s?\d|\bprice|\bbuy\b|\bbuying\b|\bsell\b|\bselling\b|\bmoon|\bpump it|\bto the moon|financial advice|\bnfa\b|\bpaper (book|trad)|\bportfolio|\bposition(s)?\b|\bbullish|\bbearish|\bfear\s*&?\s*greed|\b\b|\\b/i;
+export const FORBIDDEN = /\$\s?\d|\bprice|\bbuy\b|\bbuying\b|\bsell\b|\bselling\b|\bmoon|\bpump it|\bto the moon|financial advice|\bnfa\b|\bpaper (book|trad)|\bportfolio|\bposition(s)?\b|\bbullish|\bbearish|\bfear\s*&?\s*greed/i;
 
 /** gather the day's public-safe material */
 export async function material(now = Date.now(), { rounds = () => history(3) } = {}) {
   const from = now - DAY - 3600_000; // the last day, with a little overlap
   const list = async (k, n = 20) => ((await redis(['LRANGE', k, 0, n - 1])) || []).map(parse).filter(Boolean);
-  const [councilLessons, devLessons, ideas, digests, proofReviews, designs, calls] = await Promise.all([
+  const [councilLessons, devLessons, ideas, designs, calls] = await Promise.all([
     list('pode:app:lessons'), list('pode:practice:lessons:dev'), list('pode:app:ideas'),
-    list('pode:leangit:digests', 5), list('pode:practice:proofreviews', 5), list('pode:practice:delegation', 3),
+    list('pode:practice:delegation', 3),
     redis(['LRANGE', 'pode:app:calls', 0, 2]).then((ids) => Promise.all((ids || []).map((id) => redis(['GET', `pode:app:call:${id}`]).then(parse)))),
   ]);
   const closed = ((await rounds().catch(() => [])) || []).filter((r) => r?.closedAt > from);
@@ -42,14 +41,12 @@ export async function material(now = Date.now(), { rounds = () => history(3) } =
     learned: [...councilLessons, ...devLessons].filter((l) => since(l, from)).map((l) => clip(l.text, 220)),
     ideas: ideas.filter((i) => since(i, from)).map((i) => clip(i.title, 90)),
     studied: [
-      ...proofReviews.filter((r) => since(r, from)).map((r) => `read lean proofs: ${r.reviews.map((x) => x.title || x.id).join('; ')}`),
       ...designs.filter((d) => since(d, from)).map(() => 'worked on a design for letting holders delegate their council vote'),
     ],
-    leanNews: digests.filter((d) => since(d, from)).map((d) => clip(d.digest, 400)),
   };
 }
 
-const quiet = (m) => !m.council.closed.length && !m.council.revealed.length && !m.council.forecastScored.length && !m.learned.length && !m.ideas.length && !m.studied.length && !m.leanNews.length;
+const quiet = (m) => !m.council.closed.length && !m.council.revealed.length && !m.council.forecastScored.length && !m.learned.length && !m.ideas.length && !m.studied.length;
 
 /** write today's entry (once per day) */
 export async function writeDiary(now = Date.now(), { ask = askModel, mat = material } = {}) {
