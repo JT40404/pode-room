@@ -22,3 +22,11 @@ t('down there he knows his real body and brain work, with the room filtered out'
 t('surfacing thoughts are shared and rate-capped', /DEEP_TTL_MS/.test(deep) && /pode:deep:lock/.test(deep) && /brain\.deep\(\)/.test(page));
 console.log(`ttytest ${pass} passed${fail ? `, ${fail} failed` : ''}`);
 if (fail) process.exit(1);
+{
+  const { readFileSync, existsSync } = await import('node:fs');
+  const tty = readFileSync(new URL('../src/tty.js', import.meta.url), 'utf8');
+  const ok2 = (n, c) => { if (!c) { console.log('FAIL ' + n); process.exitCode = 1; } else console.log('ok ' + n); };
+  ok2('the init music loops and waits for a key or tap', /music\.loop = true/.test(tty) && /'keydown', 'pointerdown'/.test(tty) && existsSync(new URL('../public/audio/init-sub-level.mp3', import.meta.url)));
+  ok2('/music turns it off and on, and it is remembered', /cmd === 'music'/.test(tty) && /localStorage\.setItem\(MUSIC_KEY/.test(tty) && /\/music/.test(tty));
+}
+

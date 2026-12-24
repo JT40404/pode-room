@@ -47,12 +47,40 @@ const HELP = [
   '/clear     wipe the screen',
   '/whoami    what pode knows about you',
   '/forget    make pode forget you',
+  '/music     sound on or off',
   '/exit      leave',
 ];
 
 let busy = false, lastInput = Date.now();
 
 const past = []; let pastAt = 0;
+
+// the music: it can only start after a key or a tap (browsers block sound before that), loops, fades in, off with /music
+const music = new Audio('/audio/init-sub-level.mp3');
+music.loop = true; music.preload = 'auto'; music.volume = 0;
+const MUSIC_KEY = 'pode:tty:music';
+let musicOn = (() => { try { return localStorage.getItem(MUSIC_KEY) !== 'off'; } catch { return true; } })();
+let fade = null;
+function fadeTo(v, then) {
+  clearInterval(fade);
+  fade = setInterval(() => {
+    const d = v - music.volume;
+    if (Math.abs(d) < 0.02) { music.volume = v; clearInterval(fade); then?.(); return; }
+    music.volume = Math.min(1, Math.max(0, music.volume + Math.sign(d) * 0.02));
+  }, 60);
+}
+function startMusic() {
+  if (!musicOn || document.hidden || !music.paused) return;
+  music.play().then(() => fadeTo(0.4)).catch(() => {});
+}
+function stopMusic() { fadeTo(0, () => music.pause()); }
+function setMusic(on) {
+  musicOn = on;
+  try { localStorage.setItem(MUSIC_KEY, on ? 'on' : 'off'); } catch {}
+  if (on) startMusic(); else stopMusic();
+}
+['keydown', 'pointerdown'].forEach((ev) => addEventListener(ev, startMusic, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!music.paused) stopMusic(); } else startMusic(); });
 
 async function ask(text) {
   busy = true;
@@ -76,6 +104,7 @@ async function command(c) {
     line(m ? `pode remembers you${m.name ? ` as ${m.name}` : ''}. visits: ${m.visits}. (${m.kind === 'b' ? 'by this browser' : 'by your wallet'})` : 'say something first. pode remembers people by this browser.', 'd');
   } else if (cmd === 'forget') await ask('forget me');
   else if (cmd === 'ls') line('nothing here.', 'd');
+  else if (cmd === 'music' || cmd === 'sound' || cmd === 'mute') { const on = cmd === 'mute' ? false : !musicOn; setMusic(on); line(on ? 'sound on.' : 'sound off.', 'd'); }
   else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('bye.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
   else line(`${cmd || ''}: command not found. try /help`, 'e');
 }
