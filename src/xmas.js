@@ -70,7 +70,7 @@ export function startXmas(now = new Date()) {
     ['/audio/xmas-15.m4a', 'The Boss Takes the Shaft'],
     ['/audio/xmas-16.m4a', "She Wants Me Home But the Coal Won't Let Me Go"],
     ['/audio/xmas-17.m4a', 'Coal Mine Christmas'],
-    ['/audio/xmas-18.m4a', "Nigga It's Over"],
+    ['/audio/xmas-18.m4a', "Dick Fartin - Nigga It's Over"],
   ];
   let shuffle = get('pode:b:shuffle') !== 'off';
   let repeat = ['all', 'one', 'off'].includes(get('pode:b:repeat')) ? get('pode:b:repeat') : 'all';
