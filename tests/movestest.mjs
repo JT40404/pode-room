@@ -75,7 +75,7 @@ const D = await import(root + '/api/_cad.js');
   const fs = await import('node:fs'), path = await import('node:path');
   const html = fs.readFileSync(path.join(root, 'powerbomb/index.html'), 'utf8'), g = fs.readFileSync(path.join(root, 'src/pb/game.js'), 'utf8');
   assert(/id="pbLearn"/.test(html) && /pode learns from your games/.test(html) && /anonymous/.test(html), 'the page explains it and has an off switch');
-  assert(/moves\.step\(sd, game\)/.test(g) && /moves\.send\(moves\.finish\(\)\)/.test(g) && /moves\.start\(\)/.test(g), 'the game records each game and sends it at game over');
+  assert(/moves\.step\(sd, game\)/.test(g) && /moves\.send\(moves\.finish\(\{ score: d\.score/.test(g) && /moves\.start\(\)/.test(g), 'the game records each game and sends it at game over');
   const v = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
   assert(v.rewrites.some((x) => x.source === '/api/moves' && x.destination === '/api/world?mod=moves'), '/api/moves goes through the shared function');
 }

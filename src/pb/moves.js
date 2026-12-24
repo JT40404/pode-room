@@ -14,7 +14,9 @@ export function setLearn(on) { try { localStorage.setItem('pbLearn', on ? '1' : 
 export function createMoves() {
   let s = null;
   const blank = () => ({ secs: 0, jumps: [], hip: [Infinity, -Infinity], knee: [Infinity, -Infinity], hipVel: 0, kneeVel: 0, spinVel: 0,
-    carrySecs: 0, grabs: 0, throws: [], bombs: [], slings: 0, superSlings: 0, air: null, prev: null });
+    carrySecs: 0, grabs: 0, throws: [], bombs: [], slings: 0, superSlings: 0, air: null, prev: null,
+    // how the game went, for his game lab (counts only)
+    t0: Date.now(), play: { chomps: 0, hits: 0, combos: 0, comboBest: 0, juggles: 0, jugMax: 0, ricochets: 0, perfects: 0, tables: 0, bosses: 0, qteHit: 0, qteMiss: 0, flyOuts: 0, stages: [] } });
   const o = {
     start() { s = blank(); },
     /** every frame of play in the room (not in space) */
@@ -57,9 +59,21 @@ export function createMoves() {
       else if (t === 'powerbomb' && s.bombs.length < 60) s.bombs.push(+(Math.abs(d.v) || 0).toFixed(2));
       else if (t === 'sling' || t === 'fling') s.slings++;
       else if (t === 'superSling') s.superSlings++;
+      const P = s.play;
+      if (t === 'chomp') P.chomps++;
+      else if (t === 'spaceHit') P.hits++;
+      else if (t === 'comboEnd' || t === 'comboBroken') { P.combos++; P.comboBest = Math.max(P.comboBest, d.n || 0); }
+      else if (t === 'juggle') { P.juggles++; P.jugMax = Math.max(P.jugMax, d.n || 0); }
+      else if (t === 'ricochet') P.ricochets++;
+      else if (t === 'tableDown') P.tables++;
+      else if (t === 'bossDown') P.bosses++;
+      else if (t === 'qte') { if (d.hit) P.qteHit++; else P.qteMiss++; }
+      else if (t === 'flyOut') P.flyOuts++;
+      else if (t === 'stage' && d.name && P.stages.length < 12) P.stages.push(String(d.name));
+      if (t === 'sling' && d.perfect) P.perfects++;
     },
     /** the game is over: the summary (or null if there wasn't enough play to learn from) */
-    finish() {
+    finish(end = {}) {
       if (!s || s.secs < 10) { s = null; return null; }
       const deg = (r) => Math.round((r * 180) / Math.PI);
       const out = {
@@ -67,6 +81,7 @@ export function createMoves() {
         hip: isFinite(s.hip[0]) ? [deg(s.hip[0]), deg(s.hip[1])] : null, knee: isFinite(s.knee[0]) ? [deg(s.knee[0]), deg(s.knee[1])] : null,
         hipVel: deg(s.hipVel), kneeVel: deg(s.kneeVel), spinVel: deg(s.spinVel),
         carry: +(s.carrySecs / s.secs).toFixed(3), grabs: s.grabs, throws: s.throws, bombs: s.bombs, slings: s.slings, superSlings: s.superSlings,
+        play: { ...s.play, secs: Math.round((Date.now() - s.t0) / 1000 - (end.paused || 0)), score: end.score || 0, cycle: end.cycle || 0, wave: end.wave || 0, how: end.how || 'eaten' },
       };
       s = null;
       return out;

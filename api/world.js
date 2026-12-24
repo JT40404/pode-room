@@ -23,6 +23,8 @@ export default async function handler(req, res) {
   if (req.query?.mod === 'scores') return (await import('./_scores.js')).default(req, res);
   // /api/moves: how pode moves when people play powerbomb (anonymous), for designing his robot body
   if (req.query?.mod === 'moves') return (await import('./_moves.js')).default(req, res);
+  // pode's game lab: how people play powerbomb, his tuning proposals and gameplay ideas (keeper approves tuning)
+  if (req.query?.mod === 'gamelab') return (await import('./_gamelab.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');
   if (!hasRedis) return res.status(200).json({ enabled: false });
   try {

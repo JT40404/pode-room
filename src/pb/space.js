@@ -19,10 +19,11 @@ const len = (x, y) => Math.hypot(x, y);
 // stage 'uranus' is round 4, by the planet that spins on its side: pode slides on ice (momentum), sideways gusts
 // shove him and switch direction, and THE SIDEWAYS TABLE, frozen and spinning on its side, hides inside a rotating
 // ring of icicles, leaves ice mines about, and halfway down cracks in two: both halves have to go.
-export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent, stage = 'hyper' } = {}) {
+export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent, stage = 'hyper', tune = {} } = {}) {
   rnd.seed(seed);
   const emit = (t, d = {}) => onEvent && onEvent(t, d);
-  const hard = 1.22 + 0.1 * cycle; // each trip up is a bit meaner (and the first one is no picnic)
+  const T = { perfectWindow: 0.45, comboWindow: 2.6, spaceWaves: 0, spaceDifficulty: 1, ...tune }; // the game lab's tuning
+  const hard = (1.22 + 0.1 * cycle) * T.spaceDifficulty; // each trip up is a bit meaner (and the first one is no picnic)
   const S = {
     phase: 'intro', t: 0, phaseT: 0, cycle, stage,
     hearts, inv: 0, score: 0,
@@ -31,7 +32,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     guy: { x: -4, y: 0, vx: 0, vy: 0, mode: 'held', t: 0, ang: 0, spin: 0, hitCool: new Map() },
     flail: 0, // >0 while whirling
     tables: [], bullets: [], boss: null,
-    wave: 0, waves: (stage === 'mars' ? [4, 6, 7] : stage === 'jupiter' ? [5, 6, 7] : stage === 'uranus' ? [3, 4, 5] : [5, 7, 9]).map((n) => n + Math.floor(cycle / 3)), toSpawn: 0, spawnT: 0,
+    wave: 0, waves: (stage === 'mars' ? [4, 6, 7] : stage === 'jupiter' ? [5, 6, 7] : stage === 'uranus' ? [3, 4, 5] : [5, 7, 9]).map((n) => Math.max(1, n + Math.floor(cycle / 3) + T.spaceWaves)), toSpawn: 0, spawnT: 0,
     strikes: [], // jupiter: lightning, a warning glow and then the bolt
     gust: { dir: 1, t: 4 }, twin: null, // uranus: the sideways wind, and the second half of the boss once it splits
     won: false, dead: false, nextId: 1,
@@ -39,7 +40,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     combo: 0, comboT: 0, cmult: 1, comboBest: 0,
     perfectT: 0, perfectDone: false, // the sling's sweet spot: let go in this window at full wind-up for a perfect sling
   };
-  const COMBO = { window: 2.6, per: 4, step: 0.5, max: 3 };
+  const COMBO = { window: T.comboWindow, per: 4, step: 0.5, max: 3 };
   function addCombo(n, base) {
     const was = S.cmult;
     S.combo += n; S.comboT = COMBO.window;
@@ -336,7 +337,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     if (spinning) {
       if (S.windT === 0) { S.windDir = inp.spinDir || S.windDir || 1; S.perfectDone = false; S.perfectT = 0; }
       S.windT += dt; S.wind = Math.min(1, S.wind + dt * 0.9);
-      if (S.wind >= 1 && !S.perfectDone) { S.perfectDone = true; S.perfectT = 0.45; emit('slingReady', {}); }
+      if (S.wind >= 1 && !S.perfectDone) { S.perfectDone = true; S.perfectT = T.perfectWindow; emit('slingReady', {}); }
       if (S.windT >= 0.25 && !S.superOn) { S.superOn = true; emit('superSling', {}); }
     }
     const letGo = (!inp.spin && S.windT > 0) || (inp.fling && S.windT > 0);

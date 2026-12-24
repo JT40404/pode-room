@@ -94,6 +94,9 @@ const scores = createScores({ stage, sfx: { whiff: () => sfx.whiff(), shatter: (
 const moves = createMoves();
 // his shape, shared with his room and his robopode CAD model (the approved design, once it loads)
 let podeLook = CANON_LOOK;
+// the game lab's tuning: knobs pode proposed and the keeper approved (bounded on the server; defaults if it can't load)
+const TUNE = { qteWindow: 0.85, perfectWindow: 0.45, comboWindow: 2.6, spaceWaves: 0, spaceDifficulty: 1 };
+fetch('/api/gamelab?tune=1').then((r) => (r.ok ? r.json() : null)).then((t) => { if (t) for (const k of Object.keys(TUNE)) if (Number.isFinite(t[k])) TUNE[k] = t[k]; }).catch(() => {});
 fetchLook().then((l) => { podeLook = l; });
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
@@ -176,7 +179,7 @@ function stageCleared() {
   renderHud();
 }
 // pause: the button, P or esc, or start on a controller. the game, its clock and the sound all stop
-let paused = false, pausedAt = 0;
+let paused = false, pausedAt = 0, pausedTotal = 0;
 function setPaused(on) {
   if (!running || on === paused || scores.active) return;
   paused = on;
@@ -187,6 +190,7 @@ function setPaused(on) {
     try { if (ac && ac.state === 'running') ac.suspend(); } catch {}
   } else {
     const d = performance.now() - pausedAt;
+    pausedTotal += d;
     if (launchAt) launchAt += d;
     last = performance.now();
     try { if (ac && ac.state === 'suspended') ac.resume(); } catch {}
@@ -251,7 +255,7 @@ function clearScene() {
 function newGame() {
   controls.reset();
   nukeCam = null; slowMo = { t: 0, scale: 1 };
-  warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
+  warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0; qteShow(''); warpPenalty = 0;
   clearScene();
   game = null;
   game = createGame({ onEvent });
@@ -261,7 +265,7 @@ function newGame() {
   hud.over.hidden = true; hud.start.hidden = true;
   // the play button must not keep focus, or letting go of space would press it again
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  running = true; stage.classList.add('playing'); cleanStage = true; paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
+  running = true; stage.classList.add('playing'); cleanStage = true; pausedTotal = 0; paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
   moves.start();
   scores.start(); // a ticket for this game, so its score can go on the high score table
   music.restart();
@@ -270,7 +274,7 @@ function newGame() {
 }
 function endGame(d) {
   running = false; stage.classList.remove('playing'); paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
-  moves.send(moves.finish());
+  moves.send(moves.finish({ score: d.score, cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: d.space ? 'shredded' : 'eaten', paused: pausedTotal / 1000 }));
   if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
   hud.overText.textContent = `${d.space ? 'pode got shredded in space' : 'pode got eaten'}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
@@ -351,6 +355,7 @@ $('pbPauseBtn')?.addEventListener('click', (e) => { e.currentTarget.blur(); setP
 $('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(false); });
 $('pbQuit')?.addEventListener('click', () => {
   setPaused(false); running = false; stage.classList.remove('playing');
+  moves.send(moves.finish({ score: (game?.state?.score || 0) + (space ? space.state.score : 0), cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: 'quit', paused: pausedTotal / 1000 }));
   space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
   warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
   title.show();
@@ -498,8 +503,10 @@ function enterStage(stage) {
   const S = game.state;
   if (PLANETS[stage]) { setPlanet(stage); camPos.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 14.5); camLook.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 0); } // straight out of the wormhole onto the planet
   if (stage !== 'hyper') S.hearts = 3; // the planet rounds start fresh: they're going to need it
-  cleanStage = true;
-  space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage });
+  if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; }
+  cleanStage = !(stage !== 'hyper' && S.hearts < 3);
+  moves.event('stage', { name: stage });
+  space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage, tune: TUNE });
   spaceLook.root.visible = true;
   hud.boss.firstElementChild.textContent = stage === 'mars' ? 'THE MONSTROUS GLASS TABLE' : stage === 'jupiter' ? 'THE STORM TABLE' : stage === 'uranus' ? 'THE SIDEWAYS TABLE' : 'BOSS GLASS TABLE';
   sfx.pode(); flash('#fff', 900); jiggleAll(5);
@@ -565,6 +572,7 @@ function finishSpace(won) {
   spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
   space = null;
   if (!won) { S.over = true; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, space: true }); return; }
+  if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; cleanStage = false; }
   stageCleared();
   game.endSpace(true); // new game plus: the technique and the table level up, the next wave comes
   game.movePodeTo(0, 7); // and pode falls back in through the open roof
@@ -737,7 +745,7 @@ function pollPad() {
 const padBtn = (k) => document.querySelector(`.pb-pad [data-key="${k}"]`);
 let padMode = '';
 function syncPadLabels() {
-  const mode = !game ? '' : space ? 'space' : game.pode.held ? 'carry' : 'room';
+  const mode = !game ? '' : warp ? 'room' : space ? 'space' : game.pode.held ? 'carry' : 'room';
   if (mode === padMode) return; padMode = mode;
   const set = (k, t) => { const b = padBtn(k); if (b) b.textContent = t; };
   set('jump', mode === 'space' ? 'UP' : 'JUMP');
@@ -750,6 +758,18 @@ function syncPadLabels() {
 // 0 to 1.4 s: the hypercube swells up and spins, and pode (with the fat dude) spirals up into it
 // a flash, then 1.4 to 3.4 s: down the neon wormhole, then a flash and he's there
 const WARP = { suck: 1.4, tunnel: 2.0 };
+// the wormhole is a quick time event: press what comes up in time to keep pode in the middle of the tunnel.
+// miss three and he flies out of the wormhole (a heart, never the last one) before it pulls him back in
+const QTE = { n: 4, lead: 0.55, gap: 1.05, window: 0.85, outAt: 3 };
+const QTE_KEYS = { left: '◀ LEFT', right: 'RIGHT ▶', jump: 'JUMP', action: 'GRAB' };
+let warpPenalty = 0;
+function qteShow(text, cls, frac) {
+  const el = $('pbQte'); if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.hidden = false; el.className = 'pb-qte' + (cls ? ' ' + cls : '');
+  el.firstElementChild.textContent = text;
+  el.lastElementChild.style.width = `${Math.max(0, Math.min(1, frac ?? 0)) * 100}%`;
+}
 const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, uranus: { color: 0x9ff0f0, name: 'URANUS' }, home: { color: 0xfff0c8, name: 'HOME' } };
 let warp = null;
 function startWarp({ from, cube, dest, done }) {
@@ -774,13 +794,58 @@ function stepWarp(dt) {
       if (space) { spaceLook.root.visible = false; } setPlanet(null);
       warpLook.root.visible = true;
       pop(w.dest === 'home' ? 'GOING HOME' : `TO ${DEST[w.dest].name}`, 'nuke', 1900);
+      // the prompts: four of them, never the same twice in a row
+      const ks = Object.keys(QTE_KEYS), list = [];
+      for (let i = 0; i < QTE.n; i++) { let k; do { k = ks[Math.floor(Math.random() * ks.length)]; } while (k === list[i - 1]); list.push(k); }
+      const now = inputNow();
+      w.qte = { list, i: 0, hits: 0, miss: 0, off: 0, dir: Math.random() < 0.5 ? -1 : 1, prev: { left: now.left, right: now.right, jump: now.jump, action: now.action }, out: 0, outDone: false };
+      w.len = QTE.lead + QTE.n * QTE.gap + 0.5;
+      warpPenalty = 0;
     }
   } else if (w.stage === 'tunnel') {
-    const t = w.t, O = WARP_ORIGIN;
+    const t = w.t, O = WARP_ORIGIN, q = w.qte;
     warpLook.step(dt, t, 1 + t * 0.6);
-    placeRig(podeRig, O.x + Math.sin(t * 2.3) * 0.5, O.y + Math.cos(t * 1.7) * 0.4, t * 5);
-    if (guyRig) placeRig(guyRig, O.x + Math.cos(t * 3) * 1.4, O.y + Math.sin(t * 3) * 1.1, -t * 4);
-    if (t >= WARP.tunnel) {
+    // which keys were just pressed this frame
+    const inp = inputNow(), pressed = [];
+    for (const k of Object.keys(QTE_KEYS)) { if (inp[k] && !q.prev[k]) pressed.push(k); q.prev[k] = inp[k]; }
+    if (q.i < QTE.n) {
+      const start = QTE.lead + q.i * QTE.gap, want = q.list[q.i];
+      if (t >= start) {
+        const left = 1 - (t - start) / TUNE.qteWindow;
+        qteShow(QTE_KEYS[want], left < 0.35 ? 'late' : '', left);
+        const right = pressed.includes(want), wrong = pressed.length && !right;
+        if (right || wrong || t > start + TUNE.qteWindow) {
+          q.i++;
+          moves.event('qte', { hit: right });
+          if (right) {
+            q.hits++; q.off = Math.max(0, q.off - 1);
+            const pts = 250 * q.hits; game.state.score += pts;
+            sfx.crack(); pad.rumble(0.3, 70); podeMesh?.jelly?.kick(1);
+            pop(`${q.hits === QTE.n ? 'NAILED IT' : 'NICE'}  +${pts}`, 'trick', 700); qteShow(QTE_KEYS[want], 'hit', 1);
+          } else {
+            q.miss++; q.off++; q.dir = Math.random() < 0.5 ? -1 : 1;
+            sfx.whiff(); pad.rumble(0.5, 140); pop(wrong ? 'WRONG ONE' : 'MISSED', 'bad', 700); qteShow(QTE_KEYS[want], 'miss', 0);
+            if (q.miss >= QTE.outAt && !q.outDone) {
+              // out he goes: over the edge of the tunnel, a jolt, and the wormhole drags him back in
+              q.outDone = true; q.out = 0.9; warpPenalty = 1; moves.event('flyOut', {});
+              sfx.chomp(); sfx.thud(1.1); flash('rgba(200,0,0,0.4)', 500); jiggleAll(5); pad.rumble(1, 400);
+              pop('pode flew out of the wormhole!', 'big', 1800);
+              setTimeout(() => warp && pop('it dragged him back in. that one cost a heart', 'small', 1800), 700);
+            }
+          }
+          setTimeout(() => { if (!warp || !warp.qte || warp.qte.i >= QTE.n || t + 0.2 < QTE.lead + warp.qte.i * QTE.gap) qteShow(''); }, 180);
+        }
+      }
+    }
+    // where he is in the tunnel: in the middle when you keep up, drifting to the wall with each miss, out and back on the third
+    if (q.out > 0) q.out -= dt;
+    const outK = q.out > 0 ? Math.sin((1 - q.out / 0.9) * Math.PI) : 0;
+    const drift = q.dir * (Math.min(2, q.off) * 0.85 + outK * 5.5);
+    placeRig(podeRig, O.x + Math.sin(t * 2.3) * 0.5 + drift, O.y + Math.cos(t * 1.7) * 0.4 + outK * 1.5, t * 5 + outK * 6);
+    if (guyRig) placeRig(guyRig, O.x + drift + Math.cos(t * 3) * 1.4, O.y + Math.sin(t * 3) * 1.1, -t * 4);
+    if (t >= w.len) {
+      qteShow('');
+      if (q.hits === QTE.n) { const bonus = 1500 * (game.state.cycle + 1); game.state.score += bonus; sfx.pode(); pop(`PERFECT WARP  +${bonus.toLocaleString()}`, 'nuke', 2200); }
       warpLook.root.visible = false; flash('#ffffff', 700);
       const done = w.done; warp = null; done();
     }

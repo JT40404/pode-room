@@ -168,3 +168,35 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pb-stage.titling .pb-pausebtn, .pb-stage:not(.playing) .pb-pausebtn { visibility: hidden; }
 .pb-stage.paused canvas { filter: brightness(0.6) saturate(0.7); }
 .pb-mult { white-space: nowrap; }
+
+.pb-qte { position: absolute; left: 50%; top: 82%; transform: translate(-50%, -50%); min-width: 160px; padding: 10px 22px 14px; text-align: center; pointer-events: none; background: rgba(10, 4, 30, 0.72); border: 3px solid #fff; border-radius: 12px; font: 900 clamp(26px, 5vw, 46px)/1.1 ui-monospace, Menlo, Consolas, monospace; color: #fff; text-shadow: 3px 3px 0 #000; box-shadow: 0 0 24px rgba(160, 120, 255, 0.7); }
+.pb-qte b { display: block; letter-spacing: 0.04em; }
+.pb-qte i { display: block; height: 6px; margin-top: 8px; background: #7affb0; border-radius: 3px; transition: width .05s linear; }
+.pb-qte.late i { background: #ff9a3a; }
+.pb-qte.hit { border-color: #7affb0; box-shadow: 0 0 30px rgba(122, 255, 176, 0.9); }
+.pb-qte.miss { border-color: #ff5a5a; box-shadow: 0 0 30px rgba(255, 80, 80, 0.9); }
+@media (prefers-reduced-motion: reduce) { .pb-qte i { transition: none; } }
+/* pode's game lab */
+.pb-lab { max-width: 920px; margin: 18px auto 0; padding: 0 10px; box-sizing: border-box; overflow-wrap: anywhere; }
+.pb-lab h2 { font-size: 20px; color: #800000; margin: 0 0 6px; }
+.pl-intro { font-size: 14px; line-height: 1.5; margin: 0 0 10px; }
+.pl-small { font-size: 12.5px; color: #6b4a3a; }
+.pl-wait { font-style: italic; color: #6b4a3a; }
+.pl-read { background: #fffaf0; border: 1px solid #e3d2b0; padding: 8px 12px; margin: 0 0 10px; }
+.pl-read p { margin: 4px 0 0; font-size: 14px; }
+.pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 6px; margin: 0 0 10px; }
+.pl-stats div { background: #f0e0d6; border: 1px solid #d9bfb7; padding: 6px 8px; text-align: center; }
+.pl-stats b { display: block; font-size: 18px; color: #800000; }
+.pl-stats span { font-size: 12px; color: #6b4a3a; }
+.pl-h { font-size: 16px; color: #800000; margin: 14px 0 6px; }
+.pl-knobs { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.pl-knobs th, .pl-knobs td { text-align: left; padding: 4px 6px; border-bottom: 1px dotted #d9bfb7; vertical-align: top; }
+.pl-props, .pl-ideas { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.pl-props li, .pl-ideas li { background: #f0e0d6; border: 1px solid #d9bfb7; border-left: 4px solid #c9a86a; padding: 7px 10px; font-size: 14px; }
+.pl-props li.applied { border-left-color: #3f8a3a; } .pl-props li.rejected, .pl-props li.lapsed, .pl-props li.reverted { opacity: 0.75; border-left-color: #a99; }
+.pl-ideas li.star { border-left-color: #e9b21c; background: #fff6d8; }
+.pl-ih { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 2px; }
+.pl-tag { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #efe3c8; color: #6b4a1a; }
+.pl-tag.star { background: #ffe9a8; }
+.pl-btns { margin-top: 6px; display: flex; gap: 6px; }
+.pl-btns button, .pl-run { font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; }

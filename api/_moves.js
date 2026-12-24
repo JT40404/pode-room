@@ -23,9 +23,44 @@ export function cleanSummary(b) {
     carry: n(b.carry, 0, 1) || 0, grabs: n(b.grabs, 0, 10000) || 0,
     throws: arr(b.throws, 60, (v) => n(v, 0, 100)), bombs: arr(b.bombs, 60, (v) => n(v, 0, 100)),
     slings: n(b.slings, 0, 10000) || 0, superSlings: n(b.superSlings, 0, 10000) || 0,
+    play: cleanPlay(b.play),
   };
 }
 
+// how the game went (for his game lab): counts only, nothing about the player
+export const STAGE_NAMES = ['hyper', 'mars', 'jupiter', 'uranus'];
+export function cleanPlay(p) {
+  if (!p || typeof p !== 'object') return null;
+  const c = (k, hi) => n(p[k], 0, hi) || 0;
+  return {
+    secs: c('secs', 4 * 3600), score: c('score', 1e9), cycle: c('cycle', 99), wave: c('wave', 999), how: ['eaten', 'shredded', 'quit'].includes(p.how) ? p.how : 'eaten',
+    chomps: c('chomps', 999), hits: c('hits', 999), combos: c('combos', 9999), comboBest: c('comboBest', 9999), juggles: c('juggles', 9999), jugMax: c('jugMax', 999),
+    ricochets: c('ricochets', 9999), perfects: c('perfects', 9999), tables: c('tables', 9999), bosses: c('bosses', 99), qteHit: c('qteHit', 999), qteMiss: c('qteMiss', 999), flyOuts: c('flyOuts', 99),
+    stages: (Array.isArray(p.stages) ? p.stages : []).filter((x) => STAGE_NAMES.includes(x)).slice(0, 12),
+  };
+}
+/** how people play: how long, how far they get, what gets them, which moves they use */
+export function playStats(games) {
+  const G = games.map((g) => g.play).filter(Boolean);
+  if (!G.length) return null;
+  const share = (f) => r2(G.filter(f).length / G.length), avg = (f) => r2(G.reduce((a, g) => a + f(g), 0) / G.length);
+  const qa = G.reduce((a, g) => a + g.qteHit + g.qteMiss, 0), slings = games.reduce((a, g) => a + (g.slings || 0), 0);
+  const warps = G.reduce((a, g) => a + g.stages.filter((x) => x !== 'hyper').length * 2, 0);
+  return {
+    games: G.length,
+    minutes: { p50: r2(pct(G.map((g) => g.secs / 60), 0.5)), p90: r2(pct(G.map((g) => g.secs / 60), 0.9)) },
+    ended: { eaten: share((g) => g.how === 'eaten'), shredded: share((g) => g.how === 'shredded'), quit: share((g) => g.how === 'quit') },
+    reached: Object.fromEntries(STAGE_NAMES.map((st) => [st, share((g) => g.stages.includes(st))])),
+    score: { p50: pct(G.map((g) => g.score), 0.5), p90: pct(G.map((g) => g.score), 0.9) },
+    bitesPerMin: r2(pct(G.map((g) => g.chomps / Math.max(1, g.secs / 60)), 0.5)),
+    spaceHitsPerGame: avg((g) => g.hits),
+    comboBest: { p50: pct(G.map((g) => g.comboBest), 0.5), p90: pct(G.map((g) => g.comboBest), 0.9) },
+    juggleUse: share((g) => g.juggles > 0), jugglesPerGame: avg((g) => g.juggles), jugMaxP90: pct(G.map((g) => g.jugMax), 0.9),
+    ricochetsPerGame: avg((g) => g.ricochets), perfectShare: slings ? r2(G.reduce((a, g) => a + g.perfects, 0) / slings) : null,
+    wormholeHitRate: qa ? r2(G.reduce((a, g) => a + g.qteHit, 0) / qa) : null, flyOutsPerWarp: warps ? r2(G.reduce((a, g) => a + g.flyOuts, 0) / warps) : null,
+    tablesPerGame: avg((g) => g.tables), bossesPerGame: avg((g) => g.bosses),
+  };
+}
 const pct = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
 /** the roll-up of many games */
@@ -44,7 +79,7 @@ export function aggregate(games) {
     hipVel: pct(games.map((g) => g.hipVel), 0.9), kneeVel: pct(games.map((g) => g.kneeVel), 0.9), spinVel: pct(games.map((g) => g.spinVel), 0.9),
     carry: r2(secs ? games.reduce((a, g) => a + g.carry * g.secs, 0) / secs : 0),
     throws: games.reduce((a, g) => a + g.throws.length, 0), powerbombs: games.reduce((a, g) => a + g.bombs.length, 0),
-    superSlings: games.reduce((a, g) => a + g.superSlings, 0), at: Date.now(),
+    superSlings: games.reduce((a, g) => a + g.superSlings, 0), play: playStats(games), at: Date.now(),
   };
 }
 

@@ -41,11 +41,19 @@
       "schedule": "37 */2 * * *"
     },
     {
+      "path": "/api/practice?job=game",
+      "schedule": "47 */6 * * *"
+    },
+    {
       "path": "/api/practice?job=body&force=1",
       "schedule": "7 9 29 2 *"
     },
     {
       "path": "/api/practice?job=cad&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=game&force=1",
       "schedule": "7 9 29 2 *"
     }
   ],
@@ -164,6 +172,10 @@
     {
       "source": "/api/ideas",
       "destination": "/api/world?mod=ideas"
+    },
+    {
+      "source": "/api/gamelab",
+      "destination": "/api/world?mod=gamelab"
     }
   ],
   "redirects": [
