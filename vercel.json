@@ -35,6 +35,14 @@
     {
       "path": "/api/practice?job=cad",
       "schedule": "51 */2 * * *"
+    },
+    {
+      "path": "/api/practice?job=body&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=cad&force=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
