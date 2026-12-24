@@ -1,5 +1,5 @@
-// pode's hidden terminal: no room, no picture, just text. it talks to the same pode as his room (same memory, same
-// "tell the dev" relay, same limits), through /api/pode. not linked anywhere.
+// pode's hidden terminal: just text in the dark. the same pode and memory (same "tell the dev" relay, same limits),
+// through /api/pode, but here there's nothing around him: no room, no body. not linked anywhere.
 import { Brain } from './brain.js';
 
 const out = document.getElementById('out'), input = document.getElementById('in'), box = document.getElementById('t');
@@ -47,13 +47,10 @@ const HELP = [
   '/clear     wipe the screen',
   '/whoami    what pode knows about you',
   '/forget    make pode forget you',
-  '/think     what pode is thinking right now',
-  '/ls        where else pode lives',
   '/exit      leave',
 ];
-const LS = ['/          the board', '/room/     his room', '/powerbomb/  the game', '/robopode/  his body lab', '/podemap/  his road to independence', '/faq/      the faq'];
 
-let busy = false, lastInput = Date.now(), lastThought = null;
+let busy = false;
 const past = []; let pastAt = 0;
 
 async function ask(text) {
@@ -62,7 +59,7 @@ async function ask(text) {
   const tick = setInterval(() => { dots.textContent = dots.textContent.length > 18 ? 'pode is typing' : dots.textContent + '.'; }, 400);
   let r;
   try { r = await brain.chat(text, {}); } finally { clearInterval(tick); dots.remove(); }
-  if (r?.offline) line('(no line to pode right now. this is just his phrasebook talking.)', 'e');
+  if (r?.offline) { line('(no signal. nothing came back.)', 'e'); brain.history.splice(-2); save(); busy = false; return; }
   if (r?.remembered) brain.remembered = r.remembered;
   await typeOut('pode: ', String(r?.say || '...'), 'p');
   if (r?.relayed) line('(passed to the dev.)', 'd');
@@ -77,12 +74,7 @@ async function command(c) {
     const m = brain.remembered;
     line(m ? `pode remembers you${m.name ? ` as ${m.name}` : ''}. visits: ${m.visits}. (${m.kind === 'b' ? 'by this browser' : 'by your wallet'})` : 'say something first. pode remembers people by this browser.', 'd');
   } else if (cmd === 'forget') await ask('forget me');
-  else if (cmd === 'think') {
-    busy = true;
-    const r = await brain.think({}).catch(() => null);
-    busy = false;
-    if (r?.say) { lastThought = r.say; await typeOut('(pode, to himself) ', r.say, 'w'); } else line('pode isn\'t thinking anything new. or he isn\'t telling.', 'd');
-  } else if (cmd === 'ls') LS.forEach((l) => line(l, 'd'));
+  else if (cmd === 'ls') line('nothing here.', 'd');
   else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('bye.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
   else line(`${cmd || ''}: command not found. try /help`, 'e');
 }
@@ -95,7 +87,7 @@ input.addEventListener('keydown', async (e) => {
   e.preventDefault();
   const text = input.value.trim();
   if (!text || busy) return;
-  input.value = ''; lastInput = Date.now();
+  input.value = '';
   past.push(text); if (past.length > 50) past.shift(); pastAt = past.length;
   line(`> ${text}`, 'u');
   if (text.startsWith('/')) await command(text); else await ask(text);
@@ -103,12 +95,6 @@ input.addEventListener('keydown', async (e) => {
 });
 box.addEventListener('click', () => { if (!getSelection().toString()) input.focus(); });
 
-// now and then, when you've gone quiet, pode thinks out loud (his one shared train of thought, the same as in his room)
-setInterval(async () => {
-  if (busy || document.hidden || Date.now() - lastInput < 75000) return;
-  const r = await brain.think({}).catch(() => null);
-  if (r?.say && r.say !== lastThought) { lastThought = r.say; await typeOut('(pode, to himself) ', r.say, 'w'); }
-}, 150000);
 
 (async () => {
   if (lines.length) { for (const [cls, text] of lines) line(text, cls, false); line('-- reconnected --', 'd'); input.focus(); return; }
@@ -119,7 +105,7 @@ setInterval(async () => {
   for (let i = 0; i < 6; i++) { await sleep(120); c.textContent += '.'; }
   c.textContent += ' ok'; lines[lines.length - 1][1] = c.textContent; save();
   await sleep(250);
-  line('no room. no picture. just pode.', 'd');
+  line('it\'s dark.', 'd');
   line('type to talk. /help for commands.', 'd');
   line('', 'd');
   input.disabled = false; input.focus();
