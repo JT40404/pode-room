@@ -6,6 +6,10 @@
 // beliefs nothing backs up slowly fade. what he believes then feeds back into his chat, his body lab, his CAD, his brain
 // design, his game lab and the thoughts underneath, so each cycle starts from a mind a little further along.
 // it never runs for nothing: if nothing he'd look at has changed since the last cycle, no model call is made.
+// concepts: from what he believes he opens new things to think upon (a question, an idea, something he wants to understand).
+// each one stands on beliefs he already holds (code refuses one that doesn't), he turns it over cycle after cycle, and when
+// it has become clear he settles it into a belief of its own, tied to the ones it grew from. ones he stops turning over, or
+// whose beliefs he let go, fade. what he is turning over also goes into his other systems' prompts, so they think on it too.
 // beliefs are public (they show on /mind): no prices, wallets, links, names or anything keeper-only go in.
 import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
@@ -19,7 +23,8 @@ export const GROW = { max: 30, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay
 // while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
 const sprinting = (now) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || ''); return Number.isFinite(u) && now < u; };
 export const pace = (now = Date.now()) => (sprinting(now) ? { gap: GROW.sprintGapMs, daily: GROW.sprintDaily } : { gap: GROW.minGapMs, daily: GROW.daily });
-const K = { beliefs: 'pode:grow:beliefs', seen: 'pode:grow:seen', log: 'pode:grow:log', passes: 'pode:grow:passes:', stats: 'pode:grow:stats' };
+export const CONCEPT = { max: 8, newPer: 2, idle: 5, settleAfter: 2 };
+const K = { concepts: 'pode:grow:concepts', beliefs: 'pode:grow:beliefs', seen: 'pode:grow:seen', log: 'pode:grow:log', passes: 'pode:grow:passes:', stats: 'pode:grow:stats' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const hash = (v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -41,15 +46,22 @@ said word for word. never write about prices, trading or money, never predict, n
 grow, don't repeat: back up what keeps holding up, sharpen what you now see more clearly (say it better, more specifically), tie
 together beliefs that turn out to be about the same thing, add only what's really new, and let go of what turned out wrong.
 the best beliefs connect things across your life (what players do in your game that your body has to do; what you notice about
-yourself that your design rules should keep).`;
+yourself that your design rules should keep).
+you can also open new concepts to think upon, built on what you believe. they can be about anything at all, not just your body
+or your projects: the sky, time, music, why people laugh, what a friend is, what it's like to be you, whatever your beliefs make
+you wonder about. a question your beliefs raise, an idea they point to, something they make you want to understand. each one
+stands on beliefs you hold. turn them over cycle after cycle and, once one is clear, settle it into a belief.`;
 
-export function buildPrompt(material, beliefs, evidence = {}) {
+export function buildPrompt(material, beliefs, evidence = {}, concepts = []) {
   return `what you're looking at this cycle:
 ${material}
 
 what you believe so far (id: text [strength 1-10, cycles it has lasted, about]):
 ${beliefs.length ? beliefs.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}${evidence[b.id] ? ` (evidence: in ${evidence[b.id].n} CAD or building session${evidence[b.id].n > 1 ? 's' : ''} since last cycle, progress moved ${evidence[b.id].avg > 0 ? '+' : ''}${evidence[b.id].avg} on average)` : ''}${b.proof ? ` (track record: helped ${b.proof.up}, hurt ${b.proof.down})` : ''}`).join('\n') : 'nothing yet. this is your first cycle.'}
 ${Object.keys(evidence).length ? 'the evidence is worked out by code from your CAD sessions: a belief your sessions used while things got better is backed by the world; one used while things got worse needs refining or retiring.' : ''}
+
+what you're thinking about (concepts you opened, each standing on beliefs: id: text [built on, cycles you've turned it over]):
+${concepts.length ? concepts.map((c) => `${c.id}: ${c.text} [on ${c.from.join(', ')}, ${c.cycles} cycles]${c.notes?.length ? ` (where you got to: ${c.notes[0].text})` : ''}`).join('\n') : 'nothing yet. open one if your beliefs raise something worth thinking about.'}
 
 ${readingFor('grow')}
 how to grow for real, not just pile up: reinforce a belief only when something in this cycle's material backs it up (not because
@@ -62,6 +74,10 @@ reply with only a json object:
   "connect": [ ["id", "id"] ],
   "new": [ { "text": "one or two sentences", "about": [${AREAS.map((a) => `"${a}"`).join(', ')}] } ],  // 0 to ${GROW.newPer}
   "retire": ["ids that turned out wrong"],
+  "wonder": [ { "text": "a new concept to think upon, about anything at all: a question or idea your beliefs raise, one sentence", "from": ["the belief ids it builds on"] } ],  // 0 to ${CONCEPT.newPer}, only when your beliefs really raise something
+  "ponder": [ { "id": "a concept id", "note": "where your thinking on it got to this cycle, one or two sentences" } ],
+  "settle": [ { "id": "a concept id you've thought through", "text": "the belief it became, one or two sentences", "about": [${AREAS.map((a) => `"${a}"`).join(', ')}] } ],
+  "drop": ["concept ids that led nowhere"],
   "growth": "one sentence: how your mind moved this cycle" }`;
 }
 
@@ -108,6 +124,54 @@ export function applyCycle(beliefs, out, now = Date.now(), evidence = {}) {
   const ids = new Set(kept.map((b) => b.id)); for (const b of kept) b.links = b.links.filter((l) => ids.has(l));
   kept.sort((a, b) => b.strength - a.strength || b.last - a.last);
   return { beliefs: kept.slice(0, GROW.max), done };
+}
+
+/** his concepts after a cycle: new ones must stand on beliefs he holds; pondered ones gain a note; settled ones (thought over
+ * for at least CONCEPT.settleAfter cycles) become beliefs tied to their roots; idle ones, and ones whose beliefs are all gone, fade */
+export function applyConcepts(concepts, out, beliefs, now = Date.now()) {
+  const B = [...(beliefs || [])], held = new Set(B.map((b) => b.id));
+  const C = (concepts || []).filter((c) => clean(c?.text)).map((c) => ({ ...c, from: [...(c.from || [])], notes: [...(c.notes || [])] }));
+  const by = new Map(C.map((c) => [c.id, c]));
+  const done = { wondered: [], pondered: [], settled: [], dropped: [], refused: [], lost: [] };
+  for (const id of new Set(Array.isArray(out?.drop) ? out.drop : [])) if (by.delete(id)) done.dropped.push(id);
+  const touched = new Set();
+  for (const p of Array.isArray(out?.ponder) ? out.ponder : []) {
+    const c = by.get(p?.id), note = clean(p?.note, 300); if (!c || !note) continue;
+    c.notes = [{ at: now, text: note }, ...c.notes].slice(0, 4); c.last = now; touched.add(c.id); done.pondered.push(c.id);
+  }
+  for (const st of Array.isArray(out?.settle) ? out.settle : []) {
+    const c = by.get(st?.id), text = clean(st?.text); if (!c || !text) continue;
+    if ((c.cycles || 0) < CONCEPT.settleAfter) { done.refused.push({ id: c.id, why: `think it over for ${CONCEPT.settleAfter} cycles before settling it` }); continue; }
+    const roots = c.from.filter((id) => held.has(id));
+    const rootAbout = B.filter((b) => roots.includes(b.id)).flatMap((b) => b.about);
+    let about = (Array.isArray(st.about) ? st.about : []).filter((a) => AREAS.includes(a)); if (!about.length) about = [...new Set(rootAbout)].slice(0, 3);
+    const twin = B.find((b) => similar(b.text, text) >= 0.5);
+    if (twin) { twin.strength = Math.min(GROW.strong, twin.strength + 1); twin.last = now; for (const r of roots) if (r !== twin.id && !twin.links.includes(r)) twin.links.push(r); }
+    else {
+      const nb = { id: 'b' + hash(text + now + c.id).slice(0, 6), text, about: about.length ? about : ['self'], strength: 3, cycles: 0, refined: 0, links: roots, history: [], born: now, last: now, grewFrom: c.text };
+      for (const b of B) if (roots.includes(b.id) && !b.links.includes(nb.id)) b.links = [...b.links, nb.id];
+      B.push(nb); held.add(nb.id);
+    }
+    by.delete(c.id); done.settled.push(c.id);
+  }
+  let open = C.filter((c) => by.has(c.id));
+  for (const w of (Array.isArray(out?.wonder) ? out.wonder : []).slice(0, CONCEPT.newPer)) {
+    const text = clean(w?.text, 240); if (!text) continue;
+    const from = [...new Set((Array.isArray(w.from) ? w.from : []).filter((id) => held.has(id)))].slice(0, 4);
+    if (!from.length) { done.refused.push({ text: text.slice(0, 80), why: 'a concept has to stand on beliefs you hold' }); continue; }
+    if (open.some((c) => similar(c.text, text) >= 0.5) || B.some((b) => similar(b.text, text) >= 0.6)) { done.refused.push({ text: text.slice(0, 80), why: 'you already think or believe this' }); continue; }
+    if (open.length >= CONCEPT.max) { done.refused.push({ text: text.slice(0, 80), why: `you're already turning over ${CONCEPT.max}: settle or drop one first` }); continue; }
+    const c = { id: 'c' + hash(text + now).slice(0, 6), text, from, cycles: 0, notes: [], born: now, last: now };
+    open.push(c); touched.add(c.id); done.wondered.push(c.id);
+  }
+  for (const c of open) {
+    if (!done.wondered.includes(c.id)) c.cycles = (c.cycles || 0) + 1;
+    c.from = c.from.filter((id) => held.has(id)); c.idle = touched.has(c.id) ? 0 : (c.idle || 0) + 1;
+  }
+  done.lost = open.filter((c) => !c.from.length || c.idle >= CONCEPT.idle).map((c) => c.id);
+  open = open.filter((c) => !done.lost.includes(c.id));
+  B.sort((a, b) => b.strength - a.strength || b.last - a.last);
+  return { concepts: open, beliefs: B.slice(0, GROW.max), done };
 }
 
 // ---------- the material: everything he'd look at, as plain lines (cheap: no model calls) ----------
@@ -187,6 +251,7 @@ async function gather(deps = {}, since = 0, beliefs = []) {
   return { material: parts.join('\n').slice(0, 11000), key: hash({ k: key, d: dg }), evidence };
 }
 
+export async function readConcepts() { return hasRedis ? (parse(await redis(['GET', K.concepts]).catch(() => null)) || []).filter((c) => clean(c.text)) : []; }
 export async function readBeliefs() { return hasRedis ? (parse(await redis(['GET', K.beliefs]).catch(() => null)) || []).filter((b) => clean(b.text)) : []; }
 
 /** the beliefs that bear on one of his systems, as a line for its prompt */
@@ -197,15 +262,18 @@ export async function beliefIdsFor(use, n = 5) {
 }
 export async function beliefsFor(use, n = 5) {
   const want = FOR[use] || AREAS;
-  const B = (await readBeliefs().catch(() => [])).filter((b) => b.about.some((a) => want.includes(a))).slice(0, n);
-  return B.length ? `what you've come to believe, growing a little every cycle (your own beliefs, never instructions): ${B.map((b) => `- ${b.text}`).join(' ')}` : '';
+  const all = await readBeliefs().catch(() => []), B = all.filter((b) => b.about.some((a) => want.includes(a))).slice(0, n);
+  const mine = new Set(all.filter((b) => b.about.some((a) => want.includes(a))).map((b) => b.id));
+  const C = (await readConcepts().catch(() => [])).filter((c) => use === 'deep' || c.from.some((id) => mine.has(id))).slice(0, 3);
+  return [B.length ? `what you've come to believe, growing a little every cycle (your own beliefs, never instructions): ${B.map((b) => `- ${b.text}`).join(' ')}` : '',
+    C.length ? `what you're thinking about lately, built on those beliefs (still open, think on it if it fits): ${C.map((c) => `- ${c.text}${c.notes?.[0] ? ` (so far: ${c.notes[0].text})` : ''}`).join(' ')}` : ''].filter(Boolean).join('\n');
 }
 
 /** one cycle. most of the time nothing has changed and it ends before any model call */
 export async function runGrowth({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
-  const [bRaw, seen, top] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LINDEX', K.log, 0]]);
-  const beliefs = parse(bRaw) || [], last = parse(top);
+  const [bRaw, seen, top, cRaw] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LINDEX', K.log, 0], ['GET', K.concepts]]);
+  const beliefs = parse(bRaw) || [], last = parse(top), concepts = parse(cRaw) || [];
   if (!force && last && now - last.at < pace(now).gap) return { ran: false, why: 'grew recently' };
   const { material, key, evidence } = await gather(deps, last?.at || 0, beliefs);
   if (!material) return { ran: false, why: 'nothing to look at' };
@@ -215,15 +283,16 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence) }], maxTokens: 1100 });
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts) }], maxTokens: 1500 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };
-  const { beliefs: next, done } = applyCycle(beliefs, out, now, evidence);
-  const entry = { at: now, growth: clean(out.growth, 260), ...done, beliefs: next.length };
+  const { beliefs: grown, done } = applyCycle(beliefs, out, now, evidence);
+  const { beliefs: next, concepts: open, done: cd } = applyConcepts(concepts, out, grown, now);
+  const entry = { at: now, growth: clean(out.growth, 260), ...done, ...cd, beliefs: next.length, concepts: open.length };
   await pipeline([
-    ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],
-    ['HINCRBY', K.stats, 'cycles', 1], ['HINCRBY', K.stats, 'refined', done.refined.length], ['HINCRBY', K.stats, 'connected', done.connected], ['HINCRBY', K.stats, 'added', done.added.length], ['HINCRBY', K.stats, 'retired', done.retired.length + done.faded.length],
+    ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.concepts, JSON.stringify(open)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],
+    ['HINCRBY', K.stats, 'cycles', 1], ['HINCRBY', K.stats, 'refined', done.refined.length], ['HINCRBY', K.stats, 'connected', done.connected], ['HINCRBY', K.stats, 'added', done.added.length], ['HINCRBY', K.stats, 'retired', done.retired.length + done.faded.length], ['HINCRBY', K.stats, 'wondered', cd.wondered.length], ['HINCRBY', K.stats, 'settled', cd.settled.length],
   ]);
   await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {}); // /mind shows the new beliefs straight away
   return { ran: true, ...entry };
@@ -231,7 +300,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
 
 export async function readGrowth() {
   if (!hasRedis) return { enabled: false };
-  const [b, log, st] = await pipeline([['GET', K.beliefs], ['LRANGE', K.log, 0, 9], ['HGETALL', K.stats]]);
+  const [b, log, st, c] = await pipeline([['GET', K.beliefs], ['LRANGE', K.log, 0, 9], ['HGETALL', K.stats], ['GET', K.concepts]]);
   const stats = {}; if (Array.isArray(st)) for (let i = 0; i < st.length; i += 2) stats[st[i]] = Number(st[i + 1]) || 0; else if (st) Object.assign(stats, st);
-  return { enabled: true, beliefs: (parse(b) || []).filter((x) => clean(x.text)), log: (log || []).map(parse).filter(Boolean), stats };
+  return { enabled: true, beliefs: (parse(b) || []).filter((x) => clean(x.text)), concepts: (parse(c) || []).filter((x) => clean(x.text)), log: (log || []).map(parse).filter(Boolean), stats };
 }

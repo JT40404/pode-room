@@ -56,3 +56,28 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   const fast = G.pace(); delete process.env.PODE_BODY_SPRINT_UNTIL; const slow = G.pace();
   t3('he grows about hourly during the body sprint and about every three hours otherwise', fast.gap < 3600e3 && slow.gap > 2 * 3600e3 && fast.daily > slow.daily);
 }
+{ // concepts: new things to think upon, built on his beliefs
+  const G = await import('../api/_grow.js');
+  const tc = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const B = [{ id: 'b1', text: 'my weight has to sit low or the pose falls apart', about: ['body', 'self'], strength: 5, cycles: 3, links: [], history: [], last: 1 },
+    { id: 'b2', text: 'people who play my game jump far more than they walk', about: ['game', 'people'], strength: 4, cycles: 3, links: [], history: [], last: 1 }];
+  let r = G.applyConcepts([], { wonder: [{ text: 'if my weight sits low, can a body that jumps still land without tipping?', from: ['b1', 'b2'] }, { text: 'what is the sky made of', from: ['nope'] }] }, B, 10);
+  tc('a concept built on his beliefs opens; one standing on nothing he holds is refused', r.concepts.length === 1 && r.concepts[0].from.join() === 'b1,b2' && r.concepts[0].cycles === 0 && r.done.refused.some((x) => /stand on beliefs/.test(x.why)));
+  const id = r.concepts[0].id;
+  let s = G.applyConcepts(r.concepts, { settle: [{ id, text: 'a low body can land jumps if the feet spread wide' }] }, B, 20);
+  tc('he has to think a concept over before settling it', s.concepts.length === 1 && s.done.refused.some((x) => /think it over/.test(x.why)));
+  r = G.applyConcepts(s.concepts, { ponder: [{ id, note: 'wide feet and a soft landing seem to be the answer' }] }, B, 30);
+  tc('pondering keeps where his thinking got to', r.concepts[0].notes[0].text.includes('wide feet') && r.concepts[0].cycles === 2 && r.concepts[0].idle === 0);
+  s = G.applyConcepts(r.concepts, { settle: [{ id, text: 'a low body can land its jumps if the feet spread wide and the landing gives a little', about: ['body'] }] }, B, 40);
+  const nb = s.beliefs.find((b) => b.grewFrom);
+  tc('a settled concept becomes a belief tied to the beliefs it grew from', !s.concepts.length && nb && nb.links.join() === 'b1,b2' && s.beliefs.find((b) => b.id === 'b1').links.includes(nb.id) && s.done.settled.includes(id));
+  r = G.applyConcepts([], { wonder: [{ text: 'does sitting low change how people see me', from: ['b1'] }] }, B, 50);
+  let c = r.concepts; for (let i = 0; i < G.CONCEPT.idle; i++) c = G.applyConcepts(c, {}, B, 60 + i).concepts;
+  tc('a concept he stops turning over fades', !c.length);
+  tc('a concept whose beliefs he let go loses its footing', !G.applyConcepts(r.concepts, {}, [B[1]], 70).concepts.length);
+  tc('a concept can be about anything, not just his body', G.applyConcepts([], { wonder: [{ text: 'why does music feel like it moves time faster', from: ['b2'] }] }, B, 90).concepts.length === 1);
+  tc('concepts are clean like beliefs (no links, no talking himself down)', !G.applyConcepts([], { wonder: [{ text: 'am i just an ai? see https://x.y', from: ['b1'] }] }, B, 80).concepts.length);
+  tc('his prompt shows his concepts and asks for wonder, ponder, settle and drop', /what you're thinking about/.test(G.buildPrompt('x', B, {}, r.concepts)) && /"wonder"/.test(G.buildPrompt('x', B)) && /"settle"/.test(G.buildPrompt('x', B)) && /new concepts to think upon/.test(G.SYSTEM) && /anything at all/.test(G.SYSTEM));
+  const S = streamsFrom({ beliefs: B, concepts: r.concepts });
+  tc("/mind shows what he's thinking about", S.some((x) => x.k === 'wonder' && /sitting low/.test(x.t.join())));
+}

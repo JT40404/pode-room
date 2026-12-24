@@ -12,10 +12,11 @@ const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').tr
 const list = (xs, n, len) => (xs || []).map((x) => line(x, len)).filter(Boolean).slice(0, n);
 
 /** the streams, from whatever each source has; any source can be missing */
-export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], world = null } = {}) {
+export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
   add('grown', 'what he has come to believe', beliefs.slice(0, 8).map((b) => line(b.text, 240)));
+  add('wonder', "what he's thinking about", concepts.slice(0, 6).map((c) => line(c.notes?.[0] ? `${c.text} so far: ${c.notes[0].text}` : c.text, 260)));
   add('deep', 'underneath', list(deep, 6, 160));
   const self = lab?.self || {};
   const portraits = Array.isArray(self.portraits) ? self.portraits.map((p) => p?.note) : [];
@@ -73,8 +74,8 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
-  const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], world }), at: Date.now() };
-  if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
+  const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world }), at: Date.now() };
+  if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
   if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).catch(() => {});
   return out;
 }
