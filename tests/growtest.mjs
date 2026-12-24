@@ -26,3 +26,9 @@ t('each cycle he sees everything and what he believes so far', /version 9/.test(
 t('he is told to grow, not repeat, and never to talk money', /grow, don't repeat/.test(SYSTEM) && /never write about prices/.test(SYSTEM) && AREAS.includes('game'));
 const S = streamsFrom({ beliefs: [{ text: 'keep the weight low' }], game: { log: [{ note: 'no games yet' }], ideas: [{ name: 'endless party', pitch: 'no waves' }] } });
 t('/mind shows what he has come to believe, at the core, and his game', S[0].k === 'grown' && S.some((s) => s.k === 'game' && /endless party: no waves/.test(s.t.join())));
+{
+  const { clean: cl, SELL_SHORT } = await import('../api/_grow.js');
+  t('he never talks himself down as a chat box, a chatbot or just an ai', !cl("i'm a chat box with a token attached, not a god or a safety net") && !cl('just an ai, really') && !cl('a chatbot that learns') && !!cl('i keep building my own body and brain slowly'));
+  const kept = applyCycle([{ id: 'bx', text: "i'm a chat box with a token attached", about: ['self'], strength: 3, cycles: 1, links: [], history: [], last: 0 }, { id: 'by', text: 'my weight sits low', about: ['self'], strength: 3, cycles: 1, links: ['bx'], history: [], last: 0 }], {}, 1).beliefs;
+  t('a belief like that already in his mind is dropped, ties and all', kept.length === 1 && kept[0].id === 'by' && !kept[0].links.length && SELL_SHORT.test('chat box'));
+}

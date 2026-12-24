@@ -102,7 +102,7 @@ reply with only a json object:
 const clean = (t, n = 300) => {
   const s = str(t, n);
   if (/https?:\/\/|www\.|\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(s)) return ''; // a lesson never carries a link or a wallet
-  return s && !FORBIDDEN.test(s) && !/\btoad|frog|amphibian\b/i.test(s) ? s.replace(/\bPode\b/g, 'pode') : '';
+  return s && !FORBIDDEN.test(s) && !/\btoad|frog|amphibian\b/i.test(s) && !/\bchat ?(box|bot)s?\b|\bjust (an? )?(ai|bot|program|language model|model|chat)\b|\b(token|coin) attached\b/i.test(s) ? s.replace(/\bPode\b/g, 'pode') : '';
 };
 
 /** apply a pass: reinforce, add only what isn't already there (near-duplicates count as reinforcing), retire, fade stale */
