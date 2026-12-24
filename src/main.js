@@ -100,7 +100,7 @@ const sound = new Sound();
 if (xmasRoom) xmasRoom.onJingle = (level, pan) => { if (!document.hidden) sound.jingle(level, pan); };
 const brain = new Brain();
 const world = new World();
-const agent = new Agent({ pode, room, ui, camera, sound, world });
+const agent = new Agent({ pode, room, ui, camera, sound, world, podeWorld });
 const chain = new Chain({ ui, agent, room, sound, brain });
 const identity = new Identity({ brain, ui, agent });
 window.podeDisconnect = () => identity.clear();
@@ -147,7 +147,7 @@ function resize() {
   if (Math.abs(dist - lastFit) > 0.01) {
     // a phone's address bar sliding in or out only changes the height a little: leave the camera alone
     const barWobble = lastFit && w === lastSize.w && Math.abs(h - lastSize.h) < 160;
-    if (!barWobble && !glide && !focusSaved) {
+    if (!barWobble && !glide && !focusSaved && !explore) {
       // keep however far the player had zoomed, relative to the old fit
       const dir = camera.position.clone().sub(controls.target);
       const ratio = lastFit ? THREE.MathUtils.clamp(dir.length() / lastFit, 0.3, 6) : 1;
@@ -159,6 +159,59 @@ function resize() {
   lastSize = { w, h };
 }
 let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
+// explore: a free camera to look around all of pode's world (turn all the way round, pan, go far out, WASD / arrows to move)
+let explore = false, exploreSaved = null;
+const keys = new Set();
+const exploreBtn = document.getElementById('btn-explore');
+function setExplore(on) {
+  if (on === explore || glide || focusSaved) return;
+  explore = on;
+  if (on) {
+    exploreSaved = { p: camera.position.clone(), t: controls.target.clone(), minD: controls.minDistance, maxD: controls.maxDistance, minP: controls.minPolarAngle, maxP: controls.maxPolarAngle };
+    try { ui.toast(matchMedia('(pointer: coarse)').matches ? 'drag to look around, two fingers to move and zoom' : 'drag to look, right-drag to move, scroll to zoom, WASD to walk, F to find pode, Esc to come back'); } catch {}
+    if (agent.outside) setTimeout(findPode, 30);
+    Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.02, maxPolarAngle: 1.52, minDistance: 1.2, maxDistance: 320, enablePan: true, screenSpacePanning: false, panSpeed: 1.2 });
+  } else {
+    controls.enablePan = false;
+    Object.assign(controls, { minDistance: exploreSaved.minD, maxDistance: exploreSaved.maxD, minPolarAngle: exploreSaved.minP, maxPolarAngle: exploreSaved.maxP });
+    glideTo(exploreSaved.p, exploreSaved.t, 1.1, () => { controls.enabled = true; });
+  }
+  if (exploreBtn) { exploreBtn.textContent = on ? 'back to the room' : 'explore'; exploreBtn.setAttribute('aria-pressed', String(on)); }
+  document.body.classList.toggle('exploring', on);
+}
+exploreBtn?.addEventListener('click', () => setExplore(!explore));
+// in explore: fly to pode, wherever he is in his world
+function findPode() {
+  if (!explore || glide) return;
+  const at = pode.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+  const from = camera.position.clone().sub(controls.target).setLength(7.5);
+  if (from.y < 2.5) from.y = 2.5;
+  glideTo(at.clone().add(from), at, 1.2, () => { controls.enabled = true; });
+}
+window.addEventListener('pode:find', () => { if (!explore) setExplore(true); setTimeout(findPode, 50); });
+addEventListener('keydown', (e) => {
+  if (/input|textarea/i.test(document.activeElement?.tagName || '')) return;
+  if (e.key === 'Escape' && explore) return setExplore(false);
+  if (explore && e.key.toLowerCase() === 'f') return findPode();
+  if (explore) { keys.add(e.key.toLowerCase()); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+const fwd = new THREE.Vector3(), side = new THREE.Vector3(), step = new THREE.Vector3();
+function stepExplore(dt) {
+  if (!explore) return;
+  const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
+  const f = k('w', 'arrowup') - k('s', 'arrowdown'), r = k('d', 'arrowright') - k('a', 'arrowleft'), u = k('e', 'pageup') - k('q', 'pagedown');
+  if (f || r || u) {
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); side.crossVectors(fwd, camera.up).normalize();
+    const speed = (keys.has('shift') ? 3 : 1) * Math.max(4, camera.position.distanceTo(controls.target) * 0.9);
+    step.set(0, 0, 0).addScaledVector(fwd, f * speed * dt).addScaledVector(side, r * speed * dt); step.y = u * speed * 0.6 * dt;
+    camera.position.add(step); controls.target.add(step);
+  }
+  // never under the ground
+  if (controls.target.y < 0.2) { const d = 0.2 - controls.target.y; controls.target.y += d; camera.position.y += d; }
+  if (camera.position.y < 0.4) camera.position.y = 0.4;
+}
 let focusSaved = null;
 let lastFit = 0;
 let lastSize = { w: 0, h: 0 };
@@ -353,6 +406,7 @@ const glideTo = (toP, toT, dur, done) => {
   controls.enabled = false;
 };
 function focusIn() {
+  if (explore) return;
   if (glide || focusSaved) return;
   const eye = annex.focusPoint(new THREE.Vector3());
   const at = new THREE.Vector3(-HALF - 0.1, 1.3, (DOOR.z0 + DOOR.z1) / 2);
@@ -382,6 +436,7 @@ function stepGlide(dt) {
 // the further out you zoom, the wider it may swing, until the whole box is small enough to see from the side.
 const SIDE_SWING = 1.7;
 function keepInsideWalls() {
+  if (explore) return;
   if (glide || focusSaved) { controls.minAzimuthAngle = -SIDE_SWING; controls.maxAzimuthAngle = SIDE_SWING; return; }
   const d = camera.position.distanceTo(controls.target);
   const across = d * Math.max(0.2, Math.sin(controls.getPolarAngle()));
@@ -407,10 +462,11 @@ function frame() {
   pode.update(dt, t, camera);
   room.update(dt, t, () => {});
   stepGlide(dt);
+  stepExplore(dt);
   keepInsideWalls();
   controls.update();
   // the further out you pull, the more the view lifts off the room and onto the hills and sky
-  const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
+  const out = explore ? 0 : THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
   podeWorld.update(dt, t);

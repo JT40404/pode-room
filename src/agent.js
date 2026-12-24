@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { rand, pick, clamp, weightedPick } from './util.js';
 import { PLANT_LINES } from './brain.js';
+import { landHeight } from './outside.js';
+const GROUND_Y = -0.31, FLOOR_EDGE_Z = 2.5;
 const dec = (x) => decodeURIComponent(escape(atob(x)));
 
 const LABELS = {
@@ -16,11 +18,13 @@ const LABELS = {
   reset_b: dec('R09JTkcgVEhST1VHSCBUSEUgVEFCTEU='),
   use_laptop: 'on the laptop',
   help_desk: 'at the help desk',
+  go_out: 'out in his world',
 };
 
 export class Agent {
-  constructor({ pode, room, ui, camera, sound, world }) {
-    Object.assign(this, { pode, room, ui, camera, sound, world });
+  constructor({ pode, room, ui, camera, sound, world, podeWorld }) {
+    Object.assign(this, { pode, room, ui, camera, sound, world, podeWorld });
+    this.outside = false; // out on the land of his world, away from his room
     this.needs = { energy: 85, hunger: 35, boredom: 20, social: 0 };
     this.task = null;
     this.pending = null; // { name, opts } interrupts current task on next frame
@@ -74,7 +78,7 @@ export class Agent {
     if (!this.task) this._begin(this._choose());
     const r = this.task.gen.next();
     if (r.done) this.task = null;
-    if (this.activity !== 'reset_b') this.room.resolveCollision(this.pode.position);
+    if (this.activity !== 'reset_b' && !this.outside) this.room.resolveCollision(this.pode.position);
   }
 
   _needs(dt) {
@@ -102,6 +106,8 @@ export class Agent {
       look_at_visitor: 0.2 + n.social / 40,
       admire_plant: 0.22,
       stare: 0.35,
+      // he owns the place: now and then he walks out to something he built and spends a while there
+      go_out: (this.podeWorld?.data?.places || []).length ? 0.18 + n.boredom / 120 : 0,
     };
     // the quieter you are, the more he watches you
     const quiet = (performance.now() - (this.lastInput ?? performance.now())) / 1000;
@@ -410,6 +416,51 @@ const ACTIVITIES = {
       yield;
     }
     a.pode.lookTarget = null;
+  },
+
+  *go_out(a) {
+    const places = a.podeWorld?.data?.places || [];
+    if (!places.length) return;
+    const pl = pick(places), k = () => a.podeWorld?.heightK ?? 1;
+    const ground = (x, z) => (z > FLOOR_EDGE_Z || Math.abs(x) > 3.35 || z < -3.35 ? GROUND_Y + landHeight(x, z) * k() : 0);
+    const P = a.pode.position, V = (x, z) => new THREE.Vector3(x, 0, z);
+    // walk the land: every frame he stands on the ground under him
+    const stroll = function* (to, speed = 3.2) {
+      let guard = 0;
+      while (!a.pode.walkTo(to, a.dt, speed)) { a.pode.groundY = ground(P.x, P.z); if ((guard += a.dt) > 40) break; yield; }
+      a.pode.groundY = ground(P.x, P.z);
+    };
+    const side = pl.at[0] < 0 ? -1 : 1;
+    // stand a little way in front of it, on the side facing his room
+    const [px, pz] = pl.at, d = Math.hypot(px, pz) || 1, stand = 2.2 + Math.min(8, (pl.parts || []).reduce((r, q) => Math.max(r, Math.hypot(q.at[0], q.at[2]) + Math.max(q.size[0], q.size[2]) / 2), 0.5));
+    const spot = V(px - (px / d) * stand, pz - (pz / d) * stand);
+    const route = [V(side * 4.4, 3.4), V(side * 4.4, Math.min(3.4, spot.z)), spot];
+    try {
+      a.pode.setExpression('neutral');
+      a.needs.boredom *= 0.2;
+      // to the front of his room, and off the edge onto the land
+      yield* a.walk(V(clamp(P.x, -2.2, 2.2), 2.45));
+      a.outside = true;
+      a.ui.setStatus(`out at ${pl.name}`);
+      if ((a._toldOut || 0) < 3) { a._toldOut = (a._toldOut || 0) + 1; try { a.ui.toast(`pode went out to ${pl.name}. tap here to follow him.`, () => dispatchEvent(new Event('pode:find'))); } catch {} }
+      for (const w of route) yield* stroll(w);
+      // a while with what he made
+      const look = new THREE.Vector3(px, ground(px, pz) + 1, pz);
+      a.pode.lookTarget = look;
+      yield* a.turnSlow(a.pode.angleTo(look), 1.4);
+      yield* a.wait(rand(10, 22));
+      if (Math.random() < 0.4) { a.pode.setExpression('happy'); yield* a.wait(rand(2, 4)); a.pode.setExpression('neutral'); }
+      a.pode.lookTarget = null;
+      // and home again
+      for (const w of route.slice(0, -1).reverse()) yield* stroll(w);
+      yield* stroll(V(clamp(P.x, -2.2, 2.2), 3.0));
+      a.outside = false; a.pode.groundY = 0;
+      yield* a.walk(V(rand(-1.5, 1.5), rand(0, 1.6)));
+    } finally {
+      // interrupted out there (someone talked to him): he's back in his room for it
+      if (a.outside) { a.outside = false; a.pode.groundY = 0; P.set(clamp(P.x, -2.2, 2.2), 0, 2.2); }
+      a.pode.groundY = 0; a.pode.lookTarget = null; a.pode.stopWalk();
+    }
   },
 
   *wander(a) {

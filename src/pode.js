@@ -500,7 +500,7 @@ export class Pode {
     const sq = breath - landing + jig + s.jump * 0.0;
     this.pivot.scale.set(1 - sq * 0.5, 1 + sq, 1 - sq * 0.5);
     const hoverY = s.hover * (0.28 + Math.sin(time * 2.6) * 0.05);
-    this.root.position.y = damp(this.root.position.y, hopY + s.jump, 30, dt);
+    this.root.position.y = damp(this.root.position.y, (this.groundY || 0) + hopY + s.jump, 30, dt); // groundY: out on the land of his world
     this.pivot.position.y = hoverY;
     this.pivot.rotation.z = this.walking ? Math.sin(this.hopPhase) * 0.05 : damp(this.pivot.rotation.z, 0, 6, dt);
 

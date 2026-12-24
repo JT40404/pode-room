@@ -182,10 +182,12 @@ export class UI {
 
   toast(text, href = null) {
     const wrap = $('#toasts');
-    const el = document.createElement(href ? 'a' : 'div');
+    const act = typeof href === 'function';
+    const el = document.createElement(act ? 'button' : href ? 'a' : 'div');
     el.className = 'toast';
     el.textContent = text;
-    if (href) {
+    if (act) { el.type = 'button'; el.addEventListener('click', () => { href(); el.classList.add('out'); }); }
+    else if (href) {
       el.href = href;
       el.target = '_blank';
       el.rel = 'noopener';
