@@ -110,7 +110,12 @@ export class PodeWorld {
     this.applyLook(L);
     for (const pl of w.places || []) {
       const [x, z] = pl.at, g = new THREE.Group();
-      g.position.set(x, GROUND_Y + landHeight(x, z) * (this.heightK ?? 1), z); g.rotation.y = (pl.rot || 0) * D2R; g.name = pl.name;
+      // set the place on the highest ground under its footprint, so nothing sinks into a slope
+      const K = this.heightK ?? 1, R = Math.max(0.5, ...(pl.parts || []).map((q) => Math.hypot(q.at[0], q.at[2]) + Math.max(q.size[0], q.size[2] || q.size[0]) / 2));
+      let base = landHeight(x, z);
+      for (let i = 0; i < 12; i++) for (const f of [0.5, 1]) { const a = (i / 12) * Math.PI * 2; base = Math.max(base, landHeight(x + Math.cos(a) * R * f, z + Math.sin(a) * R * f)); }
+      g.position.set(x, GROUND_Y + base * K, z); g.rotation.y = (pl.rot || 0) * D2R; g.name = pl.name;
+      const labels = [];
       for (const q of pl.parts || []) {
         const col = new THREE.Color(q.color);
         const m = new THREE.Mesh(geom(q.shape, q.size), material(q, style, glow));
@@ -123,7 +128,16 @@ export class PodeWorld {
         }
         if (q.spin) this.spinners.push([m, q.spin]);
         g.add(m);
-        if (q.label) { const s = labelSprite(q.label); s.position.set(q.at[0], q.at[1] + q.size[1] / 2 + 0.5, q.at[2]); g.add(s); }
+        if (q.label) labels.push({ text: q.label, x: q.at[0], z: q.at[2], y: q.at[1] + (q.shape === 'torus' ? q.size[0] : q.size[1]) / 2 + 0.45 });
+      }
+      // labels never pile up: one that would land on another moves up until it has room
+      labels.sort((a, b) => a.y - b.y);
+      const put = [];
+      for (const l of labels.slice(0, 8)) {
+        let y = l.y;
+        for (let guard = 0; guard < 12 && put.some((o) => Math.hypot(o.x - l.x, o.z - l.z) < 2.3 && Math.abs(o.y - y) < 0.68); guard++) y += 0.7;
+        put.push({ ...l, y });
+        const sp = labelSprite(l.text); sp.position.set(l.x, y, l.z); g.add(sp);
       }
       if (pl.show === 'body') {
         // his robot body design, on display where he works on it

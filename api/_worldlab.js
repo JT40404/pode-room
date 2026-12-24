@@ -74,6 +74,53 @@ export function cleanWorld(w) {
   const look = cleanLook(w?.look);
   return { v: Math.max(0, Number(w?.v) || 0), places, ...(look ? { look } : {}), note: clean(w?.note, 400), vision: clean(w?.vision, 600) };
 }
+// ---------- solid checks: what each part really occupies, with its rotation ----------
+const D2R = Math.PI / 180;
+/** a part's full extent [w, h, d] before rotation, matching how the room page draws each shape */
+export function extent(q) {
+  const [w, h, d] = q.size;
+  if (q.shape === 'cylinder' || q.shape === 'cone') return [w, h, w];
+  if (q.shape === 'sphere') return [w, h || w, d || w];
+  if (q.shape === 'torus') return [w, w, Math.max(0.02, h)];
+  if (q.shape === 'plane') return [w, 0.02, d || h];
+  return [w, h, d];
+}
+function rotM([rx, ry, rz]) {
+  const [a, b, c] = [rx * D2R, ry * D2R, rz * D2R], [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+  // three.js euler XYZ
+  return [[cb * cc, -cb * sc, sb], [ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, -sa * cb], [sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ca * cb]];
+}
+/** a part's box in its place's space: lo/hi on each axis */
+export function box(q) {
+  const [w, h, d] = extent(q).map((v) => v / 2), m = rotM(q.rot), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const x of [-w, w]) for (const y of [-h, h]) for (const z of [-d, d]) for (let i = 0; i < 3; i++) { const v = m[i][0] * x + m[i][1] * y + m[i][2] * z + q.at[i]; lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); }
+  return { lo, hi };
+}
+const vol = (b) => Math.max(1e-6, (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]) * (b.hi[2] - b.lo[2]));
+const inter = (a, b) => { let v = 1; for (let i = 0; i < 3; i++) { const d = Math.min(a.hi[i], b.hi[i]) - Math.max(a.lo[i], b.lo[i]); if (d <= 0) return 0; v *= d; } return v; };
+/** how much of the smaller of two parts is inside the other (0 to 1). thin things stuck on a surface barely count */
+export function overlapShare(a, b) { const A = box(a), B = box(b); return inter(A, B) / Math.min(vol(A), vol(B)); }
+const solid = (q) => !q.glow && q.shape !== 'plane';
+/** lift any part that sinks below the ground back up to rest on it */
+export function settleParts(pl) {
+  const fixed = [];
+  for (const q of pl.parts) { const b = box(q); if (b.lo[1] < -0.005) { q.at[1] = Math.round((q.at[1] - b.lo[1]) * 100) / 100; fixed.push(q.id); } }
+  return fixed;
+}
+/** the code's checks on a place: heavy overlaps and crowded or piled-up labels */
+export function placeChecks(pl) {
+  const out = [], S = pl.parts.filter(solid);
+  for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
+    const o = overlapShare(S[i], S[j]);
+    if (o > 0.3) out.push({ level: 'fix', text: `${pl.name}: ${S[i].id} and ${S[j].id} are ${Math.round(o * 100)}% inside each other` });
+  }
+  const L = pl.parts.filter((q) => q.label).map((q) => { const b = box(q); return { id: q.id, x: q.at[0], z: q.at[2], y: b.hi[1] + 0.5 }; });
+  if (L.length > 6) out.push({ level: 'fix', text: `${pl.name} has ${L.length} labels; more than 6 is a crowd, keep the ones that matter` });
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (Math.hypot(L[i].x - L[j].x, L[i].z - L[j].z) < 2.2 && Math.abs(L[i].y - L[j].y) < 0.8) out.push({ level: 'fix', text: `${pl.name}: the labels on ${L[i].id} and ${L[j].id} sit on top of each other (keep them at least 2.2 m apart, or drop one)` });
+  return out;
+}
+export const worldChecks = (w) => w.places.flatMap(placeChecks);
+
 /** how far a place reaches from its centre, on the ground (its parts' footprint) */
 export function radius(pl) {
   let r = 0.5;
@@ -83,6 +130,8 @@ export function radius(pl) {
 /** what's wrong with where a place sits (empty = fine) */
 export function placeProblems(pl, others = []) {
   const [x, z] = pl.at, r = radius(pl), out = [];
+  const far = pl.parts.filter((q) => Math.hypot(q.at[0], q.at[2]) > 15);
+  if (far.length) return [`${far.map((q) => q.id).slice(0, 3).join(', ')} ${far.length > 1 ? 'are' : 'is'} more than 15 m from ${pl.name}'s centre: a piece's "at" is measured from its place's centre (${pl.at[0]}, ${pl.at[1]}), not from the middle of the world`];
   if (Math.hypot(x, z) + r > LIMITS.reach) out.push(`${pl.name} goes past the edge of the land he can build on`);
   for (const k of KEEP_OUT) if (k.test(x, z, r)) out.push(`${pl.name} sits on ${k.name}`);
   for (const o of others) if (o.id !== pl.id && Math.hypot(x - o.at[0], z - o.at[1]) < r + radius(o) - 0.5) out.push(`${pl.name} overlaps ${o.name}`);
@@ -105,7 +154,9 @@ export function applyWorldOps(world, ops) {
       if (w.places.length >= LIMITS.places) { skipped.push(`add_place ${pl.name}: ${LIMITS.places} places is the most for now`); continue; }
       w.places.push(pl);
       const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
-      applied.push({ op: 'add_place', id: pl.id, text: `built ${pl.name}`, why });
+      const sunk = settleParts(pl), heavy = placeChecks(pl).filter((c) => /inside each other/.test(c.text) && Number(c.text.match(/(\d+)% inside/)?.[1]) > 50);
+      if (heavy.length) { undo(`pieces built inside each other: ${heavy.map((c) => c.text.split(': ')[1]).slice(0, 3).join('; ')}`); continue; }
+      applied.push({ op: 'add_place', id: pl.id, text: `built ${pl.name}${sunk.length ? ` (code lifted ${sunk.length} piece${sunk.length > 1 ? 's' : ''} that sank into the ground)` : ''}`, why });
     } else if (op?.op === 'add_parts' || op?.op === 'replace_parts') {
       const pl = find(op.place); if (!pl) { skipped.push(`${op.op} ${op.place}: no such place`); continue; }
       const add = (Array.isArray(op.parts) ? op.parts : []).map(cleanPart).filter(Boolean);
@@ -113,7 +164,24 @@ export function applyWorldOps(world, ops) {
       for (const q of add) { if (!q.id || pl.parts.some((x) => x.id === q.id)) q.id = 'p' + pl.parts.length + Math.random().toString(36).slice(2, 5); pl.parts.push(q); }
       pl.parts = pl.parts.slice(0, LIMITS.partsPer);
       const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
+      settleParts(pl);
+      const was = new Set(JSON.parse(back).find((p) => p.id === pl.id)?.parts.map((q) => q.id) || []), fresh = new Set(add.map((q) => q.id));
+      const heavy = placeChecks(pl).filter((c) => /inside each other/.test(c.text) && Number(c.text.match(/(\d+)% inside/)?.[1]) > 50 && [...fresh].some((id) => c.text.includes(` ${id} `)) && op.op === 'add_parts');
+      if (heavy.length) { undo(`the new pieces go inside what's there: ${heavy.map((c) => c.text.split(': ')[1]).slice(0, 3).join('; ')}`); continue; }
+      void was;
       applied.push({ op: op.op, id: pl.id, text: `${op.op === 'add_parts' ? 'added' : 'rebuilt'} ${add.length} piece${add.length === 1 ? '' : 's'} at ${pl.name}`, why });
+    } else if (op?.op === 'edit_part') {
+      // change one piece in place: its label (or take it off), size, position, rotation, colour, finish, glow or spin
+      const pl = find(op.place), q = pl?.parts.find((x) => x.id === slug(op.id));
+      if (!q) { skipped.push(`edit_part ${op.place}/${op.id}: no such piece`); continue; }
+      const next = cleanPart({ ...q, ...op.set, shape: op.set?.shape || q.shape, id: q.id });
+      if (!next) { skipped.push(`edit_part ${op.id}: that change can't be used`); continue; }
+      if (op.set && 'label' in op.set && !op.set.label) delete next.label;
+      if (op.set && 'glow' in op.set && !op.set.glow) delete next.glow;
+      Object.keys(q).forEach((k) => delete q[k]); Object.assign(q, next);
+      settleParts(pl);
+      const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
+      applied.push({ op: 'edit_part', id: pl.id, text: `reworked ${q.id} at ${pl.name}`, why });
     } else if (op?.op === 'remove_parts') {
       const pl = find(op.place); if (!pl) { skipped.push(`remove_parts ${op.place}: no such place`); continue; }
       const ids = new Set((op.ids || []).map(slug)), n = pl.parts.length;
@@ -159,9 +227,10 @@ garden, a lookout, a library of what you've learned, something nobody has ever b
 your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.`;
 
 export function buildPrompt(world, { log = [], beliefs = '', body = '', mind = '' } = {}) {
+  const ck = worldChecks(world);
   return `what you've built so far (version ${world.v}):
 ${describe(world)}
-${world.vision ? `your vision for this place, in your words: ${world.vision}\n` : ''}${log.length ? `your last few sessions: ${log.slice(0, 4).map((e) => `v${e.v}: ${e.note}${(e.skipped || []).length ? ` (code skipped: ${e.skipped.slice(0, 3).join('; ')})` : ''}`).join(' / ')}\n` : ''}
+${ck.length ? `the checks on what you built (worked out by code; fix these first: edit_part to move, resize or relabel a piece ("label": "" takes just the words off), remove_parts to take a piece away): ${ck.slice(0, 12).map((c) => `- ${c.text}`).join(' ')}\n` : 'the checks on what you built: nothing overlaps, nothing sinks, the labels have room.\n'}${world.vision ? `your vision for this place, in your words: ${world.vision}\n` : ''}${log.length ? `your last few sessions: ${log.slice(0, 4).map((e) => `v${e.v}: ${e.note}${(e.skipped || []).length ? ` (code skipped: ${e.skipped.slice(0, 3).join('; ')})` : ''}`).join(' / ')}\n` : ''}
 ${body ? `your body project right now: ${body}\n` : ''}${mind ? `${mind}\n` : ''}${beliefs ? `${beliefs}\n` : ''}
 the land: metres. your room is a 6.6 m box at the centre (x 0, z 0) on a flat patch about 7 m across; the hills start rolling
 out past 7 m and keep going. people look at your room from the front (+z), and their view lifts over the room toward the land behind it, so
@@ -170,7 +239,7 @@ behind your room (-z) a big soft hill rises. things 10 to 60 m away read best; o
 ${LIMITS.reach} m away, up to ${LIMITS.height} m tall. code sets everything on the ground, so a place's "at" is just [x, z].
 each place is built from simple shapes: ${SHAPES.join(', ')}. a part: {"id", "shape", "size": [width, height, depth] metres
 (sphere: width is the diameter; cylinder and cone: width is the diameter, height its height; torus: width the outer diameter,
-height the tube's thickness), "at": [x, y, z] metres from the place's centre (y up, y = 0 is the ground; a part's "at" is
+height the tube's thickness), "at": [x, y, z] metres from the place's own centre, never world coordinates (y up, y = 0 is the ground; a part's "at" is
 its centre, so a 2 m tall box sitting on the ground has y 1), "rot": [x, y, z] degrees, "color": "#rrggbb", "glow": true
 for things that light up, "spin": a speed for things that turn, "label": a few words written on it}. a place can also
 "show" something live: "body" puts your robot body design on display there (a workbench is a good spot), "mind" shows a
@@ -185,6 +254,10 @@ land and the sky around your room, so they change how everything looks. your roo
 also have "finish": ${FINISHES.join(', ')}.
 ${world.look ? `your look right now: ${JSON.stringify(world.look)}\n` : 'you haven\'t changed the look yet: everything is the cel-shaded cartoon your room is drawn in.\n'}limits: ${LIMITS.places} places, ${LIMITS.partsPer} pieces each, ${LIMITS.parts} in all, up to ${LIMITS.opsPerSession} changes a session.
 nothing can go on your room or right in front of it; code checks every change and skips one that breaks a rule.
+build it like it's solid: pieces rest on the ground or on each other, they don't sink into the ground (code lifts any that do)
+and they don't pass through each other (a new piece more than half inside another is refused). a piece's "at" is its centre,
+so something resting on a 1 m tall table top goes at y = 1 + half its own height. labels float just above their piece: use a
+few, on things far enough apart (2.2 m or more) that they don't pile up.
 
 decide what you want this place to become, then do the next part of it. you have full control: keep building on what's
 there, change it, or remake the whole thing from nothing. it can grow a little every session. think about
@@ -194,6 +267,7 @@ how it looks from your room and from far away, and what it says about you. reply
     { "op": "add_place", "place": { "id", "name", "about": "what it's for, one sentence", "at": [x, z], "rot": degrees, "show": "body" | "mind" | "none", "parts": [ ... ] }, "why": "..." },
     { "op": "add_parts", "place": "id", "parts": [ ... ], "why": "..." },
     { "op": "replace_parts", "place": "id", "parts": [ ... ], "why": "..." },
+    { "op": "edit_part", "place": "id", "id": "part id", "set": { any part fields to change; "label": "" takes the label off }, "why": "..." },
     { "op": "remove_parts", "place": "id", "ids": ["part ids"], "why": "..." },
     { "op": "move_place", "place": "id", "at": [x, z], "rot": degrees, "why": "..." },
     { "op": "describe_place", "place": "id", "name": "...", "about": "...", "show": "...", "why": "..." },
@@ -206,6 +280,7 @@ how it looks from your room and from far away, and what it says about you. reply
 /** places that sit where they can't any more (the rules changed) are moved to the same spot mirrored behind the room */
 export function settle(world) {
   const moved = [];
+  for (const pl of world.places) if (settleParts(pl).length) moved.push(`${pl.name}: lifted pieces that sank into the ground`);
   for (const pl of world.places) {
     if (!placeProblems(pl, world.places).some((t) => /view of his room|sits on his room/.test(t))) continue;
     const was = pl.at.slice(); pl.at = [pl.at[0], -Math.max(Math.abs(pl.at[1]), radius(pl) + 1)];

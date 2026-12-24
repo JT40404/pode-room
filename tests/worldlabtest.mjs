@@ -2,7 +2,7 @@
 import * as W from '../api/_worldlab.js';
 import * as G from '../api/_grow.js';
 const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
-const shop = { id: 'workshop', name: 'workshop', about: 'where i work on my designs', at: [-16, -12], show: 'body', parts: [{ shape: 'box', size: [6, 3, 5], at: [0, 1.5, 0], color: '#8a6a4a' }, { shape: 'cylinder', size: [1, 0.9, 1], at: [0, 0.45, 0], color: '#555555' }] };
+const shop = { id: 'workshop', name: 'workshop', about: 'where i work on my designs', at: [-16, -12], show: 'body', parts: [{ shape: 'box', size: [6, 3, 5], at: [0, 1.5, 0], color: '#8a6a4a' }, { shape: 'cylinder', size: [1, 0.9, 1], at: [4.5, 0.45, 0], color: '#555555' }] };
 let r = W.applyWorldOps({}, [{ op: 'add_place', place: shop, why: 'a place to work' }]);
 t('he can build a place of his own on the land around his room', r.applied.length === 1 && r.world.places[0].show === 'body' && r.world.places[0].parts.length === 2);
 r = W.applyWorldOps(r.world, [{ op: 'add_place', place: { ...shop, id: 'onroom', name: 'on the room', at: [1, 1] } }]);
@@ -40,4 +40,26 @@ t('a place built where people can\'t see it is moved behind the room', W.settle(
   t('he can tear everything down and build a new world in the same session', r3.world.places.length === 1 && r3.world.places[0].id === 'b');
   t('the land, clouds, snow and the peeker are his to change too', r3.world.look.land.show === false && r3.world.look.land.height === 2.5 && r3.world.look.clouds === false && r3.world.look.peeker === false);
   t('his room is still off limits after a remake', W.applyWorldOps(r3.world, [{ op: 'add_place', place: { id: 'c', name: 'c', at: [0, 0], parts: [{ shape: 'box', size: [1, 1, 1], at: [0, 0.5, 0] }] } }]).applied.length === 0);
+}
+{
+  const pl = W.cleanPlace({ id: 'w', name: 'w', at: [-20, -20], parts: [{ id: 'a', shape: 'sphere', size: [1.2, 0.8, 1.2], at: [0, 0.1, 0] }] });
+  t('a piece that sinks into the ground is lifted to rest on it', W.settleParts(pl).length === 1 && Math.abs(W.box(pl.parts[0]).lo[1]) < 0.01);
+  const rot = W.box(W.cleanPart({ shape: 'box', size: [4, 0.2, 0.2], at: [0, 1, 0], rot: [0, 0, 90] }));
+  t('the checks know what a rotated piece really takes up', rot.hi[1] - rot.lo[1] > 3.9);
+  const two = W.cleanPlace({ id: 'x', name: 'x', at: [-20, -20], parts: [{ id: 'a', shape: 'box', size: [2, 2, 2], at: [0, 1, 0] }, { id: 'b', shape: 'box', size: [1.8, 1.8, 1.8], at: [0.1, 1, 0] }, { id: 'c', shape: 'box', size: [0.5, 0.5, 0.5], at: [5, 0.25, 0], label: 'one' }, { id: 'd', shape: 'box', size: [0.5, 0.5, 0.5], at: [5.5, 0.25, 0], label: 'two' }] });
+  const ck = W.placeChecks(two).map((c) => c.text).join(' | ');
+  t('the checks catch pieces inside each other and labels on top of each other', /a and b are \d+% inside/.test(ck) && /labels on c and d/.test(ck));
+  const r4 = W.applyWorldOps({ places: [W.cleanPlace({ id: 'y', name: 'y', at: [-20, -20], parts: [{ id: 'a', shape: 'box', size: [2, 2, 2], at: [0, 1, 0] }] })] }, [{ op: 'add_parts', place: 'y', parts: [{ id: 'z', shape: 'box', size: [1.5, 1.5, 1.5], at: [0, 1, 0] }] }]);
+  t('a new piece built mostly inside another is refused', r4.applied.length === 0 && /inside what's there/.test(r4.skipped[0]));
+  t('he sees the checks every session', /the checks on what you built/.test(W.buildPrompt({ v: 1, places: [two] })) && /inside each other/.test(W.buildPrompt({ v: 1, places: [two] })));
+}
+{
+  const w5 = W.applyWorldOps({}, [{ op: 'add_place', place: { id: 'l', name: 'l', at: [-20, -20], parts: [{ id: 'lamp', shape: 'sphere', size: [0.4, 0.4, 0.4], at: [0, 2, 0], glow: true, label: 'lamp' }] } }]).world;
+  const r5 = W.applyWorldOps(w5, [{ op: 'edit_part', place: 'l', id: 'lamp', set: { label: '' } }]);
+  t('he can take just the words off a piece and keep the piece', r5.world.places[0].parts.length === 1 && !r5.world.places[0].parts[0].label && r5.world.places[0].parts[0].glow);
+}
+{
+  const w6 = W.applyWorldOps({}, [{ op: 'add_place', place: { id: 'm', name: 'm', at: [-20, -20], parts: [{ id: 'a', shape: 'box', size: [1, 1, 1], at: [0, 0.5, 0] }] } }]).world;
+  const r6 = W.applyWorldOps(w6, [{ op: 'edit_part', place: 'm', id: 'a', set: { at: [-21, 0.5, -20] } }]);
+  t('a piece given world coordinates by mistake is refused with a reason he can use', r6.applied.length === 0 && /measured from its place's centre/.test(r6.skipped[0]));
 }
