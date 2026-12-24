@@ -132,3 +132,42 @@
 .bl-oem-refs img { width: 96px; height: 96px; object-fit: cover; border: 1px solid #c9b28a; border-radius: 3px; }
 .bl-oem-refs .bl-small { flex: 1 1 200px; margin: 0; }
 .bl-oem-var td, .bl-oem-var th { font-size: 12.5px; vertical-align: top; }
+
+/* tidy on every screen: nothing pushes the page wider than it is, long words and links wrap */
+main.rp { display: block !important; width: auto; }
+.rp, .rp-lab { max-width: 100%; box-sizing: border-box; }
+.cad-stage, .cad-stage canvas { max-width: 100%; }
+.rp-lab { overflow-wrap: anywhere; }
+.rp-lab img { max-width: 100%; }
+.rp-lab .bl-opt, .rp-lab .bl-optbody, .rp-lab .bl-port > div, .cad-like > div, .rp-lab .bl-oem > div { min-width: 0; }
+.cad-h .bl-n { margin-left: 4px; }
+.cad-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.cad-scroll table { min-width: 100%; }
+.cad-parts td.cad-n, .cad-parts th { white-space: nowrap; }
+.cad-tools { pointer-events: none; }
+.cad-tools > * { pointer-events: auto; }
+@media (max-width: 640px) {
+  .rp { padding: 0 4px 16px; margin: 0; }
+  .rp-lab { padding: 10px 10px; }
+  .cad-h { font-size: 17px; line-height: 1.25; }
+  .cad-h .bl-n { display: block; margin: 2px 0 0; }
+  .cad-stage canvas { height: 320px; }
+  /* the view buttons sit under the 3D view on phones, not on top of it */
+  .cad-tools { position: static; padding: 6px; background: #fffaf0; border-top: 1px solid #e3d2b0; border-radius: 0 0 4px 4px; gap: 6px; }
+  .cad-tools button { padding: 4px 10px; }
+  .cad-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cad-stats b { font-size: 15px; }
+  .cad-files { gap: 6px; }
+  .cad-files button { flex: 1 1 calc(50% - 6px); }
+  .cad-like img { width: 100%; }
+  .cad-parts td, .cad-parts th { font-size: 11.5px; padding: 3px 6px; }
+  .cad-parts td:nth-child(3) { min-width: 120px; }
+  .bl-oem-var td, .bl-oem-var th { min-width: 92px; }
+  .cad-road ul { margin-left: 10px; }
+  .cad-vers img { width: 56px; height: 56px; }
+}
+.rp-lab table, .rp-lab table * { overflow-wrap: normal; word-break: normal; }
+@media (max-width: 640px) {
+  .cad-parts td:first-child, .cad-parts th:first-child { min-width: 78px; }
+  .cad-parts td:nth-child(2) { min-width: 64px; }
+}

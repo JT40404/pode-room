@@ -208,8 +208,8 @@ function render() {
   }
   const older = (data.log || []).slice(1).filter((e) => !e.error);
   if (older.length) h += '<details class="bl-sub"><summary>earlier days (' + older.length + ')</summary>' + older.map((e) => '<div class="cad-day"><b>' + day(e.at) + ' · v' + e.from + ' → v' + e.v + '</b> ' + esc(e.note) + '<ul class="bl-list">' + (e.changes || []).map((c) => '<li>' + esc(c.text) + '</li>').join('') + '</ul></div>').join('') + '</details>';
-  h += '<details class="bl-sub"><summary>all ' + s.parts.length + ' parts</summary><table class="bl-cmp cad-parts"><tr><th>part</th><th>what</th><th>real part / material</th><th>size (mm)</th><th>g</th></tr>' +
-    s.parts.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.kind) + (p.joint ? ' · ' + p.joint.type + ' joint' : '') + '</td><td>' + esc(p.ref || p.material || '') + '</td><td>' + p.size.join(' × ') + '</td><td>' + (p.mass_g != null ? p.mass_g : '~') + '</td></tr>').join('') + '</table></details>';
+  h += '<details class="bl-sub"><summary>all ' + s.parts.length + ' parts</summary><div class="cad-scroll"><table class="bl-cmp cad-parts"><tr><th>part</th><th>what</th><th>real part / material</th><th>size (mm)</th><th>g</th></tr>' +
+    s.parts.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.kind) + (p.joint ? ' · ' + p.joint.type + ' joint' : '') + '</td><td>' + esc(p.ref || p.material || '') + '</td><td class="cad-n">' + p.size.map((v) => Math.round(v)).join(' × ') + '</td><td class="cad-n">' + (p.mass_g != null ? p.mass_g : '~') + '</td></tr>').join('') + '</table></div></details>';
   host.innerHTML = h;
 
   const canvas = host.querySelector('#cadCanvas');

@@ -127,8 +127,8 @@
       Object.keys(topics).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(topics[t]) + '</div>'; });
       h += '</div>';
       if ((oem.variations || []).length) {
-        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s considering (always his own design)</div><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
-          oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div>';
+        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s considering (always his own design)</div><div class="cad-scroll"><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
+          oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div></div>';
       }
       if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
       h += '</div>';
