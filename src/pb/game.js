@@ -1,6 +1,7 @@
 // pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
 import { createScores } from './scores.js';
 import { createMoves, learnOn, setLearn } from './moves.js';
+import { fetchLook, CANON_LOOK } from '../podelook.js';
 import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
@@ -91,6 +92,9 @@ const sfx = makeSfx(() => audio(), () => master);
 const scores = createScores({ stage, sfx: { whiff: () => sfx.whiff(), shatter: () => sfx.shatter() } });
 // pode learns how his robot body needs to move from how he moves here (anonymous; players can switch it off)
 const moves = createMoves();
+// his shape, shared with his room and his robopode CAD model (the approved design, once it loads)
+let podeLook = CANON_LOOK;
+fetchLook().then((l) => { podeLook = l; });
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
   const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 }, uranus: { url: '/audio/pb-uranus.mp3', loopEnd: 163.5 }, jupiter: { url: '/audio/pb-jupiter.mp3', loopEnd: 162.4 } };
@@ -220,7 +224,7 @@ function newGame() {
   clearScene();
   game = null;
   game = createGame({ onEvent });
-  podeMesh = buildPodeToon(scene);
+  podeMesh = buildPodeToon(scene, podeLook);
   tableLook = buildTable(scene, ARENA, game.sectorX, game.SW);
   enemyLooks = new Map(); shardMeshes = new Map();
   hud.over.hidden = true; hud.start.hidden = true;
@@ -799,7 +803,7 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 {
   const demo = createGame({});
   for (let i = 0; i < 40; i++) demo.step(1 / 60, { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0 });
-  podeMesh = buildPodeToon(scene);
+  podeMesh = buildPodeToon(scene, podeLook);
   podeMesh.update(demo.pode, demo.angleOf, 1);
 }
 enemyLooks = new Map(); shardMeshes = new Map();

@@ -55,7 +55,11 @@ export function cleanPart(p) {
   if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
   if (sections) { out.sections = sections; out.size = [Math.max(...sections.map((x) => x[1])), sections[sections.length - 1][0] - sections[0][0], Math.max(...sections.map((x) => x[2] + 2 * Math.abs(x[3])))]; }
   if (path) { out.path = path; out.size = [out.size[0], out.size[0], out.size[0]]; }
-  if (p.spots && typeof p.spots === 'object' && ['ellipsoid', 'sphere', 'loft'].includes(p.shape)) {
+  // spots as an exact list: [x, y, z (from the part's centre), diameter, nx, ny, nz (outward)], the same everywhere he's drawn
+  if (p.spots && Array.isArray(p.spots.list)) {
+    const list = p.spots.list.filter((q) => Array.isArray(q) && q.length === 7).slice(0, 160).map((q) => [num(q[0], -600, 600), num(q[1], -600, 800), num(q[2], -600, 600), num(q[3], 1, 80), +Number(q[4]).toFixed(3) || 0, +Number(q[5]).toFixed(3) || 0, +Number(q[6]).toFixed(3) || 0]);
+    if (list.length) out.spots = { list, color: /^#[0-9a-f]{6}$/i.test(p.spots.color || '') ? p.spots.color.toLowerCase() : '#5a4521' };
+  } else if (p.spots && typeof p.spots === 'object' && ['ellipsoid', 'sphere', 'loft'].includes(p.shape)) {
     const sp = p.spots, n = Math.round(num(sp.n, 0, 120));
     if (n) out.spots = { n, color: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? sp.color.toLowerCase() : '#5a4521', size: vec([...(Array.isArray(sp.size) ? sp.size : [6, 16]), 0], 1, 80, [6, 16, 0]).slice(0, 2).sort((a, b) => a - b), from: num(sp.from ?? 0.15, 0, 1), to: num(sp.to ?? 0.9, 0, 1), seed: Math.round(num(sp.seed ?? 1, 0, 99999)) };
   }
@@ -77,7 +81,7 @@ export function cleanSpec(s) {
   for (const p of (s && Array.isArray(s.parts) ? s.parts : [])) { const c = cleanPart(p); if (c && !seen.has(c.id) && parts.length < LIMITS.parts) { seen.add(c.id); parts.push(c); } }
   for (const p of parts) if (p.parent && (!seen.has(p.parent) || p.parent === p.id)) delete p.parent;
   breakCycles(parts);
-  return { v: Math.max(1, Math.floor(Number(s?.v) || 1)), units: 'mm', parts, notes: (Array.isArray(s?.notes) ? s.notes : []).slice(0, 12).map((n) => str(n, 200)).filter(Boolean) };
+  return { v: Math.max(1, Math.floor(Number(s?.v) || 1)), units: 'mm', ...(s?.shape ? { shape: 1 } : {}), parts, notes: (Array.isArray(s?.notes) ? s.notes : []).slice(0, 12).map((n) => str(n, 200)).filter(Boolean) };
 }
 function breakCycles(parts) {
   const by = new Map(parts.map((p) => [p.id, p]));
@@ -386,6 +390,7 @@ function rng(seed) { let a = seed >>> 0 || 1; return () => { a = (a + 0x6d2b79f5
 /** world positions, outward normals and sizes of a shell's spots */
 export function spotPoints(p) {
   if (!p.spots) return [];
+  if (p.spots.list) { const m = rotMat(p.rot); return p.spots.list.map((q) => { const w = mul(m, q.slice(0, 3)); return { at: [w[0] + p.at[0], w[1] + p.at[1], w[2] + p.at[2]], normal: mul(m, q.slice(4, 7)), d: q[3] }; }); }
   const r = rng(p.spots.seed * 7919 + p.id.length), out = [], m = rotMat(p.rot), { n, size, from, to } = p.spots;
   for (let i = 0; i < n; i++) {
     const d = size[0] + r() * (size[1] - size[0]); let loc, nor;
@@ -525,7 +530,7 @@ export function toScad(spec) {
     const r = Math.min(x, z) / 2, c = Math.max(0, y / 2 - r);
     return `hull() { translate([0, ${f(-c)}, 0]) sphere(r = ${f(r)}); translate([0, ${f(c)}, 0]) sphere(r = ${f(r)}); }`;
   };
-  const mod = (p) => `// ${p.name}${p.ref ? ` | ${p.ref}` : ''}${p.material ? ` | ${p.material}` : ''} | ${massOf(p)} g${p.spots ? ` | paint ${p.spots.n} spots ${p.spots.color}, ${p.spots.size[0]}-${p.spots.size[1]} mm` : ''}${p.joint ? ` | ${p.joint.type} joint about [${p.joint.axis}] at [${p.joint.pivot}], ${p.joint.range[0]}..${p.joint.range[1]}${p.joint.type === 'revolute' ? '°' : ' mm'}, driven by ${p.joint.actuator}` : ''}
+  const mod = (p) => `// ${p.name}${p.ref ? ` | ${p.ref}` : ''}${p.material ? ` | ${p.material}` : ''} | ${massOf(p)} g${p.spots ? (p.spots.list ? ` | paint ${p.spots.list.length} spots ${p.spots.color}` : ` | paint ${p.spots.n} spots ${p.spots.color}, ${p.spots.size[0]}-${p.spots.size[1]} mm`) : ''}${p.joint ? ` | ${p.joint.type} joint about [${p.joint.axis}] at [${p.joint.pivot}], ${p.joint.range[0]}..${p.joint.range[1]}${p.joint.type === 'revolute' ? '°' : ' mm'}, driven by ${p.joint.actuator}` : ''}
 module ${p.id}() { color("${p.color}") translate([${p.at.map(f)}]) rotate([${f(p.rot[0])}, 0, 0]) rotate([0, ${f(p.rot[1])}, 0]) rotate([0, 0, ${f(p.rot[2])}]) ${shape(p)} }`;
   const groups = KINDS.map((k) => [k, spec.parts.filter((p) => p.kind === k)]).filter(([, l]) => l.length);
   const s = summary(spec);

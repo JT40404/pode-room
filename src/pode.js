@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { toon, addOutline, starTexture, glowTexture } from './materials.js';
 import { mulberry32, damp, clamp, angleDiff, lerp } from './util.js';
+import { bodyGeometry, partObject, spotDiscs, CANON_LOOK } from './podelook.js';
+import { MM_PER_UNIT } from '../api/_podeshape.js';
 
+const PALETTE_HEX = { green: '#57943d' };
 export const PALETTE = {
   green: 0x57943d,
   spot: 0x5b3d1e,
@@ -35,7 +38,8 @@ function limb(a, b, r, mat) {
 }
 
 export class Pode {
-  constructor() {
+  constructor(look = CANON_LOOK) {
+    this.look = look;
     this.root = new THREE.Group();
     this.root.name = 'pode';
     this.pivot = new THREE.Group(); // squash / stretch / hover
@@ -75,6 +79,17 @@ export class Pode {
     this._build();
   }
 
+  /** rebuild him from a new shape (his approved design changed): everything he's made of is made again */
+  rebuild(look) {
+    if (!look || !look.body) return;
+    const held = this.arms ? this.arms.flatMap((a) => [...a.grip.children]) : [];
+    for (const c of [...this.pivot.children]) { this.pivot.remove(c); c.traverse((o) => { o.geometry?.dispose?.(); }); }
+    if (this.tongue) this.root.remove(this.tongue);
+    this.look = look;
+    this._build();
+    held.forEach((o, i) => this.arms[i % this.arms.length]?.grip.add(o));
+  }
+
   /* ------------------------------------------------------------------ build */
 
   _hit(origin, dir, targets) {
@@ -96,102 +111,80 @@ export class Pode {
     const P = this.pivot;
     const M = this.mat;
 
-    // chubby pear-shaped body (head and body are one blob)
-    const prof = [
-      [0, 0], [0.42, 0.015], [0.61, 0.1], [0.7, 0.28], [0.71, 0.48],
-      [0.67, 0.66], [0.58, 0.85], [0.47, 0.98], [0.3, 1.06], [0.0, 1.09],
-    ].map(([x, y]) => new THREE.Vector3(x, y * 1.1, 0)); // a bit taller than wide, like the sheet
-    const pts = new THREE.CatmullRomCurve3(prof).getPoints(48).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
-    pts[0].x = 0;
-    pts[pts.length - 1].x = 0;
-    this.body = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), M.green);
-    this.body.scale.set(1, 1, 0.86);
+    // his shape comes from the shared model (api/_podeshape.js): the same pode as the game and the robopode CAD model
+    const L = this.look, k = 1 / MM_PER_UNIT;
+    const V = (a) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k);
+    const matFor = (hex) => (hex && hex.toLowerCase() !== PALETTE_HEX.green ? toon(new THREE.Color(hex)) : M.green);
+
+    // the body (head and belly are one blob)
+    this.body = new THREE.Mesh(bodyGeometry(L.body, k), M.green);
     this.body.castShadow = true;
     P.add(this.body);
     addOutline(this.body, 0.024);
 
-    // legs: big haunches + splayed feet
+    // legs: big haunches + splayed toes
     this.thighs = [];
-    for (const s of [-1, 1]) {
-      const thigh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), M.green);
-      thigh.scale.set(0.3, 0.25, 0.4);
-      thigh.position.set(s * 0.58, 0.21, -0.04);
-      thigh.rotation.y = s * 0.35;
+    for (const { part } of L.legs) {
+      const thigh = partObject(part, k, M.green);
       thigh.castShadow = true;
       P.add(thigh);
       addOutline(thigh, 0.02);
       this.thighs.push(thigh);
-
-      const foot = new THREE.Group();
-      foot.position.set(s * 0.66, 0.035, 0.3);
-      foot.rotation.y = s * 0.55;
-      P.add(foot);
-      for (let k = -1; k <= 1; k++) {
-        const toe = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.green);
-        toe.scale.set(0.05, 0.035, 0.13);
-        toe.position.set(k * 0.075, 0, 0.08);
-        toe.rotation.y = k * 0.35;
-        toe.castShadow = true;
-        foot.add(toe);
-        addOutline(toe, 0.014);
-      }
+    }
+    for (const { part } of L.toes) {
+      const toe = partObject(part, k, M.green);
+      toe.castShadow = true;
+      P.add(toe);
+      addOutline(toe, 0.014);
     }
     this.root.updateMatrixWorld(true);
 
     // eyes on bumps on top of the head
-    this.eyes = [];
-    for (const s of [-1, 1]) {
-      const h = this._front(0.28 * s, 1.12);
-      const bump = new THREE.Mesh(new THREE.SphereGeometry(0.165, 28, 18), M.green);
-      bump.position.copy(h.point).addScaledVector(h.normal, -0.02).add(new THREE.Vector3(0, 0.03, 0));
+    for (const b of L.bumps) {
+      const bump = new THREE.Mesh(new THREE.SphereGeometry(b.r * k, 28, 18), M.green);
+      bump.position.copy(V(b.at));
       bump.castShadow = true;
       P.add(bump);
       addOutline(bump, 0.02);
-
+    }
+    this.eyes = [];
+    for (const e of [...L.eyes].sort((a, b) => a.at[0] - b.at[0])) {
+      const r = e.r * k, fwd = new THREE.Vector3(...e.fwd).normalize();
       const base = new THREE.Group();
-      // eyes face forward (slightly apart) and sit in the front of their bumps, like the sheet
-      const fwd = new THREE.Vector3(s * 0.22, 0.12, 1).normalize();
-      base.position.copy(bump.position).addScaledVector(fwd, 0.085);
+      base.position.copy(V(e.at));
       base.lookAt(base.position.clone().add(fwd));
       P.add(base);
       const gaze = new THREE.Group();
       base.add(gaze);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.125, 28, 18), M.eye);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), M.eye);
       gaze.add(ball);
       addOutline(ball, 0.016);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), M.pupil);
+      const pr = e.pupil ? (e.pupil.size[0] / 2) * k : r * 0.336;
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(pr, 16, 12), M.pupil);
       pupil.scale.z = 0.3;
-      pupil.position.z = 0.116;
+      pupil.position.z = r * 0.928;
       gaze.add(pupil);
-      const lidU = new THREE.Mesh(new THREE.SphereGeometry(0.136, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lid);
-      const lidL = new THREE.Mesh(new THREE.SphereGeometry(0.135, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.lid);
+      const lidU = new THREE.Mesh(new THREE.SphereGeometry(r * 1.088, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lid);
+      const lidL = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.lid);
       gaze.add(lidU, lidL);
       this.eyes.push({ base, gaze, lidU, lidL });
     }
 
     // face: smile, chin crease, nostrils
-    const curve = (fn, n = 20) => {
-      const arr = [];
-      for (let i = 0; i <= n; i++) {
-        const t = (i / n) * 2 - 1;
-        const [x, y] = fn(t);
-        const h = this._front(x, y);
-        arr.push(h.point.addScaledVector(h.normal, 0.004));
-      }
-      return new THREE.CatmullRomCurve3(arr);
-    };
-    const smile = new THREE.Mesh(new THREE.TubeGeometry(curve((t) => [t * 0.41, 0.85 + 0.1 * Math.pow(Math.abs(t), 2.4)]), 40, 0.013, 6), M.line);
-    const chin = new THREE.Mesh(new THREE.TubeGeometry(curve((t) => [t * 0.16, 0.745 + 0.025 * t * t], 10), 20, 0.009, 6), M.line);
-    P.add(smile, chin);
-    for (const s of [-1, 1]) {
-      const h = this._front(s * 0.065, 0.99);
-      const n = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), M.line);
-      n.position.copy(h.point);
-      P.add(n);
+    for (const ln of L.lines) {
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ln.path.map(V)), ln.path.length * 4, ln.r * k, 6), M.line);
+      P.add(m);
     }
-    // open mouth (happy / surprised)
+    for (const n of L.nostrils) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(n.r * k, 8, 6), M.line);
+      m.position.copy(V(n.at));
+      P.add(m);
+    }
+    // open mouth (happy / surprised), where the smile is
     {
-      const h = this._front(0, 0.82);
+      const sm = L.lines.find((l) => l.mouth) || L.lines[0];
+      const c = sm ? sm.path[Math.floor(sm.path.length / 2)] : [0, 0.82 * MM_PER_UNIT, 0];
+      const h = this._front(c[0] * k, c[1] * k - 0.03) || { point: V(c), normal: new THREE.Vector3(0, 0, 1) };
       this.mouthOpen = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), M.mouth);
       this.mouthOpen.position.copy(h.point).addScaledVector(h.normal, -0.01);
       this.mouthOpen.lookAt(this.mouthOpen.position.clone().add(h.normal));
@@ -202,54 +195,44 @@ export class Pode {
 
     // arms resting on the belly. each arm is a group pivoting at the shoulder
     this.arms = [];
-    for (const s of [-1, 1]) {
-      const sh = this._radial(s * 1.12, 0.7);
-      const hd = this._front(s * 0.34, 0.45);
-      const shoulder = sh.point.clone().addScaledVector(sh.normal, -0.04);
-      const hand = hd.point.clone().addScaledVector(hd.normal, 0.05);
+    for (const A of [...L.arms].sort((a, b) => a.shoulder[0] - b.shoulder[0])) {
+      const s = A.shoulder[0] < 0 ? -1 : 1;
+      const shoulder = V(A.shoulder), hand = V(A.hand);
       const g = new THREE.Group();
       g.position.copy(shoulder);
       P.add(g);
       const local = hand.clone().sub(shoulder);
-      const upper = limb(new THREE.Vector3(), local, 0.068, M.green);
+      const upper = limb(new THREE.Vector3(), local, A.r * k, M.green);
       upper.castShadow = true;
       g.add(upper);
       addOutline(upper, 0.016);
       const handG = new THREE.Group();
       handG.position.copy(local);
       g.add(handG);
-      for (let k = -1; k <= 1; k++) {
-        const dir = new THREE.Vector3(-s * 0.35 + k * 0.32, -1, 0.25).normalize();
-        const f = limb(new THREE.Vector3(), dir.multiplyScalar(0.085), 0.03, M.green);
-        handG.add(f);
-        addOutline(f, 0.012);
+      for (const f of L.fingers.filter((q) => (q.from[0] < 0 ? -1 : 1) === s)) {
+        const fl = limb(new THREE.Vector3(), V(f.to).sub(V(f.from)), f.r * k, M.green);
+        fl.position.add(V(f.from).sub(hand));
+        handG.add(fl);
+        addOutline(fl, 0.012);
       }
       const grip = new THREE.Group(); // where held things go
       handG.add(grip);
       this.arms.push({ group: g, hand: handG, grip, side: s });
     }
 
-    // spots: seeded so pode always looks like pode
+    // anything else pode has added to his design, drawn as it is
+    for (const part of L.extras) {
+      const o = partObject(part, k, matFor(part.color));
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = true; addOutline(m, 0.012); } });
+      P.add(o);
+    }
+
+    // spots: the same spots as the game and the CAD model
     const rnd = mulberry32(1190777);
-    const placed = [];
-    const center = new THREE.Vector3(0, 0.6, 0);
-    const targets = [this.body, ...this.thighs];
-    for (let i = 0; i < 900 && placed.length < 95; i++) {
-      const dir = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1);
-      if (dir.lengthSq() > 1 || dir.lengthSq() < 0.01) continue;
-      dir.normalize();
-      const h = this._hit(center.clone().addScaledVector(dir, 4), dir.clone().negate(), targets);
-      if (!h) continue;
-      const p = h.point;
-      if (p.y < 0.07) continue;
-      if (p.z > 0.15 && p.y > 0.7 && Math.abs(p.x) < 0.5) continue; // keep the face clean
-      if (p.y > 0.98 && Math.abs(Math.abs(p.x) - 0.28) < 0.2 && p.z > 0) continue; // eye bumps
-      if (placed.some((q) => q.distanceTo(p) < 0.12)) continue;
-      placed.push(p.clone());
-      const r = 0.022 + rnd() * 0.032 + (p.z < 0 ? 0.012 : 0); // bigger spots on the back, like the sheet
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 14), M.spot);
-      disc.position.copy(p).addScaledVector(h.normal, 0.004);
-      disc.lookAt(disc.position.clone().add(h.normal));
+    for (const d of spotDiscs(L, k)) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(d.radius, 14), M.spot);
+      disc.position.copy(d.position).addScaledVector(d.normal, 0.004);
+      disc.lookAt(disc.position.clone().add(d.normal));
       disc.scale.set(1, 0.8 + rnd() * 0.35, 1);
       P.add(disc);
     }

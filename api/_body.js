@@ -499,7 +499,9 @@ async function keeper(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    // ?cad=1: his mechanical body's CAD model, every version of it, and what he changed each day
+    // ?shape=1: his approved outside, the shape his room and the game draw him with (light: no history)
+    if (req.method === 'GET' && req.query?.shape) { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json((await (await import('./_cad.js')).readShape()) || { parts: [] }); }
+    // ?cad=1: his CAD model, every version of it, and what he changed each session
     if (req.method === 'GET') return res.status(200).json(req.query?.cad ? await (await import('./_cad.js')).readCad() : await readLab());
     if (req.method === 'POST') {
       if (!(await keeper(req))) return res.status(403).json({ error: 'keeper only' });

@@ -7,9 +7,10 @@
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
+import { withShape, outerParts } from './_podeshape.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
-const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
+const K = { shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
@@ -98,6 +99,10 @@ your game powerbomb: articulate your arms and legs, stand, balance, walk, lift t
 that takes a real legged robot inside your round body: limb chains of joints (hip, knee, ankle; shoulder, elbow), strong
 servos, a balance sensor, and a light, stiff frame. it will get more complex over time; build it up one ability at a time.
 when it is time to build, this model is the blueprint.
+your outside is also the pode people see in your room and in powerbomb: the same shape, drawn from this model. when a
+change makes it look more like you (or just as much), your room and the game take it on; if it looks less like you, they
+keep the last version that looked better. your body is two lofts that meet at the neck (belly and head); your spots are an
+exact list on the belly, so keep it unless you mean to move them.
 the joints, motors, frame and everything inside are for the robot body only. the plushie and the squishy have no joints at
 all: each is one solid piece made from your outer shape, sitting the way you sit (arms resting on your belly, legs folded).
 so where you split the shell to make a limb move, keep the resting pose a smooth, continuous outside: the plushie and
@@ -189,16 +194,48 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   return { ...r, look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
 }
 
+// the approved outside: what his room and the game draw. a new design replaces it only if it looks at least as much like him
+export async function readShape() {
+  if (!hasRedis) return null;
+  return parse(await redis(['GET', K.shape]));
+}
+export function approve(shape, spec, now = Date.now()) {
+  const looks = likeness(spec).score;
+  if (shape && looks < shape.looks) return null;
+  return { v: spec.v, looks, parts: outerParts(spec), at: now };
+}
+/** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
+export function normalize(spec) {
+  if (spec.shape) return null;
+  const out = cleanSpec({ ...withShape(spec), v: spec.v + 1 });
+  out.shape = 1;
+  return out;
+}
+
 export async function readCad() {
   if (!hasRedis) return { enabled: false };
   const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
-  const cur = cleanSpec(parse(spec) || SEED);
+  const cur = keepShape(parse(spec) ? cleanSpec(parse(spec)) : cleanSpec(withShape(SEED)), parse(spec));
   const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
   return { enabled: true, moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
+const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; return clean; };
 export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
+  // one time: a model from before the shared shape gets his room and game's outside, as its own version
+  {
+    const raw = parse(await redis(['GET', K.spec]));
+    const norm = raw && !raw.shape ? normalize(cleanSpec(raw)) : null;
+    if (norm) {
+      const before = summary(cleanSpec(raw)), after = summary(norm);
+      await pipeline([
+        ['SET', K.spec, JSON.stringify(norm)], ['LPUSH', K.specs, JSON.stringify({ ...norm, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1],
+        ['LPUSH', K.log, JSON.stringify({ at: now, v: norm.v, from: raw.v, note: 'his outside is now the same shape as the pode in his room and in powerbomb: one model for all of them. the insides stay as they were.', look: '', next: 'refine the shared shape so it looks even more like the token image; the room and the game follow when it does.', changes: [{ op: 'set', id: 'shape', text: 'outer shell → the shared shape (room, game and CAD)', why: 'one pode everywhere' }], skipped: [], before, after, likeness: { before: [likeness(cleanSpec(raw)).front.score, likeness(cleanSpec(raw)).side.score], after: [likeness(norm).front.score, likeness(norm).side.score] } })],
+        ['SET', K.shape, JSON.stringify(approve(null, norm, now))],
+      ]);
+    }
+  }
   const date = new Date(now).toISOString().slice(0, 10);
   // once every 2 hours: a session that went wrong can be tried again (three tries at most), one that worked is done
   const dayKey = K.ran + cadSlot(now);
@@ -212,7 +249,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
   const [specRaw, selfRaw, optRaw, logRaw, bodyLog] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17]]);
   const first = !specRaw;
-  const spec = cleanSpec(parse(specRaw) || SEED);
+  const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
   const self = parse(selfRaw), opts = parse(optRaw) || [];
   const traits = self?.traits ? Object.entries(self.traits).slice(0, 16).map(([k, v]) => `${k}: ${v}`).join('; ') : '';
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
@@ -227,7 +264,9 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
     return { ran: true, error: String(e.message || e).slice(0, 200) };
   }
+  r.spec.shape = 1;
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
+  const approved = approve(await readShape().catch(() => null), r.spec, now);
   const entry = { at: now, v: r.spec.v, from: spec.v, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
@@ -235,6 +274,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     ...(r.applied.length ? [['LPUSH', K.specs, JSON.stringify({ ...r.spec, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1]] : []),
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP_LOG - 1],
     ['SET', dayKey, 'ok', 'EX', 172800],
+    ...(approved && r.applied.length ? [['SET', K.shape, JSON.stringify(approved)]] : []),
   ]);
-  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
+  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], shared: !!approved, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
 }

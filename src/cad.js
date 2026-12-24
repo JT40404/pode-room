@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import { withShape } from '../api/_podeshape.js';
 import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, spotPoints, project, toScad } from '../api/_cadlib.js';
 
 const host = document.getElementById('podecad');
@@ -243,7 +244,7 @@ async function load() {
     const r = await fetch('/api/body?cad=1', { cache: 'no-store' });
     data = r.ok ? await r.json() : null;
   } catch (e) { data = null; }
-  if (!data || !data.enabled) data = { spec: SEED, versions: [], log: [] };
+  if (!data || !data.enabled) data = { spec: withShape(SEED), versions: [], log: [] };
   data.spec = cleanSpec(data.spec);
   if (!data.versions.length) data.versions = [data.spec];
   // versions newest first; make sure the newest is the current model

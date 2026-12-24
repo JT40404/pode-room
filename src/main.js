@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
+import { fetchLook, CANON_LOOK } from './podelook.js';
 import { Pode } from './pode.js';
 import { Room, DOOR, HALF } from './room.js';
 import { KNOWLEDGE_BOMBS, withLesson } from './brain.js';
@@ -87,6 +88,8 @@ const xmasRoom = isDecember() ? new XmasRoom(scene, room, outside) : null;
 const pode = new Pode();
 pode.root.position.set(0, 0, 0.3);
 scene.add(pode.root);
+// his shape is shared with the game and his robopode CAD model: once the approved design loads, he's rebuilt from it
+fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); });
 
 const ui = new UI();
 const sound = new Sound();
