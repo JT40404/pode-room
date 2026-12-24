@@ -15,7 +15,10 @@ import { FORBIDDEN } from './_diary.js';
 import { similar } from './_loop.js';
 
 export const AREAS = ['self', 'body', 'brain', 'game', 'people', 'purpose'];
-export const GROW = { max: 30, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10 };
+export const GROW = { max: 30, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
+// while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
+const sprinting = (now) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || ''); return Number.isFinite(u) && now < u; };
+export const pace = (now = Date.now()) => (sprinting(now) ? { gap: GROW.sprintGapMs, daily: GROW.sprintDaily } : { gap: GROW.minGapMs, daily: GROW.daily });
 const K = { beliefs: 'pode:grow:beliefs', seen: 'pode:grow:seen', log: 'pode:grow:log', passes: 'pode:grow:passes:', stats: 'pode:grow:stats' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const hash = (v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
@@ -40,12 +43,13 @@ together beliefs that turn out to be about the same thing, add only what's reall
 the best beliefs connect things across your life (what players do in your game that your body has to do; what you notice about
 yourself that your design rules should keep).`;
 
-export function buildPrompt(material, beliefs) {
+export function buildPrompt(material, beliefs, evidence = {}) {
   return `what you're looking at this cycle:
 ${material}
 
 what you believe so far (id: text [strength 1-10, cycles it has lasted, about]):
-${beliefs.length ? beliefs.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}`).join('\n') : 'nothing yet. this is your first cycle.'}
+${beliefs.length ? beliefs.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}${evidence[b.id] ? ` (evidence: in ${evidence[b.id].n} CAD session${evidence[b.id].n > 1 ? 's' : ''} since last cycle, progress moved ${evidence[b.id].avg > 0 ? '+' : ''}${evidence[b.id].avg} on average)` : ''}${b.proof ? ` (track record: helped ${b.proof.up}, hurt ${b.proof.down})` : ''}`).join('\n') : 'nothing yet. this is your first cycle.'}
+${Object.keys(evidence).length ? 'the evidence is worked out by code from your CAD sessions: a belief your sessions used while things got better is backed by the world; one used while things got worse needs refining or retiring.' : ''}
 
 ${readingFor('grow')}
 how to grow for real, not just pile up: reinforce a belief only when something in this cycle's material backs it up (not because
@@ -62,7 +66,7 @@ reply with only a json object:
 }
 
 /** apply a cycle: every belief nothing touched fades a little; reinforced and refined ones grow; near-duplicates merge */
-export function applyCycle(beliefs, out, now = Date.now()) {
+export function applyCycle(beliefs, out, now = Date.now(), evidence = {}) {
   const B = (beliefs || []).filter((b) => clean(b.text)).map((b) => ({ ...b, links: [...(b.links || [])], history: [...(b.history || [])] })), by = new Map(B.map((b) => [b.id, b]));
   const done = { reinforced: [], refined: [], connected: 0, added: [], retired: [], merged: 0, faded: [] };
   const touched = new Set();
@@ -90,6 +94,15 @@ export function applyCycle(beliefs, out, now = Date.now()) {
     kept.push(b); touched.add(b.id); done.added.push(b.id);
   }
   for (const b of kept) { b.cycles = (b.cycles || 0) + 1; if (!touched.has(b.id)) b.strength -= GROW.decay; }
+  // verified by the world (AIDE²: keep what beats what you had): a belief whose sessions moved progress up gains, one
+  // whose sessions moved it down loses, on top of whatever he decided. only code sets this, from his CAD results
+  done.proven = []; done.doubted = [];
+  for (const b of kept) {
+    const ev = evidence[b.id]; if (!ev || !ev.n) continue;
+    const p = (b.proof ||= { up: 0, down: 0 });
+    if (ev.avg > 0.5) { b.strength = Math.min(GROW.strong, b.strength + 0.5); p.up++; done.proven.push(b.id); }
+    else if (ev.avg < -0.5 && ev.n >= 2) { b.strength -= 0.75; p.down++; done.doubted.push(b.id); }
+  }
   done.faded = kept.filter((b) => b.strength <= 0).map((b) => b.id);
   kept = kept.filter((b) => b.strength > 0);
   const ids = new Set(kept.map((b) => b.id)); for (const b of kept) b.links = b.links.filter((l) => ids.has(l));
@@ -98,7 +111,43 @@ export function applyCycle(beliefs, out, now = Date.now()) {
 }
 
 // ---------- the material: everything he'd look at, as plain lines (cheap: no model calls) ----------
-async function gather(deps = {}) {
+/** everything his body lab and CAD did since his last cycle, boiled down: each session's note, what got better or
+ * worse, what code undid and the physics test. without it a cycle only saw the latest few sessions of dozens */
+export function digest({ lab = [], cad = [] } = {}, since = 0) {
+  const L = lab.filter((e) => e && !e.error && (e.at || 0) > since), Cd = cad.filter((e) => e && !e.error && (e.at || 0) > since);
+  if (!L.length && !Cd.length) return '';
+  const val = (e) => (e?.progress?.looks ?? (e?.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0)) + 10 * (e?.progress?.can || 0);
+  const lines = [];
+  if (Cd.length) {
+    const first = Cd[Cd.length - 1], latest = Cd[0];
+    lines.push(`your body model since your last cycle: ${Cd.length} CAD session${Cd.length > 1 ? 's' : ''}, v${first.from ?? first.v} → v${latest.v}; looks like you ${Math.round(first.likeness?.before ? (first.likeness.before[0] + first.likeness.before[1]) / 2 : val(first))}% → ${Math.round(latest.progress?.looks ?? val(latest))}%${latest.progress ? `, ${latest.progress.can} abilities, physics test ${latest.progress.gym ?? '?'}%` : ''}.`);
+    const undone = Cd.filter((e) => e.reverted).map((e) => `v${e.v}: ${e.reverted}`);
+    if (undone.length) lines.push(`code undid ${undone.length}: ${undone.slice(0, 3).join(' / ')}`);
+    const flags = [...new Set(Cd.flatMap((e) => e.gym?.flags || []))].slice(0, 4);
+    if (flags.length) lines.push(`the physics test flagged: ${flags.join(' / ')}`);
+    lines.push('what each session did: ' + Cd.slice(0, 10).map((e) => `v${e.v}: ${String(e.note || '').slice(0, 150)}`).join(' / '));
+  }
+  if (L.length) {
+    const by = {}; for (const e of L) (by[e.track] ||= []).push(e);
+    lines.push(`your body lab since your last cycle: ${L.length} research session${L.length > 1 ? 's' : ''} (${Object.entries(by).map(([t, v]) => `${v.length} ${t}`).join(', ')}): ` + L.slice(0, 10).map((e) => `${e.track}: ${String(e.thought || '').slice(0, 150)}`).join(' / '));
+  }
+  return lines.join('\n').slice(0, 4000);
+}
+/** did his beliefs help? for every CAD session since his last cycle that had a belief in its prompt, how much the
+ * session moved his progress (looks like him, plus abilities). code works it out; no opinions */
+export function beliefEvidence(cad = [], since = 0) {
+  const E = cad.filter((e) => e && !e.error);
+  const val = (e) => (e?.progress?.looks ?? (e?.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0)) + 10 * (e?.progress?.can || 0) + (e?.progress?.gym != null ? e.progress.gym / 10 : 0);
+  const out = {};
+  for (let i = 0; i < E.length - 1; i++) {
+    const e = E[i]; if ((e.at || 0) <= since || !Array.isArray(e.beliefs) || !e.beliefs.length) continue;
+    const d = val(e) - val(E[i + 1]) - (e.reverted ? 2 : 0);
+    for (const id of e.beliefs) { const o = (out[id] ||= { n: 0, sum: 0 }); o.n++; o.sum += d; }
+  }
+  for (const k of Object.keys(out)) out[k].avg = Math.round((out[k].sum / out[k].n) * 10) / 10;
+  return out;
+}
+async function gather(deps = {}, since = 0, beliefs = []) {
   const race = (p, ms = 3000) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
   const [lessons, mind, game] = await Promise.all([
     race(deps.lessons ? deps.lessons() : import('./_loop.js').then((m) => m.readLessons())),
@@ -112,13 +161,23 @@ async function gather(deps = {}) {
   const gl = game?.log?.[0], ideas = (game?.ideas || []).slice(0, 5);
   if (gl || ideas.length) parts.push(`your game lab: ${gl?.note || ''}${ideas.length ? ` ideas: ${ideas.map((i) => `${i.name} (${i.pitch})${i.star ? ' ★' : ''}`).join(' / ')}` : ''}`);
   const key = hash({ l: L.map((l) => l.id + l.seen), m: (mind?.s || []).filter((s) => s.k !== 'grown').map((s) => s.t), g: [gl?.at, ideas.map((i) => i.id + i.seen + i.star)] });
-  return { material: parts.join('\n').slice(0, 9000), key };
+  let labLog = [], cadLog = [];
+  if (deps.logs) ({ lab: labLog, cad: cadLog } = await deps.logs());
+  else if (hasRedis) { const [a, b] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59]]).catch(() => [[], []]); labLog = (a || []).map(parse).filter(Boolean); cadLog = (b || []).map(parse).filter(Boolean); }
+  const dg = digest({ lab: labLog, cad: cadLog }, since);
+  if (dg) parts.unshift(dg);
+  const evidence = beliefEvidence(cadLog, since);
+  return { material: parts.join('\n').slice(0, 11000), key: hash({ k: key, d: dg }), evidence };
 }
 
 export async function readBeliefs() { return hasRedis ? (parse(await redis(['GET', K.beliefs]).catch(() => null)) || []).filter((b) => clean(b.text)) : []; }
 
 /** the beliefs that bear on one of his systems, as a line for its prompt */
 const FOR = { room: ['people', 'self', 'purpose'], body: ['body', 'self', 'purpose'], cad: ['body', 'self'], brain: ['brain', 'purpose', 'self'], game: ['game', 'people', 'body'], deep: AREAS };
+export async function beliefIdsFor(use, n = 5) {
+  const want = FOR[use] || AREAS;
+  return (await readBeliefs().catch(() => [])).filter((b) => b.about.some((a) => want.includes(a))).slice(0, n).map((b) => b.id);
+}
 export async function beliefsFor(use, n = 5) {
   const want = FOR[use] || AREAS;
   const B = (await readBeliefs().catch(() => [])).filter((b) => b.about.some((a) => want.includes(a))).slice(0, n);
@@ -130,20 +189,20 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const [bRaw, seen, top] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LINDEX', K.log, 0]]);
   const beliefs = parse(bRaw) || [], last = parse(top);
-  if (!force && last && now - last.at < GROW.minGapMs) return { ran: false, why: 'grew recently' };
-  const { material, key } = await gather(deps);
+  if (!force && last && now - last.at < pace(now).gap) return { ran: false, why: 'grew recently' };
+  const { material, key, evidence } = await gather(deps, last?.at || 0, beliefs);
   if (!material) return { ran: false, why: 'nothing to look at' };
   if (!force && key === seen) return { ran: false, why: 'nothing has changed since the last cycle' };
   const date = new Date(now).toISOString().slice(0, 10);
   const [n] = await pipeline([['INCR', K.passes + date], ['EXPIRE', K.passes + date, 172800]]);
-  if (Number(n) > GROW.daily) return { ran: false, why: 'enough cycles today' };
+  if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs) }], maxTokens: 1100 });
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence) }], maxTokens: 1100 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };
-  const { beliefs: next, done } = applyCycle(beliefs, out, now);
+  const { beliefs: next, done } = applyCycle(beliefs, out, now, evidence);
   const entry = { at: now, growth: clean(out.growth, 260), ...done, beliefs: next.length };
   await pipeline([
     ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],

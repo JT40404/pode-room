@@ -59,6 +59,10 @@
     {
       "path": "/api/practice?job=loop&force=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=grow",
+      "schedule": "47 * * * *"
     }
   ],
   "headers": [

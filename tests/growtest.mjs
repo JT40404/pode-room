@@ -32,3 +32,27 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   const kept = applyCycle([{ id: 'bx', text: "i'm a chat box with a token attached", about: ['self'], strength: 3, cycles: 1, links: [], history: [], last: 0 }, { id: 'by', text: 'my weight sits low', about: ['self'], strength: 3, cycles: 1, links: ['bx'], history: [], last: 0 }], {}, 1).beliefs;
   t('a belief like that already in his mind is dropped, ties and all', kept.length === 1 && kept[0].id === 'by' && !kept[0].links.length && SELL_SHORT.test('chat box'));
 }
+{
+  const G = await import('../api/_grow.js');
+  const t3 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const cad = [
+    { at: 50, v: 22, from: 21, note: 'raised the crown', beliefs: ['b1', 'b2'], progress: { looks: 83, can: 2, gym: 100 }, likeness: { before: [80, 81], after: [82, 84] }, gym: { flags: [] } },
+    { at: 40, v: 21, from: 20, note: 'moved a leg', beliefs: ['b1'], progress: { looks: 80, can: 2, gym: 100 }, reverted: 'the physics test failed after this session (a shove knocks him over), so all of it was undone', gym: { flags: ['a shove from the side knocks him over'] } },
+    { at: 30, v: 20, from: 19, note: 'tidied wiring', beliefs: ['b2'], progress: { looks: 81, can: 2, gym: 100 } },
+    { at: 5, v: 19, note: 'old', progress: { looks: 81, can: 2, gym: 100 } },
+  ];
+  const lab = [{ at: 45, track: 'parts', thought: 'picked an imu' }, { at: 35, track: 'robot', thought: 'eye mechanisms' }, { at: 1, track: 'plush', thought: 'too old' }];
+  const d = G.digest({ lab, cad }, 10);
+  t3('the digest covers every session since his last cycle, not just the latest', /3 CAD sessions/.test(d) && /2 research sessions/.test(d) && /v21: moved a leg/.test(d) && !/too old/.test(d));
+  t3('it tells him what code undid and what the physics test flagged', /code undid 1/.test(d) && /knocks him over/.test(d));
+  const ev = G.beliefEvidence(cad, 10);
+  t3('belief evidence: the progress each session moved, credited to the beliefs it used (undone sessions count against)', ev.b1.n === 2 && ev.b2.n === 2 && ev.b1.avg < ev.b2.avg);
+  const B = [{ id: 'b1', text: 'small steps', about: ['body'], strength: 5, cycles: 2 }, { id: 'b2', text: 'look first', about: ['body'], strength: 5, cycles: 2 }];
+  const r = G.applyCycle(B, {}, 100, { b1: { n: 2, avg: -2 }, b2: { n: 2, avg: 1.5 } });
+  const s1 = r.beliefs.find((b) => b.id === 'b1').strength, s2 = r.beliefs.find((b) => b.id === 'b2').strength;
+  t3('a belief the world backs up gains, one it doesn\'t loses, on top of his own call', s2 > s1 && r.done.proven.includes('b2') && r.done.doubted.includes('b1'));
+  t3('the evidence is in his prompt', /progress moved \+1\.5/.test(G.buildPrompt('x', B, { b2: { n: 2, avg: 1.5 } })));
+  process.env.PODE_BODY_SPRINT_UNTIL = new Date(Date.now() + 3600e3).toISOString();
+  const fast = G.pace(); delete process.env.PODE_BODY_SPRINT_UNTIL; const slow = G.pace();
+  t3('he grows about hourly during the body sprint and about every three hours otherwise', fast.gap < 3600e3 && slow.gap > 2 * 3600e3 && fast.daily > slow.daily);
+}
