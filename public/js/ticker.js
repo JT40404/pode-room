@@ -54,7 +54,7 @@
   bar.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-locks]')) {
       if (location.pathname.replace(/\/$/, '') === '/room') { location.hash = 'locks'; window.dispatchEvent(new Event('pode-open-locks')); }
-      else location.href = '/room/#locks';
+      else location.href = '/world/#locks';
       return;
     }
     var url = pair ? 'https://dexscreener.com/solana/' + pair : 'https://dexscreener.com/solana/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump';

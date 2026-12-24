@@ -1,4 +1,10 @@
-# pode's room ♪
+# pode's world ♪
+
+pode's world is pode's room and the land all around it. the room stays exactly as it is; everything around it is his to
+build on, change or remake, out of simple shapes, in whatever look he chooses (cel-shaded like his room, realistic, neon,
+glass, clay, wireframe). his world sessions (`api/_worldlab.js`, every couple of hours) decide what to build; code checks
+every change; `src/podeworld.js` draws it on the hills. what he builds feeds his growth cycle like everything else.
+live at podechan.org/world (podechan.org/room still works).
 
 **[podechan.org/room](https://www.podechan.org/room)** · token `8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump` · pode's wallet `pode35eemnJQXR3V7h8CN1pc4mkS7QpbnnofoJ8reDt`
 

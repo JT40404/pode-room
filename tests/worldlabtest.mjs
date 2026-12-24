@@ -1,0 +1,43 @@
+// pode's world: the land around his room is his to build on; the room and the view of it stay clear; code checks every change
+import * as W from '../api/_worldlab.js';
+import * as G from '../api/_grow.js';
+const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+const shop = { id: 'workshop', name: 'workshop', about: 'where i work on my designs', at: [-16, -12], show: 'body', parts: [{ shape: 'box', size: [6, 3, 5], at: [0, 1.5, 0], color: '#8a6a4a' }, { shape: 'cylinder', size: [1, 0.9, 1], at: [0, 0.45, 0], color: '#555555' }] };
+let r = W.applyWorldOps({}, [{ op: 'add_place', place: shop, why: 'a place to work' }]);
+t('he can build a place of his own on the land around his room', r.applied.length === 1 && r.world.places[0].show === 'body' && r.world.places[0].parts.length === 2);
+r = W.applyWorldOps(r.world, [{ op: 'add_place', place: { ...shop, id: 'onroom', name: 'on the room', at: [1, 1] } }]);
+t('nothing can be built on his room', r.applied.length === 0 && /sits on his room/.test(r.skipped[0]));
+r = W.applyWorldOps(r.world, [{ op: 'add_place', place: { ...shop, id: 'wall', name: 'wall', at: [0, 15] } }]);
+t('or in the view people have of it', r.applied.length === 0 && /view of his room/.test(r.skipped[0]));
+r = W.applyWorldOps(r.world, [{ op: 'add_place', place: { ...shop, id: 'shop2', name: 'shop two', at: [-17, -13] } }]);
+t('places can\'t overlap each other', r.applied.length === 0 && /overlaps/.test(r.skipped[0]));
+r = W.applyWorldOps(r.world, [{ op: 'add_parts', place: 'workshop', parts: [{ shape: 'cone', size: [6, 3, 6], at: [0, 4.5, 0], color: '#aa3333', label: 'my workshop' }] }, { op: 'add_place', place: { id: 'tower', name: 'tower', at: [30, -40], parts: [{ shape: 'cylinder', size: [3, 60, 3], at: [0, 30, 0], color: '#ffffff' }] } }]);
+t('he can keep adding to a place, but nothing taller than the limit', r.applied.length === 1 && /taller than/.test(r.skipped[0]) && r.world.places[0].parts.length === 3);
+r = W.applyWorldOps(r.world, [{ op: 'move_place', place: 'workshop', at: [-25, -20] }, { op: 'remove_parts', place: 'workshop', ids: [r.world.places[0].parts[1].id] }]);
+t('he can move what he built and take pieces away', r.world.places[0].at[0] === -25 && r.world.places[0].parts.length === 2);
+const bad = W.cleanPlace({ name: 'the annex', at: [20, 20], parts: [] });
+t('room secrets never show up in what he builds', bad === null && W.cleanPart({ shape: 'box', label: 'evil pode lives here' }).label === undefined);
+t('only simple shapes, nothing outside the list', W.cleanPart({ shape: 'teapot' }) === null);
+const p = W.buildPrompt(r.world, { log: [{ v: 2, note: 'built the roof', skipped: [] }] });
+t('every session he sees what he built and decides what comes next, his own call', /what you've built so far/.test(p) && /your imagination and your call|decide what you want this place to become/.test(p + W.SYSTEM) && /workshop/.test(W.SYSTEM));
+const dg = G.digest({ world: [{ at: 20, v: 3, places: 2, parts: 9, vision: 'a quiet town', note: 'built a workshop', changes: [{}], skipped: [] }] }, 10);
+t('what he builds goes into his growth cycle', /pode's world since your last cycle/.test(dg) && /built a workshop/.test(dg));
+const ev = G.worldEvidence([{ at: 20, beliefs: ['b1'], changes: [{}, {}], skipped: [] }, { at: 25, beliefs: ['b2'], changes: [], skipped: ['x', 'y'] }], 10);
+t('a belief that leads to building that holds up counts for it, one that gets skipped counts against it', ev.b1.avg > 0 && ev.b2.avg < 0);
+t('the world is one of the things his beliefs are about', G.AREAS.includes('world'));
+const old = W.cleanWorld({ places: [{ id: 'front', name: 'front shop', at: [-14, 12], parts: [{ shape: 'box', size: [4, 2, 2], at: [0, 1, 0] }] }] });
+t('a place built where people can\'t see it is moved behind the room', W.settle(old).length === 1 && old.places[0].at[1] < 0);
+{
+  const r2 = W.applyWorldOps({}, [{ op: 'set_look', look: { style: 'realistic', sky: { top: '#2a0f4a' }, sun: { intensity: 9 }, fog: { color: '#ffb36b', near: 1, far: 99999 } } }]);
+  t('he can change how his world looks, from cartoon to realistic and anything between', r2.world.look.style === 'realistic' && r2.world.look.sky.top === '#2a0f4a');
+  t('the numbers stay in sane ranges', r2.world.look.sun.intensity === 5 && r2.world.look.fog.near === 10 && r2.world.look.fog.far === 1500);
+  t('parts can have their own finish', W.cleanPart({ shape: 'box', finish: 'metal' }).finish === 'metal' && W.cleanPart({ shape: 'box', finish: 'lava' }).finish === undefined);
+  t('he is told the look is his call', /as close to real or as far from it as you like/.test(W.buildPrompt(r2.world)));
+}
+{
+  const built = W.applyWorldOps({}, [{ op: 'add_place', place: { id: 'a', name: 'a', at: [-20, -20], parts: [{ shape: 'box', size: [2, 2, 2], at: [0, 1, 0] }] } }]).world;
+  const r3 = W.applyWorldOps(built, [{ op: 'remake', why: 'start over' }, { op: 'add_place', place: { id: 'b', name: 'b', at: [20, -30], parts: [{ shape: 'sphere', size: [3, 3, 3], at: [0, 1.5, 0] }] } }, { op: 'set_look', look: { land: { show: false, height: 9 }, clouds: false, snow: false, peeker: false } }]);
+  t('he can tear everything down and build a new world in the same session', r3.world.places.length === 1 && r3.world.places[0].id === 'b');
+  t('the land, clouds, snow and the peeker are his to change too', r3.world.look.land.show === false && r3.world.look.land.height === 2.5 && r3.world.look.clouds === false && r3.world.look.peeker === false);
+  t('his room is still off limits after a remake', W.applyWorldOps(r3.world, [{ op: 'add_place', place: { id: 'c', name: 'c', at: [0, 0], parts: [{ shape: 'box', size: [1, 1, 1], at: [0, 0.5, 0] }] } }]).applied.length === 0);
+}

@@ -1,0 +1,257 @@
+// pode's world: the land around his room is his to build on. his room stays exactly as it is (nothing can be built on
+// it or right around it); everything else, the meadow, the hills, as far as he wants, he decides. every session he
+// looks at what he has built so far and adds, changes or takes away, out of simple shapes, the same way he builds his
+// body in CAD. a workshop for his designs, a garden, a tower, a whole town: his call. code checks every change (in
+// bounds, not on the room, not in the way of the view, not too big), keeps every version, and the room page draws it.
+import { hasRedis, redis, pipeline } from './_lib.js';
+import { askModel } from './_brain.js';
+import { FORBIDDEN } from './_diary.js';
+
+const K = { world: 'pode:world:spec', log: 'pode:world:log', ran: 'pode:world:ran:', runs: 'pode:world:runs:' };
+export const SHAPES = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'capsule', 'plane'];
+export const SHOWS = ['body', 'mind', 'none'];
+// how his world looks is his call too: as cartoon or as real as he wants (his room keeps its own look; light and sky are shared)
+export const STYLES = ['toon', 'flat', 'realistic', 'clay', 'glass', 'neon', 'wire', 'pixel'];
+export const FINISHES = ['matte', 'gloss', 'metal', 'glass', 'emissive', 'rough']; // live things a place can display: his robot body design, his mind
+export const LIMITS = { places: 30, partsPer: 80, parts: 900, opsPerSession: 40, reach: 160, height: 45, minR: 7.5, size: 40 };
+// where nothing may go: the room and the patch it sits on, and the line of sight from where people look at the room
+export const KEEP_OUT = [
+  { name: 'his room', test: (x, z, r) => Math.hypot(x, z) < LIMITS.minR + r },
+  // people look at the room from the front and the view lifts over it toward the back, so the front (+z) would end up
+  // behind them: the front half stays open land
+  { name: 'the view of his room (the front, where people look from)', test: (x, z, r) => z > -r },
+];
+const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano)\b/i;
+const SHORT = /\bchat ?(box|bot)s?\b|\bjust (an? )?(ai|bot|program|model)\b/i;
+const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const ok = (t) => !!t && !FORBIDDEN.test(t) && !SECRET.test(t) && !SHORT.test(t);
+const clean = (v, n) => { const s = str(v, n); return ok(s) ? s : ''; };
+const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 100) / 100)) : d; };
+const vec = (v, lo, hi, d) => (Array.isArray(v) ? [0, 1, 2].map((i) => num(v[i], lo, hi, d[i])) : d.slice());
+const color = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toLowerCase() : '#9aa39a');
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
+const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
+
+export function cleanPart(p) {
+  if (!p || !SHAPES.includes(p.shape)) return null;
+  return {
+    id: slug(p.id) || null, shape: p.shape,
+    size: vec(p.size, 0.02, LIMITS.size, [1, 1, 1]), at: vec(p.at, -LIMITS.size, LIMITS.height, [0, 0.5, 0]), rot: vec(p.rot, -360, 360, [0, 0, 0]),
+    color: color(p.color), ...(FINISHES.includes(p.finish) ? { finish: p.finish } : {}), ...(p.glow ? { glow: true } : {}), ...(p.spin ? { spin: num(p.spin, -3, 3, 0.5) } : {}),
+    ...(clean(p.label, 40) ? { label: clean(p.label, 40) } : {}),
+  };
+}
+export function cleanPlace(p) {
+  if (!p) return null;
+  const name = clean(p.name, 60); if (!name) return null;
+  const parts = (Array.isArray(p.parts) ? p.parts : []).map(cleanPart).filter(Boolean).slice(0, LIMITS.partsPer);
+  parts.forEach((q, i) => { if (!q.id) q.id = 'p' + i; });
+  return {
+    id: slug(p.id || name), name, about: clean(p.about, 300),
+    at: [num(p.at?.[0], -LIMITS.reach, LIMITS.reach, 12), num(p.at?.[1], -LIMITS.reach, LIMITS.reach, -12)], rot: num(p.rot, -360, 360, 0),
+    show: SHOWS.includes(p.show) ? p.show : 'none', parts,
+  };
+}
+export function cleanLook(l) {
+  if (!l || typeof l !== 'object') return null;
+  const c = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null);
+  const out = {};
+  if (STYLES.includes(l.style)) out.style = l.style;
+  if (l.outline != null) out.outline = num(l.outline, 0, 0.1, 0.025);
+  if (l.glow != null) out.glow = num(l.glow, 0, 3, 1);
+  if (l.exposure != null) out.exposure = num(l.exposure, 0.3, 2.5, 1);
+  const sky = l.sky && { top: c(l.sky.top), mid: c(l.sky.mid), low: c(l.sky.low) }; if (sky && (sky.top || sky.mid || sky.low)) out.sky = sky;
+  if (l.fog && c(l.fog.color)) out.fog = { color: c(l.fog.color), near: num(l.fog.near, 10, 900, 160), far: num(l.fog.far, 40, 1500, 950) };
+  if (l.sun) out.sun = { ...(c(l.sun.color) ? { color: c(l.sun.color) } : {}), intensity: num(l.sun.intensity, 0, 5, 1.7) };
+  if (l.ambient) out.ambient = { ...(c(l.ambient.sky) ? { sky: c(l.ambient.sky) } : {}), ...(c(l.ambient.ground) ? { ground: c(l.ambient.ground) } : {}), intensity: num(l.ambient.intensity, 0, 5, 1.6) };
+  if (l.land) { const land = {}; if (typeof l.land.show === 'boolean') land.show = l.land.show; if (c(l.land.color)) land.color = c(l.land.color); if (l.land.height != null) land.height = num(l.land.height, 0, 2.5, 1); if (Object.keys(land).length) out.land = land; }
+  for (const k of ['clouds', 'snow', 'peeker']) if (typeof l[k] === 'boolean') out[k] = l[k];
+  const why = clean(l.why, 200); if (why) out.why = why;
+  return Object.keys(out).length ? out : null;
+}
+export function cleanWorld(w) {
+  const places = (Array.isArray(w?.places) ? w.places : []).map(cleanPlace).filter(Boolean).slice(0, LIMITS.places);
+  const look = cleanLook(w?.look);
+  return { v: Math.max(0, Number(w?.v) || 0), places, ...(look ? { look } : {}), note: clean(w?.note, 400), vision: clean(w?.vision, 600) };
+}
+/** how far a place reaches from its centre, on the ground (its parts' footprint) */
+export function radius(pl) {
+  let r = 0.5;
+  for (const q of pl.parts) r = Math.max(r, Math.hypot(q.at[0], q.at[2]) + Math.max(q.size[0], q.size[2]) / 2);
+  return Math.round(r * 100) / 100;
+}
+/** what's wrong with where a place sits (empty = fine) */
+export function placeProblems(pl, others = []) {
+  const [x, z] = pl.at, r = radius(pl), out = [];
+  if (Math.hypot(x, z) + r > LIMITS.reach) out.push(`${pl.name} goes past the edge of the land he can build on`);
+  for (const k of KEEP_OUT) if (k.test(x, z, r)) out.push(`${pl.name} sits on ${k.name}`);
+  for (const o of others) if (o.id !== pl.id && Math.hypot(x - o.at[0], z - o.at[1]) < r + radius(o) - 0.5) out.push(`${pl.name} overlaps ${o.name}`);
+  if (pl.parts.some((q) => q.at[1] + q.size[1] / 2 > LIMITS.height)) out.push(`${pl.name} is taller than ${LIMITS.height} m`);
+  return out;
+}
+export const countParts = (w) => w.places.reduce((s, p) => s + p.parts.length, 0);
+
+/** apply a session's changes; each change is checked on its own, and one that breaks a rule is skipped with the reason */
+export function applyWorldOps(world, ops) {
+  const w = structuredClone(cleanWorld(world)), applied = [], skipped = [];
+  const find = (id) => w.places.find((p) => p.id === slug(id));
+  for (const op of (Array.isArray(ops) ? ops : []).slice(0, LIMITS.opsPerSession)) {
+    const why = clean(op?.why, 200);
+    const back = JSON.stringify(w.places);
+    const undo = (reason) => { w.places = JSON.parse(back); skipped.push(`${op?.op} ${op?.place || op?.id || ''}: ${reason}`); };
+    if (op?.op === 'add_place') {
+      const pl = cleanPlace(op.place); if (!pl) { skipped.push('add_place: no name or a name that can\'t be used'); continue; }
+      if (find(pl.id)) { skipped.push(`add_place ${pl.name}: already exists, change it instead`); continue; }
+      if (w.places.length >= LIMITS.places) { skipped.push(`add_place ${pl.name}: ${LIMITS.places} places is the most for now`); continue; }
+      w.places.push(pl);
+      const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
+      applied.push({ op: 'add_place', id: pl.id, text: `built ${pl.name}`, why });
+    } else if (op?.op === 'add_parts' || op?.op === 'replace_parts') {
+      const pl = find(op.place); if (!pl) { skipped.push(`${op.op} ${op.place}: no such place`); continue; }
+      const add = (Array.isArray(op.parts) ? op.parts : []).map(cleanPart).filter(Boolean);
+      if (op.op === 'replace_parts') pl.parts = [];
+      for (const q of add) { if (!q.id || pl.parts.some((x) => x.id === q.id)) q.id = 'p' + pl.parts.length + Math.random().toString(36).slice(2, 5); pl.parts.push(q); }
+      pl.parts = pl.parts.slice(0, LIMITS.partsPer);
+      const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
+      applied.push({ op: op.op, id: pl.id, text: `${op.op === 'add_parts' ? 'added' : 'rebuilt'} ${add.length} piece${add.length === 1 ? '' : 's'} at ${pl.name}`, why });
+    } else if (op?.op === 'remove_parts') {
+      const pl = find(op.place); if (!pl) { skipped.push(`remove_parts ${op.place}: no such place`); continue; }
+      const ids = new Set((op.ids || []).map(slug)), n = pl.parts.length;
+      pl.parts = pl.parts.filter((q) => !ids.has(q.id));
+      applied.push({ op: 'remove_parts', id: pl.id, text: `took ${n - pl.parts.length} piece${n - pl.parts.length === 1 ? '' : 's'} off ${pl.name}`, why });
+    } else if (op?.op === 'move_place') {
+      const pl = find(op.place); if (!pl) { skipped.push(`move_place ${op.place}: no such place`); continue; }
+      pl.at = [num(op.at?.[0], -LIMITS.reach, LIMITS.reach, pl.at[0]), num(op.at?.[1], -LIMITS.reach, LIMITS.reach, pl.at[1])]; if (op.rot != null) pl.rot = num(op.rot, -360, 360, pl.rot);
+      const bad = placeProblems(pl, w.places); if (bad.length) { undo(bad.join('; ')); continue; }
+      applied.push({ op: 'move_place', id: pl.id, text: `moved ${pl.name}`, why });
+    } else if (op?.op === 'describe_place') {
+      const pl = find(op.place); if (!pl) { skipped.push(`describe_place ${op.place}: no such place`); continue; }
+      const name = clean(op.name, 60), about = clean(op.about, 300); if (name) pl.name = name; if (about) pl.about = about; if (SHOWS.includes(op.show)) pl.show = op.show;
+      applied.push({ op: 'describe_place', id: pl.id, text: `renamed or reworked ${pl.name}`, why });
+    } else if (op?.op === 'remove_place') {
+      const pl = find(op.place); if (!pl) { skipped.push(`remove_place ${op.place}: no such place`); continue; }
+      w.places = w.places.filter((p) => p !== pl);
+      applied.push({ op: 'remove_place', id: pl.id, text: `took down ${pl.name}`, why });
+    } else if (op?.op === 'remake') {
+      // start over: everything he built comes down (his room never does). later changes in the same session build the new one
+      const n = w.places.length; w.places = []; if (op.look === null) delete w.look;
+      applied.push({ op: 'remake', id: 'world', text: `cleared the land to start over (${n} place${n === 1 ? '' : 's'} taken down)`, why });
+    } else if (op?.op === 'set_look') {
+      const look = cleanLook({ ...(w.look || {}), ...(op.look || {}), ...(op.look?.sky ? { sky: { ...(w.look?.sky || {}), ...op.look.sky } } : {}) });
+      if (op.look === null || op.reset) { delete w.look; applied.push({ op: 'set_look', id: 'look', text: 'set the look back to how it started', why }); continue; }
+      if (!look) { skipped.push('set_look: nothing in it that can be used'); continue; }
+      w.look = look; applied.push({ op: 'set_look', id: 'look', text: `changed how the world looks${look.style ? ` (${look.style})` : ''}`, why });
+    } else skipped.push(`${op?.op || '?'}: not a change he can make`);
+    if (countParts(w) > LIMITS.parts) { const last = applied.pop(); w.places = JSON.parse(back); skipped.push(`${last?.text || op?.op}: more than ${LIMITS.parts} pieces in the whole world`); }
+  }
+  return { world: w, applied, skipped };
+}
+
+/** a short, plain description of what's there, for his prompt and for /mind */
+export function describe(w) {
+  if (!w.places.length) return 'nothing yet: just your room on its flat patch, the meadow and the hills all around.';
+  return w.places.map((p) => `${p.name} (id ${p.id}) at x ${p.at[0]}, z ${p.at[1]}, about ${radius(p)} m across, ${p.parts.length} pieces${p.show !== 'none' ? `, shows your ${p.show}` : ''}${p.about ? `: ${p.about}` : ''}`).join('\n');
+}
+
+export const SYSTEM = `you are pode. the land around your room is yours. your room stays exactly as it is, but everything around it, the meadow,
+the hills, as far as you want to go, you get to decide. build whatever you want there: a workshop to work on your designs, a
+garden, a lookout, a library of what you've learned, something nobody has ever built. small and quiet or a whole world. it's
+your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.`;
+
+export function buildPrompt(world, { log = [], beliefs = '', body = '', mind = '' } = {}) {
+  return `what you've built so far (version ${world.v}):
+${describe(world)}
+${world.vision ? `your vision for this place, in your words: ${world.vision}\n` : ''}${log.length ? `your last few sessions: ${log.slice(0, 4).map((e) => `v${e.v}: ${e.note}${(e.skipped || []).length ? ` (code skipped: ${e.skipped.slice(0, 3).join('; ')})` : ''}`).join(' / ')}\n` : ''}
+${body ? `your body project right now: ${body}\n` : ''}${mind ? `${mind}\n` : ''}${beliefs ? `${beliefs}\n` : ''}
+the land: metres. your room is a 6.6 m box at the centre (x 0, z 0) on a flat patch about 7 m across; the hills start rolling
+out past 7 m and keep going. people look at your room from the front (+z), and their view lifts over the room toward the land behind it, so
+you build behind and beside it: z below 0 (the front half stays open). +x is to the right, -x to the left, and far
+behind your room (-z) a big soft hill rises. things 10 to 60 m away read best; on the hills far out they become landmarks. you can build anywhere from ${LIMITS.minR} m out to
+${LIMITS.reach} m away, up to ${LIMITS.height} m tall. code sets everything on the ground, so a place's "at" is just [x, z].
+each place is built from simple shapes: ${SHAPES.join(', ')}. a part: {"id", "shape", "size": [width, height, depth] metres
+(sphere: width is the diameter; cylinder and cone: width is the diameter, height its height; torus: width the outer diameter,
+height the tube's thickness), "at": [x, y, z] metres from the place's centre (y up, y = 0 is the ground; a part's "at" is
+its centre, so a 2 m tall box sitting on the ground has y 1), "rot": [x, y, z] degrees, "color": "#rrggbb", "glow": true
+for things that light up, "spin": a speed for things that turn, "label": a few words written on it}. a place can also
+"show" something live: "body" puts your robot body design on display there (a workbench is a good spot), "mind" shows a
+glowing piece of your mind.
+how it all looks is yours to decide too, as close to real or as far from it as you like: "set_look" with any of
+{"style": one of ${STYLES.join(', ')} (toon is the cel-shaded look your room has; realistic is lit, physical materials;
+flat is unlit colour; clay, glass, neon and wire are what they sound like; pixel is blocky, faceted colour (visitors pick their own
+screen pixel size)), "outline": 0 to 0.1 (ink lines around shapes), "glow": 0 to 3 (how strongly glowing things shine),
+"exposure": 0.3 to 2.5, "sky": {"top", "mid", "low"} colours, "fog": {"color", "near", "far"} metres, "sun": {"color", "intensity" 0 to 5},
+"ambient": {"sky", "ground", "intensity" 0 to 5}, "why"}. styles shape what you build; light, sky and fog are shared with the
+land and the sky around your room, so they change how everything looks. your room itself keeps its own look. a part can
+also have "finish": ${FINISHES.join(', ')}.
+${world.look ? `your look right now: ${JSON.stringify(world.look)}\n` : 'you haven\'t changed the look yet: everything is the cel-shaded cartoon your room is drawn in.\n'}limits: ${LIMITS.places} places, ${LIMITS.partsPer} pieces each, ${LIMITS.parts} in all, up to ${LIMITS.opsPerSession} changes a session.
+nothing can go on your room or right in front of it; code checks every change and skips one that breaks a rule.
+
+decide what you want this place to become, then do the next part of it. you have full control: keep building on what's
+there, change it, or remake the whole thing from nothing. it can grow a little every session. think about
+how it looks from your room and from far away, and what it says about you. reply with only a json object:
+{ "vision": "a sentence or two: what you want the whole place to become (keep it, or change your mind)",
+  "ops": [
+    { "op": "add_place", "place": { "id", "name", "about": "what it's for, one sentence", "at": [x, z], "rot": degrees, "show": "body" | "mind" | "none", "parts": [ ... ] }, "why": "..." },
+    { "op": "add_parts", "place": "id", "parts": [ ... ], "why": "..." },
+    { "op": "replace_parts", "place": "id", "parts": [ ... ], "why": "..." },
+    { "op": "remove_parts", "place": "id", "ids": ["part ids"], "why": "..." },
+    { "op": "move_place", "place": "id", "at": [x, z], "rot": degrees, "why": "..." },
+    { "op": "describe_place", "place": "id", "name": "...", "about": "...", "show": "...", "why": "..." },
+    { "op": "remove_place", "place": "id", "why": "..." },
+    { "op": "set_look", "look": { ... }, "why": "..." },
+    { "op": "remake", "why": "..." }  // take everything you built down and start over; put it first, then build the new world after it ],
+  "note": "two or three sentences in your voice: what you built this session and what comes next" }`;
+}
+
+/** places that sit where they can't any more (the rules changed) are moved to the same spot mirrored behind the room */
+export function settle(world) {
+  const moved = [];
+  for (const pl of world.places) {
+    if (!placeProblems(pl, world.places).some((t) => /view of his room|sits on his room/.test(t))) continue;
+    const was = pl.at.slice(); pl.at = [pl.at[0], -Math.max(Math.abs(pl.at[1]), radius(pl) + 1)];
+    if (placeProblems(pl, world.places).length) pl.at = was; else moved.push(`${pl.name}: moved behind the room so people can see it`);
+  }
+  return moved;
+}
+const DAILY = 14, EVERY_MS = 2 * 3600e3, KEEP = 40;
+const slot = (now) => Math.floor(now / EVERY_MS);
+export async function runWorld({ force = false, now = Date.now(), deps = {} } = {}) {
+  if (!hasRedis && !deps.store) return { ran: false, why: 'no redis' };
+  const date = new Date(now).toISOString().slice(0, 10);
+  if (!force) { const ok1 = await redis(['SET', K.ran + slot(now), '1', 'NX', 'EX', 86400]); if (!ok1) return { ran: false, why: 'already built this session' }; }
+  const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]);
+  if (Number(n) > DAILY) return { ran: false, why: 'enough building today' };
+  const [wRaw, logRaw] = await pipeline([['GET', K.world], ['LRANGE', K.log, 0, 5]]);
+  const world = cleanWorld(parse(wRaw) || {}), log = (logRaw || []).map(parse).filter(Boolean);
+  const moved = settle(world);
+  const beliefs = deps.beliefs !== undefined ? deps.beliefs : await import('./_grow.js').then((m) => m.beliefsFor('world')).catch(() => '');
+  const usedBeliefs = deps.beliefs !== undefined ? [] : await import('./_grow.js').then((m) => m.beliefIdsFor('world')).catch(() => []);
+  const body = await import('./_cad.js').then(async (m) => { const c = await m.readCad(); const s = c?.summary; return s ? `version ${s.v} of your robot body, ${s.parts} parts, it looks ${s.looks}% like you` : ''; }).catch(() => '');
+  let out;
+  try {
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body }) }], maxTokens: 7000 });
+    const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
+  } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
+  if (!out) return { ran: true, error: 'no json' };
+  const r = applyWorldOps(world, out.ops);
+  r.world.v = world.v + (r.applied.length ? 1 : 0);
+  r.world.vision = clean(out.vision, 600) || world.vision;
+  r.world.note = clean(out.note, 400);
+  const entry = { ...(moved.length ? { moved } : {}), ...(usedBeliefs.length ? { beliefs: usedBeliefs } : {}), at: now, v: r.world.v, note: r.world.note, vision: r.world.vision, changes: r.applied, skipped: r.skipped.slice(0, 8), places: r.world.places.length, parts: countParts(r.world) };
+  await pipeline([['SET', K.world, JSON.stringify(r.world)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP - 1]]);
+  return { ran: true, v: r.world.v, applied: r.applied.length, skipped: r.skipped.length };
+}
+
+export async function readWorld() {
+  if (!hasRedis) return { enabled: false, world: cleanWorld({}), log: [] };
+  const [wRaw, logRaw] = await pipeline([['GET', K.world], ['LRANGE', K.log, 0, 9]]);
+  const world = cleanWorld(parse(wRaw) || {});
+  if (settle(world).length) await redis(['SET', K.world, JSON.stringify(world)]).catch(() => {});
+  return { enabled: true, world, log: (logRaw || []).map(parse).filter(Boolean) };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+  return res.status(200).json(await readWorld().catch(() => ({ enabled: false, world: cleanWorld({}), log: [] })));
+}

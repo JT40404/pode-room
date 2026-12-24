@@ -63,6 +63,14 @@
     {
       "path": "/api/practice?job=grow",
       "schedule": "47 * * * *"
+    },
+    {
+      "path": "/api/practice?job=world",
+      "schedule": "23 */2 * * *"
+    },
+    {
+      "path": "/api/practice?job=world&force=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
@@ -147,6 +155,24 @@
           "value": "noindex"
         }
       ]
+    },
+    {
+      "source": "/world",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/world/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
     }
   ],
   "functions": {
@@ -161,6 +187,18 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/api/podeworld",
+      "destination": "/api/world?mod=build"
+    },
+    {
+      "source": "/world",
+      "destination": "/room/index.html"
+    },
+    {
+      "source": "/world/",
+      "destination": "/room/index.html"
+    },
     {
       "source": "/api/body",
       "destination": "/api/world?mod=body"

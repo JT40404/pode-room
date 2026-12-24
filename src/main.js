@@ -8,6 +8,7 @@ import { KNOWLEDGE_BOMBS, withLesson } from './brain.js';
 import { Outside } from './outside.js';
 import { XmasRoom, isDecember } from './xmasroom.js';
 import { Annex } from './annex.js';
+import { PodeWorld } from './podeworld.js';
 import { Agent } from './agent.js';
 import { Brain, World } from './brain.js';
 import { Chain } from './chain.js';
@@ -66,7 +67,8 @@ controls.minDistance = 4.5;
 controls.maxDistance = 45;
 
 /* ---------------------------------------------------------------- lights */
-scene.add(new THREE.HemisphereLight(0xfff2d6, 0x7a5a2a, 1.6));
+const hemi = new THREE.HemisphereLight(0xfff2d6, 0x7a5a2a, 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d0, 1.7);
 sun.position.set(-3, 7, 5);
 sun.castShadow = true;
@@ -89,7 +91,9 @@ const pode = new Pode();
 pode.root.position.set(0, 0, 0.3);
 scene.add(pode.root);
 // his shape is shared with the game and his robopode CAD model: once the approved design loads, he's rebuilt from it
-fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); });
+// everything pode has built on the land around his room (his world sessions decide what goes there)
+const podeWorld = new PodeWorld(scene, { env: { sky: outside.sky, sun, hemi, renderer, outside } });
+fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); podeWorld.setLook(look); });
 
 const ui = new UI();
 const sound = new Sound();
@@ -409,6 +413,7 @@ function frame() {
   const out = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
   if (out > 0) camera.rotateX(out * 0.22);
   outside.update(dt, camera);
+  podeWorld.update(dt, t);
   xmasRoom?.update(dt, camera);
   annex.update(dt, camera);
   watchFrame(dt);
@@ -439,4 +444,4 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { agent, pode, room, outside, annex, brain, chain, scene, camera, renderer, frame, helpdesk };
+window.pode = { agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk };

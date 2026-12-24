@@ -12,7 +12,7 @@ const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').tr
 const list = (xs, n, len) => (xs || []).map((x) => line(x, len)).filter(Boolean).slice(0, n);
 
 /** the streams, from whatever each source has; any source can be missing */
-export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [] } = {}) {
+export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], world = null } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
   add('grown', 'what he has come to believe', beliefs.slice(0, 8).map((b) => line(b.text, 240)));
@@ -40,6 +40,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   add('lab', 'his lab notes', list((lab?.log || []).map((e) => e?.thought), 3, 240));
   const gl = game?.log?.[0];
   add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
+  if (world) add('world', "pode's world", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
   add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
   return S;
 }
@@ -61,17 +62,18 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now(), rev: 0 };
   const rev = await mindRev();
   if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
-  const [deep, lab, cad, diary, game, grown] = await Promise.all([
+  const [deep, lab, cad, diary, game, grown, world] = await Promise.all([
     race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
     race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
     race(import('./_diary.js').then((m) => m.journal(1)).catch(() => [])),
     race(import('./_gamelab.js').then((m) => m.readLab()).catch(() => null)),
     withBeliefs ? race(import('./_grow.js').then((m) => m.readGrowth()).catch(() => null)) : null,
+    race(import('./_worldlab.js').then((m) => m.readWorld()).catch(() => null)),
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
-  const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [] }), at: Date.now() };
+  const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], world }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
   if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).catch(() => {});
   return out;
