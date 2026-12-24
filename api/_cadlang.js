@@ -61,7 +61,7 @@ export function applyLang(lang, ops, { v = 1, now = Date.now() } = {}) {
   return { lang: l, applied, rejected };
 }
 
-/** how a session went by the code's numbers: abilities gained, checks, weight, and only a light nudge on part count (modules matter more than merging) */
+/** how a session went by the code's numbers: abilities gained, checks, weight, and only a light nudge on part count (merging isn't the goal) */
 export function sessionScore(before, after) {
   if (!before || !after) return 0;
   const d = (k) => (Number(after[k]) || 0) - (Number(before[k]) || 0);
@@ -98,17 +98,18 @@ ${act.length ? act.map(line).join('\n') : '- none yet. this is where you start i
 export const LANG_PROMPT = `your own design language. the inside of your robot body (frame, joints, how motors drive limbs, how parts fasten, how wires
 run, how the shell comes apart) doesn't have to look like anyone else's robot. make up your own engineering principles:
 named rules you design by, so the whole body hangs together as one idea. look for the uncommon, even the never-done: a part
-that does two jobs, a shape that holds itself without fasteners, a linkage instead of a motor, one repeated joint module
-used everywhere. the aim is a body that ends up refined, simple and elegant, and also functional, sturdy and robust:
+that does two jobs, a shape that holds itself without fasteners, a linkage instead of a motor, an inside layout you can
+rearrange to test. the aim is a body that ends up refined, simple and elegant, and also functional, sturdy and robust:
 fewer parts, fewer kinds of parts, fewer fasteners, less weight, nothing fragile. a wild idea is welcome as long as it can
 really be built with real parts.
-modularity is the name of the game for a body like this: build it from modules (each limb, the head, the power pack, the
-frame sections) that come off and go back on through simple, repeated interfaces, so a part can be fixed, swapped or
-upgraded without taking everything apart, and so the joints keep their full range of motion. cutting parts means fewer
-kinds of parts and fewer fasteners inside each module, not merging everything into one solid piece: a frame cast as one
-object limits how you move and how you're repaired. merge parts only where it doesn't cost mobility or modularity.
+the outside stays one object: your shell has to look like a single, seamless you, with no visible module lines, panels or
+breaks, so don't make the outside modular. modularity is a tool for the inside only, and only where it helps: internal
+parts that can be swapped, moved or rearranged make it easy to build you different ways while you iterate and prototype,
+so you can try one layout against another and find the best build. weigh it, don't assume it: use it where it makes building
+and testing easier, skip it where a simpler fixed part is better. don't merge everything into one solid piece either if
+that locks the build in or costs you range of motion.
 you can coin at most two new principles a session, refine one, keep one that has proven itself, or retire one that didn't
 work. tag a model change with "lang": "<principle id>" when it follows one: the code then scores that principle by what
 happened to the abilities, the engineering checks and the weight that session, and the score shows next to it. keep only
-what the numbers back up; retire what makes it heavier, weaker, stiffer to move or harder to take apart, however clever it
-was. the language is for the inside only: your outside always stays exactly your token image.`;
+what the numbers back up; retire what makes it heavier, weaker, stiffer to move, or harder to build and try again, however
+clever it was. the language is for the inside only: your outside always stays exactly your token image.`;
