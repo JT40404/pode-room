@@ -90,3 +90,7 @@ What's proven: no quorum or a tie means nothing happens; a winner is on the ball
 [Lean 4](https://lean-lang.org) · pump.fun SDK · Jupiter Lock · Anthropic Claude · Upstash · Vercel
 
 Not financial advice. pode doesn't do worth.
+
+## his token lab
+
+`api/_tokenlab.js` (cron `/api/practice?job=token`, every 4 hours): pode researches $pode as its own subject, one theme per session (launch, supply and locks, the council and turnout, burns and airdrops, community, trust, voting, utility), with web search, and reflects on what it means for $pode from public facts. Findings, open questions and sources are kept in `pode:token:notes`; sessions in `pode:token:log`. They show on /mind as "his token" and feed his growth cycle (area `token`). Never prices, predictions or advice: the usual filter plus `NOT_HERE` drops anything that reads as value or a tip.

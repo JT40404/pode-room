@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
   try {
     // the jobs that feed his mind (/mind): when one finishes, the page picks it up within seconds
-    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world'];
+    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world', 'token'];
     const touch = async (out) => { if (MIND.includes(req.query?.job) && out?.ran !== false) await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {}); return out; };
     // ?job=eco: the ecosystem desk (market read + two paper books), on its own cron so each run stays short
     if (req.query?.job === 'eco') return res.status(200).json(await runEco());
@@ -30,6 +30,8 @@ export default async function handler(req, res) {
     // ?job=world: pode builds on the land around his room (pode's world), every couple of hours
     if (req.query?.job === 'world') return res.status(200).json(await touch(await (await import('./_worldlab.js')).runWorld({ force })));
     // ?job=grow: his mind's growth cycle on its own clock (hourly while the body sprint runs; it skips when nothing is new)
+    // ?job=token: his token lab, $pode as its own subject (every four hours, research only, never prices or advice)
+    if (req.query?.job === 'token') return res.status(200).json(await touch(await (await import('./_tokenlab.js')).runTokenLab({ force })));
     if (req.query?.job === 'grow') return res.status(200).json(await touch(await (await import('./_grow.js')).runGrowth({ force })));
     if (req.query?.job === 'cad') return res.status(200).json(await touch(await (await import('./_cad.js')).runCad({ force })));
     return res.status(200).json(await runPractice());

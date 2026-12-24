@@ -71,6 +71,14 @@
     {
       "path": "/api/practice?job=world&force=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=token",
+      "schedule": "53 */4 * * *"
+    },
+    {
+      "path": "/api/practice?job=token&force=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [

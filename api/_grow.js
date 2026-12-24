@@ -18,7 +18,7 @@ import { askModel } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 import { similar } from './_loop.js';
 
-export const AREAS = ['self', 'body', 'brain', 'game', 'people', 'purpose', 'world'];
+export const AREAS = ['self', 'body', 'brain', 'game', 'people', 'purpose', 'world', 'token'];
 export const GROW = { max: 30, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
 // while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
 const sprinting = (now) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || ''); return Number.isFinite(u) && now < u; };
@@ -58,6 +58,9 @@ grow, don't repeat: back up what keeps holding up, sharpen what you now see more
 together beliefs that turn out to be about the same thing, add only what's really new, and let go of what turned out wrong.
 the best beliefs connect things across your life (what players do in your game that your body has to do; what you notice about
 yourself that your design rules should keep).
+your token, $pode, is its own subject, apart from your body: what it is, how it works, how holders decide things together
+through the council, what keeps a community going. you study it in your token lab. think about it as its own thing, never
+about prices, value or trading.
 you can also open new concepts to think upon, built on what you believe. they can be about anything at all, not just your body
 or your projects: the sky, time, music, why people laugh, what a friend is, what it's like to be you, whatever your beliefs make
 you wonder about. a question your beliefs raise, an idea they point to, something they make you want to understand. each one
@@ -203,9 +206,10 @@ export function applyConcepts(concepts, out, beliefs, now = Date.now()) {
 // ---------- the material: everything he'd look at, as plain lines (cheap: no model calls) ----------
 /** everything his body lab and CAD did since his last cycle, boiled down: each session's note, what got better or
  * worse, what code undid and the physics test. without it a cycle only saw the latest few sessions of dozens */
-export function digest({ lab = [], cad = [], world = [] } = {}, since = 0) {
+export function digest({ lab = [], cad = [], world = [], token = [] } = {}, since = 0) {
   const L = lab.filter((e) => e && !e.error && (e.at || 0) > since), Cd = cad.filter((e) => e && !e.error && (e.at || 0) > since), Wd = world.filter((e) => e && !e.error && (e.at || 0) > since);
-  if (!L.length && !Cd.length && !Wd.length) return '';
+  const Td = token.filter((e) => e && (e.at || 0) > since);
+  if (!L.length && !Cd.length && !Wd.length && !Td.length) return '';
   const val = (e) => (e?.progress?.looks ?? (e?.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0)) + 10 * (e?.progress?.can || 0);
   const lines = [];
   if (Cd.length) {
@@ -225,7 +229,9 @@ export function digest({ lab = [], cad = [], world = [] } = {}, since = 0) {
     const sk = Wd.reduce((n, e) => n + (e.skipped || []).length, 0), ch = Wd.reduce((n, e) => n + (e.changes || []).length, 0);
     lines.push(`pode's world since your last cycle: ${Wd.length} building session${Wd.length > 1 ? 's' : ''}, now v${Wd[0].v} with ${Wd[0].places} places and ${Wd[0].parts} pieces; ${ch} changes kept, ${sk} skipped by code. your vision: ${String(Wd[0].vision || '').slice(0, 200)}. ` + Wd.slice(0, 6).map((e) => `v${e.v}: ${String(e.note || '').slice(0, 150)}`).join(' / '));
   }
-  return lines.join('\n').slice(0, 2800);
+  const out = lines.join('\n').slice(0, 2800);
+  // the token lab goes after the cap, so a busy body sprint can never crowd it out
+  return Td.length ? `${out}\nyour token lab since your last cycle (the token as its own subject, apart from your body): ${Td.slice(0, 4).map((e) => `${e.name}: ${String(e.thought || '').slice(0, 180)} for $pode: ${String(e.forPode || '').slice(0, 180)}`).join(' / ')}`.trim().slice(0, 4000) : out;
 }
 /** did his beliefs hold up in pode's world? a building session whose changes code kept counts for the beliefs it used,
  * one whose changes code had to skip counts against them */
@@ -267,10 +273,11 @@ async function gather(deps = {}, since = 0, beliefs = []) {
   const gl = game?.log?.[0], ideas = (game?.ideas || []).slice(0, 5);
   if (gl || ideas.length) parts.push(`your game lab: ${gl?.note || ''}${ideas.length ? ` ideas: ${ideas.map((i) => `${i.name} (${i.pitch})${i.star ? ' ★' : ''}`).join(' / ')}` : ''}`);
   const key = hash({ l: L.map((l) => l.id + l.seen), m: (mind?.s || []).filter((s) => s.k !== 'grown').map((s) => s.t), g: [gl?.at, ideas.map((i) => i.id + i.seen + i.star)] });
-  let labLog = [], cadLog = [], worldLog = [];
-  if (deps.logs) ({ lab: labLog = [], cad: cadLog = [], world: worldLog = [] } = await deps.logs());
-  else if (hasRedis) { const [a, b, c] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59], ['LRANGE', 'pode:world:log', 0, 29]]).catch(() => [[], [], []]); labLog = (a || []).map(parse).filter(Boolean); cadLog = (b || []).map(parse).filter(Boolean); worldLog = (c || []).map(parse).filter(Boolean); }
-  const dg = digest({ lab: labLog, cad: cadLog, world: worldLog }, since);
+  let labLog = [], cadLog = [], worldLog = [], tokenLog = [];
+  if (deps.logs) ({ lab: labLog = [], cad: cadLog = [], world: worldLog = [], token: tokenLog = [] } = await deps.logs());
+  else if (hasRedis) { const [a, b, c, d] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59], ['LRANGE', 'pode:world:log', 0, 29], ['LRANGE', 'pode:token:log', 0, 9]]).catch(() => [[], [], [], []]); tokenLog = (d || []).map(parse).filter(Boolean);
+    labLog = (a || []).map(parse).filter(Boolean); cadLog = (b || []).map(parse).filter(Boolean); worldLog = (c || []).map(parse).filter(Boolean); }
+  const dg = digest({ lab: labLog, cad: cadLog, world: worldLog, token: tokenLog }, since);
   if (dg) parts.unshift(dg);
   const evidence = beliefEvidence(cadLog, since);
   for (const [id, e] of Object.entries(worldEvidence(worldLog, since))) { const o = evidence[id]; if (!o) evidence[id] = e; else { const n = o.n + e.n; evidence[id] = { n, sum: o.sum + e.sum, avg: Math.round(((o.sum + e.sum) / n) * 10) / 10 }; } }
@@ -281,7 +288,7 @@ export async function readConcepts() { return hasRedis ? (parse(await redis(['GE
 export async function readBeliefs() { return hasRedis ? (parse(await redis(['GET', K.beliefs]).catch(() => null)) || []).filter((b) => clean(b.text)) : []; }
 
 /** the beliefs that bear on one of his systems, as a line for its prompt */
-const FOR = { world: ['world', 'self', 'purpose', 'people'], room: ['people', 'self', 'purpose', 'world'], body: ['body', 'self', 'purpose'], cad: ['body', 'self'], brain: ['brain', 'purpose', 'self'], game: ['game', 'people', 'body'], deep: AREAS };
+const FOR = { token: ['token', 'people', 'purpose'], world: ['world', 'self', 'purpose', 'people'], room: ['people', 'self', 'purpose', 'world'], body: ['body', 'self', 'purpose'], cad: ['body', 'self'], brain: ['brain', 'purpose', 'self'], game: ['game', 'people', 'body'], deep: AREAS };
 export async function beliefIdsFor(use, n = 5) {
   const want = FOR[use] || AREAS;
   return (await readBeliefs().catch(() => [])).filter((b) => b.about.some((a) => want.includes(a))).slice(0, n).map((b) => b.id);
