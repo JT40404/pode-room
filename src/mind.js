@@ -21,7 +21,7 @@ async function tune() {
     st = streams(j); at = j.at || Date.now(); seen = new Set(all);
     if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
     const L = layout(st);
-    $('meta').textContent = `${st.length} streams · ${L.chains.length} thoughts · ${L.nodes.length} ideas`;
+    $('meta').textContent = `${st.length} streams · ${L.chains.length} thoughts · ${L.nodes.length} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
   } catch { if (!st.length) $('meta').textContent = 'no signal right now'; }
 }
 function chains() { return st.length ? layout(st).chains : []; }

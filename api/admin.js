@@ -56,6 +56,7 @@ export default async function handler(req, res) {
     airdrop: { round: await getRound().catch(() => null), params: AIRDROP },
     market: await getMarket().then((m) => ({ ...m, tierUsdNow: tierUsd(m.marketCapUsd) })).catch((e) => ({ error: e.message })),
     ledger: await ledger(20),
+    grow: await import('./_grow.js').then((m) => m.readGrowth()).catch(() => ({ enabled: false })), // his mind growing on its own: beliefs + recent cycles
     loop: await import('./_loop.js').then((m) => m.readLoop()).catch(() => ({ enabled: false })), // his learning loop: lessons + recent passes (keeper only)
   });
 }

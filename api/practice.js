@@ -22,7 +22,8 @@ export default async function handler(req, res) {
     // ?job=loop: his learning loop (board, trading activity, room, powerbomb): only spends a model call when something's new
     // ?job=game: his game lab (studies how powerbomb plays, proposes tuning, brainstorms gameplay): only when there's enough new to look at
     if (req.query?.job === 'game') return res.status(200).json(await (await import('./_gamelab.js')).runGameLab({ force }));
-    if (req.query?.job === 'loop') return res.status(200).json(await (await import('./_loop.js')).runLoop({ force }));
+    // the loop learns from what's new; then his mind grows from everything at once (each step skips itself when nothing changed)
+    if (req.query?.job === 'loop') { const loop = await (await import('./_loop.js')).runLoop({ force }); const grow = await (await import('./_grow.js')).runGrowth({ force }).catch((e) => ({ error: e.message })); return res.status(200).json({ ...loop, grow }); }
     if (req.query?.job === 'cad') return res.status(200).json(await (await import('./_cad.js')).runCad({ force }));
     return res.status(200).json(await runPractice());
   } catch (e) {

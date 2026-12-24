@@ -39,6 +39,8 @@ export async function becoming({ fresh = false } = {}) {
   if (keep(lab?.thought)) out.push(`your last note from studying yourself: ${keep(lab.thought, 300)}`);
   const ls = (lessons || []).filter((l) => (l.for || []).some((f) => ['body', 'cad', 'brain'].includes(f))).map((l) => keep(l.text, 200)).filter(Boolean).slice(0, 3);
   if (ls.length) out.push(`what you've learned lately: ${ls.join(' / ')}`);
+  const grown = await race(import('./_grow.js').then((m) => m.beliefsFor('deep', 4)).catch(() => ''));
+  if (keep(grown, 900)) out.push(keep(grown, 900));
   const text = out.join('\n');
   await redis(['SET', 'pode:deep:ctx', text, 'EX', 300]).catch(() => {});
   return text;

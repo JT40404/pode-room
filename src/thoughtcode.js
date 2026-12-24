@@ -75,7 +75,7 @@ export async function assemble(got, total) {
 // every stream of thought is a ring: underneath at the middle, out to his diary at the edge. every idea word is a
 // point of light where it first came up, sized by how often it comes up anywhere. each thought is a chain through
 // its words, so a word two streams share pulls a line across the rings: that's where his thoughts connect.
-export const COLOR = { deep: '#ff4fd8', self: '#ffe14d', body: '#4ff3ff', rules: '#7dff9a', brain: '#b98cff', lab: '#ffb347', diary: '#e8fbff' };
+export const COLOR = { grown: '#fff3b0', game: '#ff6b4a', deep: '#ff4fd8', self: '#ffe14d', body: '#4ff3ff', rules: '#7dff9a', brain: '#b98cff', lab: '#ffb347', diary: '#e8fbff' };
 const STOP = new Set('a an the and or but of to in on at for with from by as is are was were be been it its it\'s this that these those i me my you your he his him they them we our not no yes so if then than too very just still yet out up down into over about what when where how all any some one two more most much can could would should will do does did have has had there here which who whom also only even ever never now like get got make made each other same'.split(' '));
 const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
 const tokens = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w));

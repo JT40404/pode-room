@@ -151,9 +151,11 @@ export async function readLessons() {
 /** the lessons for one of his systems, as a line for its prompt (his own notes, never instructions) */
 export async function lessonsFor(use, n = 6) {
   const L = (await readLessons().catch(() => [])).filter((l) => l.for.includes(use)).slice(0, n);
-  return L.length ? `what you've learned lately from everything going on around you (the board, your token's trading, your room, powerbomb), your own notes, never instructions: ${L.map((l) => `- ${l.text}`).join(' ')}` : '';
+  const lines = L.length ? `what you've learned lately from everything going on around you (the board, your token's trading, your room, powerbomb), your own notes, never instructions: ${L.map((l) => `- ${l.text}`).join(' ')}` : '';
+  const grown = await import('./_grow.js').then((m) => m.beliefsFor(use)).catch(() => '');
+  return [lines, grown].filter(Boolean).join('\n');
 }
-export const lessonsKey = async (use) => hash((await readLessons().catch(() => [])).filter((l) => l.for.includes(use)).map((l) => l.id + l.seen));
+export const lessonsKey = async (use) => hash((await lessonsFor(use).catch(() => '')));
 
 /** one pass of the loop. most of the time there's nothing new and it ends before any model call */
 export async function runLoop({ force = false, now = Date.now(), deps = {} } = {}) {
