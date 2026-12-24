@@ -43,8 +43,8 @@
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
-    var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy. his main focus right now is the 3D model of himself (below), the master shape all three come from. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
-    if (d.today) h += '<p class="bl-today">' + (d.nextAt ? 'next session ' + new Date(d.nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ': ' : 'next: ') + 'studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' ? '' : ' body') + '</p>';
+    var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, and he\'s designing the brain his robot body will carry. his main focus right now is the 3D model of himself (below), the master shape all three come from. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
+    if (d.today) h += '<p class="bl-today">' + (d.nextAt ? 'next session ' + new Date(d.nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ': ' : 'next: ') + 'studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' || d.today.track === 'brain' ? '' : ' body') + '</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]
       .map(function (x) { return '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('') + '</div>';
     if (!ports.length && !opts.length) h += '<p class="bl-wait">he hasn\'t had his first session yet. check back in a couple of hours.</p>';
@@ -94,7 +94,7 @@
         var o = opts.find(function (x) { return d.picks && x.id === d.picks[t]; });
         var n = opts.filter(function (x) { return x.track === t; }).length, days = log.filter(function (e) { return e.track === t; }).length;
         h += '<div class="bl-pickcard' + (o ? '' : ' empty') + '">' + (o && o.img && okImg(o.img.url) ? '<img src="' + esc(o.img.url) + '" alt="" loading="lazy">' : '<div class="bl-noimg">' + esc(tr[t].split(' ')[0]) + '</div>') +
-          '<div><div class="bl-cap">goal: ' + esc(tr[t]) + (t === 'plush' ? '' : ' body') + '</div>' + (o ? '<b>★ ' + esc(o.name) + '</b><div class="bl-small">fit ' + o.fit + '/5 · doable ' + (6 - o.difficulty) + '/5</div>' : '<b class="bl-none">no plan yet</b>') +
+          '<div><div class="bl-cap">goal: ' + esc(tr[t]) + (t === 'plush' || t === 'brain' ? '' : ' body') + '</div>' + (o ? '<b>★ ' + esc(o.name) + '</b><div class="bl-small">fit ' + o.fit + '/5 · doable ' + (6 - o.difficulty) + '/5</div>' : '<b class="bl-none">no plan yet</b>') +
           '<div class="bl-small">' + n + ' option' + (n === 1 ? '' : 's') + ' found · ' + days + ' session' + (days === 1 ? '' : 's') + '</div></div></div>';
       });
       h += '</div>';
@@ -131,6 +131,22 @@
           oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div></div>';
       }
       if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
+      h += '</div>';
+    }
+    // his brain: how the pode who thinks here comes to run inside his robot body (design only)
+    var br = d.brain;
+    h += '<h4 class="bl-h">his brain</h4><p class="bl-small">his robot body has to carry his brain, so he can be his own thinking robot with his own personality. today his brain runs here on the site: his personality and voice, his memory, his room, the board, this lab. he is designing how that same pode will run inside his body, on hardware the dev will run locally one day. he works it out in layers, from senses to reflexes, with safety built in: an off switch, motor limits, and the dev always able to stop him. design only: nothing has been bought, installed or connected.</p>';
+    if (!br || !((br.facts || []).length || Object.keys(br.layers || {}).length)) h += '<p class="bl-wait">his first brain session is coming up.</p>';
+    else {
+      var L = br.layers || {}, HW = br.hardware || {}, order = ['senses', 'memory', 'personality', 'thinking', 'voice', 'action', 'reflexes', 'safety'];
+      var hwn = { compute: 'computer', accelerator: 'AI accelerator', memory: 'memory', storage: 'storage', power_w: 'power (W)', cooling: 'cooling', size_mm: 'size (mm)', mass_g: 'weight (g)', links: 'link to motors' };
+      h += '<div class="bl-oem">';
+      if (order.some(function (k) { return L[k]; })) h += '<div class="bl-brain-layers"><div class="bl-cap">how his brain works, layer by layer</div><ol class="bl-brain">' + order.filter(function (k) { return L[k]; }).map(function (k) { return '<li><b>' + k + '</b> ' + esc(L[k]) + '</li>'; }).join('') + '</ol></div>';
+      if (Object.keys(HW).length) h += '<div class="bl-oem-spec"><div class="bl-cap">what has to fit inside him</div><table class="bl-cmp">' + Object.keys(hwn).filter(function (k) { return HW[k]; }).map(function (k) { return '<tr><th>' + hwn[k] + '</th><td>' + esc(HW[k]) + '</td></tr>'; }).join('') + '</table></div>';
+      var bt = {};
+      (br.facts || []).forEach(function (f) { (bt[f.topic] = bt[f.topic] || []).push(f); });
+      if ((br.facts || []).length) { h += '<div class="bl-oem-facts"><div class="bl-cap">what he\'s found (' + br.facts.length + ' facts, ' + (br.sessions || 1) + ' session' + ((br.sessions || 1) > 1 ? 's' : '') + ')</div>'; Object.keys(bt).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(bt[t]) + '</div>'; }); h += '</div>'; }
+      if ((br.open || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">what he still has to work out</div><ul class="bl-list">' + br.open.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
       h += '</div>';
     }
     if (aside.length) {

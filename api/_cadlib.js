@@ -10,9 +10,9 @@
 
 import { REF } from './_cadref.js';
 
-export const KINDS = ['shell', 'eye', 'frame', 'actuator', 'electronics', 'power', 'sensor', 'mechanism', 'fastener'];
+export const KINDS = ['shell', 'eye', 'frame', 'actuator', 'electronics', 'brain', 'power', 'sensor', 'mechanism', 'fastener'];
 export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere', 'loft', 'tube'];
-const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'power', 'mechanism']);
+const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'brain', 'power', 'mechanism']);
 export const LIMITS = { parts: 200, opsPerDay: 20, size: [1, 600], pos: [-500, 800] };
 // what each joint is, so code can tell which abilities the body has (left / right comes from which side of centre it sits)
 export const JOINT_NAMES = ['neck', 'eye', 'eyelid', 'mouth', 'shoulder_pitch', 'shoulder_roll', 'elbow', 'wrist', 'hip_yaw', 'hip_roll', 'hip_pitch', 'knee', 'ankle_pitch', 'ankle_roll', 'toe', 'waist', 'other'];
@@ -264,6 +264,7 @@ export function checks(spec) {
   if (!P.some((p) => p.kind === 'power')) add('fail', 'no battery or power supply');
   if (!P.some((p) => p.kind === 'electronics')) add('fail', 'no controller board');
   if (P.some((p) => p.kind === 'power') && P.some((p) => p.kind === 'electronics')) add('ok', 'he has power and a controller on board');
+  { const b = P.find((p) => p.kind === 'brain'); if (b) add('ok', `his brain has a computer on board${b.ref ? ` (${b.ref})` : ''}`); else add('warn', 'no onboard brain computer yet: the controller can run his motors, but he can\'t think for himself inside his body'); }
   // floor and balance
   const all = P.map(bounds), minY = Math.min(...all.map((b) => b.lo[1]));
   if (minY < -2) add('fail', `something goes ${Math.round(-minY)} mm below the floor`);

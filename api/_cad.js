@@ -4,6 +4,7 @@
 // the model and every version of it are public on his body lab page (3D view, OpenSCAD file, STL). research and design only:
 // pode never buys, orders or signs up for anything.
 // read: GET /api/body?cad=1. runs: cron /api/practice?job=cad, every 2 hours. the keeper can run one now: POST /api/body { cad: true }.
+import { brainForCad } from './_brainlab.js';
 import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT } from './_cadlang.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
@@ -12,7 +13,7 @@ import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
-const K = { lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
+const K = { brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
@@ -88,7 +89,7 @@ export function movesText(m) {
 - you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
 the robot body has to be able to move like this. the plushie and the squishy don't move.`;
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -144,6 +145,8 @@ what your body can do so far (worked out by code, in order; each needs the ones 
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
+${brainForCad(brain)}
+
 ${LANG_PROMPT}
 
 ${langText(lang)}
@@ -259,7 +262,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
-  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang]]);
+  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain]]);
   const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
   const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
@@ -271,7 +274,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   let r;
   const moves = realScale(deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null), summary(spec).size[1] || 320);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0 }, deps); }
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw) }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);

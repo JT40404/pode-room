@@ -179,3 +179,7 @@ main.rp { display: block !important; width: auto; }
 .cad-tag.kept { background: #dcefd6; color: #2f6a2b; }
 .cad-tag.wild { background: #e7def5; color: #553a86; }
 .cad-lang b.up { color: #2f7a2b; } .cad-lang b.down { color: #a33; }
+.bl-brain { margin: 4px 0 8px 18px; padding: 0; font-size: 14px; }
+.bl-brain li { margin: 3px 0; }
+.bl-brain b::after { content: ":"; }
+.bl-brain-layers { grid-column: 1 / -1; min-width: 0; }
