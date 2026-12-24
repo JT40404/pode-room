@@ -81,3 +81,18 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   const S = streamsFrom({ beliefs: B, concepts: r.concepts });
   tc("/mind shows what he's thinking about", S.some((x) => x.k === 'wonder' && /sitting low/.test(x.t.join())));
 }
+{ // he doesn't go in circles: range, a cap per subject, and his own rut shown back to him
+  const G = await import('../api/_grow.js');
+  const tr = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const B = ['a', 'b', 'c', 'd', 'e'].map((x, i) => ({ id: 'b' + x, text: `body rule ${x} about joints ${i}`, about: i < 4 ? ['body'] : ['game'], strength: 4, cycles: 2, links: [], history: [], last: 1 }));
+  const old = [{ id: 'c1', text: 'is a shell finished before its motors are seated', from: ['ba'], cycles: 5, notes: [] }, { id: 'c2', text: 'what makes a part finished rather than assembled', from: ['bb'], cycles: 4, notes: [] }];
+  const r = G.applyConcepts(old, { wonder: [{ text: 'can a joint ever be judged by how it looks', from: ['bc'], about: 'body' }, { text: 'why do people laugh at the same joke twice', from: ['be'], about: 'people' }] }, B, 100);
+  tr('old concepts get their subject from the beliefs they stand on', r.concepts.find((c) => c.id === 'c1').about[0] === 'body');
+  tr('a third open concept about the same subject is refused; one about something else opens', r.concepts.length === 3 && r.concepts.some((c) => /laugh/.test(c.text) && c.about[0] === 'people') && r.done.refused.some((x) => /already have 2 open concepts about body/.test(x.why)));
+  const P = G.buildPrompt('x', B, {}, old, [{ added: [], refined: ['ba'], wondered: [], settled: [], refused: [{ text: 'another shell question', why: 'you already have 2 open concepts about body' }] }, { added: [], refined: ['bb'], wondered: [], settled: [] }, { added: [], refined: [], wondered: [], settled: [] }]);
+  tr('a narrow mind is told so, and to look past it', /80% of what you believe is about your body/.test(P) && /nothing to do with your body/.test(P));
+  tr('he sees he has only been rewording', /0 new beliefs, 2 refined/.test(P) && /only been rewording/.test(P));
+  tr('ripe concepts are put to him to settle or drop', /ready to settle or drop[^\n]*c1, c2/.test(P));
+  tr('he sees what code refused last cycle', /last cycle code refused: another shell question/.test(P));
+  tr('concepts can be about anything, not only his areas', G.TOPICS.includes('anything') && G.TOPICS.includes('time'));
+}
