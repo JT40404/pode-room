@@ -68,17 +68,18 @@ function frame(now) {
   const W = cv.width, H = cv.height, s = W / innerWidth;
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
   if (st.length) {
-    // the square that holds the mind: as big as the screen allows. it may tuck under the header and the caption a
-    // little (both fade over it), then zoom and pan on top of that
-    const top = (innerWidth < 600 ? 70 : 44) * s, bottom = (innerWidth < 600 ? 120 : 96) * s;
-    const base = Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
+    // the square that holds the mind. on a phone: between the header and the caption with its key inside it, as it
+    // was at first, so nothing overlaps. on a wider screen: as big as fits, key pinned up top. zoom and pan on top.
+    const phone = innerWidth < 700;
+    const top = (phone ? 96 : 44) * s, bottom = (phone ? 150 : 96) * s;
+    const base = phone ? Math.min(W - 16 * s, H - top - bottom) : Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
     const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
-    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: false });
+    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: phone && zoom < 1.05 });
     // the key, pinned under the header (not to the picture, so zooming never moves it)
-    x.save(); x.font = `${Math.round(12 * s)}px ui-monospace, Menlo, monospace`;
+    if (!phone) { x.save(); x.font = `${Math.round(12 * s)}px ui-monospace, Menlo, monospace`;
     st.forEach((S, si) => { const yy = (106 + si * 18) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
-    x.restore();
+    x.restore(); }
     if (A) {
       const since = (now - lastSwap) / 1000;
       $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
