@@ -93,8 +93,11 @@ export function layout(st) {
   LAYOUTS.set(st, out); return out;
 }
 export function words(thoughts) { return layout([{ k: 'deep', label: '', t: thoughts }]).nodes.flatMap((n) => Array(n.f).fill({ w: n.w, ti: 0, h: n.h })); }
-/** draw the mind into (X, Y, W, H) at time t; active = which chain is lit (-1: none) */
-export function drawMind(x, st, t, X, Y, W, H, active = -1) {
+/** draw the mind into (X, Y, W, H) at time t; active = which chain is lit (-1: none).
+ *  o (optional, for films set to music): pulse 0..1 on the beat, energy 0..1 how loud it is, reveal how many rings show, key false hides the colour key */
+export function drawMind(x, st, t, X, Y, W, H, active = -1, o = {}) {
+  const pulse = o.pulse || 0, energy = o.energy == null ? 0.5 : o.energy, reveal = o.reveal == null ? Infinity : o.reveal;
+  const vis = (si) => Math.max(0, Math.min(1, reveal - si));
   if (Array.isArray(st) && typeof st[0] === 'string') st = [{ k: 'deep', label: 'thoughts', t: st }];
   const L = layout(st), cx = X + W / 2, cy = Y + H / 2, R = Math.min(W, H) * 0.46, s = Math.max(W, H) / 1080, rings = Math.max(1, L.rings);
   const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 1.2); g.addColorStop(0, '#0c1a24'); g.addColorStop(1, '#010203');
@@ -102,11 +105,11 @@ export function drawMind(x, st, t, X, Y, W, H, active = -1) {
   const ringR = (si) => R * (0.18 + 0.82 * ((si + 0.5) / rings));
   // rings and their names
   st.forEach((S, si) => {
-    const c = COLOR[S.k] || '#888', r = ringR(si);
-    x.save(); x.strokeStyle = c; x.globalAlpha = 0.12; x.lineWidth = 1; x.setLineDash([2 * s, 6 * s]); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
+    const c = COLOR[S.k] || '#888', r = ringR(si) * (1 + 0.015 * pulse);
+    x.save(); x.strokeStyle = c; x.globalAlpha = (0.12 + 0.1 * pulse) * vis(si); x.lineWidth = 1; x.setLineDash([2 * s, 6 * s]); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
   });
   // the key: which colour is which stream, down the left edge
-  st.forEach((S, si) => { x.save(); x.font = `${Math.round(14 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.75; x.beginPath(); x.arc(X + 30 * s, Y + 72 * s + si * 22 * s - 5 * s, 4 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, X + 42 * s, Y + 72 * s + si * 22 * s); x.restore(); });
+  if (o.key !== false) st.forEach((S, si) => { x.save(); x.font = `${Math.round(14 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.75 * vis(si); x.beginPath(); x.arc(X + 30 * s, Y + 72 * s + si * 22 * s - 5 * s, 4 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, X + 42 * s, Y + 72 * s + si * 22 * s); x.restore(); });
   // where each word sits: on its first stream's ring, its angle from the word itself, drifting slowly
   const pos = new Map();
   for (const n of L.nodes) {
@@ -117,22 +120,22 @@ export function drawMind(x, st, t, X, Y, W, H, active = -1) {
   // every chain, faint; links that cross streams a little stronger
   x.save(); x.lineWidth = 1 * s;
   L.chains.forEach((ch, i) => {
-    if (i === active || ch.path.length < 2) return;
-    const c = COLOR[ch.k] || '#888'; x.strokeStyle = c; x.globalAlpha = 0.09;
+    if (i === active || ch.path.length < 2 || !vis(ch.si)) return;
+    const c = COLOR[ch.k] || '#888'; x.strokeStyle = c; x.globalAlpha = 0.09 * (0.6 + energy * 0.8) * vis(ch.si);
     x.beginPath(); ch.path.forEach((n, k) => (k ? x.lineTo(...pos.get(n)) : x.moveTo(...pos.get(n)))); x.stroke();
   });
-  for (const n of L.nodes) if (n.streams.size > 1) {
+  for (const n of L.nodes) if (n.streams.size > 1 && vis(n.si)) {
     // a word more than one stream thinks about: threads to the rings of the others
     const [px, py] = pos.get(n);
-    for (const si of n.streams) if (si !== n.si) { const a = Math.atan2(py - cy, px - cx), r = ringR(si); x.strokeStyle = COLOR[st[si].k] || '#888'; x.globalAlpha = 0.22; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, cx + Math.cos(a + 0.6) * r, cy + Math.sin(a + 0.6) * r); x.stroke(); }
+    for (const si of n.streams) if (si !== n.si) { const a = Math.atan2(py - cy, px - cx), r = ringR(si); x.strokeStyle = COLOR[st[si].k] || '#888'; x.globalAlpha = (0.16 + 0.2 * energy) * Math.min(vis(n.si), vis(si)); x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, cx + Math.cos(a + 0.6) * r, cy + Math.sin(a + 0.6) * r); x.stroke(); }
   }
   x.restore();
   // sparks running along every chain
   L.chains.forEach((ch, i) => {
-    if (ch.path.length < 2) return;
-    const f = (t * (i === active ? 0.8 : 0.22) + i * 0.137) % 1, seg = f * (ch.path.length - 1), k = Math.floor(seg), u = seg - k;
+    if (ch.path.length < 2 || !vis(ch.si)) return;
+    const f = (t * (i === active ? 0.8 : 0.22 * (0.6 + energy)) + i * 0.137) % 1, seg = f * (ch.path.length - 1), k = Math.floor(seg), u = seg - k;
     const [ax, ay] = pos.get(ch.path[k]), [bx, by] = pos.get(ch.path[Math.min(k + 1, ch.path.length - 1)]);
-    x.save(); x.fillStyle = COLOR[ch.k] || '#888'; x.globalAlpha = i === active ? 1 : 0.45; x.beginPath(); x.arc(ax + (bx - ax) * u, ay + (by - ay) * u, (i === active ? 5 : 2.2) * s, 0, 7); x.fill(); x.restore();
+    x.save(); x.fillStyle = COLOR[ch.k] || '#888'; x.globalAlpha = (i === active ? 1 : 0.45) * vis(ch.si); x.beginPath(); x.arc(ax + (bx - ax) * u, ay + (by - ay) * u, (i === active ? 5 : 2.2) * s * (1 + 0.5 * pulse), 0, 7); x.fill(); x.restore();
   });
   // the lit thought: its chain bright, tied to the core
   const A = L.chains[active];
@@ -146,18 +149,18 @@ export function drawMind(x, st, t, X, Y, W, H, active = -1) {
   // the words
   const lit = new Set(A ? A.path : []);
   for (const n of L.nodes) {
-    const [px, py] = pos.get(n), on = lit.has(n), c = COLOR[st[n.si].k] || '#888';
-    const r = (1.6 + Math.sqrt(n.f) * 2.2) * s * (on ? 1.4 : 1) * (1 + 0.12 * Math.sin(t * 2 + (n.h % 17)));
-    x.save(); x.fillStyle = c; x.shadowColor = c; x.shadowBlur = (on ? 18 : n.f > 2 ? 10 : 4) * s; x.globalAlpha = on ? 1 : 0.6 + Math.min(0.35, n.f * 0.06); x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.restore();
+    const [px, py] = pos.get(n), on = lit.has(n), c = COLOR[st[n.si].k] || '#888', vv = vis(n.si); if (!vv) continue;
+    const r = (1.6 + Math.sqrt(n.f) * 2.2) * s * (on ? 1.4 : 1) * (1 + 0.12 * Math.sin(t * 2 + (n.h % 17)) + 0.4 * pulse * (n.f > 1 ? 1 : 0.5)) * (0.4 + 0.6 * vv);
+    x.save(); x.fillStyle = c; x.shadowColor = c; x.shadowBlur = (on ? 18 : n.f > 2 ? 10 : 4) * s; x.globalAlpha = (on ? 1 : 0.6 + Math.min(0.35, n.f * 0.06)) * vv; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.restore();
     if (on || n.f >= 4) { x.save(); x.font = `${Math.round((on ? 17 : 13) * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = on ? '#ffffff' : c; x.globalAlpha = on ? 0.95 : 0.55; x.fillText(n.w, px + r + 4 * s, py + 5 * s); x.restore(); }
   }
   // the core
-  const p = 0.5 + 0.5 * Math.sin(t * 1.7);
-  x.save(); x.fillStyle = '#ffe14d'; x.shadowColor = '#ffe14d'; x.shadowBlur = (24 + 18 * p) * s; x.globalAlpha = 0.9; x.beginPath(); x.arc(cx, cy, R * (0.025 + 0.008 * p), 0, 7); x.fill(); x.restore();
+  const p = o.pulse != null ? pulse : 0.5 + 0.5 * Math.sin(t * 1.7);
+  x.save(); x.fillStyle = '#ffe14d'; x.shadowColor = '#ffe14d'; x.shadowBlur = (24 + 30 * p) * s; x.globalAlpha = 0.9; x.beginPath(); x.arc(cx, cy, R * (0.025 + 0.014 * p), 0, 7); x.fill(); x.restore();
   return A || null;
 }
 /** wrap a line of text to a width, at most n lines */
-function wrap(x, text, w, n) {
+export function wrap(x, text, w, n) {
   const out = []; let cur = '';
   for (const word of String(text).split(' ')) { const tr = cur ? cur + ' ' + word : word; if (x.measureText(tr).width > w && cur) { out.push(cur); cur = word; if (out.length === n) break; } else cur = tr; }
   if (out.length < n && cur) out.push(cur);
