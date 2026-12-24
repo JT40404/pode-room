@@ -20,3 +20,17 @@ const cad = P.partsForCad(P.mergeParts(null, out, 1));
 t('his CAD sessions get the picked real parts with their real numbers', /arm motors \(shoulders, elbows\): DS3218 servo \(DSServo\): torque kgcm 21.5/.test(cad) && /use these, with these real numbers/.test(cad));
 t('with a role covered, the next session moves on to others', !P.focusRoles(sheet, { roles: { arm_motor: { candidates: [{}, {}] } } }, 0).some((r) => r.id === 'arm_motor'));
 t('robotics gets the most sessions after his 3D model', B.ROTATION.filter((x) => x === 'parts').length + B.ROTATION.filter((x) => x === 'robot').length >= 5 && B.ROTATION.filter((x) => x === 'digital').length >= B.ROTATION.length / 3 && B.TRACKS.parts.parts === true);
+{
+  const K = await import('../api/_costs.js');
+  const t4 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  t4('prices are read from the source\'s own words, ranges too, and nothing is made up', JSON.stringify(K.usd('$14.99')) === '[14.99,14.99]' && JSON.stringify(K.usd('US$551-572 EXW')) === '[551,572]' && JSON.stringify(K.usd('USD 3,500–4,000')) === '[3500,4000]' && K.usd('not listed') === null);
+  const book = { roles: { leg_motor: { pick: 'HPS-2018', candidates: [{ name: 'HPS-2018', fits: 'yes', specs: { price: '$14.99' }, source: 'https://x' }] } } };
+  const r = K.robotCost(C.SEED, book), legs = r.lines.find((l) => l.role === 'leg_motor');
+  t4('the robot counts the leg motors standing up still needs, times the sourced price', legs.qty === 6 && legs.total[0] === 89.94);
+  t4('anything without a sourced price is listed as missing, not guessed', r.missing.length > 0 && !r.complete && r.lines.filter((l) => !l.total).every((l) => l.unit === null));
+  const sq = K.squishyCost({ facts: [{ fact: 'mould costs from US$1,000 and typical MOQs from 300 pcs', source: { url: 'https://e' } }, { fact: 'US$0.51-0.53 per piece EXW', source: { url: 'https://s' } }] });
+  t4('the squishy is a first factory run: mould plus the minimum order', sq.total[0] === 1000 + 0.51 * 300 && sq.complete);
+  const pl = K.fromOptions('plush', [{ track: 'plush', name: 'maker A', cost: '$150-300', sources: [{ url: 'https://m' }] }, { track: 'plush', name: 'sew it', cost: '$20', devOnly: true }], 'plushie', '');
+  t4('the plushie uses a maker\'s listed price, never a make-it-yourself one', pl.total[0] === 150 && pl.total[1] === 300);
+  t4('parts sessions are told which roles still need a price', /still have no sourced price/.test(P.partsPrompt(P.focusRoles(P.roleSheet(C.SEED), null, 0), null, ['battery pack'])));
+}

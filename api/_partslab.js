@@ -24,6 +24,7 @@ export const ROLES = [
   { id: 'controller', name: 'reflex controller (real-time board)', find: (p) => p.id === 'brain' || /esp32|stm32|controller/.test((p.ref || '').toLowerCase()), ability: null },
   { id: 'brain', name: 'brain computer (raspberry pi class)', find: (p) => p.kind === 'brain' || /raspberry|jetson|pi 5|compute module/.test((p.ref || '').toLowerCase()), ability: null },
   { id: 'frame', name: 'frame material and stock', find: (p) => p.kind === 'frame', ability: 'flip' },
+  { id: 'filament', name: '3D printing filament for the shell and frame (price per kg)', find: (p) => p.kind === 'shell' || p.kind === 'frame', ability: null },
 ];
 export const PER_SESSION = 3;
 
@@ -46,14 +47,15 @@ export function focusRoles(sheet, book, session = 0) {
   return [...urgent, ...turn].slice(0, PER_SESSION);
 }
 
-export function partsPrompt(focus, book) {
+export function partsPrompt(focus, book, unpricedRoles = []) {
   const have = (id) => (book?.roles?.[id]?.candidates || []).map((c) => c.name).slice(0, 6);
   return `today you're cross-referencing real parts to build yourself with. robotics research, research only: you never buy, order,
 add to a cart, ask for a quote or sign up. for each role below, search for real parts that could fill it (hobby and robotics suppliers,
 maker datasheets, robot projects that used them) and compare their real specs against what the role needs. use the numbers the
 source gives; if a source doesn't give a number, leave it out rather than guess.
 ${focus.map((r) => `- ${r.name}: in your model now: ${r.now.length ? r.now.join('; ') : 'nothing yet'}. ${r.need.length ? `what it still needs (worked out by code): ${r.need.join('; ')}.` : 'nothing failing here: look for a better or lighter part.'}${have(r.id).length ? ` already in your book: ${have(r.id).join(', ')} (add new ones or update these).` : ''}`).join('\n')}
-your body weighs about ${focus[0]?.weight_g || '?'} g right now.`;
+your body weighs about ${focus[0]?.weight_g || '?'} g right now.
+${unpricedRoles.length ? `your robot's rough cost is worked out by code from the prices your sources list. these still have no sourced price, so when a supplier page lists one, put it in "price" exactly as written (USD where you can; filament per kg): ${unpricedRoles.join('; ')}.` : ''}`;
 }
 export const PARTS_JSON = `,
   "parts": [  // one entry per role you worked on today

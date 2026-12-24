@@ -300,7 +300,9 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
   const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw, bookRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 15], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain], ['GET', 'pode:body:parts']]);
-  const book = (await import('./_partslab.js')).partsForCad(parse(bookRaw));
+  let book = (await import('./_partslab.js')).partsForCad(parse(bookRaw));
+  { const c = await import('./_costs.js').then((m) => m.robotCost(cleanSpec(parse(specRaw) || withShape(SEED)), parse(bookRaw))).catch(() => null);
+    if (c) book += `${book ? '\n' : ''}your robot's rough cost (worked out by code from sourced prices): ${c.total ? `$${Math.round(c.total[0])}${c.total[1] !== c.total[0] ? `–$${Math.round(c.total[1])}` : ''} so far` : 'no sourced prices yet'}${c.missing.length ? `, still unpriced: ${c.missing.join(', ')}` : ''}. the dev builds it, so a cheaper part that does the job just as well is the better part.`; }
   const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
   const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });

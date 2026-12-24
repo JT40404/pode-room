@@ -284,7 +284,7 @@ export const PLUSH_REFS = [
   { path: '/plush-ref.webp', label: 'plushie reference: soft minky fabric, embroidered eyes, mouth and spots, with a fluffy gold aura border around you' },
 ];
 export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
-export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [], focus = [], book = null } = {}) {
+export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [], focus = [], book = null, unpricedRoles = [] } = {}) {
   const oem = !!TRACKS[p.track].oem, brain = !!TRACKS[p.track].brain, partsDay = !!TRACKS[p.track].parts && focus.length > 0;
   // squishy sessions see his token image (if it loads; if not, he works from words)
   const plush = p.track === 'plush', REFS = oem ? SQUISHY_REFS : plush ? PLUSH_REFS : null;
@@ -306,7 +306,7 @@ fill the gaps and check what's there; don't repeat what you already have.` : 'th
 ${refs.length ? `the pictures with this message, in order: ${SQUISHY_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
 the variations are your own ideas: material, finish, format, packaging, anything you'd want to try. there are no outside squishy designs to go by, so design them yourself. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
 ` : ''}${brain ? `${brainPrompt(brainDesign)}
-` : ''}${partsDay ? `${partsPrompt(focus, book)}
+` : ''}${partsDay ? `${partsPrompt(focus, book, unpricedRoles)}
 ` : ''}
 ${lessons ? `${lessons}
 ` : ''}${past.length ? `you've already searched these lately, so don't run them again; go after what you're still missing: ${past.join(' / ')}
@@ -510,7 +510,9 @@ export async function readLab() {
   const fixNote = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !/\bnot a pode\b/i.test(x)).join(' ');
   const selfObj = parse(self);
   if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
-  return { enabled: true, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? Date.parse(process.env.PODE_BODY_SPRINT_UNTIL) : null };
+  let cost = null;
+  try { const specRaw = await redis(['GET', 'pode:cad:spec']); const { cleanSpec, SEED } = await import('./_cadlib.js'); const opts2 = opts.map((o) => ({ ...o, star: false })); cost = (await import('./_costs.js')).costs({ spec: cleanSpec(parse(specRaw) || SEED), book: parse(parts), options: opts2, oem: parse(oem) }); } catch { cost = null; }
+  return { enabled: true, cost, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? Date.parse(process.env.PODE_BODY_SPRINT_UNTIL) : null };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
@@ -524,14 +526,15 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   const self = parse(selfRaw), options = parse(optRaw) || [], oemBrief = parse(oemRaw), brainDesign = parse(brainRaw), book = parse(bookRaw);
   // a parts session: the roles in his robot body that need real parts most, from his CAD model as it is now
   let focus = [];
-  if (TRACKS[p.track].parts) { const { cleanSpec, SEED } = await import('./_cadlib.js'); const spec = cleanSpec(deps.spec || parse(specRaw) || SEED); focus = focusRoles(roleSheet(spec), book, p.day); }
+  let unpricedRoles = [];
+  if (TRACKS[p.track].parts) { const { cleanSpec, SEED } = await import('./_cadlib.js'); const spec = cleanSpec(deps.spec || parse(specRaw) || SEED); focus = focusRoles(roleSheet(spec), book, p.day); unpricedRoles = (await import('./_costs.js')).robotCost(spec, book).missing; }
   // look and scan at the same time (scan uses yesterday's self-notes), so a session fits in one function run
   const lastRun = (parse((await redis(['LINDEX', K.log, 0])) || 'null') || {}).at || 0;
   const voices = deps.voices || await recentVoices(lastRun).catch(() => []);
   // what his learning loop picked up, and what he's already searched on this track (so he doesn't redo it)
   const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor(p.track === 'brain' ? 'brain' : 'body')).catch(() => '');
   const past = [...new Set(((await redis(['LRANGE', K.log, 0, 23]).catch(() => [])) || []).map(parse).filter((e) => e && e.track === p.track).flatMap((e) => e.searches || []))].slice(0, 18);
-  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book })]);
+  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book, unpricedRoles })]);
   const out = { ran: true, date, plan: p };
   let nextSelf = self, nextOpts = options;
   if (seen.status === 'fulfilled') { nextSelf = mergeSelf(self, seen.value, p, now); out.look = { traits: Object.keys(seen.value.traits).length, svg: !!seen.value.svg }; }
