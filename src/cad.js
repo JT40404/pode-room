@@ -247,8 +247,9 @@ function render() {
   }));
 }
 
-async function load() {
-  try {
+async function load(given) {
+  if (given) data = given;
+  else try {
     const r = await fetch('/api/body?cad=1', { cache: 'no-store' });
     data = r.ok ? await r.json() : null;
   } catch (e) { data = null; }
@@ -260,4 +261,19 @@ async function load() {
   spec = data.spec; shown = 0;
   render();
 }
-if (host) load();
+// live: a new version shows up on its own (checked every minute; only redrawn when the version changes and you're looking at the newest)
+async function poll() {
+  if (document.hidden || !data) return;
+  try {
+    const r = await fetch('/api/body?cad=1', { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json(); if (!j.enabled || !j.spec || j.spec.v === data.spec.v) return;
+    if (shown !== 0) { data = { ...data, pending: j }; return; }
+    const y = window.scrollY, xray = host.querySelector('#cadXray')?.checked, moving = host.querySelector('#cadMove')?.checked;
+    await load(j);
+    window.scrollTo(0, y);
+    const xr = host.querySelector('#cadXray'); if (xr && xray) { xr.checked = true; xr.dispatchEvent(new Event('change')); }
+    const mv = host.querySelector('#cadMove'); if (mv && moving) { mv.checked = true; mv.dispatchEvent(new Event('change')); }
+    const h = host.querySelector('h2'); if (h) { const n = document.createElement('span'); n.className = 'bl-small'; n.textContent = ' · just updated'; h.appendChild(n); }
+  } catch {}
+}
+if (host) { load(); setInterval(poll, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }

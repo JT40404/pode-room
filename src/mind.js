@@ -1,11 +1,11 @@
 // /mind: what's on pode's mind right now, live. the same picture as the thought transmission (src/thoughtcode.js),
-// full screen, with no code band. it checks for new thoughts every couple of minutes and lights up anything new.
+// full screen, with no code band. it checks for new thoughts every minute and lights up anything new.
 import { drawMind, streams, layout, COLOR } from './thoughtcode.js';
 
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SECS = 7, EVERY = 120e3;
+const SECS = 7, EVERY = 60e3;
 let st = [], seen = new Set(), at = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
 function size() { const d = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }

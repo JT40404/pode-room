@@ -59,6 +59,6 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
   const out = { v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [] }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
-  if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 300]).catch(() => {});
+  if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 60]).catch(() => {});
   return out;
 }

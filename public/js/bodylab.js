@@ -170,6 +170,21 @@
     if (s) h += '<p><button type="button" class="bl-run">run a session now (keeper)</button> <span class="bl-small bl-msg"></span></p>';
     body.innerHTML = h;
   }
+  // live: it checks for a new session every minute during a sprint (every 5 otherwise) and redraws only when something changed,
+  // keeping your place on the page and whatever you had open
+  function stamp(j) { return j && j.enabled ? [(j.log && j.log[0] && j.log[0].at) || 0, j.oem && j.oem.updated, j.brain && j.brain.updated, (j.options || []).length].join('|') : ''; }
+  function redraw(j) {
+    var open = Array.prototype.map.call(body.querySelectorAll('details[open] > summary'), function (s) { return s.textContent; });
+    var y = window.scrollY; data = j; draw();
+    Array.prototype.forEach.call(body.querySelectorAll('details > summary'), function (s) { if (open.indexOf(s.textContent) >= 0) s.parentNode.open = true; });
+    window.scrollTo(0, y);
+  }
+  function poll() {
+    if (document.hidden || loading) return;
+    fetch('/api/body', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (stamp(j) !== stamp(data)) redraw(j); else data = j; }).catch(function () {});
+  }
+  (function tick() { setTimeout(function () { poll(); tick(); }, data && data.sprint ? 60000 : 300000); })();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
   function load() {
     if (loading) return; loading = true;
     fetch('/api/body').then(function (r) { return r.json(); }).then(function (j) { data = j; draw(); })
