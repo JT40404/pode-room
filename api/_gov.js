@@ -831,7 +831,7 @@ async function planLean(round, raw, amount, now, kind) {
     await enqueueMemo({ kind: 'leanlock', round: round.id, text: `council ${round.id} voted lock: ${Math.floor(amount)} pode gets locked until ${new Date(t.unlockAt).toISOString().slice(0, 10)}. pode records the transaction when it lands.${t.dryrun ? ' (test mode)' : ''}` });
   } else {
     await log({ type: 'lp', venue: 'lean', pending: true, amount, reason: `${tag}: holders voted liquidity`, dryrun: t.dryrun });
-    await enqueueMemo({ kind: 'leanlp', round: round.id, text: `council ${round.id} voted liquidity: ${Math.floor(amount)} pode goes into a pool. pode records the transaction when it lands.${t.dryrun ? ' (test mode)' : ''}` });
+    await enqueueMemo({ kind: 'leanlp', round: round.id, text: `council ${round.id} voted liquidity: ${Math.floor(amount)} pode goes into a liquidity pool. pode records the transaction when it lands.${t.dryrun ? ' (test mode)' : ''}` });
   }
   return { done: true, type: kind, venue: 'lean', pending: 'keeper signs', amount, unlockAt: t.unlockAt, dryrun: t.dryrun };
 }
@@ -902,7 +902,7 @@ export async function verifyLeanLock(roundId, signature, { getTx = (s) => conn()
     await enqueueMemo({ kind: 'leanlock-done', round: t.round, text: `council ${t.round} lock done: ${Math.floor(t.amount)} pode locked until ${new Date(t.unlockAt).toISOString().slice(0, 10)}. tx ${signature}` });
   } else {
     await log({ type: 'lp', venue: 'lean', amount: t.amount, sig: String(signature), reason: `council round ${t.n}: lean liquidity recorded`, dryrun: t.dryrun });
-    await enqueueMemo({ kind: 'leanlp-done', round: t.round, text: `council ${t.round} liquidity done: ${Math.floor(t.amount)} pode added to a pool. tx ${signature}` });
+    await enqueueMemo({ kind: 'leanlp-done', round: t.round, text: `council ${t.round} liquidity done: ${Math.floor(t.amount)} pode added to a liquidity pool. tx ${signature}` });
   }
   return { ok: true, lock: done };
 }

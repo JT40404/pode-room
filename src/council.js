@@ -663,23 +663,6 @@ export class Council {
         el('p', { textContent: sp.summary }), ...list('changes', sp.changes), ...list('settings', sp.settings), ...list('edge cases', sp.edgeCases), ...list('tests', sp.tests),
         el('p', {}, el('b', { textContent: 'rollout: ' }), sp.rollout), el('p', {}, el('b', { textContent: 'rollback: ' }), sp.rollback)));
     }
-    if (p.lean) {
-      const lb = el('details', { className: 'pd-small' }, el('summary', { textContent: `(read-only) · ${p.lean.pools?.count ? `${p.lean.pools.count} pode pool(s)` : 'no pode pools'} · program ${p.lean.program ? (p.lean.program.frozen ? 'frozen' : 'upgradeable') : '?'}` }),
-        el('p', { textContent: p.lean.summary }),
-        el('p', { className: 'ap-dim', textContent: `read ${new Date(p.lean.at).toLocaleString()}. pode only calls lean's read tools: no wallet, no transactions.${p.lean.errors?.length ? ` some reads failed: ${p.lean.errors.join('; ')}` : ''}` }));
-      box.append(lb);
-    }
-    if (p.leanGit) {
-      const g = p.leanGit;
-      const imp = (g.events || []).filter((e) => e.important);
-      const gb = el('details', { className: 'pd-small', open: imp.length > 0 }, el('summary', { textContent: `github · ${(g.events || []).length} recent change(s)${imp.length ? ' · ⚠ ' + imp.length + ' important' : ''}` }),
-        el('p', { className: 'ap-dim', textContent: `checked ${new Date(g.checkedAt).toLocaleString()} · pode checks about every 30 minutes while people are in the room, and daily regardless. lean's AMM program is ${g.programFrozen === true ? 'frozen' : g.programFrozen === false ? 'upgradeable' : 'unknown'}${g.programSha ? ` (build ${g.programSha.slice(0, 8)})` : ''}.` }));
-      for (const d of g.digests || []) gb.append(el('div', { className: 'ap-idea' }, el('b', { textContent: `pode's digest ${new Date(d.at).toLocaleDateString()}${d.important ? ' ⚠' : ''}` }), el('p', { textContent: d.digest }), d.watch?.length ? el('ul', {}, ...d.watch.map((w) => el('li', { textContent: w }))) : null));
-      if (g.events?.length) gb.append(el('ul', {}, ...g.events.map((e) => el('li', {}, `${new Date(e.at).toLocaleDateString()} ${e.important ? '⚠ ' : ''}${e.repo ? e.repo + ': ' : ''}`, e.url ? el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }) : e.title))));
-      else gb.append(el('p', { textContent: 'no changes since pode started watching.' }));
-      gb.append(el('p', { className: 'ap-dim', textContent: `repos: ${(g.repos || []).map((r) => `${r.name}${r.archived ? ' (archived)' : ''}${r.latestTag ? ' ' + r.latestTag : ''}`).join(' · ')}` }));
-      box.append(gb);
-    }
     for (const r of p.proofReviews || []) {
       box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `developer: proof review ${new Date(r.at).toLocaleDateString()} (${r.claims.length} claims)` }),
         el('p', { className: 'ap-dim', textContent: `program ${r.programFrozen ? 'frozen' : 'upgradeable'} · proofs ${r.proofsMatch ? 'match' : r.proofsMatch === false ? 'do NOT match' : '?'} the on-chain build` }),

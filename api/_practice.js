@@ -20,6 +20,7 @@ import { getMarket } from './_price.js';
 import { marketMetrics } from './_metrics.js';
 import { APP, systemBrief, extractJson } from './_apprentice.js';
 import { leanSnapshot, leanSummary } from './_lean.js';
+import { leanOn } from './_lean.js';
 import { checkLeanGit, digestIfNew, leanGitText, leanGitState, recentEvents, latestDigests } from './_leangit.js';
 import { ecoLine } from './_eco.js';
 import { history as govHistory, publicConfig } from './_gov.js';
@@ -381,8 +382,8 @@ export async function runPractice(now = Date.now(), { ask = askModel, market = (
     const m = { ...mk, holders: mt?.holders ?? null };
     if (!s) s = newState(m, now);
     const log = ((await redis(['LRANGE', K.log, 0, 13])) || []).map(parse).filter(Boolean);
-    const lean = await Promise.race([leanRead({ fresh: true }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
-    const git = await Promise.race([gitCheck({ force: true, program: lean?.program || null }).catch((e) => ({ error: e.message })), new Promise((r) => setTimeout(() => r({ error: 'timeout' }), 20000))]);
+    const lean = !leanOn() ? null : await Promise.race([leanRead({ fresh: true }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
+    const git = !leanOn() ? null : await Promise.race([gitCheck({ force: true, program: lean?.program || null }).catch((e) => ({ error: e.message })), new Promise((r) => setTimeout(() => r({ error: 'timeout' }), 20000))]);
 
     // the market maker's day passed: fees on yesterday's stake (the trader's book just re-prices)
     const passiveShare = m.liquidityUsd > 0 ? Math.min(1, lpValue(s.mmPassiveK, m.priceUsd) / m.liquidityUsd) : 0;
@@ -444,13 +445,13 @@ export async function practiceAdmin() {
     lessonsBy[r] = ls.map((l) => l.text);
     lessonDates[r] = ls.map((l) => ({ written: l.at || null, kept: l.reviewedAt || null }));
   }
-  const lean = await leanRead().catch(() => null); // cached copy from the daily run
+  const lean = leanOn() ? await leanRead().catch(() => null) : null; // cached copy from the daily run
   const proofReviews = ((await redis(['LRANGE', 'pode:practice:proofreviews', 0, 2])) || []).map(parse).filter(Boolean);
   return { active: true, startedAt: s?.startedAt || null, days: s?.days || 0, latest: log[0] || null, log, specs, devReview: review, lessons: lessonsBy, lessonDates,
     lean: lean ? { at: lean.at, summary: leanSummary(lean), program: lean.program, pools: lean.pools, route: lean.route, proofClaims: lean.proofs?.claims?.length ?? null, proofsMatch: lean.proofs?.matchesProgram ?? null, errors: lean.errors } : null,
     proofReviews,
     delegation: ((await redis(['LRANGE', 'pode:practice:delegation', 0, 2])) || []).map(parse).filter(Boolean),
-    leanGit: await (async () => {
+    leanGit: !leanOn() ? null : await (async () => {
       const st = await leanGitState().catch(() => null);
       if (!st) return null;
       return { checkedAt: st.checkedAt, programSha: st.programSha, programFrozen: st.programFrozen, repos: st.repos.slice(0, 10), events: await recentEvents(15).catch(() => []), digests: await latestDigests(3).catch(() => []) };

@@ -271,7 +271,7 @@ ui.form.addEventListener('submit', async (ev) => {
   ui.hideHint();
   if (helpdesk.wantsText) { helpdesk.answer(msg); ui.input.focus(); return; }
   const addr = msg.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
-  if (addr && /\b(inspect|check|scan|safe|rug|legit|audit)\b/i.test(msg)) { helpdesk.openInspect(addr); return; }
+  // (the token inspector is off for now)
   ui.setThinking(true);
   const reply = await brain.chat(msg, agent.snapshot());
   ui.setThinking(false);

@@ -18,21 +18,8 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const L = {
-  menu: ['ticket opened. what do you need. pick one. pode has other tickets. pode does not have other tickets.', 'state your business. launch a coin, launch a fair one, or have pode inspect something.'],
+  menu: ['ticket opened. what do you need. pick one. pode has other tickets. pode does not have other tickets.', 'state your business. you want to launch a coin. pode can tell.'],
   pumpPick: ['pump.fun. instant. paired to pode. fine. let\'s fill out the form.'],
-  fairPick: ['a fair launch. on lean. everyone pays one price, refunds if it falls short, and the raise is in pode. paperwork time.', 'fair launch. people chip in pode, everyone gets the same price, and if it misses the minimum they get it back. pode respects that. form time.'],
-  fairTerms: ['the terms. how many tokens, how much pode you want to raise, how long. defaults are filled in. pode would not change them but pode is not you.'],
-  fairBad: ['that doesn\'t fit the rules. read the red text. pode will wait.'],
-  fairPlanning: ['submitting to lean for review. lean checks everything twice. pode checks it once and sighs.'],
-  fairPlan: ['lean drew up the plan. read it. the fee is 5% of whatever gets raised. then you sign on lean\'s own site, with your own wallet. pode never touches it.'],
-  fairNoLink: ['lean planned it but didn\'t give a pre-filled link for this setup. pode won\'t make one up. open lean\'s launch page and enter it yourself.'],
-  inspect: ['paste the address. a token mint or a lean fair launch. pode will tell you what it can do. not what it\'s worth. pode doesn\'t do worth.'],
-  inspecting: ['running diagnostics. this is the part where pode looks busy.', 'checking. hold.'],
-  inspectOk: ['inspection complete. nothing alarming in the controls. that\'s what it CAN do. whether you should touch it is your ticket, not mine.'],
-  inspectCaution: ['inspection complete. a few things to read before you do anything. pode highlighted them. pode highlights nothing for fun.'],
-  inspectAlert: ['inspection complete. there are red flags. pode put them in red. pode does not use red lightly.'],
-  inspectPode: ['that\'s pode. pode\'s own token. pode inspected himself. clean. obviously.'],
-  inspectBad: ['that\'s not a token or a fair launch pode can read. wallets and pools are someone else\'s department.'],
   laptop: [
     'you touched the laptop. pode saw that. fine. you want to launch a coin. pode is opening a ticket.',
     'hands off the keyboard. that is a production machine. sit down, pode will drive.',
@@ -149,14 +136,7 @@ export class HelpDesk {
   log(line) { this.desk?.type(line); }
 
   /** whether chat messages should go to the ticket instead of to pode's brain */
-  get wantsText() { return this.active && !this.busy && ['name', 'symbol', 'desc', 'links', 'buy', 'inspect'].includes(this.stepName); }
-
-  /** chat: "inspect <address>" */
-  openInspect(address) {
-    if (this.active) { this.go('inspect'); if (address) this.inspect(address); return; }
-    this.pendingInspect = address || null;
-    return this.open({ mode: 'inspect' }, 'inspection desk. pode is putting on the reading glasses.');
-  }
+  get wantsText() { return this.active && !this.busy && ['name', 'symbol', 'desc', 'links', 'buy'].includes(this.stepName); }
 
   async open(suggest = {}, intro = '') {
     if (this.active) { this.say(L.nudge); return; }
@@ -180,7 +160,7 @@ export class HelpDesk {
       this.qtext, this.body);
     if (intro) this.speak(intro, 4);
     setTimeout(() => this.say(L.open, {}, 4), intro ? 3200 : 0);
-    setTimeout(() => this.go(this.mode === 'inspect' ? 'inspect' : 'menu'), intro ? 6800 : 3600);
+    setTimeout(() => this.go('menu'), intro ? 6800 : 3600);
   }
 
   close(force = false) {
@@ -210,7 +190,6 @@ export class HelpDesk {
     if (s === 'desc') return /^skip$/i.test(t) ? this.setDesc('') : this.setDesc(t);
     if (s === 'links') return /^skip$/i.test(t) ? this.setLinks({}) : this.setLinks(this.parseLinks(t));
     if (s === 'buy') return this.setBuy(t);
-    if (s === 'inspect') return this.inspect(t);
   }
 
   /* ---------------------------------------------------------------- steps */
@@ -228,56 +207,7 @@ export class HelpDesk {
       const opt = (label, note, fn, off) => el('button', { type: 'button', className: `hd-fee${off ? ' off' : ''}`, on: { click: fn } }, el('b', { textContent: label }), el('small', { textContent: note }));
       const pumpOn = !!this.cfg?.enabled;
       b.append(el('div', { className: 'hd-fees hd-menu' },
-        opt('launch on pump.fun', pumpOn ? 'instant. paired to pode. you pick where creator fees go.' : 'switched off right now', () => (pumpOn ? this.pickMode('pump') : this.say(L.off)), !pumpOn),
-        opt('fair launch on lean', 'raise pode. one price for everyone. refunds if it falls short.', () => this.pickMode('fair')),
-        opt('inspect a token', 'paste a mint or a fair launch. pode reads what it can do.', () => this.pickMode('inspect'))));
-    } else if (name === 'inspect') {
-      this.head && (this.head.textContent = `ticket #${this.ticket} · inspection`);
-      this.say(L.inspect);
-      const i = field({ placeholder: 'token mint or fair launch address', spellcheck: false, autocomplete: 'off' });
-      const out = el('div', { className: 'hd-report' });
-      b.append(i, nextBtn(() => this.inspect(i.value), 'inspect'), out);
-      this.reportEl = out;
-      i.focus();
-      if (this.pendingInspect) { i.value = this.pendingInspect; const a = this.pendingInspect; this.pendingInspect = null; this.inspect(a); }
-    } else if (name === 'fair_terms') {
-      this.say(L.fairTerms);
-      const f = this.fv;
-      const num = (k, attrs) => { const x = field({ type: 'number', inputMode: 'numeric', value: String(f[k]), ...attrs }); x.addEventListener('input', () => { f[k] = x.value; }); return x; };
-      const lab = (t, input, hint) => el('label', { className: 'hd-lab' }, el('span', { textContent: t }), input, hint ? el('small', { textContent: hint }) : null);
-      const now = el('input', { type: 'checkbox', checked: f.opensNow, on: { change: (e) => { f.opensNow = e.target.checked; } } });
-      const lp = el('div', { className: 'hd-row' },
-        ...[['pode', 'pode\'s wallet'], ['launcher', 'my wallet']].map(([k, t]) => el('label', { className: 'hd-radio' }, el('input', { type: 'radio', name: 'hd-lp', value: k, checked: f.lpTo === k, on: { change: () => { f.lpTo = k; } } }), t)));
-      this.errEl = el('p', { className: 'hd-err' });
-      b.append(
-        lab('total supply (tokens)', num('supply', { min: 1000000, step: 1 })),
-        lab('minimum raise (pode)', num('minPode', { min: 10000, step: 1 }), 'below this, everyone gets refunded'),
-        lab('maximum raise (pode)', num('maxPode', { min: 10000, max: 17500000, step: 1 }), 'deposits stop here. lean allows up to 17.5M pode'),
-        lab('sale length (days)', num('days', { min: 1, max: 30, step: 1 })),
-        lab('per-wallet cap (%)', num('capPct', { min: 0, max: 100, step: 0.5 }), '0 = no cap. 2% keeps one wallet from taking it all'),
-        el('label', { className: 'hd-radio' }, now, 'opens as soon as it\'s announced'),
-        el('div', { className: 'hd-lab' }, el('span', { textContent: 'pool fee rights go to' }), lp, el('small', { textContent: 'the starting liquidity is locked for good. whoever holds the rights earns the pool\'s trading fees.' })),
-        this.errEl,
-        el('div', { className: 'hd-row' }, nextBtn(() => this.planFair(), 'send to lean for review')));
-    } else if (name === 'fair_review') {
-      const p = this.plan;
-      this.say(p.link ? L.fairPlan : L.fairNoLink);
-      const dl = el('dl', { className: 'hd-review' });
-      const row = (k, val) => dl.append(el('dt', { textContent: k }), el('dd', { textContent: val || '—' }));
-      row('coin', `${this.v.name} ($${this.v.symbol})`);
-      row('raise', `${Number(this.fv.minPode).toLocaleString('en-US')} – ${Number(this.fv.maxPode).toLocaleString('en-US')} pode over ${this.fv.days} day(s)`);
-      row('lean\'s fee', `${p.fee.pct}% of the raise: ${p.fee.atMinPode?.toLocaleString('en-US') ?? '?'} pode at the minimum, ${p.fee.atMaxPode?.toLocaleString('en-US') ?? '?'} at the maximum`);
-      if (p.tokensToBuyers) row('tokens', `${Number(p.tokensToBuyers).toLocaleString('en-US', { maximumFractionDigits: 0 })} to buyers, ${Number(p.tokensToPool).toLocaleString('en-US', { maximumFractionDigits: 0 })} to the pool`);
-      row('wallet cap', p.walletCap != null && Number(p.walletCap) > 0 ? `${p.walletCap}%` : 'none');
-      row('pool fee rights', p.lpTo === 'pode' ? 'pode\'s wallet' : 'you');
-      b.append(dl);
-      if (p.summary?.length) b.append(el('details', { className: 'hd-small' }, el('summary', { textContent: 'lean\'s full plan' }), el('ul', {}, ...p.summary.map((x) => el('li', { textContent: x })))));
-      if (p.warnings?.length) b.append(el('div', { className: 'hd-warn' }, el('b', { textContent: 'lean\'s warnings' }), el('ul', {}, ...p.warnings.map((x) => el('li', { textContent: x })))));
-      b.append(el('p', { className: 'hd-small', textContent: 'you\'ll sign with your own wallet, not here. check the address bar says . pode\'s site never sees your wallet for this, and this isn\'t advice.' }));
-      const row2 = el('div', { className: 'hd-row' }, el('button', { type: 'button', className: 'hd-btn hd-quiet', textContent: 'change terms', on: { click: () => this.go('fair_terms') } }));
-      if (p.link) row2.append(el('a', { className: 'hd-btn', href: p.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'check & sign ↗', on: { click: () => { this.log('> handoff: '); this.say(['ticket handed off to lean. sign it there. pode is closing his eyes for this part.']); } } }));
-      else row2.append(el('a', { className: 'hd-btn', href: '', target: '_blank', rel: 'noopener noreferrer', textContent: 'open lean\'s launch page ↗' }));
-      b.append(row2);
+        opt('launch on pump.fun', pumpOn ? 'instant. paired to pode. you pick where creator fees go.' : 'switched off right now', () => (pumpOn ? this.pickMode('pump') : this.say(L.off)), !pumpOn)));
     } else if (name === 'name') {
       this.say(L.name);
       const i = field({ value: this.v.name, maxLength: 32, placeholder: 'bean boy' });
@@ -350,64 +280,9 @@ export class HelpDesk {
 
   pickMode(m) {
     this.mode = m;
-    if (m === 'inspect') return this.go('inspect');
-    this.head && (this.head.textContent = `ticket #${this.ticket} · ${m === 'fair' ? 'fair launch on lean, raising pode' : 'launch a coin paired to $pode'}`);
-    if (m === 'fair') this.fv = { supply: 1000000000, minPode: 1000000, maxPode: 5000000, days: 3, capPct: 2, opensNow: true, lpTo: 'pode' };
-    this.say(m === 'fair' ? L.fairPick : L.pumpPick);
+    this.head && (this.head.textContent = `ticket #${this.ticket} · launch a coin paired to $pode`);
+    this.say(L.pumpPick);
     setTimeout(() => this.go('name'), 2600);
-  }
-
-  async planFair() {
-    const f = this.fv;
-    this.errEl && (this.errEl.textContent = '');
-    this.busy = true;
-    this.say(L.fairPlanning);
-    this.log('> lean.plan_presale');
-    try {
-      const r = await fetch('/api/laptop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'fairplan', name: this.v.name, symbol: this.v.symbol, supply: f.supply, minPode: f.minPode, maxPode: f.maxPode, days: f.days, capPct: f.capPct, opensNow: f.opensNow, lpTo: f.lpTo }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.error) { this.say(L.fairBad); if (this.errEl) this.errEl.textContent = j.error || 'lean said no'; return; }
-      if (!j.ok && j.problems?.length) { this.say(L.fairBad); if (this.errEl) this.errEl.textContent = j.problems.join(' '); return; }
-      this.plan = j;
-      this.log('> plan: ok');
-      this.go('fair_review');
-    } catch {
-      this.say(L.fairBad); if (this.errEl) this.errEl.textContent = 'couldn\'t reach lean. try again.';
-    } finally { this.busy = false; }
-  }
-
-  async inspect(raw) {
-    const a = String(raw || '').trim();
-    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) return this.say(L.inspectBad);
-    if (this.busy) return;
-    this.busy = true;
-    this.say(L.inspecting, {}, 3);
-    this.log(`> inspect ${a.slice(0, 4)}…${a.slice(-4)}`);
-    const out = this.reportEl;
-    if (out) out.textContent = 'reading the chain…';
-    try {
-      const r = await fetch('/api/laptop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ step: 'inspect', address: a }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.error) { this.say(L.inspectBad); if (out) out.textContent = j.error || 'couldn\'t inspect that'; return; }
-      this.renderReport(j);
-      this.say(j.isPode ? L.inspectPode : j.verdict === 'alert' ? L.inspectAlert : j.verdict === 'caution' ? L.inspectCaution : L.inspectOk);
-      this.log(`> verdict: ${j.verdict}`);
-    } catch {
-      if (out) out.textContent = 'couldn\'t reach the inspection service. try again.';
-    } finally { this.busy = false; }
-  }
-
-  renderReport(j) {
-    const out = this.reportEl;
-    if (!out) return;
-    const icon = { ok: '✓', caution: '⚠', alert: '✗' };
-    const head = j.kind === 'token'
-      ? `${j.symbol ? '$' + j.symbol + ' · ' : ''}${j.tokenProgram}${j.supply != null ? ` · ${j.supply.toLocaleString('en-US')} supply` : ''}`
-      : `fair launch · ${j.phase || '?'}${j.raise?.currency ? ` · raising ${j.raise.currency}` : ''}${j.raise?.minimum ? ` (${j.raise.raised ?? 0} of ${j.raise.minimum}–${j.raise.maximum})` : ''}`;
-    out.replaceChildren(
-      el('p', { className: `hd-verdict v-${j.verdict}`, textContent: `${icon[j.verdict]} ${head}` }),
-      el('ul', { className: 'hd-items' }, ...j.items.map((i) => el('li', { className: `v-${i.level}`, textContent: `${icon[i.level]} ${i.what}` }))),
-      el('p', { className: 'hd-small' }, 'what it can do, not whether to buy it. source: , read-only. ', el('a', { href: j.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'look it up yourself ↗' })));
   }
 
   setName(t) {
@@ -426,7 +301,7 @@ export class HelpDesk {
     this.v.symbol = s;
     this.log(`> ticker: $${s}`);
     this.say(L.tickerAck, { symbol: s });
-    setTimeout(() => this.go(this.mode === 'fair' ? 'fair_terms' : 'desc'), 2600);
+    setTimeout(() => this.go('desc'), 2600);
   }
 
   setDesc(t) {

@@ -9,6 +9,7 @@ import { waitUntil } from '@vercel/functions';
 import { marketMetrics, metricsLine } from './_metrics.js';
 import { apprenticeLine } from './_apprentice.js';
 import { leanGitText, latestDigests } from './_leangit.js';
+import { leanOn } from './_lean.js';
 import { journal } from './_diary.js';
 import { podeAddress } from './_solana.js';
 import { chainEnabled } from './_solana.js';
@@ -24,7 +25,7 @@ export default async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'brain not configured' });
 
   const body = readJson(req);
-  const mode = body.mode === 'think' || body.mode === 'deep' ? 'think' : 'chat';
+  const mode = body.mode === 'think' || body.mode === 'deep' || body.mode === 'deeplist' ? 'think' : 'chat';
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);
   const limit = mode === 'think' ? THINK_LIMIT : session?.holder ? HOLDER_CHAT_LIMIT : CHAT_LIMIT;
@@ -36,6 +37,12 @@ export default async function handler(req, res) {
 
   try {
     // the terminal at /init: a thought surfacing from the bottom of his mind (shared, at most one every ten minutes)
+    // the thought transmitter: the last thoughts that surfaced down there, read only (no new thinking)
+    if (body.mode === 'deeplist') {
+      const { hasRedis: hr, redis: rd } = await import('./_lib.js'), { ROOM_WORDS: RW } = await import('./_brain.js');
+      const list = hr ? ((await rd(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])) || []) : [];
+      return res.status(200).json({ thoughts: list.map((x) => String(x).slice(0, 200)).filter((x) => x && !RW.test(x)) });
+    }
     if (body.mode === 'deep') return res.status(200).json((await (await import('./_deep.js')).deepThought().catch(() => null)) || { say: null });
     if (mode === 'think') {
       // visitors' tabs also keep pode's council going (it gates itself to every PODE_BRAIN_EVERY_MIN)
@@ -86,7 +93,7 @@ export default async function handler(req, res) {
       chainContext(),
       chainEnabled() ? Promise.race([marketMetrics().catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]) : null,
       Promise.race([apprenticeLine().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]),
-      keeper || askedLean ? Promise.race([(async () => {
+      leanOn() && (keeper || askedLean) ? Promise.race([(async () => {
         const [t, d] = await Promise.all([leanGitText(keeper ? 10 : 5), latestDigests(1)]);
         return `${t}${d[0] ? `\nyour latest digest of it: ${d[0].digest}` : ''}`;
       })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',

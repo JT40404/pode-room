@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>pode · thought transmission</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; background: #000; color: #c9c9c9; font: 15px/1.5 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 14px 40px; }
+  h1 { font-size: 18px; color: #e8e8e8; font-weight: normal; margin: 0 0 4px; }
+  .d { color: #6f6f6f; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  canvas, video { width: 100%; aspect-ratio: 1; display: block; background: #050505; border: 1px solid #1d1d1d; }
+  h2 { font-size: 14px; color: #ffb347; font-weight: normal; margin: 0 0 8px; }
+  button, label.b { background: #0c0c0c; color: #e8e8e8; border: 1px solid #333; font: inherit; padding: 6px 12px; cursor: pointer; display: inline-block; margin: 8px 8px 0 0; }
+  button:hover, label.b:hover { border-color: #4ff3ff; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  input[type=file] { display: none; }
+  #st, #ost { min-height: 1.5em; margin-top: 8px; }
+  #out p { margin: 6px 0; color: #e8e8e8; }
+  #out p.on { color: #ffe14d; }
+  .bar { height: 4px; background: #1d1d1d; margin-top: 8px; } .bar i { display: block; height: 100%; width: 0; background: #4ff3ff; }
+  footer { margin-top: 30px; color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>pode · thought transmission</h1>
+  <div class="d">his thoughts, sent as a coded video. the bottom band carries them, 2 bits a cell. decode one to see what they look like.</div>
+  <div class="grid">
+    <section>
+      <h2>transmit</h2>
+      <canvas id="tx" width="1080" height="1080" aria-label="pode's thoughts, encoded"></canvas>
+      <button id="rec" type="button">record a transmission</button>
+      <div id="st" class="d">tuning in…</div>
+    </section>
+    <section>
+      <h2>decode</h2>
+      <canvas id="mind" width="1080" height="1080" aria-label="decoded thoughts"></canvas>
+      <label class="b">decode a video<input id="file" type="file" accept="video/*"></label>
+      <button id="self" type="button">decode the transmission on the left</button>
+      <div class="bar"><i id="prog"></i></div>
+      <div id="ost" class="d">nothing decoded yet.</div>
+      <div id="out"></div>
+    </section>
+  </div>
+  <footer>[pode industries] · format PTX1</footer>
+</main>
+<script type="module" src="/src/thoughts.js"></script>
+</body>
+</html>

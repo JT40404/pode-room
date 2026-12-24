@@ -79,9 +79,9 @@ export class Chain {
     if (l.type === 'mainpool') return `${l.dryrun ? '[test mode] ' : ''}council: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} pode's main pool`;
     if (l.type === 'gov_reset') return `council round ${String(l.round).replace(/^r/, '')}: votes reset for the test. any holder can vote; same closing time`;
     if (l.type === 'gov_option') return `council round ${String(l.round).replace(/^r/, '')}: new on the ballot: ${(l.options || ['liquidity']).join(', ') || 'lock on lean'}`;
-    if (l.type === 'lp') return `${l.dryrun ? '[test mode] ' : ''}council liquidity: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} a pool`;
-    if (l.type === 'lock' && l.venue === 'lean' && l.pending) return `${l.dryrun ? '[test mode] ' : ''}council lock: ${fmt(l.amount)} ${sym} going into a Lean lock until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
-    if (l.type === 'lock') return `${l.dryrun ? '[test mode] ' : ''}pode locked ${fmt(l.amount)} ${sym}${l.venue === 'lean' ? '' : ''} until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
+    if (l.type === 'lp') return `${l.dryrun ? '[test mode] ' : ''}council liquidity: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} a liquidity pool`;
+    if (l.type === 'lock' && l.venue === 'lean' && l.pending) return `${l.dryrun ? '[test mode] ' : ''}council lock: ${fmt(l.amount)} ${sym} going into a lock until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
+    if (l.type === 'lock') return `${l.dryrun ? '[test mode] ' : ''}pode locked ${fmt(l.amount)} ${sym} until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
     if (l.type === 'airdrop_open') return `${l.dryrun ? '[test mode] ' : ''}airdrop open: ${fmt(l.amount)} ${sym}. check your wallet.`;
     if (l.type === 'airdrop') return `${l.dryrun ? '[test mode] ' : ''}pode airdropped ${fmt(l.amount)} ${sym} to ${short(l.to)} (${l.reason})`;
     const what = l.type === 'burn' ? `pode burned ${fmt(l.amount)} ${sym}` : `pode gave ${fmt(l.amount)} ${sym} back to ${short(l.to)}`;

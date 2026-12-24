@@ -208,13 +208,7 @@ function sections(g, launch, chain) {
 
 
   out.push({ q: 'what\'s on pode\'s laptop?', a: [
-    'click the laptop (or ask pode to inspect an address) and he opens a help desk ticket with three options:',
-    [
-      'launch on pump.fun: an instant coin paired to pode.',
-      'fair launch on lean: a coin that raises pode. everyone pays the same price, and if the raise misses its minimum, everyone can take their pode back. lean () runs it and takes 5% of what\'s raised. pode drafts it with you; you check and sign it on lean\'s own site with your own wallet.',
-      'inspect a token: paste any token or lean fair launch address and pode reports what it can do: can someone mint more, freeze wallets, take a fee on transfers, is the liquidity locked. facts, not advice.',
-    ],
-    'pode reads lean\'s public tools read-only. he isn\'t affiliated with lean and doesn\'t talk about any token\'s price.',
+    'click the laptop and he opens a help desk ticket: launch a coin on pump.fun, paired to pode. dry IT guy energy included.',
   ] });
 
   if (launch?.enabled) {
