@@ -298,3 +298,10 @@ assert(B.nextGet(8) === 11 && B.nextGet(99) === 100 && B.nextGet(8, 'trips') ===
   const { BOARD } = B;
   assert(BOARD.pinned.includes(1), 'thread 1 (the first post) is pinned by default');
 }
+{ // pode's question can be paused for posting
+  const B = await import('../api/_board.js');
+  const tq = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  delete process.env.BOARD_QUESTION_PAUSED; const on = B.questionPaused();
+  process.env.BOARD_QUESTION_PAUSED = '1'; const off = B.questionPaused(); delete process.env.BOARD_QUESTION_PAUSED;
+  tq('the post question is asked unless it is paused', on === false && off === true);
+}

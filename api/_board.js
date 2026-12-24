@@ -243,6 +243,9 @@ export function normAnswer(a) {
 
 /** anonymous posters answer pode's question first (BOARD_QUESTION). only a sha256 of the answer lives in env
  * (BOARD_ANSWER_SHA256), checked the same forgiving way as the council's question. null = not set up */
+// paused (BOARD_QUESTION_PAUSED=1): posting skips the question until it's switched back on. only the board: the council's
+// site vote and the ideas box keep asking
+export const questionPaused = () => process.env.BOARD_QUESTION_PAUSED === '1';
 export const boardQuestion = () => String(process.env.BOARD_QUESTION || 'what was pode born in?').slice(0, 140);
 export async function boardAnswerOk(a) {
   const want = String(process.env.BOARD_ANSWER_SHA256 || '').trim().toLowerCase();
@@ -506,7 +509,7 @@ export default async function boardRoute(req, res) {
       if (q.view === 'thread') { const t = await thread(Number(q.t), { admin }); return t ? res.status(200).json(await chain(t)) : res.status(404).json({ error: 'that thread is gone' }); }
       if (q.view === 'me') {
         const { podeAddress } = await import('./_solana.js');
-        return res.status(200).json({ wallet: admin ? wallet : null, admin, images: imagesOn(), chain: chainEnabled(), voteTo: podeAddress()?.toBase58() || null, question: admin ? null : boardQuestion(), ...(await canPost(poster)) });
+        return res.status(200).json({ wallet: admin ? wallet : null, admin, images: imagesOn(), chain: chainEnabled(), voteTo: podeAddress()?.toBase58() || null, question: admin || questionPaused() ? null : boardQuestion(), ...(await canPost(poster)) });
       }
       if (q.view === 'archive') return res.status(200).json(await (await import('./_archive.js')).listArchive({ page: Math.max(0, Number(q.page) || 0) }));
       if (q.view === 'archived') { const t = await (await import('./_archive.js')).archivedThread(Number(q.t), { admin }); return t ? res.status(200).json(await chain(t)) : res.status(404).json({ error: 'that thread isn\'t in the archive' }); }
@@ -518,7 +521,7 @@ export default async function boardRoute(req, res) {
     const b = readJson(req);
     if (b.step === 'post') {
       if (!(await rateLimit('b-post', ip, 12))) return res.status(429).json({ error: 'slow down' });
-      if (!admin) {
+      if (!admin && !questionPaused()) {
         // pode's question keeps bots out. wrong answers count against a slow limit, so guessing is slow
         const good = await boardAnswerOk(String(b.answer || '').slice(0, 200));
         if (good === null) return res.status(200).json({ ok: false, reason: 'posting isn\'t set up yet. check back soon.' });
