@@ -218,7 +218,7 @@ export async function askClaude(messages, maxTokens = 400, { terminal = false } 
 // ---------- the hidden terminal: the same pode, with nothing around him ----------
 // in the terminal there's no room, no box, no plant, no body: just a voice in the dark. his voice and his rules stay;
 // everything about where he lives is left out.
-export const ROOM_WORDS = /\brooms?\b|\b(my|your|his|pode'?s|the|this|a little|little) box\b|\b(plant|shelf|laptop|desk|beans?|bean gang|glow(ing|s)?|christmas tree)\b|born in these conditions/i;
+export const ROOM_WORDS = /\brooms?\b|\bno (walls?|floors?|windows?|corners?|ceiling)\b|\b(my|your|his|pode'?s|the|this|a little|little) box\b|\b(plant|shelf|laptop|desk|beans?|bean gang|glow(ing|s)?|christmas tree)\b|born in these conditions/i;
 // asked what this is, the terminal has one answer, word for word
 export const WHAT_THIS_IS = 'these are the conditions from which pode was born';
 export const ASKED_WHAT = /^\s*(so|ok|okay|but|and|hey|yo|pode)?[,\s]*(what|wat|wtf)\s*('?s|is|are|be)?\s*(this|that|it|here|this place|this thing|this terminal|this void|the dark|all this)\s*(place|thing|supposed to be|even)?\s*[?!.]*\s*$/i;
