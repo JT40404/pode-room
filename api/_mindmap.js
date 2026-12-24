@@ -7,7 +7,8 @@ import { FORBIDDEN } from './_diary.js';
 
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const race = (p, ms = 2500) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (!s || FORBIDDEN.test(s)) return ''; return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s; };
+const SHORT = /\bchat ?(box|bot)s?\b|\bjust (an? )?(ai|bot|program|language model|model|chat)\b|\b(token|coin) attached\b/i;
+const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (!s || FORBIDDEN.test(s) || SHORT.test(s)) return ''; return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s; };
 const list = (xs, n, len) => (xs || []).map((x) => line(x, len)).filter(Boolean).slice(0, n);
 
 /** the streams, from whatever each source has; any source can be missing */
@@ -45,7 +46,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
 
 export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now() };
-  if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c) return c; }
+  if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
   const [deep, lab, cad, diary, game, grown] = await Promise.all([
     race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
