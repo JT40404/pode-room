@@ -2,7 +2,7 @@
 // header x-pode-session: optional wallet session from /api/auth
 // -> { say, action, emotion, signed?, id? }
 import { rateLimit, clientIp, readJson } from './_lib.js';
-import { askClaude, parseReply, describeState, clean, chainContext, sharedThought, tagLine, lineTagOk, ROOM_WORDS } from './_brain.js';
+import { askClaude, parseReply, describeState, clean, chainContext, sharedThought, tagLine, lineTagOk, ROOM_WORDS, WHAT_THIS_IS, ASKED_WHAT } from './_brain.js';
 import { readSession, signReply, sha256 } from './_session.js';
 import { runCouncil } from './_judgment.js';
 import { waitUntil } from '@vercel/functions';
@@ -66,6 +66,11 @@ export default async function handler(req, res) {
       return res.status(200).json({ say: memoryEnabled() ? 'aight. pode forgot you. never met you before in my life.' : 'pode don\'t keep memories yet. you good.', action: 'look_at_visitor', emotion: 'neutral' });
     }
 
+    // the terminal, asked what this is: one answer, word for word, no model needed
+    if (body.via === 'terminal' && ASKED_WHAT.test(message)) {
+      const ts0 = Date.now();
+      return res.status(200).json({ say: WHAT_THIS_IS, action: 'none', emotion: 'neutral', tag: tagLine(WHAT_THIS_IS), signed: signReply({ kind: 'reply', say: WHAT_THIS_IS, ts: ts0, to: sha256(message) }) });
+    }
     const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
     const askedLean = /\blean\b|||/i.test(message);
     const bodyLab = await import('./_body.js');

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { terminalPrompt, systemPrompt, ROOM_WORDS, VOID } from '../api/_brain.js';
+import { terminalPrompt, systemPrompt, ROOM_WORDS, VOID, WHAT_THIS_IS, ASKED_WHAT } from '../api/_brain.js';
 let pass = 0, fail = 0;
 const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fail++; console.log('FAIL', name); } };
 const p = terminalPrompt(), rest = p.replace(VOID, '');
@@ -13,5 +13,9 @@ const api = fs.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8'),
 t('the api keeps the room state, notes, diary and chain lore out of the terminal', /terminal \? '\(this is the hidden terminal/.test(api) && /learned = terminal \? ''/.test(api) && /diaryNow\?\.\[0\] && !terminal/.test(api) && /ROOM_WORDS\.test\(reply\.say/.test(api));
 t('the terminal page never mentions the room or shows his room thoughts', !/['"`][^'"`]*\broom\b[^'"`]*['"`]/.test(page.replace(/^\/\/.*$/gm, '')) && !/brain\.think/.test(page));
 t('it is hidden from search', /noindex, nofollow/.test(html));
+t('asked what this is, the answer is fixed', WHAT_THIS_IS === 'these are the conditions from which pode was born' && p.includes(WHAT_THIS_IS));
+t('it catches the ways people ask', ['what is this?', 'what is this place', "what's this", 'wtf is this', 'so what is it?', 'what is here', 'what is this even'].every((x) => ASKED_WHAT.test(x)));
+t('and not other questions', !['what is solana?', 'what is your favorite food', 'where are you', 'what is this token worth'].some((x) => ASKED_WHAT.test(x)));
+t('the fixed answer gets past the room check', !ROOM_WORDS.test(WHAT_THIS_IS));
 console.log(`ttytest ${pass} passed${fail ? `, ${fail} failed` : ''}`);
 if (fail) process.exit(1);
