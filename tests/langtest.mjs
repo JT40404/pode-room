@@ -2,7 +2,7 @@ import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT }
 import { buildPrompt, SUBMIT_TOOL } from '../api/_cad.js';
 import { cleanSpec } from '../api/_cadlib.js';
 let pass = 0, fail = 0;
-const t = (name, ok) => { if (ok) pass++; else { fail++; console.log('FAIL', name); } };
+const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fail++; console.log('FAIL', name); } };
 const coin = (id, extra = {}) => ({ op: 'coin', id, name: 'name ' + id, rule: 'rule for ' + id, why: 'w', ...extra });
 
 let r = applyLang(null, [coin('spine_is_hinge', { wild: true }), coin('two_jobs'), coin('third')], { v: 3, now: 5 });
