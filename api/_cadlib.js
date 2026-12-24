@@ -15,7 +15,7 @@ export const SHAPES = ['ellipsoid', 'box', 'cylinder', 'capsule', 'sphere', 'lof
 const INTERNAL = new Set(['frame', 'actuator', 'electronics', 'brain', 'power', 'mechanism']);
 export const LIMITS = { parts: 200, opsPerDay: 20, size: [1, 600], pos: [-500, 800] };
 // what each joint is, so code can tell which abilities the body has (left / right comes from which side of centre it sits)
-export const JOINT_NAMES = ['neck', 'eye', 'eyelid', 'mouth', 'shoulder_pitch', 'shoulder_roll', 'elbow', 'wrist', 'hip_yaw', 'hip_roll', 'hip_pitch', 'knee', 'ankle_pitch', 'ankle_roll', 'toe', 'waist', 'other'];
+export const JOINT_NAMES = ['neck', 'eye', 'eyelid', 'mouth', 'shoulder_pitch', 'shoulder_roll', 'elbow', 'wrist', 'grip', 'hip_yaw', 'hip_roll', 'hip_pitch', 'knee', 'ankle_pitch', 'ankle_roll', 'toe', 'waist', 'other'];
 export const SENSES = ['balance', 'touch', 'vision', 'sound', 'distance', 'other'];
 export const BED_MM = 256; // a common 3D printer bed: bigger shell parts have to be split to print
 
@@ -321,11 +321,11 @@ export function abilities(spec, moves = null) {
     return far / 10;
   };
   const legNames = ['hip_pitch', 'knee', 'ankle_pitch'];
-  const legTorque = (factor, label) => {
+  const legTorque = (factor, label, extraKg = 0) => {
     const miss = [];
     for (const sd of LR) for (const n of legNames) {
       const x = find(n, sd); if (!x) continue;
-      const needKgcm = factor * mass * segCm(x) * 0.5;
+      const needKgcm = factor * (mass + extraKg) * segCm(x) * 0.5;
       if (!x.act.torque_kgcm) miss.push(`${sd} ${n.replace('_', ' ')}: ${x.act.name} needs its torque written down`);
       else if (x.act.torque_kgcm < needKgcm) miss.push(`${sd} ${n.replace('_', ' ')} too weak to ${label}: needs ${needKgcm.toFixed(1)} kg·cm, ${x.act.name} gives ${x.act.torque_kgcm}`);
     }
@@ -339,17 +339,37 @@ export function abilities(spec, moves = null) {
     return supply >= share * stall ? [] : [`a battery that can give ${(share * stall).toFixed(0)} A to ${label} (now ${supply} A)`];
   };
   const senses = (k, n = 1) => P.filter((p) => p.senses === k).length >= n;
-  const armLift = () => {
+  // shoulders: strong enough to hold kg overhead at g times gravity (1.5 lifting slowly; ~3 through a jump, a flip and a slam)
+  const armLift = (kg = 0.3, g = 1.5, label = `lift ${kg * 1000} g overhead`) => {
     const miss = [];
     for (const sd of LR) {
       const x = find('shoulder_pitch', sd); if (!x) continue;
       const moving = [x.p, ...childrenOf(spec, x.p.id)].reduce((a, q) => a + massOf(q), 0) / 1000;
       let reach = 0; for (const q of [x.p, ...childrenOf(spec, x.p.id)]) for (const pt of samplePoints(q, 6)) reach = Math.max(reach, Math.hypot(...pt.map((v, i) => v - x.j.pivot[i])));
-      const needKgcm = 1.5 * (moving + 0.3) * reach / 10;
-      if ((x.act.torque_kgcm || 0) < needKgcm) miss.push(`${sd} shoulder too weak to lift 300 g overhead: needs ${needKgcm.toFixed(1)} kg·cm, ${x.act.name} gives ${x.act.torque_kgcm || '?'}`);
+      const needKgcm = g * (moving + kg) * reach / 10;
+      if ((x.act.torque_kgcm || 0) < needKgcm) miss.push(`${sd} shoulder too weak to ${label}: needs ${needKgcm.toFixed(1)} kg·cm, ${x.act.name} gives ${x.act.torque_kgcm || '?'}`);
     }
     return miss;
   };
+  const words = (p) => `${p.id} ${p.name || ''} ${p.ref || ''} ${p.material || ''} ${p.note || ''}`.toLowerCase();
+  // hands: a driven grip joint each side, and touch sensors in the hands so he knows he's holding something
+  const hands = () => need(['grip'], LR).concat(P.filter((p) => p.senses === 'touch' && /hand|grip|finger|palm|claw/.test(words(p))).length >= 2 ? [] : ['touch sensors in both hands (senses: "touch", named hand, palm or grip)']);
+  // landings: a jump comes down hard. springs or dampers in both legs, and a metal or carbon frame to carry the load
+  const landingG = moves && moves.landing ? Math.round((moves.landing * moves.landing) / (2 * 0.03) / 9.81) : 15; // stopping in about 3 cm
+  const landing = () => {
+    const miss = [];
+    if (P.filter((p) => /spring|damper|shock|elastic|absorb|bumper/.test(words(p))).length < 2) miss.push(`shock absorbers in both legs (springs or dampers): landings hit about ${landingG} g`);
+    const frame = P.filter((p) => p.kind === 'frame');
+    if (!frame.length || frame.some((p) => !/alumin|steel|carbon|titan/.test(words(p)))) miss.push('a stiff frame from feet to shoulders (aluminium, steel or carbon) that carries the landing load past the shell');
+    return miss;
+  };
+  // balance with weight overhead: his own centre of mass has to sit low, under half his height (battery low, heavy parts down)
+  const lowCentre = () => {
+    let lo = Infinity, hi = -Infinity; for (const p of P) { const b = bounds(p); lo = Math.min(lo, b.lo[1]); hi = Math.max(hi, b.hi[1]); }
+    const h = hi - lo, cy = centerOfMass(spec).at[1] - lo;
+    return h > 0 && cy > h * 0.45 ? [`a lower centre of mass: it sits ${Math.round((cy / h) * 100)}% of the way up, under 45% keeps him balanced with something overhead (battery and heavy parts low)`] : [];
+  };
+  const PAYLOAD = 0.5; // what he grabs and powerbombs, for now: half a kilo
   // how far a joint has to swing, from gameplay: the robot's joint range has to cover nine tenths of it
   const span = (r) => (Array.isArray(r) && r.length === 2 ? r[1] - r[0] : 0);
   const rangeNeed = (name, gameRange, label) => {
@@ -367,7 +387,9 @@ export function abilities(spec, moves = null) {
     { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
     { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
     { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },
-    { id: 'flip', name: 'hops, spins and flips (like in powerbomb)', needs: () => legTorque(jumpFactor, moves && moves.jumpMm ? `jump ${moves.jumpMm} mm like he does in powerbomb` : 'jump and flip').concat(moves ? rangeNeed('hip_pitch', moves.hip, 'his hips swing that far in powerbomb') : []).concat(current(0.8, 'jump'), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
+    { id: 'grab', name: 'grabs things with his hands', needs: hands },
+    { id: 'flip', name: 'hops, spins and flips (like in powerbomb), and lands', needs: () => legTorque(jumpFactor, moves && moves.jumpMm ? `jump ${moves.jumpMm} mm like he does in powerbomb` : 'jump and flip').concat(moves ? rangeNeed('hip_pitch', moves.hip, 'his hips swing that far in powerbomb') : []).concat(current(0.8, 'jump'), landing(), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
+    { id: 'powerbomb', name: 'powerbombs: grabs it, jumps and flips with it overhead, slams it and lands balanced', needs: () => armLift(PAYLOAD, 3, `hold ${PAYLOAD * 1000} g overhead through a jump, a flip and a slam`).concat(legTorque(jumpFactor, `jump carrying ${PAYLOAD * 1000} g`, PAYLOAD), lowCentre(), current(1, 'jump and slam at once')) },
   ];
   // in order: an ability only counts once everything before it does (no flipping before standing)
   let open = true;

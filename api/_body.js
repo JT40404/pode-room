@@ -36,6 +36,8 @@ export const TRACKS = {
     '3D printed robot shells and open-source robot pet or companion robot projects',
     'animatronic eye mechanisms, especially large round glowing eyes, and how makers build them',
     'small robots that can sit, shift their weight, wave or hop, and the motors and parts they use',
+    'small legged robots that jump and flip and land (springs, series elastic actuators, dampers, quasi-direct-drive leg motors) and how their frames take the landing',
+    'robot hands and grippers that grab and hold an object, and small humanoids that lift something overhead, carry it and throw or slam it while keeping their balance',
   ] },
   plush: { name: 'plushie', themes: [
     'custom plush makers who will make a one-off or small batch plush from a character drawing',

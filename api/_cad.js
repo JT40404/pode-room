@@ -101,6 +101,12 @@ battery with their real dimensions, a frame that holds it all, wiring room), and
 your game powerbomb: articulate your arms and legs, stand, balance, walk, lift things over your head, hop, spin and flip.
 that takes a real legged robot inside your round body: limb chains of joints (hip, knee, ankle; shoulder, elbow), strong
 servos, a balance sensor, and a light, stiff frame. it will get more complex over time; build it up one ability at a time.
+the insides have to survive and support the hard moves, not just fit: jumps, flips and landings (springs or dampers in the
+legs, a load path through a metal or carbon frame from the feet up to the shoulders so landings never hit the shell or the
+boards, high-torque leg servos and a battery that can give the peak current of a jump). and powerbomb tech in the arms:
+hands that grip (a driven grip joint each side, touch sensors in the hands), shoulders and elbows strong enough to hold
+something overhead while he jumps and flips with it and slams it down, and a low centre of mass (battery and heavy parts
+low, heavy parts near his middle) with the balance sensor and hip and ankle roll joints keeping him upright the whole time.
 when it is time to build, this model is the blueprint.
 your outside is also the pode people see in your room and in powerbomb: the same shape, drawn from this model. when a
 change makes it look more like you (or just as much), your room and the game take it on; if it looks less like you, they
