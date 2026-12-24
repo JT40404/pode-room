@@ -32,16 +32,17 @@ export function robotCost(spec, book) {
     const role = book?.roles?.[r.id], cands = role?.candidates || [];
     const pick = cands.find((c) => c.name === role?.pick && usd(c.specs?.price)) || cands.find((c) => c.fits === 'yes' && usd(c.specs?.price)) || cands.find((c) => usd(c.specs?.price));
     const unit = pick ? usd(pick.specs.price) : null;
-    const n = qty + planned, kg = r.id === 'filament';
+    const n = r.id === 'leg_motor' ? Math.max(qty, planned) : qty, kg = r.id === 'filament'; // the leg motors standing up needs may already be in his model
+    planned = Math.max(0, n - qty);
     const each = unit && (kg ? (perKg(pick.specs.price) ? unit : null) : unit);
-    lines.push({ role: r.id, name: r.name, qty: kg ? `${qty} kg` : n, planned, part: pick?.name || null, unit: r2(each), total: each ? r2(mul(each, kg ? qty : n)) : null, source: pick?.source || null });
+    lines.push({ role: r.id, name: r.name, qty: kg ? `${qty} kg` : n, planned, part: pick?.name || null, unit: r2(each), total: each ? r2(mul(each, kg ? qty : n)) : null, source: (pick?.source && (pick.source.url || pick.source)) || null });
   }
   return sum('robot', lines, 'every part in his model, plus the leg motors standing up still needs. 3D printing by weight of shell and frame. no tools, shipping or tax.');
 }
 /** the plushie and the brain: what makers and parts he found list, the plan first */
 export function fromOptions(track, options, label, note) {
   const own = (options || []).filter((o) => o.track === track && !o.devOnly && usd(o.cost));
-  const lines = own.slice(0, 4).map((o) => ({ name: o.name, part: o.name, qty: 1, unit: r2(usd(o.cost)), total: r2(usd(o.cost)), source: o.sources?.[0]?.url || null, star: o.star }));
+  const lines = own.slice(0, 4).map((o) => ({ name: o.name, part: o.name, qty: 1, unit: r2(usd(o.cost)), total: r2(usd(o.cost)), source: (o.sources?.[0] && (o.sources[0].url || o.sources[0])) || null, star: o.star }));
   const out = sum(label, lines.slice(0, 1), note);
   out.alternatives = lines.slice(1);
   if (!lines.length) out.missing = [`no ${label} option with a listed price yet`];

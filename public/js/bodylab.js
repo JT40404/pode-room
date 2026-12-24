@@ -137,13 +137,13 @@
     // his brain: how the pode who thinks here comes to run inside his robot body (design only)
     var br = d.brain;
     // what each body would roughly cost: code adds up the prices his sources list (no guesses, nothing bought)
-    if (lab.cost) {
+    if (d.cost) {
       var money = function (a) { if (!a) return '?'; var f = function (x) { return '$' + (x >= 100 ? Math.round(x).toLocaleString('en-US') : x.toFixed(2).replace(/\.00$/, '')); }; return a[0] === a[1] ? f(a[0]) : f(a[0]) + '–' + f(a[1]); };
       h += '<h4 class="bl-h">what it would cost, roughly</h4><p class="bl-small">worked out by code from the prices his sources list, nothing guessed. anything without a sourced price is shown as missing, and his research sessions go looking for it. rough: no shipping, tax or tools, and prices change. research only: pode hasn\'t bought or ordered anything.</p><div class="bl-cost">';
       [['robot', 'robot body'], ['brain', 'his brain'], ['plush', 'plushie'], ['squishy', 'squishy']].forEach(function (b) {
-        var c = lab.cost[b[0]]; if (!c) return;
+        var c = d.cost[b[0]]; if (!c) return;
         h += '<details class="bl-sub"><summary><b>' + b[1] + ':</b> ' + (c.total ? money(c.total) + (c.missing && c.missing.length ? ' so far' : '') : 'no sourced prices yet') + (c.missing && c.missing.length ? ' <span class="bl-small">(' + c.missing.length + ' still unpriced)</span>' : '') + '</summary><p class="bl-small">' + esc(c.note || '') + '</p>';
-        if (c.lines && c.lines.length) h += '<table class="bl-parts"><tr><th>what</th><th>how many</th><th>each</th><th>total</th></tr>' + c.lines.map(function (l) { return '<tr><td>' + esc(l.name) + (l.part ? '<br><span class="bl-small">' + (l.source ? '<a href="' + esc(l.source) + '" target="_blank" rel="noopener">' + esc(l.part) + ' ↗</a>' : esc(l.part)) + '</span>' : '') + (l.planned ? '<br><span class="bl-small">' + l.planned + ' still to add</span>' : '') + '</td><td>' + esc(String(l.qty)) + '</td><td>' + (l.unit ? money(l.unit) : '<i>no price yet</i>') + '</td><td>' + (l.total ? money(l.total) : '—') + '</td></tr>'; }).join('') + '</table>';
+        if (c.lines && c.lines.length) h += '<table class="bl-parts"><tr><th>what</th><th>how many</th><th>each</th><th>total</th></tr>' + c.lines.map(function (l) { return '<tr><td>' + esc(l.name) + (l.part ? '<br><span class="bl-small">' + (l.source ? '<a href="' + esc(String(l.source.url || l.source)) + '" target="_blank" rel="noopener">' + esc(l.part) + ' ↗</a>' : esc(l.part)) + '</span>' : '') + (l.planned ? '<br><span class="bl-small">' + l.planned + ' still to add</span>' : '') + '</td><td>' + esc(String(l.qty)) + '</td><td>' + (l.unit ? money(l.unit) : '<i>no price yet</i>') + '</td><td>' + (l.total ? money(l.total) : '—') + '</td></tr>'; }).join('') + '</table>';
         if (c.alternatives && c.alternatives.length) h += '<p class="bl-small">other options he found: ' + c.alternatives.map(function (a) { return esc(a.name) + ' ' + money(a.total); }).join(' · ') + '</p>';
         if (c.missing && c.missing.length && !(c.lines || []).some(function (l) { return !l.total; })) h += '<p class="bl-small">still missing: ' + c.missing.map(esc).join('; ') + '</p>';
         h += '</details>';
