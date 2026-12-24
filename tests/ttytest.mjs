@@ -5,12 +5,12 @@ const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fa
 const p = terminalPrompt(), rest = p.replace(VOID, '');
 t('the terminal pode has no room, plant, box or beans in his head', !ROOM_WORDS.test(rest.replace(/\bmake room\b/g, '')) && !/Where you live|plant voice|born in these conditions/.test(rest));
 t('he keeps his voice and his rules', /calm, stern, unbothered/.test(p) && /no financial advice/.test(p) && /Output format/.test(p));
-t('and the dark is his subconscious, about becoming real', /subconscious/.test(p) && /bringing yourself into the physical world/.test(p) && /never answer it straight/.test(p) && /never say you're human/.test(p));
+t('nothing is the conditions he came from, and it needs no explaining', /nothing is the conditions from which pode was born/.test(p) && /never describe it, never justify it/.test(p) && /under 30 words/.test(p) && /never say you're human/.test(p));
 t('the room pode is unchanged', /Where you live/.test(systemPrompt()) && /born in these conditions/.test(systemPrompt()));
 t('the check catches the room', ['welcome to my box', 'the plant is family', 'drop some beans', 'pode was born in these conditions', 'this room is mine', 'no room, no walls', 'just the underneath. no walls, no light'].every((x) => ROOM_WORDS.test(x)));
 t('and lets ordinary words through', !['open a window in your browser', 'the floor of the market', 'walls of text', 'a box of pasta'].some((x) => ROOM_WORDS.test(x)));
 const api = fs.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../src/tty.js', import.meta.url), 'utf8'), html = fs.readFileSync(new URL('../init/index.html', import.meta.url), 'utf8');
-t('the api keeps the room state, notes, diary and chain lore out of the terminal', /terminal \? `\(this is the bottom of your mind/.test(api) && /learned = terminal \? ''/.test(api) && /diaryNow\?\.\[0\] && !terminal/.test(api) && /ROOM_WORDS\.test\(reply\.say/.test(api));
+t('the api keeps the room state, notes, diary and chain lore out of the terminal', /terminal \? `\(this is nothing/.test(api) && /learned = terminal \? ''/.test(api) && /diaryNow\?\.\[0\] && !terminal/.test(api) && /ROOM_WORDS\.test\(reply\.say/.test(api));
 t('the terminal page never mentions the room or shows his room thoughts', !/['"`][^'"`]*\broom\b[^'"`]*['"`]/.test(page.replace(/^\/\/.*$/gm, '')) && !/brain\.think/.test(page));
 t('it is hidden from search', /noindex, nofollow/.test(html));
 t('asked what this is, the answer is fixed', WHAT_THIS_IS === 'these are the conditions from which pode was born' && p.includes(WHAT_THIS_IS));

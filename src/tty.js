@@ -112,7 +112,7 @@ box.addEventListener('click', () => { if (!getSelection().toString()) input.focu
   for (let i = 0; i < 6; i++) { await sleep(120); c.textContent += '.'; }
   c.textContent += ' ok'; lines[lines.length - 1][1] = c.textContent; save();
   await sleep(250);
-  line('it\'s dark.', 'd');
+  line('nothing.', 'd');
   line('type to talk. /help for commands.', 'd');
   line('', 'd');
   input.disabled = false; input.focus();
