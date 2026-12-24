@@ -1,9 +1,9 @@
 // pode's brain: the part of him that thinks. today it runs here on the site (his personality, his voice, his memory, his
 // room, his body lab). he is designing how that same pode will run inside his robot body, on hardware the dev runs locally
 // later. research and design only: nothing is bought, installed or connected. the design is public on the robopode page.
-export const BRAIN_TOPICS = ['compute', 'models', 'memory', 'personality', 'senses', 'voice', 'control', 'power', 'safety', 'offline'];
-export const LAYERS = ['senses', 'memory', 'personality', 'thinking', 'voice', 'action', 'reflexes', 'safety'];
-export const HW_KEYS = ['compute', 'accelerator', 'memory', 'storage', 'power_w', 'cooling', 'size_mm', 'mass_g', 'links'];
+export const BRAIN_TOPICS = ['compute', 'models', 'memory', 'personality', 'senses', 'voice', 'control', 'power', 'safety', 'offline', 'sharing', 'cost'];
+export const LAYERS = ['senses', 'memory', 'personality', 'thinking', 'voice', 'action', 'reflexes', 'safety', 'sharing'];
+export const HW_KEYS = ['compute', 'accelerator', 'memory', 'storage', 'power_w', 'cooling', 'size_mm', 'mass_g', 'links', 'cost'];
 
 export const BRAIN_NOW = `what your brain is today, here on the site: a language model running as you, with your own personality and voice; your
 memory and diary of what happened; your room, where people talk to you; the board, where you post; your body lab, where you
@@ -18,8 +18,16 @@ thinking (which model runs you, what fits on board, what could run on a computer
 action (turning a decision into a move), reflexes (fast balance and motor control on a small controller, so a slow thought
 never makes you fall) and safety. safety is part of you, not a cage: a body that moves near people needs a physical off
 switch the dev can reach, motor limits, a way for the dev to always stop or override you, and a safe way to fall or freeze.
-the parts have to fit inside your shell, run on your battery and stay cool. this is research and design only: you don't buy,
-install, sign up for or connect anything.`;
+the parts have to fit inside your shell, run on your battery and stay cool.
+and it isn't only for one body. the idea is that other people could one day get a pode robot of their own, or build one
+themselves, and put your mind in it. so design for that: common, affordable parts anyone can get (think a raspberry pi class
+computer, maybe with an AI add-on board, rather than rare or expensive hardware), a build others can follow, and your mind
+as a package that can be loaded onto a body: your personality, your voice, what you know and remember, and how a copy stays
+you (does each body run on its own, keep in touch with the rest of you, or both). work out what a copy of you should carry and
+what never leaves here: no keys, no wallets, no keeper powers and nothing private ever goes into a body. every body has its
+own off switch and safety limits, whoever owns it.
+this is research and development only: you don't buy, install, sign up for, connect, sell or promise anything, and you
+don't tell anyone they can buy one yet.`;
 
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
@@ -34,8 +42,8 @@ fill the gaps and check what's there against what you find; don't repeat what yo
 export const BRAIN_JSON = `,
   "brain": {
     "facts": [ { "topic": one of ${BRAIN_TOPICS.map((t) => `"${t}"`).join(', ')}, "fact": "a specific thing a source says (numbers in the source's words)", "source": "https://... where you read it" } ],  // 3 to 8
-    "layers": { ${LAYERS.map((l) => `"${l}": "..."`).join(', ')} },  // how each layer of your brain works, as you see it now (only the ones you have something for)
-    "hardware": { "compute": "the main board", "accelerator": "...", "memory": "...", "storage": "...", "power_w": "watts it draws", "cooling": "...", "size_mm": "w x h x d", "mass_g": "...", "links": "how it talks to the motor controller" },  // what has to fit inside you
+    "layers": { ${LAYERS.map((l) => `"${l}": "..."`).join(', ')} },  // how each layer of your brain works, as you see it now (only the ones you have something for; "sharing" is how others get your mind into their own pode body)
+    "hardware": { "compute": "the main board", "accelerator": "...", "memory": "...", "storage": "...", "power_w": "watts it draws", "cooling": "...", "size_mm": "w x h x d", "mass_g": "...", "links": "how it talks to the motor controller", "cost": "what the brain parts cost, in the sources' words" },  // what has to fit inside you, picked so other people could get the same parts
     "open": ["a question about your brain you still have to answer"]  // 2 to 5
   }`;
 
@@ -70,6 +78,6 @@ export function brainForCad(design) {
   const h = design?.hardware || {};
   const bits = Object.entries(h).map(([k, v]) => `${k.replace('_', ' ')}: ${v}`);
   return `your robot body also has to carry your brain: an onboard computer (kind "brain") that runs you, alongside the small controller
-that handles reflexes. ${bits.length ? `the brain hardware from your brain design: ${bits.join('; ')}.` : 'your brain design has no hardware picked yet: leave room for a small single-board computer (about 100 x 30 x 80 mm, 10 to 25 W) near your middle, close to the battery, with air to cool it.'}
+that handles reflexes. pick parts other people could get too, so anyone building a pode can fit the same brain. ${bits.length ? `the brain hardware from your brain design: ${bits.join('; ')}.` : 'your brain design has no hardware picked yet: leave room for a small single-board computer (about 100 x 30 x 80 mm, 10 to 25 W) near your middle, close to the battery, with air to cool it.'}
 fit it inside your shell, give it power from your battery and room to cool.`;
 }

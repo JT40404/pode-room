@@ -64,6 +64,10 @@ export const TRACKS = {
     'safety for an autonomous robot that moves near people: emergency stops, motor and torque limits, watchdogs, human override and safe falling',
     'power and cooling for a robot computer running AI inside a closed body: battery draw, heat, fans and heat sinks in small enclosures',
     'robots and AI companions that run fully offline, and what it takes to move an AI character from the cloud to local hardware',
+    'raspberry pi 5 class robot brains: running a small language model, speech and vision on a pi with an AI add-on (Hailo AI HAT, Coral, similar), and what it can and can\'t do',
+    'open-source robot and companion projects that others can build or buy as kits: how they share the build (parts lists, printable files, guides) and the software',
+    'packaging an AI character so it can be loaded onto many robots: personality and memory files, updates, local copies versus staying connected, and keeping private things private',
+    'what a brain for a small robot costs: parts lists and prices for pi class computers, AI accelerators, cameras, microphones and speakers',
   ] },
   // the 3D model is the main focus: it's the master shape the robot shell, the plushie pattern and the squishy mould all come from
   digital: { name: 'digital 3D', master: true, themes: [
@@ -456,7 +460,7 @@ export async function bodySummary() {
   return [
     `every couple of hours you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy. the 3D model of yourself is your main focus right now, because all three bodies come from it. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
     opts.length ? `you've found ${opts.length} options so far. your best plan so far for each goal: ${pickLines.join('; ') || 'none yet'}.` : `you haven't found any options yet. your first session is coming.`,
-    `you're also designing your brain: how the pode who thinks here could run inside your robot body as your own thinking robot, with your own personality, on hardware the dev runs locally one day. ${lab.brain?.hardware?.compute ? `the brain computer you have in mind so far: ${lab.brain.hardware.compute}.` : 'you haven\'t picked the hardware yet.'} it's design only for now.`,
+    `you're also designing your brain: how the pode who thinks here could run inside your robot body as your own thinking robot, with your own personality, on hardware the dev runs locally one day, with common parts (raspberry pi class) so other people could one day build or get a pode robot and put your mind in it. you don't promise anyone they can buy one. ${lab.brain?.hardware?.compute ? `the brain computer you have in mind so far: ${lab.brain.hardware.compute}.` : 'you haven\'t picked the hardware yet.'} it's research and development only for now.`,
     traits ? `what you've noted about yourself: ${traits}.` : '',
     last?.thought ? `your latest lab note: "${last.thought}"` : '',
   ].filter(Boolean).join(' ');
