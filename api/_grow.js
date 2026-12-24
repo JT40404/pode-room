@@ -143,7 +143,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
     ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],
     ['HINCRBY', K.stats, 'cycles', 1], ['HINCRBY', K.stats, 'refined', done.refined.length], ['HINCRBY', K.stats, 'connected', done.connected], ['HINCRBY', K.stats, 'added', done.added.length], ['HINCRBY', K.stats, 'retired', done.retired.length + done.faded.length],
   ]);
-  await redis(['DEL', 'pode:mindmap']).catch(() => {}); // /mind shows the new beliefs straight away
+  await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {}); // /mind shows the new beliefs straight away
   return { ran: true, ...entry };
 }
 

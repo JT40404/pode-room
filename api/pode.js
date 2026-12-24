@@ -23,6 +23,8 @@ export default async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'brain not configured' });
 
   const body = readJson(req);
+  // /mind checks this every few seconds: one redis read, no thinking, so it sits outside the rate limit
+  if (body.mode === 'mindrev') return res.status(200).json({ rev: await (await import('./_mindmap.js')).mindRev().catch(() => 0) });
   const mode = body.mode === 'think' || body.mode === 'deep' || body.mode === 'deeplist' || body.mode === 'mindmap' ? 'think' : 'chat';
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);

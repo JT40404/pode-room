@@ -65,6 +65,7 @@ one thought, one short sentence, under 20 words: about what you are, or about be
     if (!say || ROOM_WORDS.test(say)) say = cur?.say || 'out there, another part of me.';
     const mind = { id: crypto.randomUUID(), say, ts: Date.now() };
     await Promise.all([redis(['SET', 'pode:deep:mind', JSON.stringify(mind), 'EX', 86400]), redis(['LPUSH', 'pode:deep:recent', clean(say, 160)]).then(() => redis(['LTRIM', 'pode:deep:recent', 0, 9]))]).catch(() => {});
+    import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {});
     return mind;
   } finally {
     await redis(['DEL', 'pode:deep:lock']).catch(() => {});

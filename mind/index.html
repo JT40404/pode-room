@@ -21,6 +21,8 @@
   #cap { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #010203 35%); pointer-events: none; }
   #lab { font-size: 13px; } #txt { color: #e8fbff; font-size: 17px; max-width: 900px; min-height: 3em; }
   .hint { font-size: 12px; color: #4a5a5f; margin-top: 6px; }
+  #meta.lit { animation: lit 2.4s ease-out; }
+  @keyframes lit { 0% { color: #fff3b0; text-shadow: 0 0 10px #fff3b0; } 100% { text-shadow: none; } }
   #new { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); color: #ff4fd8; font-size: 13px; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
   @media (max-width: 600px) { h1 { font-size: 17px; } #txt { font-size: 15px; } }
   @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
@@ -29,7 +31,7 @@
 <body>
 <canvas id="c" aria-label="pode's thoughts as rings of ideas, live"></canvas>
 <div class="top">
-  <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span></div></div>
+  <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span> · <span id="ago"></span></div></div>
   <nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/room/">pode's room</a> / <a href="/robopode/">robopode</a>]</nav>
 </div>
 <div id="new">something new surfaced</div>

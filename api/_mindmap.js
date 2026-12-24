@@ -1,7 +1,7 @@
 // what's on pode's mind right now, as streams of thought, for the thought transmission at /thoughts.
 // public things only: the thoughts that surface on their own, how he sees himself, his body model and what it
 // still needs, the rules he made up for building it, his brain design, his latest lab notes and his public diary.
-// never his keeper-only lessons, wallets, prices or anything sealed. cached a few minutes.
+// never his keeper-only lessons, wallets, prices or anything sealed. cached until a cycle saves something (touchMind), at most ten minutes.
 import { hasRedis, redis } from './_lib.js';
 import { FORBIDDEN } from './_diary.js';
 
@@ -44,9 +44,23 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   return S;
 }
 
+/** a cycle just saved something (growth, body lab, CAD, learning loop, game lab, diary, a deep thought):
+ * bump the mind's revision and drop the cache, so /mind shows it within seconds */
+export async function touchMind() {
+  if (!hasRedis) return;
+  const { pipeline } = await import('./_lib.js');
+  await pipeline([['INCR', 'pode:mind:rev'], ['DEL', 'pode:mindmap']]).catch(() => {});
+}
+/** the mind's revision: one cheap read, so the page can check often and only fetch the picture when it changed */
+export async function mindRev() {
+  if (!hasRedis) return 0;
+  return Number(await redis(['GET', 'pode:mind:rev']).catch(() => 0)) || 0;
+}
+
 export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
-  if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now() };
-  if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
+  if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now(), rev: 0 };
+  const rev = await mindRev();
+  if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
   const [deep, lab, cad, diary, game, grown] = await Promise.all([
     race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
@@ -57,8 +71,8 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
-  const out = { v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [] }), at: Date.now() };
+  const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [] }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
-  if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 60]).catch(() => {});
+  if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).catch(() => {});
   return out;
 }
