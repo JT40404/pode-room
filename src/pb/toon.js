@@ -151,10 +151,12 @@ export function buildPodeToon(sceneIn, look) {
   }
   // put the drawn pode where the physics pode is
   let lastT = null;
-  parts.update = (P, angleOf, facingDir = 1, dtIn) => {
+  // flying: in space and on the planets he's steered directly (no physics easing it), so his wobble is kept gentle and his
+  // haunches don't wobble on their own (they'd stretch away from his body)
+  parts.update = (P, angleOf, facingDir = 1, dtIn, flying = false) => {
     const now = performance.now() / 1000, dt = dtIn ?? (lastT === null ? 0 : Math.min(0.05, now - lastT)); lastT = now;
     const a = angleOf(P.torso);
-    jelly.step(dt, P.torso.position.x, P.torso.position.y);
+    jelly.step(dt, P.torso.position.x, P.torso.position.y, flying ? 0.12 : 1);
     jelly.apply(inner, 1); // anchored at his bottom, so he squashes onto the floor
     // straining under a held guy: a nervous little shake
     if (P.held) inner.rotation.z += Math.sin(now * 38) * 0.025;
@@ -167,7 +169,7 @@ export function buildPodeToon(sceneIn, look) {
       const b = P[k], side = parts[k].userData.side, off = k.startsWith('thigh') ? 0.3 : 0.32;
       parts[k].position.set(b.position.x + side * off * ca0, b.position.y + side * off * sa0, parts[k].userData.z);
       parts[k].rotation.set(0, 0, angleOf(b));
-      if (k.startsWith('thigh')) { const hj = hJelly[side < 0 ? 0 : 1]; hj.step(dt, b.position.x, b.position.y); if (parts[k].children[0]) hj.apply(parts[k].children[0], 1); }
+      if (k.startsWith('thigh')) { const hj = hJelly[side < 0 ? 0 : 1]; hj.step(dt, b.position.x, b.position.y, flying ? 0 : 1); if (parts[k].children[0]) hj.apply(parts[k].children[0], 1); }
     }
     // hands follow the physics arms; shoulders ride on the body
     const ha = angleOf(P.arms), c = Math.cos(ha), sn = Math.sin(ha);
@@ -214,11 +216,12 @@ export function buildPodeToon(sceneIn, look) {
 export function makeJelly({ k = 170, c = 5.5, squash = 0.016, sway = 0.012, max = 0.42 } = {}) {
   const j = { s: 0, vs: 0, r: 0, vr: 0, px: null, py: null, vx: 0, vy: 0 };
   j.kick = (amt, side = 0) => { j.vs -= amt; j.vr += side * amt * 0.6; };
-  j.step = (dt, x, y) => {
+  // gain: how much of the body's own speeding up feeds the wobble (1 = all of it, 0 = it only settles back)
+  j.step = (dt, x, y, gain = 1) => {
     if (dt <= 0) return;
     if (j.px === null) { j.px = x; j.py = y; }
     const vx = (x - j.px) / dt, vy = (y - j.py) / dt;
-    const ax = Math.max(-80, Math.min(80, (vx - j.vx) / dt)), ay = Math.max(-80, Math.min(80, (vy - j.vy) / dt));
+    const ax = gain * Math.max(-80, Math.min(80, (vx - j.vx) / dt)), ay = gain * Math.max(-80, Math.min(80, (vy - j.vy) / dt));
     j.px = x; j.py = y; j.vx = vx; j.vy = vy;
     // a few small steps keep the spring steady even when frames are slow
     const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;

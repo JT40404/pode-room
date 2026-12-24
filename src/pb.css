@@ -162,3 +162,8 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pb-over-table .pb-hs-table li .w { color: inherit; opacity: .7; }
 .pb-over-table .pb-hs-empty { color: inherit; font-size: 12px; }
 .pb-over-table .pb-hs-table li:nth-child(1) { color: inherit; font-weight: 700; }
+
+.pb-pausebtn { pointer-events: auto; display: block; margin: 0 0 4px auto; font: 700 13px ui-monospace, Menlo, Consolas, monospace; color: #fff; background: rgba(0,0,0,0.35); border: 2px solid #fff; border-radius: 4px; padding: 2px 8px; cursor: pointer; text-shadow: none; }
+.pb-pausebtn:hover { background: rgba(0,0,0,0.55); }
+.pb-stage.titling .pb-pausebtn, .pb-stage:not(.playing) .pb-pausebtn { visibility: hidden; }
+.pb-stage.paused canvas { filter: brightness(0.6) saturate(0.7); }

@@ -35,7 +35,7 @@
     <div class="pb-hud" aria-live="polite">
       <div class="pb-left"><div class="pb-score" id="pbScore">0</div><div class="pb-mult" id="pbMult">x1</div></div>
       <div class="pb-mid"><div class="pb-meter" id="pbMeter" title="land tricks to light up P-O-D-E for pode mode (double everything)"></div><div class="pb-launch" id="pbLaunch" title="powerbombs charge this (a nuke fills it): full = pode blasts off to space"><i></i><span>LAUNCH</span></div></div>
-      <div class="pb-right"><div class="pb-hearts" id="pbHearts" title="bites pode can take">●●●</div><div class="pb-wave" id="pbWave">wave 0</div></div>
+      <div class="pb-right"><button type="button" class="pb-pausebtn" id="pbPauseBtn" aria-label="pause" title="pause (P or esc)">❚❚</button><div class="pb-hearts" id="pbHearts" title="bites pode can take. clear a stage without getting hit to get one back">●●●</div><div class="pb-wave" id="pbWave">wave 0</div></div>
     </div>
     <div class="pb-pops" id="pbPops"></div>
     <div class="pb-live" id="pbLive" hidden></div>
@@ -68,6 +68,12 @@
       <div class="pbt-scan"></div>
       <div class="pbt-flash" id="pbtFlash"></div>
     </div>
+    <div class="pb-card" id="pbPaused" hidden>
+      <h2>PAUSED</h2>
+      <button type="button" id="pbResume" class="pb-go">resume</button>
+      <p class="pb-small"><button type="button" id="pbQuit" class="pb-link">quit to the title screen</button></p>
+      <p class="pb-small pb-enter">P, esc or start to resume</p>
+    </div>
     <div class="pb-card" id="pbOver" hidden>
       <h2>CHOMP</h2>
       <p id="pbOverText"></p>
@@ -94,9 +100,11 @@
       <tr><td><kbd>E</kbd> <span class="pb-or">or</span> <kbd>J</kbd></td><td><b>grab.</b> grabs the guy in front and puts him up over pode's head. tap it again to <b>throw</b> him at the table (hold ← or → away from the table to throw him at another guy). <b>hold</b> it to heave him up and over, and let go once he's past the top for the big powerbomb.</td></tr>
       <tr><td><kbd>K</kbd> <span class="pb-or">or</span> <kbd>L</kbd></td><td><b>trick</b>, in the air: spins and grabs. hold it with ← → ↓ ↑ for different grabs. tricks raise your multiplier.</td></tr>
       <tr><td>phone</td><td>◀ ▶ walk, JUMP, GRAB (it turns into THROW while you're carrying someone) and TRICK. in space they fly, FLING and SLING (hold it for super sling mode).</td></tr>
+      <tr><td><kbd>P</kbd> <span class="pb-or">or</span> <kbd>esc</kbd></td><td><b>pause.</b> or the ❚❚ button up by the hearts, or <b>start</b> on a controller.</td></tr>
       <tr><td>controller</td><td>stick or d-pad walks and flips, <b>A</b> jumps, <b>X</b> grabs and throws, <b>B</b> or any shoulder button does tricks, <b>start</b> picks on the title screen. (on PlayStation: cross, square, circle.)</td></tr>
     </table>
     <ul>
+      <li>clear a stage without getting hit (the living room up to a launch, or a whole trip up) and pode gets one heart back, up to three.</li>
       <li>every trick in one jump is a combo: the points add up, then multiply by how many tricks you landed. land flips, spins and grabs to raise your multiplier. tricks done while carrying a guy count double. bail a landing or get bitten and the multiplier is gone.</li>
       <li>the multiplier goes onto your next powerbomb. fill P-O-D-E with trick points for pode mode, which doubles it.</li>
       <li>the glass table breaks a piece at a time. slam a guy through a clean, unbroken piece in the middle, hard enough, with x3 or more going, and it goes nuclear.</li>

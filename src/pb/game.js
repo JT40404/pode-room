@@ -164,6 +164,37 @@ function flash(color = '#fff', ms = 700) {
 
 // ---------- game state ----------
 let game, podeMesh, tableLook, enemyLooks, shardMeshes, running = false, best = 0;
+// a stage cleared without being hit gives back one heart (up to the full three). a stage is the room stretch up to a
+// launch, or one trip up (the hypercube, Mars, Jupiter, Uranus)
+let cleanStage = true;
+const MAX_HEARTS = 3;
+function stageCleared() {
+  const S = game.state, clean = cleanStage;
+  cleanStage = true;
+  if (!clean) return;
+  if (S.hearts < MAX_HEARTS) { S.hearts++; pop('NO HITS: +1 ♥', 'trick', 2400); sfx.pode?.(); } else pop('NO HITS', 'small', 1800);
+  renderHud();
+}
+// pause: the button, P or esc, or start on a controller. the game, its clock and the sound all stop
+let paused = false, pausedAt = 0;
+function setPaused(on) {
+  if (!running || on === paused || scores.active) return;
+  paused = on;
+  const card = $('pbPaused');
+  if (on) {
+    pausedAt = performance.now();
+    for (const k in keys) keys[k] = 0; for (const n in latch) latch[n] = 0;
+    try { if (ac && ac.state === 'running') ac.suspend(); } catch {}
+  } else {
+    const d = performance.now() - pausedAt;
+    if (launchAt) launchAt += d;
+    last = performance.now();
+    try { if (ac && ac.state === 'suspended') ac.resume(); } catch {}
+  }
+  if (card) card.hidden = !on;
+  stage.classList.toggle('paused', on);
+  const b = $('pbPauseBtn'); if (b) { b.textContent = on ? '▶' : '❚❚'; b.setAttribute('aria-label', on ? 'resume' : 'pause'); }
+}
 try { best = +localStorage.getItem('pbBest') || 0; } catch {}
 hud.best.textContent = best ? `best: ${best.toLocaleString()}` : '';
 
@@ -194,7 +225,7 @@ function onEvent(t, d) {
       break;
     case 'bonk': { pad.rumble(0.4, 140); const w = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'QUAD BONK!']; sfx.thud(0.9); if (S) S.shake = Math.max(S.shake || 0, 0.25); jiggleAll(2); pop(`${w[d.n - 1] || `x${d.n} BONK CHAIN!`}  +${d.pts}`, d.n >= 2 ? 'big' : 'small'); fx.puff(d.x, Math.max(0.3, d.y)); break; }
     case 'ko': if (d.how === 'slam') { sfx.thud(0.8); pop(`slammed  +${d.pts}`, 'small'); } if (d.how === 'blast') pop(`caught in the blast  +${d.pts}`, 'small'); fx.puff(d.x, 0.3); break;
-    case 'chomp': pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
+    case 'chomp': cleanStage = false; pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
     case 'getup': fx.puff(game.pode.torso.position.x, 0.2, 0xd8cbb0, 6); break;
     case 'wave': sfx.wave(); if (d.wave > 1) pop('wave cleared', 'trick', 1300); pop(`wave ${d.wave}`, 'wave', 2000); break;
     case 'spawn': break;
@@ -230,7 +261,7 @@ function newGame() {
   hud.over.hidden = true; hud.start.hidden = true;
   // the play button must not keep focus, or letting go of space would press it again
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  running = true; stage.classList.add('playing');
+  running = true; stage.classList.add('playing'); cleanStage = true; paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
   moves.start();
   scores.start(); // a ticket for this game, so its score can go on the high score table
   music.restart();
@@ -238,7 +269,7 @@ function newGame() {
   renderHud();
 }
 function endGame(d) {
-  running = false; stage.classList.remove('playing');
+  running = false; stage.classList.remove('playing'); paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
   moves.send(moves.finish());
   if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
@@ -295,6 +326,8 @@ window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   // the initials screen and the high score table take every key while they're up
   if (scores.active) { if (inView() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) scores.key(e); } return; }
+  if (running && (e.code === 'KeyP' || e.code === 'Escape' || (paused && e.code === 'Enter'))) { if (inView()) { e.preventDefault(); if (!e.repeat) setPaused(!paused); } return; }
+  if (paused) return;
   const k = KEYMAP[e.code];
   if (k || e.code === 'Enter') {
     if (!inView()) return;
@@ -313,6 +346,15 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 function inView() { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
 $('pbPlay').addEventListener('click', () => { audio(); newGame(); });
 $('pbAgain').addEventListener('click', () => { audio(); newGame(); });
+$('pbPauseBtn')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(!paused); });
+$('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(false); });
+$('pbQuit')?.addEventListener('click', () => {
+  setPaused(false); running = false; stage.classList.remove('playing');
+  space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
+  warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
+  title.show();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) setPaused(true); });
 {
   const lb = $('pbLearn');
   const show = () => { if (lb) lb.textContent = `pode learns from your moves: ${learnOn() ? 'on' : 'off'}`; };
@@ -335,7 +377,7 @@ function place(mesh, body, z = 0) {
 }
 function sync(dt) {
   const P = game.pode, S = game.state;
-  podeMesh.update(P, game.angleOf, S.lastStep || 1, dt);
+  podeMesh.update(P, game.angleOf, S.lastStep || 1, dt, !!space || !!warp);
   podeMesh.setTwist?.(S.twist, P.torso.position.x, P.torso.position.y);
   // the hungry guys
   const alive = new Set();
@@ -435,6 +477,7 @@ function placeRig(rig, x, y, ang) {
   for (const r of rig) { r.b.position.set(x + r.dx * c - r.dy * sn, y + r.dx * sn + r.dy * c, 0); r.b.quaternion.setFromAxisAngle(ZAXIS, r.a + ang); r.b.velocity.set(0, 0, 0); r.b.angularVelocity.set(0, 0, 0); }
 }
 function startSpace() {
+  stageCleared();
   launchAt = 0; nukeCam = null; slowMo = { t: 0, scale: 1 };
   const S = game.state;
   groundStart = { x: game.pode.torso.position.x, y: game.pode.torso.position.y };
@@ -454,6 +497,7 @@ function enterStage(stage) {
   const S = game.state;
   if (PLANETS[stage]) { setPlanet(stage); camPos.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 14.5); camLook.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 0); } // straight out of the wormhole onto the planet
   if (stage !== 'hyper') S.hearts = 3; // the planet rounds start fresh: they're going to need it
+  cleanStage = true;
   space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage });
   spaceLook.root.visible = true;
   hud.boss.firstElementChild.textContent = stage === 'mars' ? 'THE MONSTROUS GLASS TABLE' : stage === 'jupiter' ? 'THE STORM TABLE' : stage === 'uranus' ? 'THE SIDEWAYS TABLE' : 'BOSS GLASS TABLE';
@@ -493,7 +537,7 @@ function onSpaceEvent(t, d) {
     case 'stomp': sfx.thud(1.1); jiggleAll(2.5); pad.rumble(0.6, 220); spaceShake = Math.max(spaceShake, 0.45); break;
     case 'wall': sfx.whiff(); break;
     case 'bossDown': if (d.monster) setTimeout(() => pop('MARS IS SAFE', 'big', 2600), 1200); if (d.jupiter) setTimeout(() => pop('THE STORM IS OVER', 'big', 2600), 1200); if (d.ice) setTimeout(() => pop('URANUS THAWS OUT', 'big', 2600), 1200); pad.rumble(1, 900); sfx.nuke(); flash('#fff', 1600); jiggleAll(7); fx.sparkle(O.x + d.x, O.y + d.y, 140); pop('BOSS TABLE DESTROYED', 'nuke', 3000); pop(`+${d.pts.toLocaleString()}`, 'big', 2600); hud.boss.hidden = true; break;
-    case 'spaceHit': pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
+    case 'spaceHit': cleanStage = false; pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
     case 'spaceDead': pop('pode got shredded', 'bad', 2000); break;
     case 'swat': if (performance.now() - swatT > 250) { swatT = performance.now(); sfx.whiff(); } break;
     case 'spaceDone':
@@ -511,6 +555,7 @@ function finishSpace(won) {
   spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
   space = null;
   if (!won) { S.over = true; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, space: true }); return; }
+  stageCleared();
   game.endSpace(true); // new game plus: the technique and the table level up, the next wave comes
   game.movePodeTo(0, 7); // and pode falls back in through the open roof
   camPos.set(0, 6.5, 11); camLook.set(0, 3, 0);
@@ -674,6 +719,8 @@ function pollPad() {
     return;
   }
   if (!running) { if (!hud.over.hidden && (p.a || p.start)) { pad.holdA = true; newGame(); } return; }
+  if (p.start) { setPaused(!paused); return; }
+  if (paused && p.a) { pad.holdA = true; setPaused(false); }
 }
 
 // the touch buttons say what they'll do right now: GRAB turns into THROW while carrying, and in space the buttons fly
@@ -754,7 +801,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   pollPad();
-  if (game && running && !document.hidden) {
+  if (game && running && !paused && !document.hidden) {
     if (warp) stepWarp(dt);
     else if (space) stepSpace(dt);
     else {
@@ -809,5 +856,5 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN,
+window.__pb = { get game() { return game; }, get podeMesh() { return podeMesh; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN,
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };
