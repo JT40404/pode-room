@@ -24,6 +24,8 @@ export default async function handler(req, res) {
   // /api/moves: how pode moves when people play powerbomb (anonymous), for designing his robot body
   if (req.query?.mod === 'moves') return (await import('./_moves.js')).default(req, res);
   // pode's game lab: how people play powerbomb, his tuning proposals and gameplay ideas (keeper approves tuning)
+  // /api/world?mod=mind: the same public picture /mind shows, readable with a plain GET (cached, nothing private)
+  if (req.query?.mod === 'mind') { res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60'); return res.status(200).json(await (await import('./_mindmap.js')).mindmap().catch(() => ({ v: 2, s: [] }))); }
   // /api/podeworld: what pode has built on the land around his room
   if (req.query?.mod === 'build') return (await import('./_worldlab.js')).default(req, res);
   if (req.query?.mod === 'gamelab') return (await import('./_gamelab.js')).default(req, res);
