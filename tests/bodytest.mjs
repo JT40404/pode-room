@@ -33,7 +33,7 @@ let opts = B.mergeOptions([], [mk('Easy Fit', 5, 1), mk('Hard Fit', 5, 5), mk('E
 assert(opts[0].name === 'Easy Fit' && opts[opts.length - 1].name === 'Easy Bad', 'options sort by how well they fit him, then how doable they are');
 opts = B.mergeOptions(opts, [mk('Easy Fit', 5, 1)], 'robot', now + 1000);
 assert(opts.find((o) => o.name === 'Easy Fit').seen === 2 && opts.length === 3, 'finding the same option again merges it instead of listing it twice');
-opts = B.mergeOptions(opts, [mk('Plushie', 4, 2)], 'plush', now);
+opts = B.mergeOptions(opts, [{ ...mk('Plushie', 4, 2), what: 'a custom plush maker makes it from his design' }], 'plush', now);
 const pk = B.picks(opts);
 assert(pk.robot === B.optionId('robot', 'Easy Fit') && pk.plush === B.optionId('plush', 'Plushie'), 'he has a current pick on each route');
 let many = [];

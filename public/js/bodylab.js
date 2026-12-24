@@ -26,7 +26,7 @@
     if ((o.parts || []).length) h += '<div class="bl-parts">' + o.parts.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
     if (o.why) h += '<p class="bl-why">“' + esc(o.why) + '”</p>';
     h += '<div class="bl-src">' + (o.sources || []).map(function (s) { return link(s.url, host(s.url), s.title); }).join(' ') + '</div>' +
-      (o.devOnly ? '<div class="bl-small"><b>not an option:</b> the dev would have to make this himself, and he can\'t make a plushie or squishy. pode designs it and a maker makes it, so this stays only as a reference.</div>' : '') + '<div class="bl-small">score ' + esc(o.score) + ' · first found ' + day(o.firstSeen) + (o.seen > 1 ? ' · turned up ' + o.seen + ' times' : '') + '</div></div></div>';
+      (o.devOnly ? '<div class="bl-small"><b>not his plan:</b> no maker or factory makes this one for him, and the dev can\'t make a plushie or squishy himself. pode designs it, a maker makes it, so this stays only as a reference (a tool or method can still help him hand a maker his design).</div>' : '') + '<div class="bl-small">score ' + esc(o.score) + ' · first found ' + day(o.firstSeen) + (o.seen > 1 ? ' · turned up ' + o.seen + ' times' : '') + '</div></div></div>';
     return h;
   }
   function compareTable(list, pick) {

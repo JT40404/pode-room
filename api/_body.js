@@ -39,7 +39,14 @@ export const WHO_MAKES = {
 };
 // an option the dev would have to make himself: for the plushie and the squishy that rules it out
 const DIY = /\b(diy|do[- ]it[- ]yourself|hand[- ]?(sew|sewn|paint|carv)\w*|sew(ing)? (it|your|the|a)|painting and sealing|paint(ing)? (a|the|your) (foam|squishy)|carv(e|ing) (a |the |your )?foam|make (it|one) (yourself|at home)|at home|craft (kit|it))\b/i;
-export const devMakes = (o) => (o.diy != null ? !!o.diy : DIY.test(`${o.name || ''} ${o.what || ''}`));
+// a plushie or squishy only counts when someone else makes it: a maker, a factory, a commission or a service
+const MADE_FOR_YOU = /\b(factory|factories|oem|odm|manufactur\w*|maker|makers|commission\w*|service|studio|supplier|made[- ]to[- ]order|production run|vendor|workshop)\b/i;
+export const devMakes = (o) => {
+  const t = `${o.name || ''} ${o.what || ''}`;
+  if (o.diy === true || DIY.test(t)) return true;
+  if (o.diy === false && MADE_FOR_YOU.test(t)) return false;
+  return !MADE_FOR_YOU.test(t);
+};
 export const ruledOutForDev = (o) => (o.track === 'plush' || o.track === 'squishy') && devMakes(o);
 export const TRACKS = {
   robot: { name: 'robot', themes: [
