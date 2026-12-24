@@ -47,10 +47,40 @@ const HELP = [
   '/clear     wipe the screen',
   '/whoami    what pode knows about you',
   '/forget    make pode forget you',
+  '/music     sound on or off',
   '/exit      leave',
 ];
 
 let busy = false;
+
+// the music: "Sub-Level Intruder", looping in the dark. browsers only allow sound after you touch the page, so it fades
+// in on your first key or tap. /music turns it off and on, and that's remembered
+const MUSIC = { url: '/audio/init-sub-level.mp3', level: 0.45 };
+let ac = null, gain = null, src = null, loading = false;
+const musicOn = () => { try { return localStorage.getItem('pode:init:music') !== '0'; } catch { return true; } };
+function fade(to, secs) { if (!gain) return; const n = ac.currentTime; gain.gain.cancelScheduledValues(n); gain.gain.setValueAtTime(gain.gain.value, n); gain.gain.linearRampToValueAtTime(to, n + secs); }
+async function startMusic() {
+  if (!musicOn() || src || loading) return;
+  loading = true;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') await ac.resume();
+    gain = gain || (() => { const g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); return g; })();
+    const buf = await fetch(MUSIC.url).then((r) => r.arrayBuffer()).then((d) => new Promise((ok, no) => ac.decodeAudioData(d, ok, no)));
+    if (!musicOn()) return;
+    src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(gain); src.start();
+    fade(MUSIC.level, calm ? 0.5 : 4);
+  } catch { src = null; } finally { loading = false; }
+}
+function setMusic(on) {
+  try { localStorage.setItem('pode:init:music', on ? '1' : '0'); } catch {}
+  if (on) { if (src) fade(MUSIC.level, 1.5); else startMusic(); }
+  else fade(0, 1);
+}
+const firstTouch = () => { startMusic(); window.removeEventListener('keydown', firstTouch); window.removeEventListener('pointerdown', firstTouch); };
+window.addEventListener('keydown', firstTouch);
+window.addEventListener('pointerdown', firstTouch);
+document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else if (musicOn()) ac.resume().catch(() => {}); });
 const past = []; let pastAt = 0;
 
 async function ask(text) {
@@ -75,6 +105,7 @@ async function command(c) {
     line(m ? `pode remembers you${m.name ? ` as ${m.name}` : ''}. visits: ${m.visits}. (${m.kind === 'b' ? 'by this browser' : 'by your wallet'})` : 'say something first. pode remembers people by this browser.', 'd');
   } else if (cmd === 'forget') await ask('forget me');
   else if (cmd === 'ls') line('nothing here.', 'd');
+  else if (cmd === 'music' || cmd === 'sound' || cmd === 'mute') { const on = cmd === 'mute' ? false : !musicOn(); setMusic(on); line(on ? 'sound on.' : 'sound off.', 'd'); }
   else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('bye.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
   else line(`${cmd || ''}: command not found. try /help`, 'e');
 }
