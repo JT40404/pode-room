@@ -229,4 +229,4 @@ html.pode-has-ticker .broom { top: 26px; }
 .amp-ctl .amp-rep.one i { display: block; }
 @media (max-width: 480px) { .amp-ctl button { width: 21px; } .amp-ctl .amp-vol { min-width: 44px; flex: 1; } }
 /* phones: the two link lines each stay on one line (text scales with the screen, 10-14px) */
-@media (max-width: 700px) { .bnav { font-size: clamp(10px, calc((100vw - 18px) / 32), 14px); line-height: 1.6; } }
+@media (max-width: 700px) { .bnav { font-size: clamp(10px, calc((100vw - 18px) / 33), 14px); line-height: 1.6; } .bnav .s { word-spacing: -0.22em; } }

@@ -1,4 +1,4 @@
-/* robopode: pode's body lab, on its own unlisted page */
+/* robopode: pode's body lab, on its own page */
 :root { --maroon: #800000; }
 .rp { max-width: 920px; margin: 0 auto; padding: 0 8px 20px; }
 .rp-lab { background: var(--post, #f0e0d6); border: 1px solid #d9bfb7; padding: 12px 16px; }

@@ -1,4 +1,4 @@
-// robopode (/robopode, unlisted): pode's body lab. every day pode studies himself and works toward getting
+// robopode (/robopode): pode's body lab. every day pode studies himself and works toward getting
 // his bodies made: a robot body, a plushie and a squishy (all of them), plus a 3D body. read-only for visitors (from /api/body). the keeper, signed in, gets a button to run a session now.
 (function () {
   var box = document.getElementById('bodylab');

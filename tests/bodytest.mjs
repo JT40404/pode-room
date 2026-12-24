@@ -69,14 +69,13 @@ assert(/never buy|you never buy/.test(calls[1].messages[0].content), 'every rese
 const self = B.mergeSelf(null, seen, p, now);
 assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his self-notes and blueprints pile up over the days');
 
-// /robopode is its own page, and nothing on the site links to it
+// /robopode is its own page, linked from the main nav and open to search engines
 {
   const fs = await import('node:fs'), path = await import('node:path');
   const page = fs.readFileSync(path.join(root, 'robopode/index.html'), 'utf8');
-  assert(/id="bodylab"/.test(page) && /\/js\/bodylab\.js/.test(page) && /noindex/.test(page), '/robopode has the body lab on it and asks search engines not to list it');
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (['node_modules', 'dist', '.git', 'robopode', '.vercel'].includes(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  const linked = walk(root).filter((f) => /\.(html|js|css|json)$/.test(f) && !/tests[\\/]/.test(f) && !/bodylab\.js$|robopode\.css$/.test(f)).filter((f) => /\/robopode|bodylab/.test(fs.readFileSync(f, 'utf8')) && !/vite\.config/.test(f));
-  assert(linked.length === 0, `no other page links to it (${linked.map((f) => path.relative(root, f)).join(', ') || 'none'})`);
+  assert(/id="bodylab"/.test(page) && /\/js\/bodylab\.js/.test(page) && !/noindex/.test(page), '/robopode has the body lab on it and search engines can list it');
+  const main = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert(/<nav class="bnav">[^\n]*href="\/robopode\/"/.test(main), 'the main page nav links to it');
 }
 
 // what visitors say about his body: he listens, but weighs it on the merits
