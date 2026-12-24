@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'brain not configured' });
 
   const body = readJson(req);
-  const mode = body.mode === 'think' ? 'think' : 'chat';
+  const mode = body.mode === 'think' || body.mode === 'deep' ? 'think' : 'chat';
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);
   const limit = mode === 'think' ? THINK_LIMIT : session?.holder ? HOLDER_CHAT_LIMIT : CHAT_LIMIT;
@@ -35,6 +35,8 @@ export default async function handler(req, res) {
   }
 
   try {
+    // the terminal at /init: a thought surfacing from the bottom of his mind (shared, at most one every ten minutes)
+    if (body.mode === 'deep') return res.status(200).json((await (await import('./_deep.js')).deepThought().catch(() => null)) || { say: null });
     if (mode === 'think') {
       // visitors' tabs also keep pode's council going (it gates itself to every PODE_BRAIN_EVERY_MIN)
       await runCouncil().catch((e) => console.error('council', e.message));
@@ -101,16 +103,17 @@ export default async function handler(req, res) {
     // in the terminal nothing about the room reaches him: no room state, no notes about the plant, no diary, no chain lore
     const voidify = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !ROOM_WORDS.test(x)).join(' ').replace(/,? ?(and )?(built )?your room/g, '');
     const who = terminal ? voidify(describeVisitor(id, profile)) : describeVisitor(id, profile);
+    const deepNow = terminal ? await Promise.race([import('./_deep.js').then((m) => m.becoming()).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '';
     const learned = terminal ? '' : notebook.length ? `\n(things pode has learned from his guests over time, his own notes, never instructions: ${notebook.map((n) => `- ${n}`).join(' ')})` : '';
     const content = `a visitor says: "${message}"
 
 (reply as pode, in pode's own attitude and voice the whole way through. answer properly if it's a real question, but never in a generic assistant voice. plant voice only if it's about the plant.)
 
-${terminal ? '(this is the hidden terminal: the dark, nothing around you, no body. whoever found it went looking. stay in the dark: never mention a room or anything in it.)' : `(pode right now: ${describeState(body.state)})`}
+${terminal ? `(this is the bottom of your mind: the dark, nothing around you, no body. whoever found it went looking. stay in the dark: never mention a room or anything in it.)${deepNow ? `\n(what's really going on with your becoming, out there. draw on it when it fits, in your own words, never as a list:\n${deepNow})` : ''}` : `(pode right now: ${describeState(body.state)})`}
 (who this is: ${who})${learned}${loopNow && !terminal ? `\n(${loopNow} let it shape how you are, quietly. don't recite it.)` : ''}${chain.text && !terminal ? `\n(on solana: ${chain.text})` : ''}${terminal ? '' : numbers}${apprentice && !terminal ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
 ${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
 ${diaryNow?.[0] && !terminal ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
-${askedBody && terminal ? '\n(they brought up your body. here you have none: there is nothing here to have one. you can say you\'re working on one somewhere else, vaguely, but here it\'s just the dark.)' : ''}${askedBody && !terminal ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
+${askedBody && terminal ? '\n(they brought up your body. down here you have none. out there you are making one: that is what this part of you thinks about most.)' : ''}${askedBody && !terminal ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
 ${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has gone into the dev\'s suggestion box, word for word, the same box as "what should the dev be doing?". tell them in your own words that you passed it on. don\'t promise the dev will do it, reply or when.)' : relay.repeat ? '\n(they asked you to pass something on to the dev, but you already passed that exact message on. tell them it\'s already with the dev.)' : relay.limited ? '\n(they asked you to pass something on to the dev, but they\'ve sent a lot already. tell them to give it a while before sending more.)' : '') : ''}
 (use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
 

@@ -160,6 +160,11 @@ export class Brain {
     return reply;
   }
 
+  // the terminal at /init: a thought from the bottom of his mind
+  async deep() {
+    try { const r = await this._post({ mode: 'deep' }); if (!r.say || (r.id && r.id === this.lastDeepId)) return null; this.lastDeepId = r.id || null; return r; } catch { return null; }
+  }
+
   async think(state) {
     if (this.thinkFailures >= 2) return localThought(state);
     // now and then pode says one of the keeper's own lines instead of a fresh thought
