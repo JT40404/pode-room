@@ -5,6 +5,7 @@
 // POST { council: true }    -> run the bean council now (still fully validated)
 // POST { airdropRound: { id, usd | auto: true | budget, start?, end? } } -> open an airdrop round
 //      usd = dollar budget (price locked now), auto = dollars from AIRDROP_TIERS by market cap, budget = tokens
+// GET  also returns his learning loop (lessons and recent passes)
 // GET  also returns the live market (price, market cap, liquidity) and what the tiers say right now
 // POST { notebookRemove: "<exact note>" } | { notebookWipe: true } | { forgetKey: "w:<wallet>" | "p:<wallet>" | "b:<browser id>" }
 // POST { airdropClose: true } -> close the current round
@@ -55,5 +56,6 @@ export default async function handler(req, res) {
     airdrop: { round: await getRound().catch(() => null), params: AIRDROP },
     market: await getMarket().then((m) => ({ ...m, tierUsdNow: tierUsd(m.marketCapUsd) })).catch((e) => ({ error: e.message })),
     ledger: await ledger(20),
+    loop: await import('./_loop.js').then((m) => m.readLoop()).catch(() => ({ enabled: false })), // his learning loop: lessons + recent passes (keeper only)
   });
 }

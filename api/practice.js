@@ -19,6 +19,8 @@ export default async function handler(req, res) {
     const force = req.query?.force === '1';
     if (req.query?.job === 'body') return res.status(200).json(await (await import('./_body.js')).runSession({ force }));
     // ?job=cad: every 2 hours pode refines the CAD model of himself (his main focus: the master shape for all three bodies)
+    // ?job=loop: his learning loop (board, trading activity, room, powerbomb): only spends a model call when something's new
+    if (req.query?.job === 'loop') return res.status(200).json(await (await import('./_loop.js')).runLoop({ force }));
     if (req.query?.job === 'cad') return res.status(200).json(await (await import('./_cad.js')).runCad({ force }));
     return res.status(200).json(await runPractice());
   } catch (e) {

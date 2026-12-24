@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     const ideasBox = await import('./_ideas.js');
     const relay = ideasBox.RELAY.test(message) ? await ideasBox.relayIdea(message, ip).catch(() => ({ ok: false })) : null;
     const askedBody = bodyLab.BODY_TALK.test(message);
-    const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow] = await Promise.all([
+    const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow, loopNow] = await Promise.all([
       memoryEnabled() ? touch(id).catch(() => null) : null,
       memoryEnabled() ? getNotebook(25).catch(() => []) : [],
       chainContext(),
@@ -84,6 +84,7 @@ export default async function handler(req, res) {
         return `${t}${d[0] ? `\nyour latest digest of it: ${d[0].digest}` : ''}`;
       })().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '',
       Promise.race([journal(1).catch(() => []), new Promise((r) => setTimeout(() => r([]), 1500))]),
+      Promise.race([import('./_loop.js').then((m) => m.lessonsFor('room')).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1200))]),
     ]);
     const bodyNow = askedBody ? await Promise.race([bodyLab.bodySummary().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1500))]) : '';
     // the numbers: always known, rarely mentioned (PODE_MARKET_CHATTER = share of replies nudged to drop one)
@@ -98,7 +99,7 @@ export default async function handler(req, res) {
 (reply as pode, in pode's own attitude and voice the whole way through. answer properly if it's a real question, but never in a generic assistant voice. plant voice only if it's about the plant.)
 
 (pode right now: ${describeState(body.state)})
-(who this is: ${who})${learned}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
+(who this is: ${who})${learned}${loopNow ? `\n(${loopNow} let it shape how you are, quietly. don't recite it.)` : ''}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
 ${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
 ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
 ${askedBody ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}

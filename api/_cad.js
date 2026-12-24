@@ -89,7 +89,7 @@ export function movesText(m) {
 - you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
 the robot body has to be able to move like this. the plushie and the squishy don't move.`;
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -146,7 +146,7 @@ ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 ${brainForCad(brain)}
-
+${lessons ? `\n${lessons}\n` : ''}
 ${LANG_PROMPT}
 
 ${langText(lang)}
@@ -235,6 +235,9 @@ export async function readCad() {
   return { enabled: true, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
+import crypto from 'node:crypto';
+/** a fingerprint of everything a session works from: if it hasn't changed, a new session would only repeat the last */
+export const inputsKey = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; return clean; };
 export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
@@ -272,9 +275,18 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   // his 3D research sessions feed straight into the model
   const notes3d = (bodyLog || []).map(parse).filter((e) => e && e.track === 'digital').slice(0, 4).flatMap((e) => [e.thought, ...(e.findings || []).slice(0, 3).map((f) => f.fact)]).filter(Boolean).join(' / ').slice(0, 2500);
   const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
+  // nothing new since a session that changed nothing: skip it rather than iterate on the same thing
+  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('cad')).catch(() => '');
+  const lastEntry = (logRaw || []).map(parse).filter(Boolean)[0];
+  const aggNow = deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null);
+  const fp = inputsKey({ spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 });
+  if (!force && lastEntry && !lastEntry.error && lastEntry.fp === fp && !(lastEntry.changes || []).length) {
+    await redis(['SET', dayKey, 'ok', 'EX', 172800]);
+    return { ran: false, why: 'nothing new since a session that changed nothing' };
+  }
   let r;
-  const moves = realScale(deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null), summary(spec).size[1] || 320);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw) }, deps); }
+  const moves = realScale(aggNow, summary(spec).size[1] || 320);
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
@@ -286,7 +298,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { at: now, v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],
