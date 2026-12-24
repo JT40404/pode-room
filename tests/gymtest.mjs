@@ -1,0 +1,25 @@
+// his gym and his reading: real physics on his body (MuJoCo), the papers he designs from, and noticing a stall
+import * as C from '../api/_cadlib.js';
+import { gym, gymForCad } from '../api/_gym.js';
+import { READING, readingFor } from '../api/_reading.js';
+import { stalled, buildPrompt } from '../api/_cad.js';
+const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+const S = C.SEED, xml = C.toMjcf(S);
+t('his body exports to a MuJoCo model: a floor, a free-floating root and one servo per driven joint', /<mujoco/.test(xml) && /freejoint/.test(xml) && (xml.match(/<position /g) || []).length === S.parts.filter((p) => p.joint && S.parts.find((q) => q.id === p.joint.actuator)?.kind === 'actuator').length);
+t('servo force limits are the motors\' real torque (kg·cm → N·m)', /forcerange="-0\.\d+ 0\.\d+"/.test(xml));
+const g = await gym(S);
+t('the physics test runs and scores sitting, a shove, holding and reaching', g.ok && ['sit', 'hold', 'push side', 'push front', 'reach', 'moving'].every((n) => g.tests.some((x) => x.name === n)) && g.score > 0 && g.score <= 1);
+t('his starting body sits still in physics', g.tests.find((x) => x.name === 'sit').level === 'ok');
+t('the results read as lines for his CAD session', /MuJoCo/.test(gymForCad(g)) && gymForCad(g).split('\n').length === g.tests.length + 1);
+const tip = C.cleanSpec({ ...S, parts: S.parts.map((p) => (p.kind === 'power' ? { ...p, at: [p.at[0] + 400, p.at[1] + 300, p.at[2]], mass_g: 3000 } : p)) });
+const g2 = await gym(tip);
+t('a body with its weight hung way off to one side falls over in physics', g2.ok && g2.tests.find((x) => x.name === 'sit').level !== 'ok');
+t('every paper keeps its source and says which of his systems use it', READING.length >= 5 && READING.every((r) => /^https:\/\//.test(r.url) && r.lessons.length && r.for.length));
+t('the assembly papers go to his CAD, the self-improvement ones to his growth and loop too', /Robotic Assembly/.test(readingFor('cad')) && !/Robotic Assembly/.test(readingFor('grow')) && /AIDE/.test(readingFor('grow')) && /Dream-RSI/.test(readingFor('loop')));
+const flat = Array.from({ length: 6 }, () => ({ likeness: { after: [78, 81] } })).concat([{ likeness: { after: [84, 85] } }]);
+t('six sessions stuck at the same likeness count as a stall', stalled(flat).n === 6);
+t('a session that beat everything before it is not a stall', stalled([{ progress: { looks: 90, can: 2 } }, ...flat]).n === 0);
+t('a new ability counts as progress even when the look holds', stalled([{ progress: { looks: 80, can: 3 } }, { progress: { looks: 80, can: 2 } }, ...flat]).n === 0);
+const p = buildPrompt(S, { stall: { n: 6, looks: 80 }, gym: g });
+t('a stall tells him to branch to a different strategy, and the physics test is in his prompt', /branch/.test(p) && /physics test/.test(p) && /What you have read|what you have read/.test(p));
+t('no stall line when he is improving', !/branch: this session/.test(buildPrompt(S, { stall: { n: 1, looks: 80 } })));

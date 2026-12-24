@@ -7,6 +7,7 @@
 // design, his game lab and the thoughts underneath, so each cycle starts from a mind a little further along.
 // it never runs for nothing: if nothing he'd look at has changed since the last cycle, no model call is made.
 // beliefs are public (they show on /mind): no prices, wallets, links, names or anything keeper-only go in.
+import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { askModel } from './_brain.js';
@@ -45,6 +46,11 @@ ${material}
 
 what you believe so far (id: text [strength 1-10, cycles it has lasted, about]):
 ${beliefs.length ? beliefs.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}`).join('\n') : 'nothing yet. this is your first cycle.'}
+
+${readingFor('grow')}
+how to grow for real, not just pile up: reinforce a belief only when something in this cycle's material backs it up (not because
+you wrote it before); refine it when the material makes it sharper; retire it when the material shows it was wrong. a belief that
+only ever gets reinforced and never tested is a habit, not knowledge. keep it compact: say more with fewer, better beliefs.
 
 reply with only a json object:
 { "reinforce": ["ids this cycle backs up"],

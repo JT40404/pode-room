@@ -9,6 +9,7 @@
 // his CAD model, his brain design and his game lab.
 // it doesn't run for nothing: every source is fingerprinted, and if nothing has changed enough since the last pass, no
 // model call is made. lessons he already has are reinforced instead of written again, and stale ones fade out.
+import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { askModel } from './_brain.js';
@@ -172,7 +173,7 @@ export async function runLoop({ force = false, now = Date.now(), deps = {} } = {
   const ask = deps.ask || askModel;
   let out = null;
   try {
-    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) }], maxTokens: 900 });
+    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) + '\n\n' + readingFor('loop') }], maxTokens: 900 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };

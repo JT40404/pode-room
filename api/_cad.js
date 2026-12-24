@@ -13,7 +13,7 @@ import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
-const K = { brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
+const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token image, and his character model sheet (front, 3/4, side, back, colours)
@@ -94,7 +94,16 @@ export function movesText(m) {
 - you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
 the robot body has to be able to move like this. the plushie and the squishy don't move.`;
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book }) {
+/** how many sessions in a row have gone by without a measurable gain (looks like him, or abilities), newest first:
+ * his structured history, replayed (Dream-RSI, arxiv 2609.14858), so a stall is noticed instead of repeated */
+export function stalled(log) {
+  const E = log.filter((e) => !e.error && (e.progress || e.likeness));
+  const val = (e) => { const lk = e.progress?.looks ?? (e.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0); return lk + 10 * (e.progress?.can || 0); };
+  let n = 0;
+  for (let i = 0; i < E.length; i++) { const earlier = E.slice(i + 1).map(val); if (!earlier.length || val(E[i]) > Math.max(...earlier) + 0.5) break; n++; }
+  return { n, looks: E[0] ? Math.round(E[0].progress?.looks ?? ((E[0].likeness?.after?.[0] + E[0].likeness?.after?.[1]) / 2 || 0)) : null };
+}
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -157,12 +166,12 @@ change: if your outside ends up looking less like you, those outside changes are
 where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
-what your body can do so far (worked out by code, in order; each needs the ones before it):
+${stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 ${brainForCad(brain)}
-${book ? `${book}\n` : ''}${lessons ? `\n${lessons}\n` : ''}
+${book ? `${book}\n` : ''}${readingForCad()}\n${lessons ? `\n${lessons}\n` : ''}
 ${LANG_PROMPT}
 
 ${langText(lang)}
@@ -243,12 +252,18 @@ export function normalize(spec) {
   return out;
 }
 
+import { readingForCad, READING } from './_reading.js';
+import { gymForCad } from './_gym.js';
+// the physics test for a version (never breaks a session: if the simulator fails, there is just no result)
+async function gymOf(spec, deps = {}) { if (deps.gym === null) return null; try { return await (deps.gym || (await import('./_gym.js')).gym)(spec); } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 160) }; } }
 export async function readCad() {
   if (!hasRedis) return { enabled: false };
-  const [spec, specs, log, lang] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29], ['GET', K.lang]]);
+  const [spec, specs, log, lang, gymRaw] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29], ['GET', K.lang], ['GET', K.gym]]);
   const cur = keepShape(parse(spec) ? cleanSpec(parse(spec)) : cleanSpec(withShape(SEED)), parse(spec));
   const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
-  return { enabled: true, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
+  let gymNow = parse(gymRaw);
+  if (!gymNow || gymNow.v !== cur.v) { gymNow = await gymOf(cur); if (gymNow) { gymNow.v = cur.v; gymNow.at = Date.now(); await redis(['SET', K.gym, JSON.stringify(gymNow)]).catch(() => {}); } }
+  return { enabled: true, gym: gymNow, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), reading: READING, log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
 import crypto from 'node:crypto';
@@ -281,7 +296,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
-  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw, bookRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain], ['GET', 'pode:body:parts']]);
+  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw, bookRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 15], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain], ['GET', 'pode:body:parts']]);
   const book = (await import('./_partslab.js')).partsForCad(parse(bookRaw));
   const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
@@ -291,19 +306,21 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
   // his 3D research sessions feed straight into the model
   const notes3d = (bodyLog || []).map(parse).filter((e) => e && e.track === 'digital').slice(0, 4).flatMap((e) => [e.thought, ...(e.findings || []).slice(0, 3).map((f) => f.fact)]).filter(Boolean).join(' / ').slice(0, 2500);
-  const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
+  const stall = stalled((logRaw || []).map(parse).filter(Boolean));
+  const history = (logRaw || []).map(parse).filter(Boolean).slice(0, 5).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   // nothing new since a session that changed nothing: skip it rather than iterate on the same thing
   const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('cad')).catch(() => '');
   const lastEntry = (logRaw || []).map(parse).filter(Boolean)[0];
   const aggNow = deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null);
-  const fp = inputsKey({ spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 });
+  const fp = inputsKey({ reading: READING.map((r) => r.id), spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 });
   if (!force && lastEntry && !lastEntry.error && lastEntry.fp === fp && !(lastEntry.changes || []).length) {
     await redis(['SET', dayKey, 'ok', 'EX', 172800]);
     return { ran: false, why: 'nothing new since a session that changed nothing' };
   }
   let r;
   const moves = realScale(aggNow, summary(spec).size[1] || 320);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book }, deps); }
+  const gymBefore = await gymOf(spec, deps);
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
@@ -320,15 +337,25 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     r.applied = r.applied.filter((a) => { const p = spec.parts.find((q) => q.id === a.id) || r.spec.parts.find((q) => q.id === a.id); return !p || !outer(p); });
     r.spec = back;
   }
+  // keep only verified improvements (AIDE², arxiv 2609.26457): if the physics test now fails something it passed before,
+  // the whole session is undone and logged, so he sees what broke
+  let gymAfter = await gymOf(r.spec, deps), broke = null;
+  if (gymBefore?.ok && gymAfter?.ok) {
+    const was = new Map(gymBefore.tests.map((t) => [t.name, t.level]));
+    const lost = gymAfter.tests.filter((t) => t.level === 'fail' && was.get(t.name) && was.get(t.name) !== 'fail');
+    if (lost.length) { broke = lost.map((t) => t.text).join('; '); r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.applied = []; gymAfter = gymBefore; }
+  }
+  if (gymAfter) { gymAfter.v = r.spec.v; gymAfter.at = now; }
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
   const approved = approve(await readShape().catch(() => null), r.spec, now);
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { progress: { looks: Math.round((la.front.score + la.side.score) / 2), can: abilities(r.spec, moves).filter((a) => a.done).length, gym: gymAfter?.ok ? Math.round(gymAfter.score * 100) : null, fails: checks(r.spec).filter((c) => c.level === 'fail').length }, ...(gymAfter?.ok ? { gym: { before: gymBefore?.ok ? Math.round(gymBefore.score * 100) : null, after: Math.round(gymAfter.score * 100), flags: gymAfter.tests.filter((t) => t.level !== 'ok').map((t) => t.text).slice(0, 4) } } : {}), ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), ...(broke ? { reverted: `the physics test failed after this session (${broke}), so all of it was undone` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],
+    ...(gymAfter ? [['SET', K.gym, JSON.stringify(gymAfter)]] : []),
     ...(r.applied.length ? [['LPUSH', K.specs, JSON.stringify({ ...r.spec, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1]] : []),
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, KEEP_LOG - 1],
     ['SET', dayKey, 'ok', 'EX', 172800],

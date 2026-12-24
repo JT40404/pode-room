@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { withShape } from '../api/_podeshape.js';
-import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, spotPoints, project, toScad } from '../api/_cadlib.js';
+import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, spotPoints, project, toScad, toMjcf } from '../api/_cadlib.js';
 
 const host = document.getElementById('podecad');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -172,7 +172,7 @@ function render() {
     '<div class="cad-tools"><button data-aim="front">front</button><button data-aim="side">side</button><button data-aim="top">top</button><button data-aim="three">3/4</button>' +
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
     '<div class="cad-stats">' + [['version', s.v], ['looks like him', lk.score + '%'], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
-    '<div class="cad-files">files: <button data-dl="outer">outer shape (.stl)</button> <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="stl">everything (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
+    '<div class="cad-files">files: <button data-dl="outer">outer shape (.stl)</button> <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="mjcf">MuJoCo physics (.xml)</button> <button data-dl="stl">everything (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
     '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from, in his resting pose with no joints (the joints and everything inside are the robot\'s only). the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
   // how close he is to his model sheet, view by view, and how that has gone version to version
@@ -196,6 +196,19 @@ function render() {
     if (!act.length) h += '<p class="bl-wait">no principles yet. he starts his language in his next session.</p>';
     else h += '<ul class="cad-lang">' + act.map((p) => '<li class="' + p.status + '"><div class="cad-lang-h"><b>' + esc(p.name) + '</b><span class="cad-tag ' + p.status + '">' + (p.status === 'kept' ? 'kept' : 'trying') + '</span>' + (p.wild ? '<span class="cad-tag wild">uncommon</span>' : '') + '</div><div>' + esc(p.rule) + '</div><div class="bl-small">since v' + p.born + ' · used ' + p.used + (p.used === 1 ? ' time' : ' times') + ' · score <b class="' + (p.score > 0 ? 'up' : p.score < 0 ? 'down' : '') + '">' + (p.score > 0 ? '+' : '') + p.score + '</b>' + (p.why ? ' · ' + esc(p.why) : '') + '</div>' + (p.verdict ? '<div class="bl-small">' + esc(p.verdict) + '</div>' : '') + '</li>').join('') + '</ul>';
     if (gone.length) h += '<details class="bl-sub"><summary>retired (' + gone.length + ')</summary><ul class="bl-list">' + gone.map((p) => '<li><b>' + esc(p.name) + ':</b> ' + esc(p.rule) + (p.verdict ? ' <span class="bl-small">(' + esc(p.verdict) + ')</span>' : '') + '</li>').join('') + '</ul></details>';
+  }
+  {
+    const G = data && data.gym;
+    if (G && shown === 0) {
+      h += '<h3 class="bl-h">physics test</h3><p class="bl-small">every version of his body goes into MuJoCo, the open-source physics engine (from DeepMind) that robot-learning gyms run on: real gravity, real motor limits. he has to sit still, take a shove, hold his pose without maxing out a motor, and move each joint through its range without tipping over. a simulation is a first check, not a real robot.</p>';
+      if (!G.ok) h += '<p class="bl-wait">the physics test could not run on this version: ' + esc(G.error || '') + '</p>';
+      else h += '<ul class="cad-checks">' + G.tests.map((t) => '<li class="' + t.level + '"><b>' + mark[t.level] + '</b> ' + esc(t.text) + '</li>').join('') + '</ul><p class="bl-small">' + esc(G.engine || 'MuJoCo') + ' · version ' + G.v + ' · download the physics model under files to run it yourself</p>';
+    }
+  }
+  {
+    const R = (data && data.reading) || [];
+    if (R.length) h += '<h3 class="bl-h">what he\'s read</h3><p class="bl-small">papers the dev gave him. he keeps only the lessons that apply to building his body, and his CAD sessions design with them.</p>' +
+      R.map((r) => '<details class="bl-sub"><summary><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + ' ↗</a> <span class="bl-small">' + esc(r.who) + '</span></summary><p class="bl-small">' + esc(r.about) + '</p><ul class="bl-list">' + r.lessons.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>').join('');
   }
   h += '<h3 class="bl-h">engineering checks</h3><ul class="cad-checks">' + cs.map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
   if (latest) {
@@ -241,6 +254,7 @@ function render() {
   host.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', () => {
     const name = 'pode-body-v' + s.v;
     if (b.dataset.dl === 'scad') save(name + '.scad', toScad(s), 'text/plain');
+    if (b.dataset.dl === 'mjcf') save(name + '-mujoco.xml', toMjcf(s), 'application/xml');
     if (b.dataset.dl === 'json') save(name + '.json', JSON.stringify(s, null, 2), 'application/json');
     if (b.dataset.dl === 'stl' && v) save(name + '.stl', v.stl(), 'application/octet-stream');
     if (b.dataset.dl === 'outer' && v) save(name + '-outer-shape.stl', v.stl(true), 'application/octet-stream');

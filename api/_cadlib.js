@@ -257,6 +257,20 @@ export function checks(spec) {
     }
   }
   if (!hits && ins.length > 1) add('ok', 'no inside parts collide');
+  // everything inside is fastened to something: it has to touch (or sit within 2 mm of) its parent, the frame or the shell,
+  // or there is nothing to screw it to (from "on-demand robotic assembly", arxiv 2610.09777: overlap is what makes a part buildable)
+  {
+    const near = (a, b, g = 2) => [0, 1, 2].every((i) => a.lo[i] - g <= b.hi[i] && b.lo[i] - g <= a.hi[i]);
+    const mounts = P.filter((q) => q.kind === 'frame').map(bounds);
+    const loose = P.filter((p) => INTERNAL.has(p.kind) && p.kind !== 'frame').filter((p) => {
+      const b = bounds(p), par = p.parent && by.get(p.parent);
+      if (par && near(b, bounds(par))) return false;
+      if (mounts.some((m) => near(b, m))) return false;
+      return !shells.some((sh) => { const c = [[b.lo[0], b.lo[1], b.lo[2]], [b.hi[0], b.hi[1], b.hi[2]]]; return c.some((pt) => !inside(sh, pt)); });
+    });
+    if (loose.length) add('warn', `${loose.slice(0, 4).map((p) => p.name).join(', ')}${loose.length > 4 ? ` and ${loose.length - 4} more` : ''} ${loose.length > 1 ? "don't" : "doesn't"} touch anything to be fastened to (parent, frame or shell): mount ${loose.length > 1 ? 'them' : 'it'}`);
+    else if (P.some((p) => INTERNAL.has(p.kind) && p.kind !== 'frame')) add('ok', 'every part inside is mounted to something');
+  }
   // joints are driven
   const joints = P.filter((p) => p.joint);
   for (const p of joints) {
@@ -634,3 +648,78 @@ export const SEED = cleanSpec({
     { id: 'speaker', name: 'speaker', kind: 'electronics', shape: 'cylinder', size: [40, 15, 40], at: [0, 215, 30], rot: [90, 0, 0], color: '#444444', ref: '40 mm 3 W speaker', mass_g: 20, parent: 'head' },
   ],
 });
+
+// ---------- the physics file: MuJoCo MJCF (loads in MuJoCo, and in any Gymnasium/RL setup built on it) ----------
+// millimetres → metres, and his y-up / z-front frame → MuJoCo's z-up: (x, y, z) → (x, -z, y). every part with a parent
+// becomes a body under it (with its joint, if it has one); everything else is welded to the root, which floats free.
+// each joint gets a position servo whose force limit is the motor's real torque. parts only collide with the floor
+// (not with each other), so a first test is about weight, balance and motor strength, not about the insides touching.
+const toMj = (v) => [v[0], -v[2], v[1]];
+const mm = (v) => v.map((n) => +(n / 1000).toFixed(5)).join(' ');
+function quatOf(m) {
+  const t = m[0][0] + m[1][1] + m[2][2]; let w, x, y, z;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (m[2][1] - m[1][2]) / s; y = (m[0][2] - m[2][0]) / s; z = (m[1][0] - m[0][1]) / s; }
+  else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) { const s = Math.sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2; w = (m[2][1] - m[1][2]) / s; x = s / 4; y = (m[0][1] + m[1][0]) / s; z = (m[0][2] + m[2][0]) / s; }
+  else if (m[1][1] > m[2][2]) { const s = Math.sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2; w = (m[0][2] - m[2][0]) / s; x = (m[0][1] + m[1][0]) / s; y = s / 4; z = (m[1][2] + m[2][1]) / s; }
+  else { const s = Math.sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2; w = (m[1][0] - m[0][1]) / s; x = (m[0][2] + m[2][0]) / s; y = (m[1][2] + m[2][1]) / s; z = s / 4; }
+  return [w, x, y, z].map((n) => +n.toFixed(5)).join(' ');
+}
+const mat3 = (a, b) => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+const B = [[1, 0, 0], [0, 0, -1], [0, 1, 0]], C = [[1, 0, 0], [0, 0, 1], [0, -1, 0]];
+export function toMjcf(spec) {
+  const P = spec.parts, by = new Map(P.map((p) => [p.id, p])), kids = new Map(), assets = [];
+  for (const p of P) { const k = p.parent && by.has(p.parent) ? p.parent : '__root'; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(p); }
+  const esc = (s) => String(s).replace(/[^\w.-]/g, '_');
+  const mass = (p) => Math.max(0.001, massOf(p) / 1000).toFixed(4);
+  const rgba = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '0.6 0.6 0.6 1'; const n = parseInt(m[1], 16); return `${((n >> 16) & 255) / 255} ${((n >> 8) & 255) / 255} ${(n & 255) / 255} 1`; };
+  const geoms = (p, origin) => {
+    const pos = mm(toMj(p.at.map((v, i) => v - origin[i]))), quat = quatOf(mat3(mat3(B, rotMat(p.rot)), C)), [hx, hy, hz] = p.size.map((s) => s / 2000);
+    const base = `name="${esc(p.id)}" mass="${mass(p)}" rgba="${rgba(p.color)}" contype="1" conaffinity="0"`;
+    if (p.shape === 'loft') {
+      const verts = toWorld(p, loftRings(p, 16, 2).flat()).map((w) => mm(toMj(w.map((v, i) => v - origin[i])))).join('  ');
+      assets.push(`<mesh name="m_${esc(p.id)}" vertex="${verts}"/>`);
+      return `<geom ${base} type="mesh" mesh="m_${esc(p.id)}"/>`;
+    }
+    if (p.shape === 'tube') {
+      const pts = toWorld(p, p.path).map((w) => toMj(w.map((v, i) => v - origin[i])));
+      const n = Math.max(1, pts.length - 1), m = (massOf(p) / 1000 / n) || 0.001;
+      return pts.slice(0, -1).map((a, i) => `<geom name="${esc(p.id)}_${i}" type="capsule" size="${(p.size[0] / 2000).toFixed(4)}" fromto="${mm(a)} ${mm(pts[i + 1])}" mass="${Math.max(0.001, m).toFixed(4)}" rgba="${rgba(p.color)}" contype="1" conaffinity="0"/>`).join('');
+    }
+    const shape = { box: ['box', `${hx} ${hz} ${hy}`], sphere: ['sphere', `${hx}`], ellipsoid: ['ellipsoid', `${hx} ${hz} ${hy}`], cylinder: ['cylinder', `${Math.max(hx, hz)} ${hy}`], capsule: ['capsule', `${Math.min(hx, hz)} ${Math.max(0.0005, hy - Math.min(hx, hz))}`] }[p.shape] || ['box', `${hx} ${hz} ${hy}`];
+    return `<geom ${base} type="${shape[0]}" size="${shape[1]}" pos="${pos}" quat="${quat}"/>`;
+  };
+  const acts = [];
+  const body = (p, parentAt) => {
+    const j = p.joint, a = j && by.get(j.actuator);
+    let x = `<body name="b_${esc(p.id)}" pos="${mm(toMj(p.at.map((v, i) => v - parentAt[i])))}">`;
+    if (j) {
+      const type = j.type === 'slide' ? 'slide' : 'hinge', jp = mm(toMj(j.pivot.map((v, i) => v - p.at[i]))), ax = toMj(j.axis).join(' ');
+      const range = j.range ? (type === 'slide' ? j.range.map((r) => (r / 1000).toFixed(4)).join(' ') : j.range.join(' ')) : null;
+      x += `<joint name="j_${esc(p.id)}" type="${type}" pos="${jp}" axis="${ax}"${range ? ` range="${range}" limited="true"` : ''} damping="0.05" armature="0.002"/>`;
+      if (a && a.kind === 'actuator') {
+        const nm = ((a.torque_kgcm || 1) * 0.0980665).toFixed(3);
+        acts.push(`<position name="${esc(a.id)}_on_${esc(p.id)}" joint="j_${esc(p.id)}" kp="${(nm * 20).toFixed(2)}" forcerange="-${nm} ${nm}" forcelimited="true"${range ? ` ctrlrange="${range.split(' ').map((r) => type === 'slide' ? r : (r * Math.PI / 180).toFixed(4)).join(' ')}" ctrllimited="true"` : ''}/>`);
+      }
+    }
+    x += geoms(p, p.at);
+    for (const c of kids.get(p.id) || []) x += body(c, p.at);
+    return x + '</body>';
+  };
+  const roots = kids.get('__root') || [];
+  let root = '<body name="pode" pos="0 0 0.002"><freejoint name="root"/>';
+  for (const p of roots) { if (p.joint) root += body(p, [0, 0, 0]); else { root += geoms(p, [0, 0, 0]); for (const c of kids.get(p.id) || []) root += body(c, [0, 0, 0]); } }
+  root += '</body>';
+  return `<mujoco model="pode v${spec.v || 0}">
+  <!-- pode's robot body, exported from his CAD model (podechan.org/robopode). a concept model: nothing here is built or tested yet. [pode industries] -->
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81"/>
+  <asset>${assets.join('')}</asset>
+  <worldbody>
+    <light pos="0 -1 2" dir="0 0.5 -1"/>
+    <geom name="floor" type="plane" size="3 3 0.1" rgba="0.9 0.88 0.8 1" contype="1" conaffinity="1" friction="0.9 0.01 0.001"/>
+    ${root}
+  </worldbody>
+  <actuator>${acts.join('')}</actuator>
+</mujoco>
+`;
+}
