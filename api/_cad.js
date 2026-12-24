@@ -172,6 +172,9 @@ ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every 
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 ${brainForCad(brain)}
 ${book ? `${book}\n` : ''}${readingForCad()}\n${lessons ? `\n${lessons}\n` : ''}
+who builds it: the dev will assemble your robot body himself once the design is complete, at home with ordinary tools, from
+parts he can buy and pieces that can be 3D printed. so design it to be put together by one person: real parts, printable
+pieces, every part reachable with a screwdriver. the plushie and squishy are made by a maker and a factory from your outer shape.
 ${LANG_PROMPT}
 
 ${langText(lang)}

@@ -26,7 +26,7 @@
     if ((o.parts || []).length) h += '<div class="bl-parts">' + o.parts.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
     if (o.why) h += '<p class="bl-why">“' + esc(o.why) + '”</p>';
     h += '<div class="bl-src">' + (o.sources || []).map(function (s) { return link(s.url, host(s.url), s.title); }).join(' ') + '</div>' +
-      '<div class="bl-small">score ' + esc(o.score) + ' · first found ' + day(o.firstSeen) + (o.seen > 1 ? ' · turned up ' + o.seen + ' times' : '') + '</div></div></div>';
+      (o.devOnly ? '<div class="bl-small"><b>not an option:</b> the dev would have to make this himself, and he can\'t make a plushie or squishy. pode designs it and a maker makes it, so this stays only as a reference.</div>' : '') + '<div class="bl-small">score ' + esc(o.score) + ' · first found ' + day(o.firstSeen) + (o.seen > 1 ? ' · turned up ' + o.seen + ' times' : '') + '</div></div></div>';
     return h;
   }
   function compareTable(list, pick) {
@@ -43,7 +43,7 @@
     if (!d) { body.innerHTML = '<p class="bl-wait">pode is looking at himself…</p>'; return; }
     if (!d.enabled) { body.innerHTML = '<p>the body lab is closed right now.</p>'; return; }
     var self = d.self || {}, ports = self.portraits || [], opts = d.options || [], log = d.log || [], tr = d.tracks || {}, st = d.stats || {}, aside = d.aside || [];
-    var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, and he\'s designing the brain his robot body will carry. his main focus right now is the 3D model of himself (below), the master shape all three come from. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p>';
+    var h = '<p class="bl-intro">every couple of hours pode looks at pictures of himself, writes down what he sees, draws himself a blueprint, then digs around the internet for how to get his bodies made. he means to get all of them: a robot body, a plushie and a squishy, and he\'s designing the brain his robot body will carry. his main focus right now is the 3D model of himself (below), the master shape all three come from. research only for now. pode doesn\'t buy, order or sign up for anything. <b>yet.</b></p><p class="bl-small"><b>who makes what:</b> the plushie and the squishy are pode\'s designs, made by a plush maker and a squishy factory (the dev can\'t make those). the robot the dev will assemble himself once its design is complete.</p>';
     if (d.sprint) h += '<p class="bl-today"><b>sprint:</b> he\'s working on his body nearly nonstop right now, a session every few minutes, until ' + new Date(d.sprint).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + '.</p>';
     if (d.today) h += '<p class="bl-today">' + (d.nextAt ? 'next session ' + new Date(d.nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ': ' : 'next: ') + 'studying his <b>' + esc(d.today.focus) + '</b> · working on his <b>' + esc(tr[d.today.track] || d.today.track) + '</b>' + (d.today.track === 'plush' || d.today.track === 'brain' ? '' : ' body') + '</p>';
     h += '<div class="bl-stats">' + [['sessions', st.sessions || 0], ['searches', st.searches || 0], ['options found', opts.length], ['ruled out', aside.length], ['blueprints', ports.length], ['photos', opts.filter(function (o) { return o.img; }).length]]

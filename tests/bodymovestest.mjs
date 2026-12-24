@@ -21,3 +21,13 @@ t('powerbombing needs a low centre of mass when it sits high', /a lower centre o
 const pr = D.buildPrompt(S, {});
 t('the CAD sessions are told the insides must survive jumps, flips and landings', /springs or dampers in the\nlegs/.test(pr) && /load path/.test(pr));
 t('and that the arms need powerbomb tech: grip, hold it overhead through a jump and flip, slam, stay balanced', /hands that grip/.test(pr) && /low centre of mass/.test(pr) && /slams it down/.test(pr));
+{
+  const B = await import('../api/_body.js');
+  const t2 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const diy = { track: 'squishy', name: 'painting and sealing a foam squishy with flexible paint', what: '', fit: 5, difficulty: 1, sources: [{}, {}] };
+  const oem = { track: 'squishy', name: 'OEM squishy factory sample run', what: 'a factory moulds it from his design', fit: 3, difficulty: 3, sources: [{}] };
+  t2('a squishy or plushie the dev would have to make himself drops to the bottom and is never his pick', B.score(diy) <= 1 && B.picks([diy, oem]).squishy === B.optionId ? true : B.picks([{ ...diy, id: 'a', score: B.score(diy) }, { ...oem, id: 'b', score: B.score(oem) }]).squishy === 'b');
+  t2('a robot kit the dev assembles himself still counts', !B.ruledOutForDev({ track: 'robot', name: 'DIY servo kit', what: 'printed parts you assemble' }));
+  t2('a commissioned plushie counts, a sew-it-yourself one does not', !B.ruledOutForDev({ track: 'plush', name: 'Custom minky plushie commissioned from a plush maker' }) && B.ruledOutForDev({ track: 'plush', name: 'sew it yourself from a pattern', what: 'hand-sewn at home', diy: true }));
+  t2('every session is told who makes that body', /dev can't make a plushie/.test(B.WHO_MAKES.plush) && /assemble your robot body himself/.test(B.WHO_MAKES.robot) && /factory/.test(B.WHO_MAKES.squishy));
+}

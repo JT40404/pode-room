@@ -30,6 +30,17 @@ export const FOCI = [
   ['presence', 'how he carries himself and what a body would need to feel like him: weight, stillness, the stern calm, his voice'],
 ];
 // the routes to a body, and what to look into on each, in turn
+// who makes each body. the dev can't sew a plushie or mould a squishy: pode designs those and a maker or factory makes
+// them. the robot the dev can assemble himself, once its design is done.
+export const WHO_MAKES = {
+  robot: 'the dev will assemble your robot body himself once its design is complete. so plan for something a person can put together at home with ordinary tools: parts he can buy (servos, boards, sensors, kits), pieces that can be 3D printed or ordered printed, and clear build steps. a company building the whole robot to order is only a reference.',
+  plush: 'the dev can\'t make a plushie. you design it (your 3D model, your pattern, your colours) and someone else makes it: a custom plush maker or a plush factory. making it yourself (sewing it, a DIY kit, crafting it at home) is not an option, so only options where a maker makes it count; a pattern tool only matters as a way to hand the maker your design.',
+  squishy: 'the dev can\'t make a squishy. you design it and a squishy factory (OEM) makes it. making one yourself (carving, painting or sealing foam, moulding at home, DIY kits) is not an option, so only options where a factory or maker produces it count.',
+};
+// an option the dev would have to make himself: for the plushie and the squishy that rules it out
+const DIY = /\b(diy|do[- ]it[- ]yourself|hand[- ]?(sew|sewn|paint|carv)\w*|sew(ing)? (it|your|the|a)|painting and sealing|paint(ing)? (a|the|your) (foam|squishy)|carv(e|ing) (a |the |your )?foam|make (it|one) (yourself|at home)|at home|craft (kit|it))\b/i;
+export const devMakes = (o) => (o.diy != null ? !!o.diy : DIY.test(`${o.name || ''} ${o.what || ''}`));
+export const ruledOutForDev = (o) => (o.track === 'plush' || o.track === 'squishy') && devMakes(o);
 export const TRACKS = {
   robot: { name: 'robot', themes: [
     'animatronic character kits and servo skeletons that could fit a round, chubby, sitting character about 40 to 60 cm tall',
@@ -277,6 +288,7 @@ export async function scan(p, self, { call = claude, voices = [], oem: brief = n
   const prompt = `${VOICE}
 
 you're working toward getting your bodies made. these are all goals you mean to complete, not one or the other: a robot body, a plushie, and a squishy. your 3D model is the main focus right now: it's the master shape all three come from (the robot is built inside it, the plushie pattern and the squishy mould are made from it). today you're working on the ${TRACKS[p.track].name} one. today's question: ${p.theme}.
+${WHO_MAKES[p.track] ? `who makes it: ${WHO_MAKES[p.track]}\n` : ''}
 ${plush && refs.length ? `the pictures with this message, in order: ${PLUSH_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
 use the plushie reference for how a plushie of you could be made: fabric and pile, embroidered eyes, mouth and spots, how the seams and panels run, the stuffing and how you'd sit. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours.
 the plushie has no joints, motors or skeleton: it's one soft piece cut from your 3D model's outer shape, in your resting pose.
@@ -306,6 +318,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
       "fit": 1-5,         // how well it could match you specifically
       "why": "one sentence on the fit, in your voice",
       "parts": ["the main parts, materials or tools it takes, as the source names them"],  // 0 to 6, short
+      "diy": true or false,  // true if the dev would have to make it himself, false if a maker, factory or service makes it (or it's a part or kit for the robot)
       "sources": ["https://... pages you got this from"] }
   ],
   "findings": [ { "fact": "one specific thing you learned today, plainly", "source": "https://... where you read it" } ],  // 3 to 6
@@ -330,7 +343,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
     const sources = (Array.isArray(o.sources) ? o.sources : []).map(httpsUrl).filter(Boolean).map((u) => u.replace(/\/$/, ''))
       .filter((u) => seen.has(u)).slice(0, 4).map((u) => ({ url: u, title: seen.get(u) || '' }));
     const parts = (Array.isArray(o.parts) ? o.parts : []).slice(0, 6).map((x) => scrub(x, 70)).filter(Boolean);
-    return { name: scrub(o.name, 90), what: scrub(o.what, 400), cost: scrub(o.cost || 'not listed', 120), difficulty: num(o.difficulty, 1, 5, 3), fit: num(o.fit, 1, 5, 3), why: scrub(o.why, 260), parts, sources };
+    return { name: scrub(o.name, 90), what: scrub(o.what, 400), cost: scrub(o.cost || 'not listed', 120), difficulty: num(o.difficulty, 1, 5, 3), fit: num(o.fit, 1, 5, 3), why: scrub(o.why, 260), parts, sources, ...(typeof o.diy === 'boolean' ? { diy: o.diy } : {}) };
   }).filter((o) => o.name && o.sources.length); // an option with no real source behind it doesn't make the list
   const real = (u) => { const x = httpsUrl(u); const k = x && x.replace(/\/$/, ''); return k && seen.has(k) ? { url: k, title: seen.get(k) || '' } : null; };
   const findings = (Array.isArray(out.findings) ? out.findings : []).slice(0, 6).map((f) => ({ fact: scrub(f.fact, 300), source: real(f.source) })).filter((f) => f.fact && f.source);
@@ -418,7 +431,8 @@ async function addPictures(options, ids, deps = {}) {
 export const optionId = (track, name) => track + ':' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 export function score(o, now = Date.now()) {
   const fresh = Math.max(0, 1 - (now - (o.lastSeen || now)) / (30 * 86400000)); // fades over a month unless he finds it again
-  return Math.round((o.fit * 2 + (6 - o.difficulty) + Math.min(2, (o.sources?.length || 0) - 1) * 0.5 + (o.seen > 1 ? 1 : 0) + fresh) * 10) / 10;
+  const base = Math.round((o.fit * 2 + (6 - o.difficulty) + Math.min(2, (o.sources?.length || 0) - 1) * 0.5 + (o.seen > 1 ? 1 : 0) + fresh) * 10) / 10;
+  return ruledOutForDev(o) ? Math.min(base, 1) : base; // a plushie or squishy the dev would have to make himself drops to the bottom
 }
 export function mergeOptions(list, found, track, now = Date.now()) {
   const by = new Map((list || []).map((o) => [o.id, o]));
@@ -438,7 +452,7 @@ export function mergeOptions(list, found, track, now = Date.now()) {
 }
 export function picks(options) {
   const out = {};
-  for (const t of TRACK_IDS) { const best = options.filter((o) => o.track === t).sort((a, b) => b.score - a.score)[0]; if (best) out[t] = best.id; }
+  for (const t of TRACK_IDS) { const best = options.filter((o) => o.track === t && !ruledOutForDev(o)).sort((a, b) => b.score - a.score)[0]; if (best) out[t] = best.id; }
   return out;
 }
 export function mergeSelf(self, seen, p, now = Date.now()) {
@@ -483,7 +497,7 @@ export async function bodySummary() {
 export async function readLab() {
   if (!hasRedis) return { enabled: false };
   const [self, options, log, aside, stats, oem, brain, parts] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts]]);
-  const opts = parse(options) || [];
+  const opts = (parse(options) || []).map((o) => ({ ...o, score: score(o), ...(ruledOutForDev(o) ? { devOnly: true } : {}) })).sort((a, b) => b.score - a.score);
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
   // notes saved before the frog filter was fixed can say "i am not a pode": that sentence is left out when shown
   const fixNote = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !/\bnot a pode\b/i.test(x)).join(' ');
