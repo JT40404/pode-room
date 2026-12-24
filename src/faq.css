@@ -1,0 +1,24 @@
+/* the faq: readable on a phone and on a big screen */
+.fq { max-width: 820px; margin: 0 auto; padding: 0 12px 24px; box-sizing: border-box; line-height: 1.5; overflow-wrap: anywhere; }
+.fq-short { display: flex; gap: 16px; align-items: flex-start; background: var(--post, #f0e0d6); border: 1px solid #d9bfb7; padding: 14px 16px; margin: 6px 0 14px; }
+.fq-short img { width: 120px; height: 120px; object-fit: contain; flex: none; }
+.fq-short h2 { margin: 0 0 6px; font-size: 20px; color: #800000; }
+.fq-short p { margin: 0 0 8px; font-size: 15px; }
+.fq-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; }
+.fq-path span { background: #fffaf0; border: 1px solid #e3d2b0; border-radius: 10px; padding: 1px 8px; }
+.fq-path i { font-style: normal; color: #800000; }
+.fq-toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; margin: 0 0 6px; }
+.fq-h { font-size: 18px; color: #800000; margin: 22px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d9bfb7; scroll-margin-top: 10px; }
+.fq details { background: var(--post, #f0e0d6); border: 1px solid #d9bfb7; margin: 0 0 6px; padding: 0 12px; }
+.fq summary { cursor: pointer; font-weight: bold; padding: 9px 0; font-size: 15px; color: #2b1a12; }
+.fq details[open] summary { color: #800000; }
+.fq details p, .fq details li { font-size: 15px; }
+.fq details p { margin: 0 0 10px; }
+.fq details ul, .fq details ol { margin: 0 0 10px; padding-left: 22px; }
+.fq details li { margin: 3px 0; }
+.fq-steps li { margin: 6px 0; }
+.fq-ca code, .fq code { font-size: 13px; background: #fffaf0; border: 1px solid #e3d2b0; padding: 1px 5px; word-break: break-all; }
+@media (max-width: 560px) {
+  .fq-short { flex-direction: column; align-items: center; text-align: left; }
+  .fq-short img { width: 96px; height: 96px; }
+}

@@ -13,6 +13,7 @@ export default defineConfig({
         mint: resolve(__dirname, 'mint/index.html'), // the 777 pode mint
         powerbomb: resolve(__dirname, 'powerbomb/index.html'), // the pode powerbomb game
         robopode: resolve(__dirname, 'robopode/index.html'), // pode's body lab
+        faq: resolve(__dirname, 'faq/index.html'), // the faq for newcomers
       },
     },
   },
