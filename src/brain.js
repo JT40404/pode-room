@@ -151,7 +151,7 @@ export class Brain {
   async chat(message, state) {
     let reply;
     try {
-      reply = await this._post({ mode: 'chat', message, history: this.history.slice(-16), state, visitor: this.visitor, pastedWallet: this.pastedWallet || undefined });
+      reply = await this._post({ mode: 'chat', message, history: this.history.slice(-16), state, visitor: this.visitor, pastedWallet: this.pastedWallet || undefined, via: this.via || undefined });
     } catch {
       reply = { ...localReply(message), offline: true };
     }

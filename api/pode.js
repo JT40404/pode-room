@@ -98,7 +98,7 @@ export default async function handler(req, res) {
 
 (reply as pode, in pode's own attitude and voice the whole way through. answer properly if it's a real question, but never in a generic assistant voice. plant voice only if it's about the plant.)
 
-(pode right now: ${describeState(body.state)})
+${body.via === 'terminal' ? '(they reached you through your hidden terminal: no room, no picture of you, just text on a black screen. answer in plain text, no stage directions or asterisks. you can be a little more direct here: whoever found this went looking.)' : `(pode right now: ${describeState(body.state)})`}
 (who this is: ${who})${learned}${loopNow ? `\n(${loopNow} let it shape how you are, quietly. don't recite it.)` : ''}${chain.text ? `\n(on solana: ${chain.text})` : ''}${numbers}${apprentice ? `\n(your apprenticeship: ${apprentice} only bring it up if they ask about it, about governance, or about your ideas.)` : ''}
 ${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
 ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
