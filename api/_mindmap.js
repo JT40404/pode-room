@@ -1,0 +1,57 @@
+// what's on pode's mind right now, as streams of thought, for the thought transmission at /thoughts.
+// public things only: the thoughts that surface on their own, how he sees himself, his body model and what it
+// still needs, the rules he made up for building it, his brain design, his latest lab notes and his public diary.
+// never his keeper-only lessons, wallets, prices or anything sealed. cached a few minutes.
+import { hasRedis, redis } from './_lib.js';
+import { FORBIDDEN } from './_diary.js';
+
+const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
+const race = (p, ms = 2500) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (!s || FORBIDDEN.test(s)) return ''; return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s; };
+const list = (xs, n, len) => (xs || []).map((x) => line(x, len)).filter(Boolean).slice(0, n);
+
+/** the streams, from whatever each source has; any source can be missing */
+export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [] } = {}) {
+  const S = [];
+  const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
+  add('deep', 'underneath', list(deep, 6, 160));
+  const self = lab?.self || {};
+  const portraits = Array.isArray(self.portraits) ? self.portraits.map((p) => p?.note) : [];
+  const traits = self.traits ? Object.entries(self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`) : [];
+  add('self', 'how he sees himself', [...list(portraits, 2, 220), ...list(traits, 4, 140)]);
+  if (cad?.summary) {
+    const s = cad.summary, last = (cad.log || []).find((e) => !e.error), next = abilities.find((a) => a.next);
+    add('body', 'his body', [
+      line(`version ${s.v}. ${s.parts} parts, ${s.motors} motors, ${Math.round(s.mass_g)} grams. it looks ${s.looks}% like him.`),
+      line(last?.note, 220), line(last?.next ? `next: ${last.next}` : '', 200),
+      next ? line(`next he has to learn: ${next.name}. it still needs ${next.missing.slice(0, 3).join('; ')}`, 220) : '',
+      line(`the road: ${abilities.map((a) => (a.done ? '✓ ' : '') + a.name).join(' → ')}`, 240),
+    ]);
+    add('rules', 'his own rules', (cad.lang?.principles || []).filter((p) => p.status !== 'retired').slice(0, 4).map((p) => line(`${p.name}: ${p.rule}`, 200)));
+  }
+  const b = lab?.brain;
+  add('brain', 'his brain', [
+    ...list(Object.entries(b?.hardware || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`), 3, 160),
+    ...list(b?.open, 3, 180),
+    !b ? line('he thinks on servers for now. one day, inside his own body, on a small computer anyone could get, so others could carry him too.') : '',
+  ]);
+  add('lab', 'his lab notes', list((lab?.log || []).map((e) => e?.thought), 3, 240));
+  add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
+  return S;
+}
+
+export async function mindmap({ fresh = false } = {}) {
+  if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now() };
+  if (!fresh) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c) return c; }
+  const [deep, lab, cad, diary] = await Promise.all([
+    race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
+    race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
+    race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
+    race(import('./_diary.js').then((m) => m.journal(1)).catch(() => [])),
+  ]);
+  let abilities = [];
+  if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
+  const out = { v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [] }), at: Date.now() };
+  await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 300]).catch(() => {});
+  return out;
+}

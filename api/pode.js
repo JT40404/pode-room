@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'brain not configured' });
 
   const body = readJson(req);
-  const mode = body.mode === 'think' || body.mode === 'deep' || body.mode === 'deeplist' ? 'think' : 'chat';
+  const mode = body.mode === 'think' || body.mode === 'deep' || body.mode === 'deeplist' || body.mode === 'mindmap' ? 'think' : 'chat';
   const session = readSession(req.headers['x-pode-session']);
   const ip = clientIp(req);
   const limit = mode === 'think' ? THINK_LIMIT : session?.holder ? HOLDER_CHAT_LIMIT : CHAT_LIMIT;
@@ -36,6 +36,8 @@ export default async function handler(req, res) {
   try {
     // the terminal at /init: a thought surfacing from the bottom of his mind (shared, at most one every ten minutes)
     // the thought transmitter: the last thoughts that surfaced down there, read only (no new thinking)
+    // the thought transmitter's full picture: every stream of what's on his mind (public things only)
+    if (body.mode === 'mindmap') return res.status(200).json(await (await import('./_mindmap.js')).mindmap().catch(() => ({ v: 2, s: [] })));
     if (body.mode === 'deeplist') {
       const { hasRedis: hr, redis: rd } = await import('./_lib.js'), { ROOM_WORDS: RW } = await import('./_brain.js');
       const list = hr ? ((await rd(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])) || []) : [];

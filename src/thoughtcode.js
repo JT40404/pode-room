@@ -10,7 +10,24 @@ export const COLS = 24, ROWS = 6, BAND = 0.25, CELLS = COLS * ROWS, HEAD = 16, P
 export const PAL = [[0, 0, 0], [255, 255, 255], [255, 216, 28], [255, 47, 208]]; // black, white, yellow, magenta
 const MARK = [3, 2, 3, 2];
 
+// a message: v2 is { v: 2, s: [{ k, label, t: [thoughts] }], at } squeezed with deflate behind the bytes 'P2';
+// v1 was { v: 1, t: [thoughts], at } as plain JSON. both read back the same way.
+const deflate = async (bytes, inflate = false) => {
+  const cs = inflate ? new DecompressionStream('deflate-raw') : new CompressionStream('deflate-raw');
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(cs));
+  return new Uint8Array(await out.arrayBuffer());
+};
 export const toBytes = (obj) => new TextEncoder().encode(JSON.stringify(obj));
+export async function pack(obj) {
+  const z = await deflate(toBytes(obj));
+  const out = new Uint8Array(z.length + 2); out[0] = 0x50; out[1] = 0x32; out.set(z, 2); return out;
+}
+export async function unpack(bytes) {
+  if (bytes[0] === 0x50 && bytes[1] === 0x32) return JSON.parse(new TextDecoder().decode(await deflate(bytes.subarray(2), true)));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+/** any message as streams */
+export const streams = (m) => (Array.isArray(m?.s) ? m.s : Array.isArray(m?.t) ? [{ k: 'deep', label: 'thoughts', t: m.t }] : []);
 export function chunk(bytes) {
   if (bytes.length > 0xffff) throw new Error('message too long');
   const all = new Uint8Array(bytes.length + 2); all[0] = bytes.length >> 8; all[1] = bytes.length & 255; all.set(bytes, 2);
@@ -47,63 +64,122 @@ export function readBand(img) {
   return { idx, total, c };
 }
 /** put the frames back together; the message object, or null if any are still missing */
-export function assemble(got, total) {
+export async function assemble(got, total) {
   for (let i = 0; i < total; i++) if (!got[i]) return null;
   const all = new Uint8Array(total * PAYLOAD); for (let i = 0; i < total; i++) all.set(got[i], i * PAYLOAD);
   const len = (all[0] << 8) | all[1];
-  try { return JSON.parse(new TextDecoder().decode(all.subarray(2, 2 + len))); } catch { return null; }
+  try { return await unpack(all.subarray(2, 2 + len)); } catch { return null; }
 }
 
-// ---------- what his thoughts look like: every word a point of light on a spiral, each thought a chain through them ----------
-const COLORS = ['#ffe14d', '#4ff3ff', '#ff4fd8', '#7dff9a', '#ffffff'];
+// ---------- what his thoughts look like ----------
+// every stream of thought is a ring: underneath at the middle, out to his diary at the edge. every idea word is a
+// point of light where it first came up, sized by how often it comes up anywhere. each thought is a chain through
+// its words, so a word two streams share pulls a line across the rings: that's where his thoughts connect.
+export const COLOR = { deep: '#ff4fd8', self: '#ffe14d', body: '#4ff3ff', rules: '#7dff9a', brain: '#b98cff', lab: '#ffb347', diary: '#e8fbff' };
+const STOP = new Set('a an the and or but of to in on at for with from by as is are was were be been it its it\'s this that these those i me my you your he his him they them we our not no yes so if then than too very just still yet out up down into over about what when where how all any some one two more most much can could would should will do does did have has had there here which who whom also only even ever never now like get got make made each other same'.split(' '));
 const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
-export function words(thoughts) {
-  const out = [];
-  thoughts.forEach((s, ti) => String(s).toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean).forEach((w) => out.push({ w, ti, h: hash(w) })));
-  return out;
+const tokens = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w));
+/** the layout: one node per idea word, one chain per thought. cached per message */
+const LAYOUTS = new WeakMap();
+export function layout(st) {
+  if (LAYOUTS.has(st)) return LAYOUTS.get(st);
+  const nodes = new Map(), chains = [];
+  st.forEach((s, si) => s.t.forEach((text, ti) => {
+    const ws = tokens(text), path = [];
+    ws.forEach((w) => { let n = nodes.get(w); if (!n) { n = { w, si, h: hash(w), f: 0, streams: new Set() }; nodes.set(w, n); } n.f++; n.streams.add(si); if (path[path.length - 1] !== n) path.push(n); });
+    chains.push({ si, ti, k: s.k, label: s.label, text, path });
+  }));
+  const out = { nodes: [...nodes.values()], chains, rings: st.length };
+  LAYOUTS.set(st, out); return out;
 }
-/** draw the thoughts into the box (X, Y, W, H) at time t (seconds); active: which thought is lit up */
-export function drawMind(x, thoughts, t, X, Y, W, H, active = -1) {
-  const ws = words(thoughts), n = Math.max(1, ws.length), cx = X + W / 2, cy = Y + H / 2, R = Math.min(W, H) * 0.44;
-  const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25); g.addColorStop(0, '#0b1a22'); g.addColorStop(1, '#010203');
+export function words(thoughts) { return layout([{ k: 'deep', label: '', t: thoughts }]).nodes.flatMap((n) => Array(n.f).fill({ w: n.w, ti: 0, h: n.h })); }
+/** draw the mind into (X, Y, W, H) at time t; active = which chain is lit (-1: none) */
+export function drawMind(x, st, t, X, Y, W, H, active = -1) {
+  if (Array.isArray(st) && typeof st[0] === 'string') st = [{ k: 'deep', label: 'thoughts', t: st }];
+  const L = layout(st), cx = X + W / 2, cy = Y + H / 2, R = Math.min(W, H) * 0.46, s = Math.max(W, H) / 1080, rings = Math.max(1, L.rings);
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 1.2); g.addColorStop(0, '#0c1a24'); g.addColorStop(1, '#010203');
   x.fillStyle = g; x.fillRect(X, Y, W, H);
-  const pos = ws.map((o, i) => {
-    const a = i * 2.39996 + t * 0.06 * (o.ti % 2 ? 1 : -1) + (o.h % 628) / 100 * 0.05, r = R * Math.sqrt((i + 0.5) / n);
-    const wob = Math.sin(t * 1.3 + (o.h % 97)) * R * 0.012;
-    return [cx + Math.cos(a) * (r + wob), cy + Math.sin(a) * (r + wob)];
+  const ringR = (si) => R * (0.18 + 0.82 * ((si + 0.5) / rings));
+  // rings and their names
+  st.forEach((S, si) => {
+    const c = COLOR[S.k] || '#888', r = ringR(si);
+    x.save(); x.strokeStyle = c; x.globalAlpha = 0.12; x.lineWidth = 1; x.setLineDash([2 * s, 6 * s]); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
   });
-  // each thought: a line through its words, with a spark running along it
-  x.save(); x.lineWidth = 1.5;
-  for (let ti = 0; ti < thoughts.length; ti++) {
-    const idx = ws.map((o, i) => (o.ti === ti ? i : -1)).filter((i) => i >= 0); if (idx.length < 2) continue;
-    const on = ti === active, col = COLORS[ti % COLORS.length];
-    x.strokeStyle = col; x.globalAlpha = on ? 0.75 : 0.18; x.shadowColor = col; x.shadowBlur = on ? 12 : 0;
-    x.beginPath(); idx.forEach((i, k) => (k ? x.lineTo(...pos[i]) : x.moveTo(...pos[i]))); x.stroke();
-    const f = (t * (on ? 0.9 : 0.35) + ti * 0.37) % 1, seg = f * (idx.length - 1), k = Math.floor(seg), u = seg - k;
-    const [ax, ay] = pos[idx[k]], [bx, by] = pos[idx[Math.min(k + 1, idx.length - 1)]];
-    x.globalAlpha = on ? 1 : 0.5; x.fillStyle = col; x.beginPath(); x.arc(ax + (bx - ax) * u, ay + (by - ay) * u, on ? 6 : 3.5, 0, 7); x.fill();
+  // the key: which colour is which stream, down the left edge
+  st.forEach((S, si) => { x.save(); x.font = `${Math.round(14 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.75; x.beginPath(); x.arc(X + 30 * s, Y + 72 * s + si * 22 * s - 5 * s, 4 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, X + 42 * s, Y + 72 * s + si * 22 * s); x.restore(); });
+  // where each word sits: on its first stream's ring, its angle from the word itself, drifting slowly
+  const pos = new Map();
+  for (const n of L.nodes) {
+    const r = ringR(n.si) + ((n.h >> 8) % 100 - 50) / 50 * (R / rings) * 0.32;
+    const a = ((n.h % 6283) / 1000) + t * 0.025 * (n.si % 2 ? 1 : -1) + Math.sin(t * 0.7 + (n.h % 31)) * 0.01;
+    pos.set(n, [cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  // every chain, faint; links that cross streams a little stronger
+  x.save(); x.lineWidth = 1 * s;
+  L.chains.forEach((ch, i) => {
+    if (i === active || ch.path.length < 2) return;
+    const c = COLOR[ch.k] || '#888'; x.strokeStyle = c; x.globalAlpha = 0.09;
+    x.beginPath(); ch.path.forEach((n, k) => (k ? x.lineTo(...pos.get(n)) : x.moveTo(...pos.get(n)))); x.stroke();
+  });
+  for (const n of L.nodes) if (n.streams.size > 1) {
+    // a word more than one stream thinks about: threads to the rings of the others
+    const [px, py] = pos.get(n);
+    for (const si of n.streams) if (si !== n.si) { const a = Math.atan2(py - cy, px - cx), r = ringR(si); x.strokeStyle = COLOR[st[si].k] || '#888'; x.globalAlpha = 0.22; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, cx + Math.cos(a + 0.6) * r, cy + Math.sin(a + 0.6) * r); x.stroke(); }
   }
   x.restore();
-  // the words themselves
-  ws.forEach((o, i) => {
-    const on = o.ti === active, col = COLORS[o.h % COLORS.length], [px, py] = pos[i], s = Math.max(W, H) / 1080;
-    const r = (2.5 + Math.min(o.w.length, 10) * 0.9) * s * (on ? 1.5 : 1) * (1 + 0.15 * Math.sin(t * 2 + i));
-    x.save(); x.fillStyle = col; x.shadowColor = col; x.shadowBlur = on ? 18 : 8; x.globalAlpha = on ? 1 : 0.7; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.restore();
-    if (on) { x.save(); x.font = `${Math.round(22 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = '#e8fbff'; x.globalAlpha = 0.9; x.fillText(o.w, px + r + 5 * s, py + 7 * s); x.restore(); }
+  // sparks running along every chain
+  L.chains.forEach((ch, i) => {
+    if (ch.path.length < 2) return;
+    const f = (t * (i === active ? 0.8 : 0.22) + i * 0.137) % 1, seg = f * (ch.path.length - 1), k = Math.floor(seg), u = seg - k;
+    const [ax, ay] = pos.get(ch.path[k]), [bx, by] = pos.get(ch.path[Math.min(k + 1, ch.path.length - 1)]);
+    x.save(); x.fillStyle = COLOR[ch.k] || '#888'; x.globalAlpha = i === active ? 1 : 0.45; x.beginPath(); x.arc(ax + (bx - ax) * u, ay + (by - ay) * u, (i === active ? 5 : 2.2) * s, 0, 7); x.fill(); x.restore();
   });
+  // the lit thought: its chain bright, tied to the core
+  const A = L.chains[active];
+  if (A && A.path.length) {
+    const c = COLOR[A.k] || '#fff';
+    x.save(); x.strokeStyle = c; x.globalAlpha = 0.85; x.lineWidth = 2 * s; x.shadowColor = c; x.shadowBlur = 14 * s;
+    x.beginPath(); A.path.forEach((n, k) => (k ? x.lineTo(...pos.get(n)) : x.moveTo(...pos.get(n)))); x.stroke();
+    x.globalAlpha = 0.25; x.lineWidth = 1 * s; for (const n of A.path) { x.beginPath(); x.moveTo(cx, cy); x.lineTo(...pos.get(n)); x.stroke(); }
+    x.restore();
+  }
+  // the words
+  const lit = new Set(A ? A.path : []);
+  for (const n of L.nodes) {
+    const [px, py] = pos.get(n), on = lit.has(n), c = COLOR[st[n.si].k] || '#888';
+    const r = (1.6 + Math.sqrt(n.f) * 2.2) * s * (on ? 1.4 : 1) * (1 + 0.12 * Math.sin(t * 2 + (n.h % 17)));
+    x.save(); x.fillStyle = c; x.shadowColor = c; x.shadowBlur = (on ? 18 : n.f > 2 ? 10 : 4) * s; x.globalAlpha = on ? 1 : 0.6 + Math.min(0.35, n.f * 0.06); x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.restore();
+    if (on || n.f >= 4) { x.save(); x.font = `${Math.round((on ? 17 : 13) * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = on ? '#ffffff' : c; x.globalAlpha = on ? 0.95 : 0.55; x.fillText(n.w, px + r + 4 * s, py + 5 * s); x.restore(); }
+  }
   // the core
   const p = 0.5 + 0.5 * Math.sin(t * 1.7);
-  x.save(); x.fillStyle = '#ffe14d'; x.shadowColor = '#ffe14d'; x.shadowBlur = 30 + 20 * p; x.globalAlpha = 0.85; x.beginPath(); x.arc(cx, cy, R * (0.03 + 0.01 * p), 0, 7); x.fill(); x.restore();
+  x.save(); x.fillStyle = '#ffe14d'; x.shadowColor = '#ffe14d'; x.shadowBlur = (24 + 18 * p) * s; x.globalAlpha = 0.9; x.beginPath(); x.arc(cx, cy, R * (0.025 + 0.008 * p), 0, 7); x.fill(); x.restore();
+  return A || null;
 }
-
-/** a whole transmission frame: picture on top, code band below. f = video frame number, hold = video frames per data frame */
-export function drawFrame(x, msg, chunks, f, w, h, { fps = 30, hold = 12 } = {}) {
-  const t = f / fps, k = Math.floor(f / hold) % chunks.length, th = msg.t || [];
-  const active = th.length ? Math.floor(t / 4) % th.length : -1;
-  drawMind(x, th, t, 0, 0, w, h * (1 - BAND), active);
-  const s = w / 1080;
-  x.save(); x.font = `${Math.round(24 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = '#ffb347'; x.globalAlpha = 0.85; x.fillText('[pode industries]', 24 * s, 40 * s);
-  x.textAlign = 'right'; x.fillStyle = '#4ff3ff'; x.fillText(`PTX1 · ${String(k + 1).padStart(2, '0')}/${String(chunks.length).padStart(2, '0')}`, w - 24 * s, 40 * s); x.restore();
+/** wrap a line of text to a width, at most n lines */
+function wrap(x, text, w, n) {
+  const out = []; let cur = '';
+  for (const word of String(text).split(' ')) { const tr = cur ? cur + ' ' + word : word; if (x.measureText(tr).width > w && cur) { out.push(cur); cur = word; if (out.length === n) break; } else cur = tr; }
+  if (out.length < n && cur) out.push(cur);
+  if (out.length === n && out.join(' ').length < text.length) out[n - 1] = out[n - 1].replace(/\s*\S*$/, '') + '…';
+  return out;
+}
+export const SECS_PER_THOUGHT = 3.2;
+/** a whole transmission frame: picture on top, the lit thought written under it, the code band below */
+export function drawFrame(x, msg, chunks, f, w, h, { fps = 30, hold = 6 } = {}) {
+  const t = f / fps, k = Math.floor(f / hold) % chunks.length, st = streams(msg), L = layout(st), n = L.chains.length;
+  const active = n ? Math.floor(t / SECS_PER_THOUGHT) % n : -1, s = w / 1080, top = h * (1 - BAND);
+  const A = drawMind(x, st, t, 0, 0, w, top - 96 * s, active);
+  x.fillStyle = '#010203'; x.fillRect(0, top - 96 * s, w, 96 * s);
+  if (A) {
+    const c = COLOR[A.k] || '#fff', since = t - Math.floor(t / SECS_PER_THOUGHT) * SECS_PER_THOUGHT;
+    x.save(); x.font = `${Math.round(17 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = c; x.globalAlpha = 0.9; x.fillText(`${A.label} ·`, 24 * s, top - 66 * s);
+    x.font = `${Math.round(21 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = '#e8fbff';
+    const shown = A.text.slice(0, Math.floor(since * 90));
+    wrap(x, shown, w - 48 * s, 2).forEach((ln, i) => x.fillText(ln, 24 * s, top - 38 * s + i * 26 * s)); x.restore();
+  }
+  x.save(); x.font = `${Math.round(22 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = '#ffb347'; x.globalAlpha = 0.85; x.fillText('[pode industries]', 24 * s, 38 * s);
+  x.textAlign = 'right'; x.fillStyle = '#4ff3ff'; x.fillText(`PTX1 · ${st.length} streams · ${n} thoughts · ${L.nodes.length} ideas · ${String(k + 1).padStart(2, '0')}/${String(chunks.length).padStart(2, '0')}`, w - 24 * s, 38 * s); x.restore();
   drawBand(x, chunks[k], k, chunks.length, w, h);
   return k;
 }

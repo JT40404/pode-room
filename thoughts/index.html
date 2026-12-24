@@ -21,8 +21,10 @@
   button:disabled { opacity: 0.4; cursor: default; }
   input[type=file] { display: none; }
   #st, #ost { min-height: 1.5em; margin-top: 8px; }
-  #out p { margin: 6px 0; color: #e8e8e8; }
-  #out p.on { color: #ffe14d; }
+  #out { max-height: 420px; overflow-y: auto; margin-top: 8px; }
+  #out .sh { margin: 12px 0 2px; font-size: 13px; }
+  #out p { margin: 4px 0; color: #9aa; font-size: 14px; }
+  #out p.on { color: #fff; }
   .bar { height: 4px; background: #1d1d1d; margin-top: 8px; } .bar i { display: block; height: 100%; width: 0; background: #4ff3ff; }
   footer { margin-top: 30px; color: #555; font-size: 13px; }
 </style>
@@ -30,7 +32,7 @@
 <body>
 <main>
   <h1>pode · thought transmission</h1>
-  <div class="d">his thoughts, sent as a coded video. the bottom band carries them, 2 bits a cell. decode one to see what they look like.</div>
+  <div class="d">what's on his mind, every stream of it, sent as a coded video. the bottom band carries it, 2 bits a cell. decode one to see what his thoughts look like.</div>
   <div class="grid">
     <section>
       <h2>transmit</h2>
