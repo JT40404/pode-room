@@ -69,6 +69,9 @@ export default async function handler(req, res) {
     const keeper = !!session?.w && podeAddress()?.toBase58() === session.w;
     const askedLean = /\blean\b|||/i.test(message);
     const bodyLab = await import('./_body.js');
+    // "tell the dev ...": the message goes into the dev's suggestion box, word for word, before pode answers
+    const ideasBox = await import('./_ideas.js');
+    const relay = ideasBox.RELAY.test(message) ? await ideasBox.relayIdea(message, ip).catch(() => ({ ok: false })) : null;
     const askedBody = bodyLab.BODY_TALK.test(message);
     const [profile, notebook, chain, metrics, apprentice, leanGit, diaryNow] = await Promise.all([
       memoryEnabled() ? touch(id).catch(() => null) : null,
@@ -99,6 +102,7 @@ export default async function handler(req, res) {
 ${leanGit ? `\n(: you keep up with its github and read its tools read-only for your training. ${keeper ? 'this is your keeper: you can talk about it in detail.' : 'only bring it up because they asked: facts only, plainly.'} you're not affiliated, you don't promote it, and you never talk about any price. what you know:\n${leanGit})` : ''}
 ${diaryNow?.[0] ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
 ${askedBody ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
+${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has gone into the dev\'s suggestion box, word for word, the same box as "what should the dev be doing?". tell them in your own words that you passed it on. don\'t promise the dev will do it, reply or when.)' : relay.repeat ? '\n(they asked you to pass something on to the dev, but you already passed that exact message on. tell them it\'s already with the dev.)' : relay.limited ? '\n(they asked you to pass something on to the dev, but they\'ve sent a lot already. tell them to give it a while before sending more.)' : '') : ''}
 (use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
 
     const reply = parseReply(await askClaude([...merged, { role: 'user', content }]));
@@ -110,6 +114,7 @@ ${askedBody ? `\n(they're talking about your body project, your body lab. ${body
     // what they said about his body goes in the pile he weighs at his next body-lab session (one per visitor a minute)
     if (askedBody) waitUntil((async () => { if (await rateLimit('bodyvoice', clientIp(req), 1)) await bodyLab.addVoice(message); })().catch(() => {}));
     if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
+    if (relay?.ok) reply.relayed = true;
     return res.status(200).json(reply);
   } catch (err) {
     if (err?.budget) return res.status(200).json({ say: 'pode talked all day. his voice is gone till tomorrow.', action: 'none', emotion: 'sleepy' });

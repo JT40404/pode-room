@@ -57,7 +57,7 @@
       list.hidden = false;
       if (!items.length) { list.innerHTML = '<p class="db-small">keeper view: no suggestions yet.</p>'; return; }
       list.innerHTML = '<p class="db-small"><b>keeper view</b> · ' + items.length + ' in the box (only you see these)</p>' + items.map(function (i) {
-        return '<div class="db-item" data-id="' + esc(i.id) + '"><div class="db-meta"><span>' + esc(ago(i.ts)) + '</span><span>from the ' + esc(i.page) + '</span><span title="same code = same person">#' + esc(i.from || '') + '</span><button type="button" data-rm="' + esc(i.id) + '">done, remove</button></div>' + esc(i.text) + '</div>';
+        return '<div class="db-item" data-id="' + esc(i.id) + '"><div class="db-meta"><span>' + esc(ago(i.ts)) + '</span><span>' + (i.via === 'pode' ? 'told pode in his room' : 'from the ' + esc(i.page)) + '</span><span title="same code = same person">#' + esc(i.from || '') + '</span><button type="button" data-rm="' + esc(i.id) + '">done, remove</button></div>' + esc(i.text) + '</div>';
       }).join('');
     }
     function load() {

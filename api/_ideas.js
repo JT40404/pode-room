@@ -18,6 +18,22 @@ async function keeper(req) {
   return isAdmin(s.w);
 }
 
+// a message for the dev that a visitor gave pode in his room ("tell the dev ..."): it goes in the same box, word for word.
+// the room chat has its own limits; on top of those, a few relays an hour per address, and no repeats
+export const RELAY = /\b(tell|let|pass|give|send|ask|show)\b[^.?!\n]{0,60}\b(the dev|dev|devs|developer|jt|giga(?:_jt)?|your (?:dev|creator|maker|keeper|boss|owner|guy|human)|the keeper|keeper|whoever (?:made|runs|built) you|the team)\b|\b(message|note|feedback|suggestion|request)\b[^.?!\n]{0,20}\bfor (the dev|dev|jt|giga|your (?:dev|creator|keeper))\b|\bpass (this|that|it) (on|along)\b/i;
+export async function relayIdea(text, ip, now = Date.now()) {
+  if (!hasRedis) return { ok: false };
+  const t = String(text || '').replace(/\r/g, '').trim().slice(0, MAX_LEN);
+  if (t.length < 3) return { ok: false };
+  if (!(await rateLimit('relay', ip, 4, 3600)) || !(await rateLimit('ideasday', ip, 20, 86400))) return { ok: false, limited: true };
+  const dupe = await redis(['SET', 'pode:ideas:relay:' + crypto.createHash('sha256').update(who(ip) + t.toLowerCase()).digest('hex').slice(0, 20), '1', 'NX', 'EX', 7 * 86400]);
+  if (!dupe) return { ok: false, repeat: true };
+  const id = now.toString(36) + crypto.randomBytes(3).toString('hex');
+  const item = { id, ts: now, page: 'room', via: 'pode', text: t, from: who(ip) };
+  await pipeline([['HSET', K.item, id, JSON.stringify(item)], ['ZADD', K.order, now, id], ['INCR', K.count]]);
+  return { ok: true, id };
+}
+
 export async function listIdeas(limit = 300) {
   const ids = (await redis(['ZREVRANGE', K.order, 0, limit - 1])) || [];
   if (!ids.length) return [];
