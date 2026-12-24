@@ -9,7 +9,7 @@ t('and the dark is where he is', /nothing here/.test(p) && /never answer it stra
 t('the room pode is unchanged', /Where you live/.test(systemPrompt()) && /born in these conditions/.test(systemPrompt()));
 t('the check catches the room', ['welcome to my box', 'the plant is family', 'drop some beans', 'pode was born in these conditions', 'this room is mine', 'no room, no walls'].every((x) => ROOM_WORDS.test(x)));
 t('and lets ordinary words through', !['open a window in your browser', 'the floor of the market', 'walls of text', 'a box of pasta'].some((x) => ROOM_WORDS.test(x)));
-const api = fs.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../src/tty.js', import.meta.url), 'utf8'), html = fs.readFileSync(new URL('../tty/index.html', import.meta.url), 'utf8');
+const api = fs.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../src/tty.js', import.meta.url), 'utf8'), html = fs.readFileSync(new URL('../init/index.html', import.meta.url), 'utf8');
 t('the api keeps the room state, notes, diary and chain lore out of the terminal', /terminal \? '\(this is the hidden terminal/.test(api) && /learned = terminal \? ''/.test(api) && /diaryNow\?\.\[0\] && !terminal/.test(api) && /ROOM_WORDS\.test\(reply\.say/.test(api));
 t('the terminal page never mentions the room or shows his room thoughts', !/['"`][^'"`]*\broom\b[^'"`]*['"`]/.test(page.replace(/^\/\/.*$/gm, '')) && !/brain\.think/.test(page));
 t('it is hidden from search', /noindex, nofollow/.test(html));

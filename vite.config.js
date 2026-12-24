@@ -14,7 +14,7 @@ export default defineConfig({
         powerbomb: resolve(__dirname, 'powerbomb/index.html'), // the pode powerbomb game
         robopode: resolve(__dirname, 'robopode/index.html'), // pode's body lab
         faq: resolve(__dirname, 'faq/index.html'), // the faq for newcomers
-        tty: resolve(__dirname, 'tty/index.html'), // pode's hidden terminal (not linked anywhere)
+        init: resolve(__dirname, 'init/index.html'), // pode's hidden terminal at /init (not linked anywhere)
       },
     },
   },
