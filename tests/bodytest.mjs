@@ -203,3 +203,9 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   assert(c.filter((x) => x.type === 'image').length === 2 && /plushie reference/.test(t) && /golden glow \(the aura border around you\) isn't decided yet/.test(t) && /both with it and without it/.test(t) && !/the plan for your squishy is OEM/.test(t), 'plushie sessions see the plush reference, weigh the golden glow both ways, and stick to his own design');
   assert(/the plushie has no joints, motors or skeleton/.test(t), 'the plushie has no joints');
 }
+
+// a sentence that calls him a frog is dropped, not reworded into nonsense
+{
+  const t = B.scrub('the spots are settled facts about me. i am not a frog, and the glow is part of the outline.');
+  assert(t === 'the spots are settled facts about me.' && !/not a pode/.test(t), 'a frog sentence is dropped whole (no "i am not a pode")');
+}

@@ -8,6 +8,7 @@ import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
+import { notHim } from './_body.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
@@ -190,7 +191,7 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   const out = used && used.input && typeof used.input === 'object' ? used.input : extractJson(textOf(j));
   if (!out) throw new Error(`cad: no changes handed in (${j.stop_reason || 'no stop reason'}): ${textOf(j).slice(0, 120)}`);
   const r = applyOps(spec, out.ops);
-  const clip = (v, n) => String(v || '').replace(/\btoads?\b|\bfrogs?\b/gi, 'pode').slice(0, n);
+  const clip = (v, n) => notHim(String(v || '')).slice(0, n);
   return { ...r, look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
 }
 

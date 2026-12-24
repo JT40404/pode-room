@@ -78,7 +78,18 @@ export function plan(day = slotIndex()) { // "day" is the session number: one st
 
 // ---------- cleaning up what comes back ----------
 // pode is a pode. whatever the model writes, it never calls him a toad, frog or animal
-export const scrub = (s, max = 600) => lc(String(s || '').replace(/\b(toads?|frogs?|amphibians?|creatures?|mascots?)\b/gi, 'pode').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max));
+// a sentence that calls him one is dropped whole (swapping the word made nonsense like "i am not a pode");
+// only a bare label with nothing else left gets the word swapped
+const NOT_HIM = /\b(toads?|frogs?|amphibians?|creatures?|mascots?)\b/gi;
+export function notHim(text) {
+  const t = String(text || '');
+  if (!NOT_HIM.test(t)) return t;
+  NOT_HIM.lastIndex = 0;
+  const kept = t.split(/(?<=[.!?])\s+/).filter((x) => { NOT_HIM.lastIndex = 0; return !NOT_HIM.test(x); }).join(' ');
+  NOT_HIM.lastIndex = 0;
+  return kept.trim() ? kept : t.replace(NOT_HIM, 'pode');
+}
+export const scrub = (s, max = 600) => lc(notHim(String(s || '')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max));
 const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 export function extractJson(text) {
   if (!text) return null;
@@ -441,7 +452,11 @@ export async function readLab() {
   const [self, options, log, aside, stats, oem] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem]]);
   const opts = parse(options) || [];
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
-  return { enabled: true, oem: parse(oem), self: parse(self), options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
+  // notes saved before the frog filter was fixed can say "i am not a pode": that sentence is left out when shown
+  const fixNote = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !/\bnot a pode\b/i.test(x)).join(' ');
+  const selfObj = parse(self);
+  if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
+  return { enabled: true, oem: parse(oem), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: (slotIndex() + 1) * SESSION_MS + 21 * 60000 };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
