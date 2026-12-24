@@ -7,12 +7,13 @@
 // research only: pode never buys, orders, contacts or signs up for anything, and prices are only ever what a source said.
 // public read: GET /api/body. the keeper can run a session now: POST /api/body { run: true }. the daily run is a cron.
 import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.js';
+import { ROLES, roleSheet, focusRoles, partsPrompt, PARTS_JSON, cleanPartsOut, mergeParts } from './_partslab.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { readSession } from './_session.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
 import { lc } from './_selfnotes.js';
 
-const K = { brain: 'pode:body:brain', oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' };
+const K = { brain: 'pode:body:brain', oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' , parts: 'pode:body:parts' };
 const BODY_MODEL = process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const MAX_OPTIONS = 60, MAX_LOG = 120, MAX_PORTRAITS = 24, SEARCHES = 6;
@@ -71,6 +72,8 @@ export const TRACKS = {
     'packaging an AI character so it can be loaded onto many robots: personality and memory files, updates, local copies versus staying connected, and keeping private things private',
     'what a brain for a small robot costs: parts lists and prices for pi class computers, AI accelerators, cameras, microphones and speakers',
   ] },
+  // his parts book: robotics research that cross-references real parts for each role in his robot body (see api/_partslab.js)
+  parts: { name: 'parts', parts: true, themes: ROLES.map((r) => `real parts for his robot body, starting with ${r.name}`) },
   // the 3D model is the main focus: it's the master shape the robot shell, the plushie pattern and the squishy mould all come from
   digital: { name: 'digital 3D', master: true, themes: [
     'sculpting an accurate 3D model of a cartoon character from its turnaround / model sheet (front, side, back views) and how artists keep the likeness',
@@ -83,8 +86,8 @@ export const TRACKS = {
   ] },
 };
 const TRACK_IDS = Object.keys(TRACKS);
-// the 3D model gets every other session; robot, brain, plushie and squishy share the rest
-export const ROTATION = ['digital', 'robot', 'digital', 'brain', 'digital', 'plush', 'digital', 'squishy'];
+// the 3D model gets a third of the sessions; robotics (research and the parts book) gets the most of the rest, then brain, plushie and squishy
+export const ROTATION = ['digital', 'parts', 'robot', 'digital', 'parts', 'brain', 'digital', 'parts', 'robot', 'digital', 'plush', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
 const sprintMs = (t) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0; return u > t ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : 0; };
 // one session a slot: every 2 hours, or every few minutes during a sprint (see api/_cad.js)
@@ -263,8 +266,8 @@ export const PLUSH_REFS = [
   { path: '/plush-ref.webp', label: 'plushie reference: soft minky fabric, embroidered eyes, mouth and spots, with a fluffy gold aura border around you' },
 ];
 export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
-export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [] } = {}) {
-  const oem = !!TRACKS[p.track].oem, brain = !!TRACKS[p.track].brain;
+export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [], focus = [], book = null } = {}) {
+  const oem = !!TRACKS[p.track].oem, brain = !!TRACKS[p.track].brain, partsDay = !!TRACKS[p.track].parts && focus.length > 0;
   // squishy sessions see his token image (if it loads; if not, he works from words)
   const plush = p.track === 'plush', REFS = oem ? SQUISHY_REFS : plush ? PLUSH_REFS : null;
   let refs = [];
@@ -284,6 +287,7 @@ fill the gaps and check what's there; don't repeat what you already have.` : 'th
 ${refs.length ? `the pictures with this message, in order: ${SQUISHY_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
 the variations are your own ideas: material, finish, format, packaging, anything you'd want to try. there are no outside squishy designs to go by, so design them yourself. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
 ` : ''}${brain ? `${brainPrompt(brainDesign)}
+` : ''}${partsDay ? `${partsPrompt(focus, book)}
 ` : ''}
 ${lessons ? `${lessons}
 ` : ''}${past.length ? `you've already searched these lately, so don't run them again; go after what you're still missing: ${past.join(' / ')}
@@ -295,7 +299,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
 
 ` : ''}search the web (a few searches) and find real, specific options: products, kits, services, makers, tools or methods. then reply with only a json object:
 {
-  "options": [  // 3 to 6 options you actually found
+  "options": [  // ${partsDay ? '0 to 3 (today is about the parts below; add an option only for a whole kit or build route you found)' : '3 to 6 options you actually found'}
     { "name": "short name", "what": "one or two plain sentences: what it is and how it would get you this body",
       "cost": "the price or price range the source gives, in its words, or \\"not listed\\"",
       "difficulty": 1-5,  // 1 = could happen this month, 5 = a big hard build
@@ -312,7 +316,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
     "spec": { "size": "...", "material": "...", "feel": "...", "colours": "...", "details": "...", "packaging": "..." },  // what you'd ask a factory to make, as you see it now
     "ask": ["a question you'd want answered by a factory before ordering"],  // 2 to 5
     "variations": [ { "name": "short name", "from": "where the idea came from (your own thinking, your research)", "material": "...", "finish": "...", "format": "full figure / relief / ...", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
-  }` : ''}${brain ? BRAIN_JSON : ''}${voices.length ? `,
+  }` : ''}${brain ? BRAIN_JSON : ''}${partsDay ? PARTS_JSON : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
   const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: refs.length ? [...refs, { type: 'text', text: prompt }] : prompt }] });
@@ -346,7 +350,8 @@ you're interested in what people think. weigh each idea on its merits: if one so
   }
   const brainOut = brain ? cleanBrainOut(out.brain, real) : null;
   if (brainOut) { for (const k of Object.keys(brainOut.layers)) brainOut.layers[k] = scrub(brainOut.layers[k], 400); for (const k of Object.keys(brainOut.hardware)) brainOut.hardware[k] = scrub(brainOut.hardware[k], 200); brainOut.open = brainOut.open.map((a) => scrub(a, 220)).filter(Boolean); brainOut.facts = brainOut.facts.map((f) => ({ ...f, fact: scrub(f.fact, 300) })).filter((f) => f.fact); }
-  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut, brain: brainOut };
+  const partsOut = partsDay ? cleanPartsOut(out.parts, real) : null;
+  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut, brain: brainOut, parts: partsOut && partsOut.length ? partsOut : null };
 }
 
 // ---------- pictures: a photo of each new option, from the page pode found it on ----------
@@ -477,14 +482,14 @@ export async function bodySummary() {
 // ---------- a session ----------
 export async function readLab() {
   if (!hasRedis) return { enabled: false };
-  const [self, options, log, aside, stats, oem, brain] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem], ['GET', K.brain]]);
+  const [self, options, log, aside, stats, oem, brain, parts] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts]]);
   const opts = parse(options) || [];
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
   // notes saved before the frog filter was fixed can say "i am not a pode": that sentence is left out when shown
   const fixNote = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !/\bnot a pode\b/i.test(x)).join(' ');
   const selfObj = parse(self);
   if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
-  return { enabled: true, brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? Date.parse(process.env.PODE_BODY_SPRINT_UNTIL) : null };
+  return { enabled: true, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? Date.parse(process.env.PODE_BODY_SPRINT_UNTIL) : null };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
@@ -494,15 +499,18 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   if (!force) { const ok = await redis(['SET', K.ran + slot, '1', 'NX', 'EX', 86400]); if (!ok) return { ran: false, why: 'already ran this session' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }
   const p = plan(slot);
-  const [selfRaw, optRaw, oemRaw, brainRaw] = await pipeline([['GET', K.self], ['GET', K.options], ['GET', K.oem], ['GET', K.brain]]);
-  const self = parse(selfRaw), options = parse(optRaw) || [], oemBrief = parse(oemRaw), brainDesign = parse(brainRaw);
+  const [selfRaw, optRaw, oemRaw, brainRaw, bookRaw, specRaw] = await pipeline([['GET', K.self], ['GET', K.options], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts], ['GET', 'pode:cad:spec']]);
+  const self = parse(selfRaw), options = parse(optRaw) || [], oemBrief = parse(oemRaw), brainDesign = parse(brainRaw), book = parse(bookRaw);
+  // a parts session: the roles in his robot body that need real parts most, from his CAD model as it is now
+  let focus = [];
+  if (TRACKS[p.track].parts) { const { cleanSpec, SEED } = await import('./_cadlib.js'); const spec = cleanSpec(deps.spec || parse(specRaw) || SEED); focus = focusRoles(roleSheet(spec), book, p.day); }
   // look and scan at the same time (scan uses yesterday's self-notes), so a session fits in one function run
   const lastRun = (parse((await redis(['LINDEX', K.log, 0])) || 'null') || {}).at || 0;
   const voices = deps.voices || await recentVoices(lastRun).catch(() => []);
   // what his learning loop picked up, and what he's already searched on this track (so he doesn't redo it)
   const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor(p.track === 'brain' ? 'brain' : 'body')).catch(() => '');
   const past = [...new Set(((await redis(['LRANGE', K.log, 0, 23]).catch(() => [])) || []).map(parse).filter((e) => e && e.track === p.track).flatMap((e) => e.searches || []))].slice(0, 18);
-  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief, brain: brainDesign, lessons, past })]);
+  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book })]);
   const out = { ran: true, date, plan: p };
   let nextSelf = self, nextOpts = options;
   if (seen.status === 'fulfilled') { nextSelf = mergeSelf(self, seen.value, p, now); out.look = { traits: Object.keys(seen.value.traits).length, svg: !!seen.value.svg }; }
@@ -531,6 +539,7 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
     ...entry.setAside.map((a) => ['LPUSH', K.aside, JSON.stringify({ ...a, track: p.track, at: now })]), ['LTRIM', K.aside, 0, 39],
     ...(found.status === 'fulfilled' && found.value.brain ? [['SET', K.brain, JSON.stringify(mergeBrain(brainDesign, found.value.brain, now))]] : []),
     ...(found.status === 'fulfilled' && found.value.oem ? [['SET', K.oem, JSON.stringify(mergeOem(oemBrief, found.value.oem, now))]] : []),
+    ...(found.status === 'fulfilled' && found.value.parts ? [['SET', K.parts, JSON.stringify(mergeParts(book, found.value.parts, now))]] : []),
     ['HINCRBY', K.stats, 'sessions', 1], ['HINCRBY', K.stats, 'searches', entry.searches.length],
     ['HINCRBY', K.stats, 'blueprints', seen.status === 'fulfilled' && seen.value.svg ? 1 : 0], ['HINCRBY', K.stats, 'pictures', out.pictures || 0],
   ]);

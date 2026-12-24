@@ -94,7 +94,7 @@ export function movesText(m) {
 - you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
 the robot body has to be able to move like this. the plushie and the squishy don't move.`;
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -162,7 +162,7 @@ ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 ${brainForCad(brain)}
-${lessons ? `\n${lessons}\n` : ''}
+${book ? `${book}\n` : ''}${lessons ? `\n${lessons}\n` : ''}
 ${LANG_PROMPT}
 
 ${langText(lang)}
@@ -281,7 +281,8 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['SET', dayKey, 'err:' + (tries + 1), 'EX', 172800]); // counts as a try until it works
   }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 2) return { ran: false, why: 'two keeper runs a day is the limit' }; }
-  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain]]);
+  const [specRaw, selfRaw, optRaw, logRaw, bodyLog, langRaw, brainRaw, bookRaw] = await pipeline([['GET', K.spec], ['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 4], ['LRANGE', 'pode:body:log', 0, 17], ['GET', K.lang], ['GET', K.brain], ['GET', 'pode:body:parts']]);
+  const book = (await import('./_partslab.js')).partsForCad(parse(bookRaw));
   const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
   const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
@@ -295,14 +296,14 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('cad')).catch(() => '');
   const lastEntry = (logRaw || []).map(parse).filter(Boolean)[0];
   const aggNow = deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null);
-  const fp = inputsKey({ spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 });
+  const fp = inputsKey({ spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 });
   if (!force && lastEntry && !lastEntry.error && lastEntry.fp === fp && !(lastEntry.changes || []).length) {
     await redis(['SET', dayKey, 'ok', 'EX', 172800]);
     return { ran: false, why: 'nothing new since a session that changed nothing' };
   }
   let r;
   const moves = realScale(aggNow, summary(spec).size[1] || 320);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons }, deps); }
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
@@ -324,7 +325,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],

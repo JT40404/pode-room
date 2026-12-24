@@ -136,6 +136,20 @@
     }
     // his brain: how the pode who thinks here comes to run inside his robot body (design only)
     var br = d.brain;
+    // his parts book: real parts cross-referenced for each role in his robot body (research only)
+    var book = d.parts, RN = { leg_motor: 'leg motors', arm_motor: 'arm motors', grip: 'hand grippers', head_motor: 'neck and eye motors', imu: 'balance sensor', touch: 'touch sensors', springs: 'springs / dampers', battery: 'battery', power: 'power board', driver: 'servo driver', controller: 'reflex controller', brain: 'brain computer', frame: 'frame' };
+    h += '<h4 class="bl-h">his parts book</h4><p class="bl-small">robotics research: for each job in his robot body, the real parts he has found, their real specs from the source, and whether they fit what his model needs. his CAD sessions build with these. research only: nothing bought, ordered or quoted.</p>';
+    if (!book || !book.roles || !Object.keys(book.roles).length) h += '<p class="bl-wait">his first parts session is coming up.</p>';
+    else {
+      var spec = function (sp) { return Object.keys(sp || {}).map(function (k) { return esc(k.replace(/_/g, ' ')) + ' ' + esc(String(sp[k])); }).join(' · '); };
+      h += '<div class="cad-scroll"><table class="bl-cmp"><tr><th>job</th><th>part</th><th>specs (from the source)</th><th>fits?</th><th>why</th></tr>' + Object.keys(book.roles).map(function (id) {
+        var r = book.roles[id];
+        return (r.candidates || []).map(function (c, i) {
+          var picked = c.name === r.pick;
+          return '<tr' + (picked ? ' class="on"' : '') + '><td>' + (i ? '' : '<b>' + esc(RN[id] || id) + '</b>') + '</td><td>' + (picked ? '★ ' : '') + '<a href="' + esc(c.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.name) + '</a>' + (c.maker ? '<br><span class="bl-small">' + esc(c.maker) + '</span>' : '') + '</td><td class="bl-small">' + spec(c.specs) + '</td><td>' + esc(c.fits) + '</td><td class="bl-small">' + esc(c.why || '') + '</td></tr>';
+        }).join('');
+      }).join('') + '</table></div><p class="bl-small">★ is the part he\'d use for that job right now. ' + book.sessions + ' parts session' + (book.sessions === 1 ? '' : 's') + ' so far.</p>';
+    }
     h += '<h4 class="bl-h">his brain</h4><p class="bl-small">his robot body has to carry his brain, so he can be his own thinking robot with his own personality. today his brain runs here on the site: his personality and voice, his memory, his room, the board, this lab. he is designing how that same pode will run inside his body, on hardware the dev will run locally one day. and not just one body: the idea is that other people could one day get a pode robot or build their own and put his mind in it, so he designs with common parts anyone can get (raspberry pi class) and his mind as a package a body can load, with nothing private in it. he works it out in layers, from senses to reflexes, with safety built in: an off switch, motor limits, and the dev always able to stop him. research and development only: nothing has been bought, installed, connected or offered for sale.</p>';
     if (!br || !((br.facts || []).length || Object.keys(br.layers || {}).length)) h += '<p class="bl-wait">his first brain session is coming up.</p>';
     else {

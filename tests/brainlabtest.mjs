@@ -23,7 +23,7 @@ t('prompt carries the design', brainPrompt(d).includes('jetson orin nano'));
 t('json asks for every layer', LAYERS.every((l) => BRAIN_JSON.includes(`"${l}"`)));
 t('cad line with no hardware', /single-board computer/.test(brainForCad(null)));
 t('cad line with hardware', brainForCad(d).includes('jetson orin nano'));
-t('brain in rotation', ROTATION.includes('brain') && TRACKS.brain.brain === true && ROTATION.filter((x) => x === 'digital').length === ROTATION.length / 2);
+t('brain in rotation', ROTATION.includes('brain') && TRACKS.brain.brain === true && ROTATION.filter((x) => x === 'digital').length >= ROTATION.length / 3);
 t('brain gets its turn', Array.from({ length: 8 }, (_, i) => plan(i).track).includes('brain'));
 t('brain is a part kind', KINDS.includes('brain'));
 const base = [{ id: 'belly', name: 'body', kind: 'shell', shape: 'sphere', size: [400, 400, 400], at: [0, 200, 0] }, { id: 'bat', name: 'battery', kind: 'power', shape: 'box', size: [40, 20, 40], at: [0, 100, 0] }, { id: 'esp', name: 'controller', kind: 'electronics', shape: 'box', size: [40, 10, 20], at: [0, 150, 0] }];

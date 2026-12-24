@@ -1,0 +1,22 @@
+// his parts book: roles from his model, real sources only, merged by name, fed to his CAD
+import * as P from '../api/_partslab.js';
+import * as C from '../api/_cadlib.js';
+import * as B from '../api/_body.js';
+const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+const S = C.SEED, sheet = P.roleSheet(S);
+t('every role in his robot body gets a sheet: what is there now and what it still needs', sheet.length === P.ROLES.length && sheet.find((r) => r.id === 'head_motor').now.length > 0 && sheet.find((r) => r.id === 'imu').now.length === 0);
+t('what a role needs comes from his abilities (code, not guesses)', sheet.find((r) => r.id === 'arm_motor').need.some((n) => /shoulder pitch joint with a motor/.test(n)));
+const f = P.focusRoles(sheet, null, 0);
+t('a session works on a few roles, the ones his model needs most first', f.length === P.PER_SESSION && f.every((r) => r.need.length));
+const pr = P.partsPrompt(f, null);
+t('he is told this is research only and to use the numbers the source gives', /never buy, order/.test(pr) && /leave it out rather than guess/.test(pr) && /worked out by code/.test(pr));
+const real = (u) => (u === 'https://servo.example/ds' ? { url: u, title: 'datasheet' } : null);
+const out = P.cleanPartsOut([{ role: 'arm_motor', candidates: [{ name: 'DS3218 servo', maker: 'DSServo', specs: { torque_kgcm: 21.5, mass_g: 60, stall_a: 3, price: '$15', torque_bad: 9 }, source: 'https://servo.example/ds', fits: 'yes', why: 'strong enough for the shoulders' }, { name: 'made up servo', specs: { torque_kgcm: 99 }, source: 'https://nowhere.example', fits: 'yes' }], pick: 'DS3218 servo', pickWhy: 'it fits' }, { role: 'not_a_role', candidates: [] }], real);
+t('only parts with a source the search really returned are kept, with sane numbers', out.length === 1 && out[0].candidates.length === 1 && out[0].candidates[0].specs.torque_kgcm === 21.5 && !('torque_bad' in out[0].candidates[0].specs) && out[0].pick === 'DS3218 servo');
+let book = P.mergeParts(null, out, 1);
+book = P.mergeParts(book, [{ role: 'arm_motor', candidates: [{ name: 'ds3218 SERVO', specs: { torque_kgcm: 20 }, source: { url: 'https://servo.example/ds' }, fits: 'yes', why: 'x' }], pick: null }], 2);
+t('candidates merge by name, newest specs win, the pick stays', book.roles.arm_motor.candidates.length === 1 && book.roles.arm_motor.candidates[0].specs.torque_kgcm === 20 && book.roles.arm_motor.pick === 'DS3218 servo' && book.sessions === 2);
+const cad = P.partsForCad(P.mergeParts(null, out, 1));
+t('his CAD sessions get the picked real parts with their real numbers', /arm motors \(shoulders, elbows\): DS3218 servo \(DSServo\): torque kgcm 21.5/.test(cad) && /use these, with these real numbers/.test(cad));
+t('with a role covered, the next session moves on to others', !P.focusRoles(sheet, { roles: { arm_motor: { candidates: [{}, {}] } } }, 0).some((r) => r.id === 'arm_motor'));
+t('robotics gets the most sessions after his 3D model', B.ROTATION.filter((x) => x === 'parts').length + B.ROTATION.filter((x) => x === 'robot').length >= 5 && B.ROTATION.filter((x) => x === 'digital').length >= B.ROTATION.length / 3 && B.TRACKS.parts.parts === true);

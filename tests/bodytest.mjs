@@ -20,7 +20,8 @@ assert(!/toad|frog/i.test(B.scrub('the toad has big frog eyes, Pode says')) && /
 // the daily plan rotates through what he studies and which body route he researches
 const days = [0, 1, 2, 3, 4, 5].map((d) => B.plan(20000 + d));
 const six = [0, 1, 2, 3, 4, 5].map((d) => B.plan(20004 + d));
-assert(new Set(six.map((p) => p.track)).size === 4 && six.filter((p) => p.track === 'digital').length === 3 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each session studies a new part of himself; the 3D model gets every other session, robot / plush / squishy share the rest');
+const twelve = Array.from({ length: 12 }, (_, d) => B.plan(20004 + d));
+assert(new Set(twelve.map((p) => p.track)).size === 6 && twelve.filter((p) => p.track === 'digital').length === 4 && new Set(days.slice(0, 5).map((p) => p.focus)).size === 5, 'each session studies a new part of himself; the 3D model gets a third of the sessions, robotics (parts and robot) the most of the rest');
 const dig = Array.from({ length: 24 }, (_, d) => B.plan(d)).filter((p) => p.track === 'digital').map((p) => p.theme);
 assert(new Set(dig.slice(0, 7)).size === 7, 'his 3D research works through a new question every time');
 assert(B.TRACKS.squishy && B.TRACKS.plush && B.TRACKS.squishy.themes.every((t) => /squish|foam|silicone|mould|squeeze/i.test(t)), 'squishies are a route of their own, next to plush');
