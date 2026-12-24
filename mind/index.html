@@ -14,6 +14,9 @@
   .top a, .top button { pointer-events: auto; }
   .mark { color: #ffb347; }
   nav { font-size: 13px; color: #556; }
+  .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  #music { pointer-events: auto; font: 12px ui-monospace, Menlo, monospace; background: transparent; color: #7a8a8f; border: 1px solid #2a3a3f; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #music[aria-pressed="true"] { color: #fff3b0; border-color: #5a5030; }
   nav a { color: #7a8a8f; text-decoration: none; } nav a:hover { color: #4ff3ff; }
   h1 { font-size: 20px; font-weight: normal; color: #e8fbff; margin: 4px 0 0; }
   .meta { font-size: 12px; color: #6a7a7f; }
@@ -32,7 +35,7 @@
 <canvas id="c" aria-label="pode's thoughts as rings of ideas, live"></canvas>
 <div class="top">
   <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span> · <span id="ago"></span></div></div>
-  <nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav>
+  <div class="right"><button id="music" type="button" aria-pressed="true">music: on</button><nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav></div>
 </div>
 <div id="new">something new surfaced</div>
 <div id="cap"><div id="lab"></div><div id="txt"></div><div class="hint">every ring is a stream of thought, every light an idea, bigger the more he comes back to it. threads across rings are where his thoughts connect. tap for the next thought, scroll or pinch to zoom, drag to look around, double-tap to reset.</div></div>

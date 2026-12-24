@@ -109,3 +109,24 @@ async function check() {
 function stamp() { const s = Math.round((Date.now() - at) / 1000); const el = $('ago'); if (el && at) el.textContent = s < 60 ? 'updated just now' : s < 3600 ? `updated ${Math.round(s / 60)} min ago` : `updated ${Math.round(s / 3600)} h ago`; }
 tune().then(stamp); setInterval(check, CHECK);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+
+// the music: "time", looping softly behind his mind. browsers only allow sound after a tap or a key, so it starts on the
+// first one (unless it was turned off), fades in, pauses while the tab is hidden. the button turns it on or off
+const music = new Audio('/audio/mind-time.mp3');
+music.loop = true; music.preload = 'auto'; music.volume = 0;
+const MKEY = 'pode:mind:music';
+let musicOn = (() => { try { return localStorage.getItem(MKEY) !== 'off'; } catch { return true; } })();
+let fadeT = null;
+function fadeTo(v, then) {
+  clearInterval(fadeT);
+  fadeT = setInterval(() => { const d = v - music.volume; if (Math.abs(d) < 0.02) { music.volume = v; clearInterval(fadeT); then?.(); return; } music.volume = Math.min(1, Math.max(0, music.volume + Math.sign(d) * 0.02)); }, 50);
+}
+function playMusic() { if (!musicOn || document.hidden || !music.paused) return; music.play().then(() => fadeTo(0.45)).catch(() => {}); }
+function stopMusic() { fadeTo(0, () => music.pause()); }
+const mbtn = document.getElementById('music');
+const label = () => { if (mbtn) { mbtn.textContent = `music: ${musicOn ? 'on' : 'off'}`; mbtn.setAttribute('aria-pressed', String(musicOn)); } };
+label();
+mbtn?.addEventListener('click', (e) => { e.stopPropagation(); musicOn = !musicOn; try { localStorage.setItem(MKEY, musicOn ? 'on' : 'off'); } catch {} label(); musicOn ? playMusic() : stopMusic(); });
+const firstTouch = () => { playMusic(); removeEventListener('pointerdown', firstTouch); removeEventListener('keydown', firstTouch); };
+addEventListener('pointerdown', firstTouch); addEventListener('keydown', firstTouch);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!music.paused) music.pause(); } else if (musicOn && music.currentTime > 0) playMusic(); });
