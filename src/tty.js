@@ -23,9 +23,9 @@ try { const s = JSON.parse(localStorage.getItem('pode:session') || 'null'); if (
 
 // the transcript survives a refresh (this tab only)
 let lines = [];
-try { lines = JSON.parse(store('pode:tty') || '[]'); } catch { lines = []; }
-try { brain.history = JSON.parse(store('pode:tty:h') || '[]'); } catch {}
-function save() { store('pode:tty', JSON.stringify(lines.slice(-80))); store('pode:tty:h', JSON.stringify(brain.history.slice(-32))); }
+try { lines = JSON.parse(store('pode:tty:v2') || '[]'); } catch { lines = []; }
+try { brain.history = JSON.parse(store('pode:tty:h2') || '[]'); } catch {}
+function save() { store('pode:tty:v2', JSON.stringify(lines.slice(-80))); store('pode:tty:h2', JSON.stringify(brain.history.slice(-32))); }
 function line(text, cls = 'd', keep = true) {
   const d = document.createElement('div'); d.className = cls; d.textContent = text; out.appendChild(d);
   if (keep) { lines.push([cls, text]); save(); }
@@ -69,7 +69,7 @@ async function ask(text) {
 async function command(c) {
   const [cmd] = c.slice(1).trim().toLowerCase().split(/\s+/);
   if (cmd === 'help' || cmd === '?') HELP.forEach((h) => line(h, 'd'));
-  else if (cmd === 'clear' || cmd === 'cls') { out.innerHTML = ''; lines = []; save(); }
+  else if (cmd === 'clear' || cmd === 'cls') { out.innerHTML = ''; lines = []; brain.history = []; save(); }
   else if (cmd === 'whoami') {
     const m = brain.remembered;
     line(m ? `pode remembers you${m.name ? ` as ${m.name}` : ''}. visits: ${m.visits}. (${m.kind === 'b' ? 'by this browser' : 'by your wallet'})` : 'say something first. pode remembers people by this browser.', 'd');
