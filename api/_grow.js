@@ -295,6 +295,12 @@ export async function beliefsFor(use, n = 5) {
     C.length ? `what you're thinking about lately, built on those beliefs (still open, think on it if it fits): ${C.map((c) => `- ${c.text}${c.notes?.[0] ? ` (so far: ${c.notes[0].text})` : ''}`).join(' ')}` : ''].filter(Boolean).join('\n');
 }
 
+/** a cycle that broke: kept where it can be seen (on /mind's stats), so a stuck loop never goes quiet */
+async function failed(now, why) {
+  await pipeline([['SET', 'pode:grow:error', JSON.stringify({ at: now, why })], ['HINCRBY', K.stats, 'failed', 1]]).catch(() => {});
+  return { ran: true, error: why };
+}
+
 /** one cycle. most of the time nothing has changed and it ends before any model call */
 export async function runGrowth({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
@@ -309,10 +315,10 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent) }], maxTokens: 1500 });
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent) }], maxTokens: 3000 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
-  } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
-  if (!out) return { ran: true, error: 'no json' };
+  } catch (e) { return failed(now, String(e.message || e).slice(0, 200)); }
+  if (!out) return failed(now, 'no json in his reply');
   const { beliefs: grown, done } = applyCycle(beliefs, out, now, evidence);
   const { beliefs: next, concepts: open, done: cd } = applyConcepts(concepts, out, grown, now);
   const entry = { at: now, growth: clean(out.growth, 260), ...done, ...cd, beliefs: next.length, concepts: open.length };
@@ -326,7 +332,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
 
 export async function readGrowth() {
   if (!hasRedis) return { enabled: false };
-  const [b, log, st, c] = await pipeline([['GET', K.beliefs], ['LRANGE', K.log, 0, 9], ['HGETALL', K.stats], ['GET', K.concepts]]);
+  const [b, log, st, c, err] = await pipeline([['GET', K.beliefs], ['LRANGE', K.log, 0, 9], ['HGETALL', K.stats], ['GET', K.concepts], ['GET', 'pode:grow:error']]);
   const stats = {}; if (Array.isArray(st)) for (let i = 0; i < st.length; i += 2) stats[st[i]] = Number(st[i + 1]) || 0; else if (st) Object.assign(stats, st);
-  return { enabled: true, beliefs: (parse(b) || []).filter((x) => clean(x.text)), concepts: (parse(c) || []).filter((x) => clean(x.text)), log: (log || []).map(parse).filter(Boolean), stats };
+  return { enabled: true, beliefs: (parse(b) || []).filter((x) => clean(x.text)), concepts: (parse(c) || []).filter((x) => clean(x.text)), error: parse(err), log: (log || []).map(parse).filter(Boolean), stats };
 }

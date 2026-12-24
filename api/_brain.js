@@ -287,7 +287,8 @@ export async function askModel({ system, messages, maxTokens = 400, model = MODE
       body: JSON.stringify(body),
     });
   };
-  const max = Math.max(maxTokens, 800);
+  // when the model can't switch thinking off, its thinking comes out of the same budget, so give it double from the start
+  const max = Math.max(maxTokens, 800) * (thinkingFlagOk ? 1 : 2);
   let r = await call(thinkingFlagOk, max);
   if (!r.ok && r.status === 400 && thinkingFlagOk) {
     const t = await r.text();
@@ -296,8 +297,8 @@ export async function askModel({ system, messages, maxTokens = 400, model = MODE
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
   let j = await r.json();
   let text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-  if (!text && j.stop_reason === 'max_tokens') {
-    // it thought until it ran out: one retry with a bigger budget
+  if (j.stop_reason === 'max_tokens') {
+    // it ran out mid-thought or mid-reply (a cut-off reply is as useless as none): one retry with a bigger budget
     const r2 = await call(false, max * 3);
     if (r2.ok) { j = await r2.json(); text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''); }
   }

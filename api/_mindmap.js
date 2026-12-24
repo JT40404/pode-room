@@ -75,7 +75,9 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
   const out = { rev, v: 2, s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world }), at: Date.now() };
-  if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '' };
+  if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '', last: grown.log?.[0]?.at || 0, failed: grown.stats.failed || 0 };
+  // a cycle that broke after his last good one: shown so a stuck loop is visible (just when and why, nothing private)
+  if (out.g && grown.error?.at > out.g.last) out.g.broke = { at: grown.error.at, why: String(grown.error.why || '').slice(0, 80) };
   if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).catch(() => {});
   return out;
 }
