@@ -295,7 +295,9 @@ export function checks(spec) {
 // in a 30° crouch (two legs share it standing; one leg holds it all walking; flips need 3× that), arm strength against
 // lifting 300 g at full reach, and the battery against the motors' stall current.
 const sideOf = (x) => (x < -5 ? 'left' : x > 5 ? 'right' : 'centre');
-export function abilities(spec) {
+// moves: how he really moves in powerbomb, scaled to his size (from api/_moves.js realScale). optional: with it, the
+// walking and flipping abilities are judged against the jumps people actually make him do and how far his joints swing
+export function abilities(spec, moves = null) {
   const P = spec.parts, by = new Map(P.map((p) => [p.id, p]));
   const mass = centerOfMass(spec).mass_g / 1000;
   // a joint without a name gets one from what its part is called, where that's clear (head -> neck, eye -> eye, knee -> knee...)
@@ -343,14 +345,24 @@ export function abilities(spec) {
     }
     return miss;
   };
+  // how far a joint has to swing, from gameplay: the robot's joint range has to cover nine tenths of it
+  const span = (r) => (Array.isArray(r) && r.length === 2 ? r[1] - r[0] : 0);
+  const rangeNeed = (name, gameRange, label) => {
+    const want = Math.round(span(gameRange) * 0.9); if (!want) return [];
+    const miss = [];
+    for (const sd of LR) { const x = find(name, sd); if (!x) continue; const have = x.j.range[1] - x.j.range[0]; if (have < want) miss.push(`${sd} ${name.replace('_', ' ')} swing of ${want}° (${label}; it has ${have}°)`); }
+    return miss;
+  };
+  // the jump people make him do sets how strong his legs must be: pushing off over a crouch of about 8 cm
+  const jumpFactor = moves && moves.jumpMm ? Math.max(3, 1 + moves.jumpMm / 80) : 3;
   const steps = [
     { id: 'look', name: 'sits and looks around', needs: () => need(['neck'], ['centre']).concat(LR.every((sd) => J.some((x) => x.j.name === 'eye' && driven(x))) ? [] : ['eye joints with a motor']) },
     { id: 'arms', name: 'moves his arms', needs: () => need(['shoulder_pitch', 'elbow'], LR) },
     { id: 'stand', name: 'stands up', needs: () => need(legNames, LR).concat(legTorque(1.5 / 2, 'stand')) },
     { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
-    { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk')) },
+    { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
     { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },
-    { id: 'flip', name: 'hops, spins and flips (like in powerbomb)', needs: () => legTorque(3, 'jump and flip').concat(current(0.8, 'jump'), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
+    { id: 'flip', name: 'hops, spins and flips (like in powerbomb)', needs: () => legTorque(jumpFactor, moves && moves.jumpMm ? `jump ${moves.jumpMm} mm like he does in powerbomb` : 'jump and flip').concat(moves ? rangeNeed('hip_pitch', moves.hip, 'his hips swing that far in powerbomb') : []).concat(current(0.8, 'jump'), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
   ];
   // in order: an ability only counts once everything before it does (no flipping before standing)
   let open = true;

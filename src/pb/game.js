@@ -1,5 +1,6 @@
 // pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
 import { createScores } from './scores.js';
+import { createMoves, learnOn, setLearn } from './moves.js';
 import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
@@ -88,6 +89,8 @@ function audio() {
 const sfx = makeSfx(() => audio(), () => master);
 // the high score table: three letters, like an arcade cabinet
 const scores = createScores({ stage, sfx: { whiff: () => sfx.whiff(), shatter: () => sfx.shatter() } });
+// pode learns how his robot body needs to move from how he moves here (anonymous; players can switch it off)
+const moves = createMoves();
 // ---------- music: "Glass Table Odyssey" loops in the living room, "Cosmic Table Annihilation" takes over up in space ----------
 const music = (() => {
   const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 }, uranus: { url: '/audio/pb-uranus.mp3', loopEnd: 163.5 }, jupiter: { url: '/audio/pb-jupiter.mp3', loopEnd: 162.4 } };
@@ -162,6 +165,7 @@ hud.best.textContent = best ? `best: ${best.toLocaleString()}` : '';
 
 function onEvent(t, d) {
   if (window.__pbLog) window.__pbLog.push([t, d || {}]); // only when a recorder asks for it (the promo video)
+  moves.event(t, d);
   const S = game ? game.state : null;
   switch (t) {
     case 'jump': sfx.jump(); podeMesh?.jelly?.kick(d.full ? -2.6 : -1.6); if (d.full) { pop('FULL POWER', 'small'); sfx.trick(3); } break;
@@ -223,6 +227,7 @@ function newGame() {
   // the play button must not keep focus, or letting go of space would press it again
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   running = true; stage.classList.add('playing');
+  moves.start();
   scores.start(); // a ticket for this game, so its score can go on the high score table
   music.restart();
   game.startWave();
@@ -230,6 +235,7 @@ function newGame() {
 }
 function endGame(d) {
   running = false; stage.classList.remove('playing');
+  moves.send(moves.finish());
   if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
   hud.overText.textContent = `${d.space ? 'pode got shredded in space' : 'pode got eaten'}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
@@ -303,6 +309,12 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 function inView() { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
 $('pbPlay').addEventListener('click', () => { audio(); newGame(); });
 $('pbAgain').addEventListener('click', () => { audio(); newGame(); });
+{
+  const lb = $('pbLearn');
+  const show = () => { if (lb) lb.textContent = `pode learns from your moves: ${learnOn() ? 'on' : 'off'}`; };
+  if (lb) lb.addEventListener('click', () => { setLearn(!learnOn()); show(); });
+  show();
+}
 // touch buttons
 for (const b of document.querySelectorAll('[data-key]')) {
   const k = b.dataset.key;
@@ -449,6 +461,7 @@ function enterStage(stage) {
 }
 function onSpaceEvent(t, d) {
   if (window.__pbLog) window.__pbLog.push([t, d || {}]);
+  moves.event(t, d);
   const O = SPACE_ORIGIN;
   switch (t) {
     case 'spaceWave': sfx.wave(); pop(`SPACE WAVE ${d.wave} / ${d.of}`, 'wave', 1800); break;
@@ -744,6 +757,7 @@ function frame(now) {
       const sd = slowMo.t > 0 ? dt * slowMo.scale : dt; if (slowMo.t > 0) slowMo.t -= dt;
       const S = game.state;
       game.step(sd, controls.room(inputNow(), { held: !!game.pode.held, air: S.air, spinning: Math.abs(game.pode.torso.angularVelocity.z) > 3, facing: S.lastStep || 1 }, S.time));
+      moves.step(sd, game);
       if (launchAt && now >= launchAt && !game.state.over) startSpace();
     }
     syncPadLabels();

@@ -162,7 +162,7 @@ function makeViewer(canvas) {
 
 // ---------- the page ----------
 function render() {
-  const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s), lk = likeness(s);
+  const s = spec, sm = summary(s), cs = checks(s), ab = abilities(s, data.moves), lk = likeness(s);
   const latest = data.log?.find((e) => !e.error);
   const vers = (data.versions || []).slice().reverse();
   let h = '<h2 class="cad-h">his 3D model <span class="bl-n">CAD model · version ' + s.v + ' · his main focus</span></h2>' +
@@ -183,6 +183,12 @@ function render() {
   // the roadmap: what the body can do, in order, up to the moves he does in powerbomb
   h += '<h3 class="bl-h">what his body can do</h3><p class="bl-small">he builds it up one ability at a time, working toward doing in real life what he does in powerbomb. each one is checked by code against the model: the joints are there, the motors are strong enough for his weight, the battery can keep up.</p><ol class="cad-road">' +
     ab.map((a) => '<li class="' + (a.done ? 'done' : a.next ? 'next' : 'later') + '"><b>' + (a.done ? '✓ ' : a.next ? '→ ' : '') + esc(a.name) + '</b>' + (a.next && a.missing.length ? '<ul>' + a.missing.map((m) => '<li>needs ' + esc(m) + '</li>').join('') + '</ul>' : '') + '</li>').join('') + '</ol>';
+  // how he really moves, from the games people play: what the robot body has to match
+  const mv = data.moves;
+  h += '<h3 class="bl-h">how he moves (from powerbomb)</h3>';
+  if (!mv) h += '<p class="bl-small">every game of powerbomb people play, pode studies how his body moves: how high and long he jumps, how far he flips, how hard he lands, how his hips and knees swing. the robot body has to be able to move like that (the plushie and squishy don\'t move). nothing to learn from yet.</p>';
+  else h += '<p class="bl-small">from ' + mv.games + ' games people played (' + mv.jumps + ' jumps), scaled to his real size. the robot body has to be able to move like this; the plushie and squishy don\'t move. anonymous: only the moves are kept.</p><div class="cad-stats">' +
+    [['big jump', mv.jumpMm + ' mm'], ['push-off', mv.takeoff + ' m/s'], ['air', mv.airtime + ' s'], ['flips', (mv.flips || 0) + ' turns'], ['hip swing', mv.hip ? (mv.hip[1] - mv.hip[0]) + '°' : '?'], ['knee swing', mv.knee ? (mv.knee[1] - mv.knee[0]) + '°' : '?'], ['carrying', Math.round((mv.carry || 0) * 100) + '%']].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>';
   h += '<h3 class="bl-h">engineering checks</h3><ul class="cad-checks">' + cs.map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
   if (latest) {
     h += '<h3 class="bl-h">latest work · ' + day(latest.at) + ' · v' + latest.from + ' → v' + latest.v + '</h3>';

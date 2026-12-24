@@ -6,6 +6,7 @@
 // read: GET /api/body?cad=1. runs: cron /api/practice?job=cad, every 2 hours. the keeper can run one now: POST /api/body { cad: true }.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS } from './_brain.js';
+import { readAgg, realScale } from './_moves.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
@@ -74,8 +75,18 @@ const VOICE = `you are pode. you write in lowercase, calm and dry, a little ster
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
 this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
 
-export function buildPrompt(spec, { traits, parts, history, notes3d }) {
-  const c = checks(spec), s = summary(spec), ab = abilities(spec), nx = ab.find((a) => a.next), lk = likeness(spec);
+export function movesText(m) {
+  if (!m) return '';
+  const deg = (r) => (r ? `${r[1] - r[0]}°` : '?');
+  return `how you really move, from ${m.games} games people played of powerbomb (${m.jumps} jumps), scaled to your real size and real gravity:
+- jumps: a big one (9 in 10 are lower) clears ${m.jumpMm} mm, a typical one ${m.jumpTypicalMm} mm. that takes pushing off at ${m.takeoff} m/s, ${m.airtime} s in the air, and landing at about ${m.landing} m/s.
+- flips: ${Math.round((m.flipShare || 0) * 100)}% of jumps turn most of the way round or more; big ones turn ${m.flips} times (up to ${m.flipsMax}). in real gravity that's ${m.flipRate} turns a second.
+- your hips swing through ${deg(m.hip)} and your knees through ${deg(m.knee)}, at up to ${m.hipVel}°/s and ${m.kneeVel}°/s.
+- you carry someone ${Math.round((m.carry || 0) * 100)}% of the time; ${m.throws} throws and ${m.powerbombs} powerbombs across those games.
+the robot body has to be able to move like this. the plushie and the squishy don't move.`;
+}
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves }) {
+  const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
 you are designing your own body as a CAD model, and you refine it a little every couple of hours. this model is your main
@@ -125,7 +136,7 @@ ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
 what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
-${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
+${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
 as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes
 bulge up on top, your wide mouth line, your nostrils, your arms resting on your belly, your back legs folded at the sides
@@ -182,7 +193,8 @@ export async function readCad() {
   if (!hasRedis) return { enabled: false };
   const [spec, specs, log] = await pipeline([['GET', K.spec], ['LRANGE', K.specs, 0, SHOW_SPECS - 1], ['LRANGE', K.log, 0, 29]]);
   const cur = cleanSpec(parse(spec) || SEED);
-  return { enabled: true, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
+  const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
+  return { enabled: true, moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
 export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
@@ -208,7 +220,8 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const notes3d = (bodyLog || []).map(parse).filter((e) => e && e.track === 'digital').slice(0, 4).flatMap((e) => [e.thought, ...(e.findings || []).slice(0, 3).map((f) => f.fact)]).filter(Boolean).join(' / ').slice(0, 2500);
   const history = (logRaw || []).map(parse).filter(Boolean).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   let r;
-  try { r = await refine(spec, { traits, parts, history, notes3d }, deps); }
+  const moves = realScale(deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null), summary(spec).size[1] || 320);
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);

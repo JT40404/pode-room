@@ -142,6 +142,10 @@
       "destination": "/api/world?mod=scores"
     },
     {
+      "source": "/api/moves",
+      "destination": "/api/world?mod=moves"
+    },
+    {
       "source": "/api/board",
       "destination": "/api/world?mod=board"
     },
