@@ -6,7 +6,11 @@ import { drawMind, streams, layout, COLOR, BECOMING } from './thoughtcode.js';
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SECS = 7, CHECK = 10e3, FULL = 5 * 60e3;
+const CHECK = 10e3, FULL = 5 * 60e3, TYPE = 38; // TYPE: characters a second as a thought writes itself out
+// how long a thought stays up: enough to read it (about 4 s plus 15 characters a second), 10 to 30 s. one you picked
+// yourself stays twice as long, at least 25 s, and shows in full right away
+const dwell = (text) => Math.min(30, Math.max(10, 4 + String(text || '').length / 15));
+let hold = 10e3, instant = false;
 let form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
 // drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
@@ -44,7 +48,12 @@ async function tune() {
   } catch { if (!st.length) $('meta').textContent = 'no signal right now'; }
 }
 function chains() { return st.length ? layout(st).chains : []; }
-function jumpTo(text) { const k = chains().findIndex((c) => c.text === text); if (k >= 0) { i0 = k; lastSwap = performance.now(); } }
+function jumpTo(text) { const k = chains().findIndex((c) => c.text === text); if (k >= 0) { i0 = k; lastSwap = performance.now(); hold = dwell(text) * 1000; instant = false; } }
+/** step through his thoughts by hand: -1 back, +1 forward */
+function go(d) {
+  const C = chains(), n = C.length; if (!n) return;
+  i0 = (i0 + d + n) % n; lastSwap = performance.now(); instant = true; hold = Math.max(25, dwell(C[i0].text) * 2) * 1000;
+}
 // zoom: scroll wheel or pinch, drag to look around, double-tap or 0 to reset. a plain tap is still the next thought.
 let zoom = 1, panX = 0, panY = 0, moved = false;
 const pts = new Map(); let pinch0 = 0, zoom0 = 1;
@@ -64,13 +73,23 @@ cv.addEventListener('pointermove', (e) => {
 const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('dblclick', () => { zoom = 1; panX = panY = 0; });
-cv.addEventListener('click', () => { if (moved) return; const n = chains().length; if (n) { i0 = (i0 + 1) % n; lastSwap = performance.now(); } });
-addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, VW / 2 + panX, VH / 2 + panY); if (e.key === '-') zoomAt(0.8, VW / 2 + panX, VH / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } const n = chains().length; if (!n) return; if (e.key === 'ArrowRight' || e.key === ' ') { i0 = (i0 + 1) % n; lastSwap = performance.now(); } if (e.key === 'ArrowLeft') { i0 = (i0 - 1 + n) % n; lastSwap = performance.now(); } });
+cv.addEventListener('click', () => { if (moved) return; go(1); });
+$('prev')?.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
+$('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
+// swipe the thought left or right (or drag it with a mouse)
+{
+  const read = $('read'); let sx = null, sy = 0;
+  read?.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+  read?.addEventListener('pointerup', (e) => { if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) go(dx < 0 ? 1 : -1); });
+  read?.addEventListener('pointercancel', () => { sx = null; });
+}
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); });
+addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, VW / 2 + panX, VH / 2 + panY); if (e.key === '-') zoomAt(0.8, VW / 2 + panX, VH / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } if (e.key === ' ') go(1); });
 
 function frame(now) {
   if (cv.clientWidth !== VW || cv.clientHeight !== VH) size();
   const t = (now - tStart) / 1000, n = chains().length;
-  if (n && now - lastSwap > SECS * 1000) { i0 = (i0 + 1) % n; lastSwap = now; }
+  if (n && now - lastSwap > hold) { i0 = (i0 + 1) % n; lastSwap = now; instant = false; hold = dwell(chains()[i0]?.text) * 1000; }
   const W = cv.width, H = cv.height, s = W / VW;
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
   if (st.length) {
@@ -90,7 +109,8 @@ function frame(now) {
     if (A) {
       const since = (now - lastSwap) / 1000;
       $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
-      $('txt').textContent = calm ? A.text : A.text.slice(0, Math.floor(since * 70));
+      $('txt').textContent = calm || instant ? A.text : A.text.slice(0, Math.floor(since * TYPE));
+      const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
     }
   }
   requestAnimationFrame(frame);
