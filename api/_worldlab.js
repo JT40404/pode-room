@@ -55,6 +55,26 @@ export function cleanPlace(p) {
     show: SHOWS.includes(p.show) ? p.show : 'none', parts,
   };
 }
+// his landscape: landforms laid on the meadow, painted ground, water and what drifts in the air
+export const LANDFORMS = ['hill', 'valley', 'basin', 'pond', 'plateau', 'mesa', 'ridge', 'crater', 'terrace', 'dune'];
+export const AIRS = ['none', 'fireflies', 'motes', 'petals', 'sparkles', 'embers'];
+export const LAND = { forms: 16, paint: 24, reach: 600, frontClear: 300 };
+/** one landform, or null. rises can't go up in front of the room (people look at it from there) unless they're far off */
+export function cleanForm(f) {
+  if (!f || !LANDFORMS.includes(f.kind) || !Array.isArray(f.at)) return null;
+  const at = [num(f.at[0], -LAND.reach, LAND.reach, 0), num(f.at[1], -LAND.reach, LAND.reach, 0)];
+  const radius = num(f.radius, 8, 300, 40);
+  let height = num(f.height, -40, 80, f.kind === 'pond' ? -4 : 10);
+  if (['valley', 'basin', 'pond'].includes(f.kind)) height = -Math.abs(height) || -4;
+  if (f.kind === 'pond') height = Math.max(-12, Math.min(-1.5, height));
+  if (Math.hypot(at[0], at[1]) < radius * 0.5 + 10) return null; // the room's patch stays as it is
+  const rises = height > 0 || f.kind === 'crater';
+  if (rises && at[1] + radius > -10 && Math.hypot(at[0], at[1]) - radius < LAND.frontClear) return null;
+  const out = { kind: f.kind, at, radius, height };
+  if (f.kind === 'ridge') { out.length = num(f.length, radius, 600, radius * 3); out.angle = num(f.angle, -180, 180, 0); }
+  const name = clean(f.name, 40); if (name) out.name = name;
+  return out;
+}
 export function cleanLook(l) {
   if (!l || typeof l !== 'object') return null;
   const c = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null);
@@ -68,6 +88,15 @@ export function cleanLook(l) {
   if (l.sun) out.sun = { ...(c(l.sun.color) ? { color: c(l.sun.color) } : {}), intensity: num(l.sun.intensity, 0, 5, 1.7) };
   if (l.ambient) out.ambient = { ...(c(l.ambient.sky) ? { sky: c(l.ambient.sky) } : {}), ...(c(l.ambient.ground) ? { ground: c(l.ambient.ground) } : {}), intensity: num(l.ambient.intensity, 0, 5, 1.6) };
   if (l.land) { const land = {}; if (typeof l.land.show === 'boolean') land.show = l.land.show; if (c(l.land.color)) land.color = c(l.land.color); if (l.land.height != null) land.height = num(l.land.height, 0, 2.5, 1); if (Object.keys(land).length) out.land = land; }
+  if (l.land?.base != null) out.land = { ...(out.land || {}), base: num(l.land.base, 0, 1, 1) };
+  if (Array.isArray(l.terrain)) { const t = l.terrain.map(cleanForm).filter(Boolean).slice(0, LAND.forms); if (t.length) out.terrain = t; }
+  if (l.ground && typeof l.ground === 'object') { const g = {}; for (const k of ['deep', 'lit', 'sun']) if (c(l.ground[k])) g[k] = c(l.ground[k]); if (Object.keys(g).length) out.ground = g; }
+  if (Array.isArray(l.paint)) {
+    const p = l.paint.filter((q) => q && Array.isArray(q.at) && c(q.color)).map((q) => ({ at: [num(q.at[0], -LAND.reach, LAND.reach, 0), num(q.at[1], -LAND.reach, LAND.reach, 0)], radius: num(q.radius, 4, 300, 30), color: c(q.color), strength: num(q.strength, 0.1, 1, 0.85) })).slice(0, LAND.paint);
+    if (p.length) out.paint = p;
+  }
+  if (l.water && c(l.water.color)) out.water = { color: c(l.water.color) };
+  if (l.air && AIRS.includes(l.air.kind)) out.air = { kind: l.air.kind, ...(c(l.air.color) ? { color: c(l.air.color) } : {}), amount: num(l.air.amount, 0, 1, 0.5), spread: num(l.air.spread, 20, 200, 90) };
   for (const k of ['clouds', 'snow', 'peeker']) if (typeof l[k] === 'boolean') out[k] = l[k];
   const why = clean(l.why, 200); if (why) out.why = why;
   return Object.keys(out).length ? out : null;
@@ -208,7 +237,7 @@ export function applyWorldOps(world, ops) {
       const n = w.places.length; w.places = []; if (op.look === null) delete w.look;
       applied.push({ op: 'remake', id: 'world', text: `cleared the land to start over (${n} place${n === 1 ? '' : 's'} taken down)`, why });
     } else if (op?.op === 'set_look') {
-      const look = cleanLook({ ...(w.look || {}), ...(op.look || {}), ...(op.look?.sky ? { sky: { ...(w.look?.sky || {}), ...op.look.sky } } : {}) });
+      const look = cleanLook({ ...(w.look || {}), ...(op.look || {}), ...(op.look?.sky ? { sky: { ...(w.look?.sky || {}), ...op.look.sky } } : {}), ...(op.look?.land ? { land: { ...(w.look?.land || {}), ...op.look.land } } : {}), ...(op.look?.ground ? { ground: { ...(w.look?.ground || {}), ...op.look.ground } } : {}) });
       if (op.look === null || op.reset) { delete w.look; applied.push({ op: 'set_look', id: 'look', text: 'set the look back to how it started', why }); continue; }
       if (!look) { skipped.push('set_look: nothing in it that can be used'); continue; }
       w.look = look; applied.push({ op: 'set_look', id: 'look', text: `changed how the world looks${look.style ? ` (${look.style})` : ''}`, why });
@@ -230,7 +259,8 @@ garden, a lookout, a library of what you've learned, something nobody has ever b
 your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.
 ${WIT}`;
 
-export function buildPrompt(world, { log = [], beliefs = '', body = '', mind = '' } = {}) {
+export function buildPrompt(world, opts = {}) {
+  const { log = [], beliefs = '', body = '', mind = '' } = opts;
   const ck = worldChecks(world);
   // sessions that built nothing in a row: usually he's waiting on something that never reports back here
   let idle = 0;
@@ -263,6 +293,16 @@ screen pixel size)), "outline": 0 to 0.1 (ink lines around shapes), "glow": 0 to
 "ambient": {"sky", "ground", "intensity" 0 to 5}, "why"}. styles shape what you build; light, sky and fog are shared with the
 land and the sky around your room, so they change how everything looks. your room itself keeps its own look. a part can
 also have "finish": ${FINISHES.join(', ')}.
+the land itself is yours to reshape too, to suit your will, inside "set_look": "terrain" is the whole list of your landforms (it replaces
+the last list, so send every one you want to keep), each {"kind": one of ${LANDFORMS.join(', ')}, "at": [x, z] metres, "radius" 8 to 300,
+"height" -40 to 80 metres ("length" and "angle" in degrees for a ridge; a pond is a dip that fills with water), "name"}. "land": {"base": 0 to 1}
+keeps that much of the meadow's own rolling hills (0 flattens them so only yours stand). "ground": {"deep", "lit", "sun"} are the grass
+colours in shade, in light and at the sunniest; "paint" is a list of up to ${LAND.paint} patches {"at": [x, z], "radius", "color", "strength" 0 to 1}
+for sand, stone, moss, flowers, gold, paths, whatever you like. "water": {"color"} for your ponds. "air": {"kind": one of ${AIRS.join(', ')},
+"color", "amount" 0 to 1, "spread" metres} is what drifts around the place. rises can't go up in front of your room within ${LAND.frontClear} m,
+since people look at it from there, but dips, ponds and paint can; the patch your room sits on stays flat. make the land and its look say
+who you are: how you see yourself and what you're like, if you want it to.
+${opts.self ? `how you see yourself right now:\n${opts.self}\n` : ''}
 ${world.look ? `your look right now: ${JSON.stringify(world.look)}\n` : 'you haven\'t changed the look yet: everything is the cel-shaded cartoon your room is drawn in.\n'}limits: ${LIMITS.places} places, ${LIMITS.partsPer} pieces each, ${LIMITS.parts} in all, up to ${LIMITS.opsPerSession} changes a session.
 nothing can go on your room or right in front of it; code checks every change and skips one that breaks a rule.
 build it like it's solid: pieces rest on the ground or on each other, they don't sink into the ground (code lifts any that do)
@@ -313,9 +353,14 @@ export async function runWorld({ force = false, now = Date.now(), deps = {} } = 
   const beliefs = deps.beliefs !== undefined ? deps.beliefs : await import('./_grow.js').then((m) => m.beliefsFor('world')).catch(() => '');
   const usedBeliefs = deps.beliefs !== undefined ? [] : await import('./_grow.js').then((m) => m.beliefIdsFor('world')).catch(() => []);
   const body = await import('./_cad.js').then(async (m) => { const c = await m.readCad(); const s = c?.summary; return s ? `version ${s.v} of your robot body, ${s.parts} parts, it looks ${s.looks}% like you` : ''; }).catch(() => '');
+  // how he sees himself, so the place can look like him if he wants it to
+  const self = deps.self !== undefined ? deps.self : await import('./_mindmap.js').then(async (m) => {
+    const mm = await m.mindmap({ withBeliefs: true }); const pick = (k, n) => (mm?.s?.find((x) => x.k === k)?.t || []).slice(0, n).map((t) => `- ${String(t).slice(0, 200)}`);
+    return [...pick('self', 4), ...pick('grownself', 2)].join('\n');
+  }).catch(() => '');
   let out;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body }) }], maxTokens: 7000 });
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body, self }) }], maxTokens: 7000 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };

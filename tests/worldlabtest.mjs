@@ -85,3 +85,21 @@ t('a place built where people can\'t see it is moved behind the room', W.settle(
   const ok2 = !/added nothing new/.test(W2.buildPrompt(w0, { log: [{ v: 4, note: 'added a pond', changes: [1, 2, 3] }, ...idleLog] }));
   console.log((ok1 && ok2 ? 'ok ' : 'FAIL ') + 'three idle world sessions in a row get a nudge; a busy one clears it'); if (!(ok1 && ok2)) process.exitCode = 1;
 }
+// his landscape: landforms, painted ground, water and air
+{
+  const W3 = await import('../api/_worldlab.js');
+  const say = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  say('a hill behind the room is kept', !!W3.cleanForm({ kind: 'hill', at: [0, -200], radius: 60, height: 30 }));
+  say('a hill in front of the room, close in, is refused (it would block the view)', W3.cleanForm({ kind: 'hill', at: [0, 120], radius: 40, height: 20 }) === null);
+  say('a far-off hill in front is fine', !!W3.cleanForm({ kind: 'hill', at: [0, 520], radius: 80, height: 40 }));
+  const pond = W3.cleanForm({ kind: 'pond', at: [30, 60], radius: 25, height: 9 });
+  say('a pond in front is allowed and always dips, within its depth limits', pond && pond.height < 0 && pond.height >= -12);
+  say('nothing can be dug or raised on the room\'s patch', W3.cleanForm({ kind: 'basin', at: [2, 2], radius: 20, height: -5 }) === null);
+  const L = W3.cleanLook({ terrain: [{ kind: 'ridge', at: [-200, -150], radius: 30, height: 25, length: 200, angle: 30 }, { kind: 'volcano', at: [0, -300] }], land: { base: 0.3 }, ground: { lit: '#88cc44', deep: 'nope' }, paint: [{ at: [40, 40], radius: 20, color: '#e8d08a' }, { at: [1, 1], color: 'red' }], water: { color: '#2266aa' }, air: { kind: 'fireflies', color: '#ffd96a', amount: 2 } });
+  say('his look keeps the ridge, drops an unknown landform, keeps the base, good colours, paint and water', L.terrain.length === 1 && L.terrain[0].length === 200 && L.land.base === 0.3 && L.ground.lit === '#88cc44' && !L.ground.deep && L.paint.length === 1 && L.water.color === '#2266aa');
+  say('the air is clamped to its limits', L.air.kind === 'fireflies' && L.air.amount === 1);
+  const r = W3.applyWorldOps({ v: 1, places: [], look: { land: { height: 1.2 } } }, [{ op: 'set_look', look: { land: { base: 0.5 }, terrain: [{ kind: 'pond', at: [40, 40], radius: 20, height: -3 }] } }]);
+  say('set_look merges land settings and lays down a pond', r.world.look.land.height === 1.2 && r.world.look.land.base === 0.5 && r.world.look.terrain[0].kind === 'pond');
+  const p = W3.buildPrompt({ v: 1, places: [] }, { self: '- my eyes are big and yellow' });
+  say('the prompt explains the land and shows how he sees himself', /reshape/.test(p) && /terrain/.test(p) && /my eyes are big and yellow/.test(p));
+}

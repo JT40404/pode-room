@@ -33,9 +33,42 @@ const n1 = noise2(41);
 const n2 = noise2(97);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// pode's own landscape: landforms he lays down on top of (or in place of) the meadow's own rolling hills
+let FORMS = [], BASE = 1;
+/** his landforms ({kind, at, radius, height, length, angle}) and how much of the meadow's own hills to keep (0 to 1) */
+export function setLandforms(list, base = 1) { FORMS = Array.isArray(list) ? list : []; BASE = Number.isFinite(base) ? base : 1; }
+function formHeight(x, z) {
+  let h = 0;
+  for (const f of FORMS) {
+    const dx = x - f.at[0], dz = z - f.at[1], R = Math.max(1, f.radius);
+    let u;
+    if (f.kind === 'ridge') {
+      const a = ((f.angle || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), L = Math.max(R, f.length || R * 3);
+      const al = (dx * c + dz * s) / L, ac = (-dx * s + dz * c) / R; u = al * al + ac * ac;
+    } else u = (dx * dx + dz * dz) / (R * R);
+    const r = Math.sqrt(u);
+    if (f.kind === 'plateau' || f.kind === 'mesa') h += f.height * (1 - smooth(0.6, 1, r));
+    else if (f.kind === 'crater') h += Math.abs(f.height) * (Math.exp(-((r - 0.8) ** 2) / 0.04) - 0.7 * Math.exp(-(r * r) / 0.3));
+    else if (f.kind === 'terrace') { const steps = 4, t = 1 - smooth(0, 1, r); h += f.height * (Math.round(t * steps) / steps) * (1 - smooth(0.85, 1, r)); }
+    else h += f.height * Math.exp(-u * 2.2); // hill, valley, basin, pond, dune: a soft rise or dip
+  }
+  return h;
+}
+/** where his pond water sits: just under the lowest point of its rim */
+export function pondLevel(f) {
+  let lo = Infinity;
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; lo = Math.min(lo, landHeight(f.at[0] + Math.cos(a) * f.radius * 0.95, f.at[1] + Math.sin(a) * f.radius * 0.95)); }
+  return lo - 0.15;
+}
+
 /** height of the land at (x, z), in world units above GROUND_Y */
 export function landHeight(x, z) {
   const r = Math.hypot(x, z);
+  // his own landforms: anywhere past the patch the room sits on
+  const mine = FORMS.length ? formHeight(x, z) * smooth(6, 14, r) : 0;
+  return meadowHeight(x, z, r) * BASE + mine;
+}
+function meadowHeight(x, z, r) {
   // the room sits on a flat patch; the hills start rolling a little way out
   const open = smooth(7, 40, r);
   let h = 0;
@@ -90,15 +123,16 @@ function grassTex() {
   }, { repeat: [SIZE / 6, SIZE / 6], nearest: false });
 }
 
-function terrain() {
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  geo.rotateX(-Math.PI / 2);
+/** shape and colour the meadow: rerun whenever he reshapes the land or repaints it */
+export function shapeMeadow(geo, { ground = {}, paint = [] } = {}) {
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, landHeight(pos.getX(i), pos.getZ(i)));
+  pos.needsUpdate = true;
   geo.computeVertexNormals();
   const nrm = geo.attributes.normal;
-  const col = new Float32Array(pos.count * 3);
-  const deep = new THREE.Color(0x1f7a1a), lit = new THREE.Color(0x7ccf2e), sun = new THREE.Color(0xc5e85a);
+  const col = geo.attributes.color?.array || new Float32Array(pos.count * 3);
+  const deep = new THREE.Color(ground.deep || 0x1f7a1a), lit = new THREE.Color(ground.lit || 0x7ccf2e), sun = new THREE.Color(ground.sun || 0xc5e85a);
+  const P = paint.map((p) => ({ x: p.at[0], z: p.at[1], r: Math.max(1, p.radius), c: new THREE.Color(p.color), k: p.strength ?? 0.85 }));
   const c = new THREE.Color(), n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     n.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
@@ -113,9 +147,22 @@ function terrain() {
     c.multiplyScalar(0.84 + patch * 0.28);
     // crests catch a bit more light
     c.offsetHSL(0, 0, Math.min(0.05, y * 0.002));
+    // his painted ground: sand, stone, flowers, gold, whatever he likes, soft at the edges, still lit by the sun
+    for (const q of P) {
+      const t = 1 - smooth(0.6, 1, Math.hypot(x - q.x, z - q.z) / q.r);
+      if (t > 0) { const shade = 0.82 + l * 0.3; c.lerp(new THREE.Color(q.c.r * shade, q.c.g * shade, q.c.b * shade), t * q.k); }
+    }
     col.set([c.r, c.g, c.b], i * 3);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (!geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  else geo.attributes.color.needsUpdate = true;
+  geo.computeBoundingSphere();
+}
+
+function terrain() {
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-Math.PI / 2);
+  shapeMeadow(geo);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, map: grassTex() }));
   m.position.y = GROUND_Y;
   m.name = 'meadow';

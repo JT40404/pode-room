@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon, addOutline, canvasTexture, glowTexture } from './materials.js';
-import { landHeight } from './outside.js';
+import { landHeight, setLandforms, shapeMeadow, pondLevel } from './outside.js';
 import { Pode } from './pode.js';
 
 /*
@@ -93,6 +93,13 @@ export class PodeWorld {
       meadow.visible = L.land?.show !== false;
       meadow.scale.y = L.land?.height ?? 1;
       meadow.material.color.copy(L.land?.color ? new THREE.Color(L.land.color) : B.meadow);
+      // his own landscape: landforms, how much of the old hills to keep, and the colours he paints the ground
+      const key = JSON.stringify([L.terrain || [], L.land?.base ?? 1, L.ground || {}, L.paint || []]);
+      if (key !== this.landKey) {
+        this.landKey = key;
+        setLandforms(L.terrain || [], L.land?.base ?? 1);
+        shapeMeadow(meadow.geometry, { ground: L.ground || {}, paint: L.paint || [] });
+      }
     }
     this.heightK = L.land?.show === false ? 0 : L.land?.height ?? 1;
     if (o?.clouds) o.clouds.visible = L.clouds !== false;
@@ -108,6 +115,7 @@ export class PodeWorld {
     this.clear(); this.v = w.v;
     const L = w.look || {}, style = L.style || 'toon', outline = L.outline ?? (style === 'toon' ? 0.025 : 0), glow = L.glow ?? 1;
     this.applyLook(L);
+    this.waters(L); this.air(L);
     for (const pl of w.places || []) {
       const [x, z] = pl.at, g = new THREE.Group();
       // set the place on the highest ground under its footprint, so nothing sinks into a slope
@@ -163,7 +171,46 @@ export class PodeWorld {
     const q = (pl.parts || []).find((p) => p.id === w.part) || null;
     return { place: pl.name, placeAbout: pl.about || '', piece: q?.label || '', about: q?.about || '', show: pl.show, mesh: o };
   }
+  // water in the ponds he digs
+  waters(L) {
+    const K = this.heightK ?? 1;
+    for (const f of (L.terrain || []).filter((x) => x.kind === 'pond')) {
+      const y = GROUND_Y + pondLevel(f) * K, r = f.radius * 0.72;
+      const water = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ color: L.water?.color || '#3d8fd6', transparent: true, opacity: 0.82, depthWrite: false }));
+      water.rotation.x = -Math.PI / 2; water.position.set(f.at[0], y, f.at[1]);
+      const shine = new THREE.Mesh(new THREE.RingGeometry(r * 0.25, r * 0.32, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.18, depthWrite: false }));
+      shine.rotation.x = -Math.PI / 2; shine.position.set(f.at[0] - r * 0.2, y + 0.02, f.at[1] - r * 0.15);
+      this.group.add(water, shine);
+    }
+  }
+  // what drifts in the air: fireflies, motes of his glow, petals, sparkles, embers
+  air(L) {
+    this.drift = null;
+    const A = L.air; if (!A || !A.kind || A.kind === 'none') return;
+    const n = Math.round(40 + 460 * (A.amount ?? 0.5)), R = A.spread ?? 90;
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = 5 + Math.sqrt(Math.random()) * R, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      pos.set([x, GROUND_Y + landHeight(x, z) * (this.heightK ?? 1) + 0.4 + Math.random() * (A.kind === 'petals' ? 14 : 8), z], i * 3); seed[i] = Math.random() * 100;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const size = { fireflies: 0.55, motes: 0.35, petals: 0.6, sparkles: 0.45, embers: 0.4 }[A.kind] ?? 0.4;
+    const mat = new THREE.PointsMaterial({ color: A.color || '#ffd96a', size, map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 });
+    const pts = new THREE.Points(geo, mat); pts.name = 'air'; pts.frustumCulled = false;
+    this.group.add(pts); this.drift = { pts, seed, kind: A.kind, base: pos.slice() };
+  }
   update(dt, t) {
+    if (this.drift) {
+      const { pts, seed, kind, base } = this.drift, p = pts.geometry.attributes.position;
+      for (let i = 0; i < seed.length; i++) {
+        const s = seed[i], k = i * 3;
+        if (kind === 'petals') { p.array[k + 1] -= dt * 0.6; if (p.array[k + 1] < base[k + 1] - 9) p.array[k + 1] = base[k + 1] + 3; p.array[k] = base[k] + Math.sin(t * 0.7 + s) * 1.2; }
+        else if (kind === 'embers' || kind === 'motes') { p.array[k + 1] += dt * (kind === 'embers' ? 0.9 : 0.25); if (p.array[k + 1] > base[k + 1] + 8) p.array[k + 1] = base[k + 1]; p.array[k] = base[k] + Math.sin(t * 0.4 + s) * 0.8; }
+        else { p.array[k] = base[k] + Math.sin(t * 0.5 + s) * 1.5; p.array[k + 1] = base[k + 1] + Math.sin(t * 0.8 + s * 1.3) * 0.8; p.array[k + 2] = base[k + 2] + Math.cos(t * 0.45 + s) * 1.5; }
+      }
+      p.needsUpdate = true;
+      pts.material.opacity = kind === 'fireflies' || kind === 'sparkles' ? 0.55 + 0.4 * Math.sin(t * (kind === 'sparkles' ? 6 : 1.6)) ** 2 : 0.85;
+    }
     for (const [m, s] of this.spinners) m.rotation.y += s * dt;
     for (const o of this.minds) { o.rotation.y += dt * 0.6; o.rotation.x += dt * 0.25; o.scale.setScalar(1 + Math.sin(t * 2.2) ** 6 * 0.15); }
   }
