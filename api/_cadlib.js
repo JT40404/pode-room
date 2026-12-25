@@ -404,6 +404,16 @@ export function abilities(spec, moves = null) {
     { id: 'look', name: 'sits and looks around', needs: () => need(['neck'], ['centre']).concat(LR.every((sd) => J.some((x) => x.j.name === 'eye' && driven(x))) ? [] : ['eye joints with a motor']) },
     { id: 'arms', name: 'moves his arms', needs: () => need(['shoulder_pitch', 'elbow'], LR) },
     { id: 'stand', name: 'stands up', needs: () => need(legNames, LR).concat(legTorque(1.5 / 2, 'stand')) },
+    // sight: a camera up where he looks from, and a brain to make sense of it, so he can recognize the world around him and
+    // himself, then improve his own design and suggest changes to his surroundings from what he sees
+    { id: 'see', name: 'sees: recognizes the world around him and himself', needs: () => {
+      const cams = P.filter((p) => p.senses === 'vision'), top = Math.max(1, ...P.map((p) => p.at[1] + (p.size?.[1] || 0) / 2));
+      const miss = [];
+      if (!cams.length) miss.push('a camera (kind sensor, senses: "vision"), best inside an eye, so he can see the world and himself');
+      else if (!cams.some((c) => c.at[1] >= top * 0.6)) miss.push('the camera up in his head or an eye, where he looks from (down low it mostly sees his own belly)');
+      if (!P.some((p) => p.kind === 'brain')) miss.push('a brain board to run what the camera sees (kind brain)');
+      return miss;
+    } },
     { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
     { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
     { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },

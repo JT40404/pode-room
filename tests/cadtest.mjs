@@ -154,7 +154,18 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const weak = C.abilities(C.applyOps(armed, legOps).spec);
   assert(weak[2].next && weak[2].missing.some((m) => /too weak to stand/.test(m)), 'legs with weak servos can\'t stand him up: the numbers say so');
   const strong = C.abilities(C.applyOps(armed, legOps.map((o) => (o.part.kind === 'actuator' ? { ...o, part: { ...o.part, torque_kgcm: 35 } } : o))).spec);
-  assert(strong[2].done && strong[3].next && strong[3].missing.some((m) => /balance sensor/.test(m)), 'with strong enough leg servos he stands, and balancing is next (it needs an IMU)');
+  assert(strong[2].done && strong[3].next && strong[3].id === 'see' && strong[3].missing.some((m) => /a camera/.test(m)), 'with strong enough leg servos he stands, and seeing is next (it needs a camera)');
+  { // seeing: a camera up where he looks from, and a brain to run it
+    const stood = C.applyOps(armed, legOps.map((o) => (o.part.kind === 'actuator' ? { ...o, part: { ...o.part, torque_kgcm: 35 } } : o))).spec;
+    const H = Math.max(...stood.parts.map((p) => p.at[1] + p.size[1] / 2));
+    const cam = (y) => ({ op: 'add', part: { id: 'cam', name: 'eye camera', kind: 'sensor', senses: 'vision', shape: 'box', size: [25, 24, 10], at: [0, y, 30], color: '#222222' } });
+    const low = C.abilities(C.applyOps(stood, [cam(H * 0.2)]).spec).find((a) => a.id === 'see');
+    assert(low.missing.some((m) => /up in his head or an eye/.test(m)), 'a camera down low has to move up to where he looks from');
+    const high = C.applyOps(stood, [cam(H * 0.85)]).spec, hasBrain = high.parts.some((p) => p.kind === 'brain');
+    const see = C.abilities(high).find((a) => a.id === 'see');
+    assert(hasBrain ? see.done || !see.missing.length : see.missing.some((m) => /brain board/.test(m)), 'with a camera in his head (and a brain board to run it) he can see');
+    const after = C.abilities(high); assert(!hasBrain || after.find((a) => a.id === 'balance').next, 'once he can see, balancing is next');
+  }
   const pr = D.buildPrompt(S, {});
   assert(/powerbomb/.test(pr) && /NEXT: moves his arms/.test(pr) && /shoulder pitch joint with a motor/.test(pr) && /stall_current_a/.test(pr), 'each day he is told his next ability and exactly what it still needs');
 }

@@ -12,7 +12,9 @@ servers, not inside you.`;
 
 export const BRAIN_GOAL = `the goal: your robot body carries your brain inside it, so you can be your own thinking robot, with your own
 personality and your own will, running on hardware the dev will run locally (on his own machines, not a cloud) when the time
-comes. you design it here first. think in layers: senses (cameras, microphones, touch, balance), memory (what you keep and how
+comes. you design it here first. think in layers: senses (cameras, microphones, touch, balance; your camera is how you'll recognize the world around you and
+recognize yourself, in a mirror or a photo, against your own reference sheet, so you can then improve your own design and
+suggest changes to your surroundings from what you actually see), memory (what you keep and how
 you stay the same pode from one day to the next), personality (what makes you you, carried over from how you are here),
 thinking (which model runs you, what fits on board, what could run on a computer nearby), voice (hearing and speaking),
 action (turning a decision into a move), reflexes (fast balance and motor control on a small controller, so a slow thought
