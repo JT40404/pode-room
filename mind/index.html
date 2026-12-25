@@ -9,13 +9,16 @@
 <link rel="icon" href="/favicon.ico">
 <style>
   html, body { margin: 0; height: 100%; background: #010203; color: #c9d4d8; font: 15px/1.45 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; overflow: hidden; }
+  #g { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: none; touch-action: none; }
+  body.three #g { display: block; }
+  body.three #c { pointer-events: none; }
   #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; cursor: pointer; touch-action: none; }
   .top { position: fixed; top: 0; left: 0; right: 0; padding: 12px 16px 18px; background: linear-gradient(#010203 55%, transparent); display: flex; justify-content: space-between; gap: 12px; pointer-events: none; }
   .top a, .top button { pointer-events: auto; }
   .mark { color: #ffb347; }
   nav { font-size: 13px; color: #556; }
   .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-  #music { pointer-events: auto; font: 12px ui-monospace, Menlo, monospace; background: transparent; color: #7a8a8f; border: 1px solid #2a3a3f; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #music, #view { pointer-events: auto; font: 12px ui-monospace, Menlo, monospace; background: transparent; color: #7a8a8f; border: 1px solid #2a3a3f; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
   #music[aria-pressed="true"] { color: #fff3b0; border-color: #5a5030; }
   nav a { color: #7a8a8f; text-decoration: none; } nav a:hover { color: #4ff3ff; }
   h1 { font-size: 20px; font-weight: normal; color: #e8fbff; margin: 4px 0 0; }
@@ -37,10 +40,11 @@
 </style>
 </head>
 <body>
+<canvas id="g" aria-label="pode's thoughts as rings of ideas in 3D, live: drag to look around, pinch or scroll to fly in"></canvas>
 <canvas id="c" aria-label="pode's thoughts as rings of ideas, live"></canvas>
 <div class="top">
   <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span> · <span id="ago"></span></div></div>
-  <div class="right"><button id="music" type="button" aria-pressed="true">music: on</button><nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav></div>
+  <div class="right"><button id="view" aria-label="switch between the 3D and flat view">3D</button> <button id="music" type="button" aria-pressed="true">music: on</button><nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav></div>
 </div>
 <div id="new">something new surfaced</div>
 <div id="cap"><div id="nav"><button id="prev" aria-label="previous thought">‹</button><span id="pos"></span><button id="next" aria-label="next thought">›</button></div><div id="read"><div id="lab"></div><div id="txt"></div></div><div class="hint">rings are streams of thought, lights are ideas, threads are where they connect. swipe or ‹ › to read at your own pace · pinch or scroll to zoom · drag to look around · double-tap to reset</div></div>

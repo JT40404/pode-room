@@ -2,6 +2,7 @@
 // full screen, with no code band. every cycle he runs bumps his mind's revision; the page checks it every few seconds
 // and redraws the moment something changes, lighting up anything new.
 import { drawMind, streams, layout, COLOR, BECOMING } from './thoughtcode.js';
+const webglOk = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
 
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
@@ -18,12 +19,25 @@ let form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, las
 // the canvas is sized from its own box on screen, not the window: on a phone the window's height changes while the
 // address bar or keyboard is open, and a size taken then would squash the picture. it's checked every frame, so
 // coming back to the page always redraws at the right shape.
+// 3D (a space to look around and fly through) or flat. 3D unless the device can't, or the visitor picked flat
+const VKEY = 'pode:mind:view', gl = $('g');
+let three = (() => { try { return localStorage.getItem(VKEY) !== '2d'; } catch { return true; } })() && webglOk(), m3 = null, lastT = performance.now();
+async function setView(on) {
+  three = on && webglOk(); document.body.classList.toggle('three', three);
+  const b = $('view'); if (b) { b.textContent = three ? 'flat view' : '3D view'; b.setAttribute('aria-pressed', String(three)); }
+  const h = document.querySelector('.hint'); if (h) h.textContent = three
+    ? 'rings are streams of thought, lights are ideas, threads are where they connect. drag to look around · pinch or scroll to fly in · wasd/qe to fly · tap a light for its thought · swipe or ‹ › to read · double-tap to reset'
+    : 'rings are streams of thought, lights are ideas, threads are where they connect. swipe or ‹ › to read at your own pace · pinch or scroll to zoom · drag to look around · double-tap to reset';
+  if (three && !m3) { const { Mind3D } = await import('./mind3d.js'); m3 = new Mind3D(gl); m3.resize(VW, VH); }
+  if (m3) m3.on = three;
+}
 let VW = 1, VH = 1;
 function size() {
   VW = cv.clientWidth || innerWidth; VH = cv.clientHeight || innerHeight;
   let d = Math.min(3, Math.max(2, (devicePixelRatio || 1) * 1.5));
   const px = VW * VH * d * d, MAX = 20e6; if (px > MAX) d *= Math.sqrt(MAX / px);
   cv.width = Math.round(VW * d); cv.height = Math.round(VH * d);
+  m3?.resize(VW, VH);
 }
 addEventListener('resize', size); addEventListener('pageshow', size); visualViewport && visualViewport.addEventListener('resize', size); size();
 
@@ -34,7 +48,8 @@ async function tune() {
     if (!Array.isArray(j.s) || !j.s.length) return;
     const all = j.s.flatMap((s) => s.t);
     const added = seen.size ? all.filter((t) => !seen.has(t)) : [];
-    st = streams(j); form = j.form || null; at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
+    const first = !st.length;
+    st = streams(j); form = j.form || null; if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
     if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
     const L = layout(st), now = { s: st.length, t: L.chains.length, i: L.nodes.length };
     $('meta').textContent = `${now.s} streams · ${now.t} thoughts · ${now.i} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
@@ -85,7 +100,27 @@ const up = (e) => {
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('dblclick', (e) => e.preventDefault());
-window.podeMind = { view: () => ({ zoom, panX, panY, down: pts.size }) }; // read-only, for checking the view
+window.podeMind = { view: () => ({ zoom, panX, panY, down: pts.size, three, cam: m3 && m3.camera.position.toArray() }), space: () => m3 }; // read-only, for checking the view
+// 3D: a tap on a light shows a thought that uses that idea, a tap elsewhere goes to the next thought, a double tap flies
+// back home. drags, pinches and flying are the camera's
+{
+  let d0 = null, last = null, timer = 0, many = 0;
+  gl.addEventListener('pointerdown', (e) => { many++; d0 = many > 1 ? null : { t: e.timeStamp, x: e.clientX, y: e.clientY }; });
+  const lift = (e) => {
+    many = Math.max(0, many - 1); const d = d0; if (many) return; d0 = null; if (!d || e.type === 'pointercancel' || !m3) return;
+    if (e.timeStamp - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) { last = null; return; }
+    if (last && e.timeStamp - last.t < 420 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40) { clearTimeout(timer); last = null; m3.reset(); return; }
+    last = { t: e.timeStamp, x: e.clientX, y: e.clientY }; const px = e.clientX, py = e.clientY;
+    clearTimeout(timer); timer = setTimeout(() => {
+      last = null; const w = m3.pick(px, py), C = chains();
+      if (w) { const k = C.findIndex((c, j) => j > i0 && c.path.includes(w)); const k2 = k >= 0 ? k : C.findIndex((c) => c.path.includes(w)); if (k2 >= 0) { go(k2 - i0); return; } }
+      go(1);
+    }, 380);
+  };
+  gl.addEventListener('pointerup', lift); gl.addEventListener('pointercancel', lift);
+}
+$('view')?.addEventListener('click', (e) => { e.stopPropagation(); try { localStorage.setItem(VKEY, three ? '2d' : '3d'); } catch {} setView(!three); });
+setView(three);
 $('prev')?.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
 $('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
 // swipe the thought left or right (or drag it with a mouse)
@@ -98,11 +133,31 @@ $('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
 addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); });
 addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') zoomAt(1.25, VW / 2 + panX, VH / 2 + panY); if (e.key === '-') zoomAt(0.8, VW / 2 + panX, VH / 2 + panY); if (e.key === '0') { zoom = 1; panX = panY = 0; } if (e.key === ' ') go(1); });
 
+function caption(A, now, n) {
+  if (!A) return;
+  const since = (now - lastSwap) / 1000;
+  $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
+  $('txt').textContent = calm || instant ? A.text : A.text.slice(0, Math.floor(since * TYPE));
+  const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
+}
+function drawKey(s, top, f = 1) {
+  // top: css pixels from the top; f: smaller on a phone
+  x.save(); x.font = `${Math.round(12 * s * f)}px ui-monospace, Menlo, monospace`;
+  st.forEach((S, si) => { const yy = (top + si * 18 * f) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s * f, 3.5 * s * f, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
+  if (form?.e?.length) { const yy = (top + st.length * 18 * f) * s; x.fillStyle = BECOMING; x.globalAlpha = 0.6; x.beginPath(); x.arc(20 * s, yy - 4 * s * f, 3.5 * s * f, 0, 7); x.fill(); x.fillText("what he's becoming", 30 * s, yy); }
+  x.restore();
+}
 function frame(now) {
   if (cv.clientWidth !== VW || cv.clientHeight !== VH) size();
-  const t = (now - tStart) / 1000, n = chains().length;
+  const t = (now - tStart) / 1000, n = chains().length, dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (n && now - lastSwap > hold) { i0 = (i0 + 1) % n; lastSwap = now; instant = false; hold = dwell(chains()[i0]?.text) * 1000; }
   const W = cv.width, H = cv.height, s = W / VW;
+  if (three && m3) {
+    // 3D: the space draws itself on its own canvas; this one only carries the key, over the top
+    x.clearRect(0, 0, W, H);
+    if (st.length) { m3.set(st, form); m3.frame(t, dt, i0, { calm, ...(calm ? { become: 0.45 } : {}) }); { const hb = document.querySelector('.top')?.getBoundingClientRect().bottom || 100; drawKey(s, Math.max(VW < 700 ? 150 : 106, hb + 16), VW < 700 ? 0.8 : 1); } caption(chains()[i0], now, n); }
+    requestAnimationFrame(frame); return;
+  }
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
   if (st.length) {
     // the square that holds the mind. on a phone: between the header and the caption with its key inside it, as it
@@ -114,16 +169,8 @@ function frame(now) {
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
     const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: phone && zoom < 1.05, form, ...(calm ? { become: 0.45 } : {}) });
     // the key, pinned under the header (not to the picture, so zooming never moves it)
-    if (!phone) { x.save(); x.font = `${Math.round(12 * s)}px ui-monospace, Menlo, monospace`;
-    st.forEach((S, si) => { const yy = (106 + si * 18) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
-    if (form?.e?.length) { const yy = (106 + st.length * 18) * s; x.fillStyle = BECOMING; x.globalAlpha = 0.6; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText("what he's becoming", 30 * s, yy); }
-    x.restore(); }
-    if (A) {
-      const since = (now - lastSwap) / 1000;
-      $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
-      $('txt').textContent = calm || instant ? A.text : A.text.slice(0, Math.floor(since * TYPE));
-      const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
-    }
+    if (!phone) drawKey(s, 106);
+    caption(A, now, n);
   }
   requestAnimationFrame(frame);
 }
