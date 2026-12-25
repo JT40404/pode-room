@@ -79,6 +79,14 @@
     {
       "path": "/api/practice?job=token&force=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=checkup",
+      "schedule": "29 */6 * * *"
+    },
+    {
+      "path": "/api/practice?job=checkup&force=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [

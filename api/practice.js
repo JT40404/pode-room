@@ -9,8 +9,15 @@ export default async function handler(req, res) {
   if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
   try {
     // the jobs that feed his mind (/mind): when one finishes, the page picks it up within seconds
-    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world', 'token'];
-    const touch = async (out) => { if (MIND.includes(req.query?.job) && out?.ran !== false) await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {}); return out; };
+    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world', 'token', 'checkup'];
+    // every job's run is recorded for his checkup (when, whether it did anything, whether it worked, why not)
+    const record = async (job, out) => { await import('./_checkup.js').then((c) => c.recordRun(job, out)).catch(() => {}); };
+    const touch = async (out) => {
+      const job = req.query?.job;
+      if (job) { await record(job, out); if (job === 'loop' && out?.grow) await record('grow', out.grow); }
+      if (MIND.includes(job) && out?.ran !== false) await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {});
+      return out;
+    };
     // ?job=eco: the ecosystem desk (market read + two paper books), on its own cron so each run stays short
     if (req.query?.job === 'eco') return res.status(200).json(await runEco());
     // ?job=scout: the scout book (small coins pode finds himself), every 4 hours
@@ -32,11 +39,14 @@ export default async function handler(req, res) {
     // ?job=grow: his mind's growth cycle on its own clock (hourly while the body sprint runs; it skips when nothing is new)
     // ?job=token: his token lab: he watches $pode itself and learns it over time (every three hours)
     if (req.query?.job === 'token') return res.status(200).json(await touch(await (await import('./_tokenlab.js')).runTokenLab({ force })));
+    // ?job=checkup: his checkup: he looks over his own systems for anything broken, stuck or stale (every six hours)
+    if (req.query?.job === 'checkup') return res.status(200).json(await touch(await (await import('./_checkup.js')).runCheckup({ force })));
     if (req.query?.job === 'grow') return res.status(200).json(await touch(await (await import('./_grow.js')).runGrowth({ force })));
     if (req.query?.job === 'cad') return res.status(200).json(await touch(await (await import('./_cad.js')).runCad({ force })));
     return res.status(200).json(await runPractice());
   } catch (e) {
     console.error('practice', e);
+    await import('./_checkup.js').then((c) => c.recordRun(req.query?.job || 'practice', { error: e.message })).catch(() => {});
     return res.status(500).json({ error: e.message });
   }
 }

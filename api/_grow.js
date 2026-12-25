@@ -209,10 +209,10 @@ export function applyConcepts(concepts, out, beliefs, now = Date.now()) {
 // ---------- the material: everything he'd look at, as plain lines (cheap: no model calls) ----------
 /** everything his body lab and CAD did since his last cycle, boiled down: each session's note, what got better or
  * worse, what code undid and the physics test. without it a cycle only saw the latest few sessions of dozens */
-export function digest({ lab = [], cad = [], world = [], token = [] } = {}, since = 0) {
+export function digest({ lab = [], cad = [], world = [], token = [], checkup = [] } = {}, since = 0) {
   const L = lab.filter((e) => e && !e.error && (e.at || 0) > since), Cd = cad.filter((e) => e && !e.error && (e.at || 0) > since), Wd = world.filter((e) => e && !e.error && (e.at || 0) > since);
-  const Td = token.filter((e) => e && (e.at || 0) > since);
-  if (!L.length && !Cd.length && !Wd.length && !Td.length) return '';
+  const Td = token.filter((e) => e && (e.at || 0) > since), Kd = checkup.filter((e) => e && (e.at || 0) > since);
+  if (!L.length && !Cd.length && !Wd.length && !Td.length && !Kd.length) return '';
   const val = (e) => (e?.progress?.looks ?? (e?.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0)) + 10 * (e?.progress?.can || 0);
   const lines = [];
   if (Cd.length) {
@@ -234,7 +234,8 @@ export function digest({ lab = [], cad = [], world = [], token = [] } = {}, sinc
   }
   const out = lines.join('\n').slice(0, 2800);
   // the token lab goes after the cap, so a busy body sprint can never crowd it out
-  return Td.length ? `${out}\nwatching your coin since your last cycle ($pode itself, apart from your body): ${Td.slice(0, 4).map((e) => `${String(e.thought || '').slice(0, 180)}${e.seen?.length ? ` noticed: ${e.seen.join('; ').slice(0, 240)}` : ''}${e.held?.length ? ` (${e.held.length} past observations held up${e.missed?.length ? `, ${e.missed.length} didn't` : ''})` : ''}`).join(' / ')}`.trim().slice(0, 4000) : out;
+  const ck = Kd.length ? `\nyour checkup since your last cycle (what you found looking over your own systems): ${Kd.slice(0, 2).map((e) => `${String(e.summary || '').slice(0, 200)}${(e.issues || []).length ? ` issues: ${e.issues.slice(0, 3).map((i) => i.what).join('; ').slice(0, 300)}` : ''}`).join(' / ')}` : '';
+  return (Td.length ? `${out}\nwatching your coin since your last cycle ($pode itself, apart from your body): ${Td.slice(0, 4).map((e) => `${String(e.thought || '').slice(0, 180)}${e.seen?.length ? ` noticed: ${e.seen.join('; ').slice(0, 240)}` : ''}${e.held?.length ? ` (${e.held.length} past observations held up${e.missed?.length ? `, ${e.missed.length} didn't` : ''})` : ''}`).join(' / ')}`.trim().slice(0, 4000) : out) + ck;
 }
 /** did his beliefs hold up in pode's world? a building session whose changes code kept counts for the beliefs it used,
  * one whose changes code had to skip counts against them */
@@ -276,11 +277,11 @@ async function gather(deps = {}, since = 0, beliefs = []) {
   const gl = game?.log?.[0], ideas = (game?.ideas || []).slice(0, 5);
   if (gl || ideas.length) parts.push(`your game lab: ${gl?.note || ''}${ideas.length ? ` ideas: ${ideas.map((i) => `${i.name} (${i.pitch})${i.star ? ' ★' : ''}`).join(' / ')}` : ''}`);
   const key = hash({ l: L.map((l) => l.id + l.seen), m: (mind?.s || []).filter((s) => s.k !== 'grown').map((s) => s.t), g: [gl?.at, ideas.map((i) => i.id + i.seen + i.star)] });
-  let labLog = [], cadLog = [], worldLog = [], tokenLog = [];
-  if (deps.logs) ({ lab: labLog = [], cad: cadLog = [], world: worldLog = [], token: tokenLog = [] } = await deps.logs());
-  else if (hasRedis) { const [a, b, c, d] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59], ['LRANGE', 'pode:world:log', 0, 29], ['LRANGE', 'pode:token:log', 0, 9]]).catch(() => [[], [], [], []]); tokenLog = (d || []).map(parse).filter(Boolean);
+  let labLog = [], cadLog = [], worldLog = [], tokenLog = [], checkLog = [];
+  if (deps.logs) ({ lab: labLog = [], cad: cadLog = [], world: worldLog = [], token: tokenLog = [], checkup: checkLog = [] } = await deps.logs());
+  else if (hasRedis) { const [a, b, c, d, e5] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59], ['LRANGE', 'pode:world:log', 0, 29], ['LRANGE', 'pode:token:log', 0, 9], ['LRANGE', 'pode:checkup:log', 0, 2]]).catch(() => [[], [], [], [], []]); tokenLog = (d || []).map(parse).filter(Boolean); checkLog = (e5 || []).map(parse).filter(Boolean);
     labLog = (a || []).map(parse).filter(Boolean); cadLog = (b || []).map(parse).filter(Boolean); worldLog = (c || []).map(parse).filter(Boolean); }
-  const dg = digest({ lab: labLog, cad: cadLog, world: worldLog, token: tokenLog }, since);
+  const dg = digest({ lab: labLog, cad: cadLog, world: worldLog, token: tokenLog, checkup: checkLog }, since);
   if (dg) parts.unshift(dg);
   const evidence = beliefEvidence(cadLog, since);
   for (const [id, e] of Object.entries(worldEvidence(worldLog, since))) { const o = evidence[id]; if (!o) evidence[id] = e; else { const n = o.n + e.n; evidence[id] = { n, sum: o.sum + e.sum, avg: Math.round(((o.sum + e.sum) / n) * 10) / 10 }; } }

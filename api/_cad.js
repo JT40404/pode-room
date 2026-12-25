@@ -48,7 +48,7 @@ async function claude(body) {
   const send = (b) => fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: CAD_MODEL, ...b }),
+    body: JSON.stringify({ model: CAD_MODEL, ...Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'retried')) }),
   });
   let r = await send({ ...body, thinking: { type: 'disabled' } });
   if (!r.ok && r.status === 400) {
@@ -57,7 +57,10 @@ async function claude(body) {
     r = await send({ ...body, max_tokens: body.max_tokens * 2 });
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  return r.json();
+  const j = await r.json();
+  // cut off at the token limit: a half reply has no usable json, so ask once more with more room
+  if (j.stop_reason === 'max_tokens' && !body.retried) return claude({ ...body, max_tokens: Math.min(14000, Math.round(body.max_tokens * 1.7)), retried: true });
+  return j;
 }
 const textOf = (j) => (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
 const block = (type, buf) => ({ type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(buf).toString('base64') } });
@@ -352,13 +355,20 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     const lost = gymAfter.tests.filter((t) => t.level === 'fail' && was.get(t.name) && was.get(t.name) !== 'fail');
     if (lost.length) { broke = lost.map((t) => t.text).join('; '); r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.applied = []; gymAfter = gymBefore; }
   }
+  // and never lose ground on his road: if an ability the design already had (sits, arms, stands...) stops counting, the session
+  // is undone too, with the reason logged, so a tidy-up can't quietly cost him standing up
+  if (!broke) {
+    const had = abilities(spec, moves).filter((x) => x.done).map((x) => x.id), now2 = new Set(abilities(r.spec, moves).filter((x) => x.done).map((x) => x.id));
+    const lostAb = had.filter((id) => !now2.has(id));
+    if (lostAb.length) { const names = abilities(spec, moves).filter((x) => lostAb.includes(x.id)).map((x) => x.name); broke = `it would lose what the design could already do: ${names.join(', ')}`; r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.applied = []; gymAfter = gymBefore; }
+  }
   if (gymAfter) { gymAfter.v = r.spec.v; gymAfter.at = now; }
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);
   const approved = approve(await readShape().catch(() => null), r.spec, now);
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { ...(usedBeliefs.length ? { beliefs: usedBeliefs } : {}), progress: { looks: Math.round((la.front.score + la.side.score) / 2), can: abilities(r.spec, moves).filter((a) => a.done).length, gym: gymAfter?.ok ? Math.round(gymAfter.score * 100) : null, fails: checks(r.spec).filter((c) => c.level === 'fail').length }, ...(gymAfter?.ok ? { gym: { before: gymBefore?.ok ? Math.round(gymBefore.score * 100) : null, after: Math.round(gymAfter.score * 100), flags: gymAfter.tests.filter((t) => t.level !== 'ok').map((t) => t.text).slice(0, 4) } } : {}), ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), ...(broke ? { reverted: `the physics test failed after this session (${broke}), so all of it was undone` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { ...(usedBeliefs.length ? { beliefs: usedBeliefs } : {}), progress: { looks: Math.round((la.front.score + la.side.score) / 2), can: abilities(r.spec, moves).filter((a) => a.done).length, gym: gymAfter?.ok ? Math.round(gymAfter.score * 100) : null, fails: checks(r.spec).filter((c) => c.level === 'fail').length }, ...(gymAfter?.ok ? { gym: { before: gymBefore?.ok ? Math.round(gymBefore.score * 100) : null, after: Math.round(gymAfter.score * 100), flags: gymAfter.tests.filter((t) => t.level !== 'ok').map((t) => t.text).slice(0, 4) } } : {}), ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), ...(broke ? { reverted: broke.startsWith('it would lose') ? `the session was undone: ${broke}` : `the physics test failed after this session (${broke}), so all of it was undone` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],

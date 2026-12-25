@@ -190,7 +190,7 @@ async function claude(body) {
   const send = (b) => fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: BODY_MODEL, ...b }),
+    body: JSON.stringify({ model: BODY_MODEL, ...Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'retried')) }),
   });
   let r = await send({ ...body, thinking: { type: 'disabled' } });
   if (!r.ok && r.status === 400) {
@@ -199,7 +199,10 @@ async function claude(body) {
     r = await send({ ...body, max_tokens: body.max_tokens * 2 });
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  return r.json();
+  const j = await r.json();
+  // cut off at the token limit: a half reply has no usable json, so ask once more with more room
+  if (j.stop_reason === 'max_tokens' && !body.retried) return claude({ ...body, max_tokens: Math.min(12000, Math.round(body.max_tokens * 1.7)), retried: true });
+  return j;
 }
 const textOf = (j) => (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
 
@@ -346,7 +349,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
   for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = httpsUrl(r.url); if (u) seen.set(u.replace(/\/$/, ''), scrub(r.title || '', 140)); }
   const searches = (j.content || []).filter((c) => c.type === 'server_tool_use').map((c) => scrub(c.input?.query || '', 160)).filter(Boolean);
   const out = extractJson(textOf(j));
-  if (!out) throw new Error('scan: no json');
+  if (!out) throw new Error(`scan: no json (${j.stop_reason || 'no stop reason'}, ${textOf(j).length} chars)`);
   const options = (Array.isArray(out.options) ? out.options : []).slice(0, 8).map((o) => {
     const sources = (Array.isArray(o.sources) ? o.sources : []).map(httpsUrl).filter(Boolean).map((u) => u.replace(/\/$/, ''))
       .filter((u) => seen.has(u)).slice(0, 4).map((u) => ({ url: u, title: seen.get(u) || '' }));

@@ -110,7 +110,8 @@ async function look(system, prompt) {
   let r = await send({ max_tokens: 3000, thinking: { type: 'disabled' } });
   if (!r.ok && r.status === 400) { const t = await r.text(); if (!/thinking/i.test(t)) throw new Error(`anthropic 400: ${t.slice(0, 200)}`); r = await send({ max_tokens: 6000 }); }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = await r.json();
+  let j = await r.json();
+  if (j.stop_reason === 'max_tokens') { const r2 = await send({ max_tokens: 6000 }); if (r2.ok) j = await r2.json(); }
   return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), stop: j.stop_reason };
 }
 

@@ -34,6 +34,18 @@ export async function relayIdea(text, ip, now = Date.now()) {
   return { ok: true, id };
 }
 
+/** pode's own checkup files what it found for the dev here, once a week per problem at most (same wording, same week: once) */
+export async function fileFromCheckup(text, now = Date.now()) {
+  if (!hasRedis) return { ok: false };
+  const t = String(text || '').replace(/\r/g, '').trim().slice(0, MAX_LEN);
+  if (t.length < 3) return { ok: false };
+  const fresh = await redis(['SET', 'pode:ideas:checkup:' + crypto.createHash('sha256').update(t.toLowerCase()).digest('hex').slice(0, 20), '1', 'NX', 'EX', 7 * 86400]);
+  if (!fresh) return { ok: false, repeat: true };
+  const id = now.toString(36) + crypto.randomBytes(3).toString('hex');
+  await pipeline([['HSET', K.item, id, JSON.stringify({ id, ts: now, page: 'checkup', via: 'pode checkup', text: t, from: 'pode' })], ['ZADD', K.order, now, id], ['INCR', K.count]]);
+  return { ok: true, id };
+}
+
 export async function listIdeas(limit = 300) {
   const ids = (await redis(['ZREVRANGE', K.order, 0, limit - 1])) || [];
   if (!ids.length) return [];

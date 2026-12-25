@@ -41,7 +41,7 @@ export async function tokenForm() {
   return (TOKEN_FORM = formFrom(grid));
 }
 
-export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null } = {}) {
+export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null, checkup = null } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
   add('grown', 'what he has come to believe', beliefs.slice(0, 8).map((b) => line(b.text, 240)));
@@ -72,6 +72,8 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
   if (world) add('world', "pode's world", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
   if (token?.log?.length) { const t0 = token.log[0]; add('token', 'his token', [line(t0.thought, 240), ...(token.notes?.kept || []).slice(0, 4).map((o) => line(o.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
+  const ck = checkup?.log?.[0];
+  if (ck) add('checkup', 'his checkup', [line(ck.summary, 240), ...(ck.issues || []).slice(0, 3).map((i) => line(`${i.where ? `${i.where}: ` : ''}${i.what}${i.fix ? ` fix: ${i.fix}` : ''}`, 240)), ...(!ck.summary ? (ck.findings || []).slice(0, 3).map((f) => line(f.what, 200)) : []), line(ck.fine, 200)]);
   add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
   return S;
 }
@@ -93,7 +95,7 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now(), rev: 0 };
   const rev = await mindRev();
   if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
-  const [deep, lab, cad, diary, game, grown, world, token] = await Promise.all([
+  const [deep, lab, cad, diary, game, grown, world, token, checkup] = await Promise.all([
     race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
     race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
@@ -102,11 +104,12 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
     withBeliefs ? race(import('./_grow.js').then((m) => m.readGrowth()).catch(() => null)) : null,
     race(import('./_worldlab.js').then((m) => m.readWorld()).catch(() => null)),
     race(import('./_tokenlab.js').then((m) => m.readToken()).catch(() => null)),
+    race(import('./_checkup.js').then((m) => m.readCheckup()).catch(() => null)),
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
   const form = await tokenForm();
-  const out = { rev, v: 2, ...(form ? { form } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token }), at: Date.now() };
+  const out = { rev, v: 2, ...(form ? { form } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token, checkup }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '', last: grown.log?.[0]?.at || 0, failed: grown.stats.failed || 0 };
   // a cycle that broke after his last good one: shown so a stuck loop is visible (just when and why, nothing private)
   if (out.g && grown.error?.at > out.g.last) out.g.broke = { at: grown.error.at, why: String(grown.error.why || '').slice(0, 80) };

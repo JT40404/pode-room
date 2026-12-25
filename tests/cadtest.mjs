@@ -201,6 +201,16 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   const pr = D.buildPrompt(C.SEED, {});
   assert(/the plushie and the squishy have no joints at\nall/.test(pr) && /resting pose/.test(pr), 'joints are the robot\'s only: the plushie and squishy are one solid piece from the resting outer shape');
 }
+// a session that would cost him an ability he already had is undone, and says why
+{
+  store.clear();
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
+  const cut = { look: 'tidying up.', ops: [{ op: 'remove', id: 'neck_servo', why: 'one motor too many' }] };
+  const r = await D.runCad({ deps: { call: async () => ({ content: [{ type: 'text', text: JSON.stringify(cut) }], stop_reason: 'end_turn' }), images: [img, img, img] }, now: Date.UTC(2026, 11, 30, 13) });
+  const cad = await D.readCad();
+  assert(r.ran && cad.spec.parts.some((p) => p.id === 'neck_servo') && /undone: it would lose what the design could already do: sits and looks around/.test(cad.log[0].reverted || ''), 'a tidy-up that would lose an ability he already had (looking around) is undone, with the reason logged');
+}
+
 process.exitCode = fail ? 1 : 0;
 // thinking is switched off for these long answers (it used to use up the whole reply budget)
 {
