@@ -46,5 +46,8 @@ t('he picks draft 2', (await D.pickPost(['a', 'b'], { ask: async () => '{"pick":
 t('he can hold both', (await D.pickPost(['a', 'b'], { ask: async () => '{"pick":0,"why":"neither explains what a body lab is"}' })).pick === null);
 t('if he can\'t answer, the first draft goes forward as if he weren\'t there', (await D.pickPost(['a', 'b'], { ask: async () => { throw new Error('down'); } })).pick === 0);
 
+const long = 'one thing happened. ' + 'then another thing happened after that. '.repeat(30);
+t('his words are cut at a sentence end, never mid-thought', D.sentences(long).endsWith('.') && D.sentences(long).length <= 600);
+t('titles are lowercase like the rest of the site', d.picks[0].title === 'his ankles can roll now');
 console.log(`\n${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

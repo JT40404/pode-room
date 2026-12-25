@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     // ?job=checkup: his checkup: he looks over his own systems for anything broken, stuck or stale (every six hours)
     if (req.query?.job === 'checkup') return res.status(200).json(await touch(await (await import('./_checkup.js')).runCheckup({ force })));
     // ?job=x: pode writes a post for his X account (it waits for the keeper unless X_POST_MODE=auto)
-    if (req.query?.job === 'director') return res.status(200).json(await touch(await (await import('./_werner.js')).runDirector({ force })));
+    if (req.query?.job === 'director') { const out = await (await import('./_werner.js')).runDirector({ force }).catch((e) => ({ ran: false, why: String(e?.message || e).slice(0, 200) })); console.log('director', JSON.stringify(out).slice(0, 400)); return res.status(200).json(await touch(out)); }
     if (req.query?.job === 'x') return res.status(200).json(await touch(await (await import('./_xpost.js')).runX({ force })));
     if (req.query?.job === 'grow') return res.status(200).json(await touch(await (await import('./_grow.js')).runGrowth({ force })));
     if (req.query?.job === 'cad') return res.status(200).json(await touch(await (await import('./_cad.js')).runCad({ force })));

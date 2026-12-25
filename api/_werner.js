@@ -19,7 +19,7 @@ const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const NAME = /\bwerner\b/i;
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const clean = (s, n = 400) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-const lower = (s) => clean(s, 2000).replace(/\bPODE\b|\bPode\b/g, 'pode').replace(/\$PODE\b|\$Pode\b/g, '$pode');
+const lower = (s) => clean(s, 2000).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()).replace(/\bPODE\b|\bPode\b/g, 'pode').replace(/\$PODE\b|\$Pode\b/g, '$pode');
 
 // where each kind of thing lives on the site, so a reader can go and see it
 export const WHERE = {
@@ -48,12 +48,14 @@ export function problems(text) {
 }
 
 /* ------------------------------------------------------------ what he reads (read only) */
-const textOf = (e) => clean(e?.note || e?.thought || e?.text || e?.summary || '', 400);
+// whole sentences only, so pode's words are never shown cut off mid-thought
+export const sentences = (s, n = 600) => { const t = clean(s, 4000); if (t.length <= n) return t; const cut = t.slice(0, n); const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')); return end > n * 0.4 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`; };
+const textOf = (e) => sentences(e?.note || e?.thought || e?.text || e?.summary || '');
 /** pode's output, as numbered items: what's on his mind now, and what happened since the last day or so */
 export async function gather({ now = Date.now() } = {}) {
   const items = [];
   const add = (src, text, at = null) => {
-    text = clean(text, 400);
+    text = sentences(text);
     if (!text || SECRET.test(text) || items.some((i) => i.text === text)) return;
     items.push({ id: `i${items.length + 1}`, src, text, ...(at ? { at } : {}) });
   };
@@ -91,7 +93,8 @@ up to and why it matters to him. you are not pode and you don't speak for him; y
 
 you get pode's output as numbered items. you do three things:
 1. pick the things worth a newcomer's time, most important or most interesting first (at most ${W.picks}). for each, give a
-   short title and one or two sentences in plain words saying what it is and why it matters. explain any jargon. never add
+   short lowercase title and one or two sentences in plain words saying what it is and why it matters. write for
+   someone who has never heard of a servo, a version number or a load test: say what a part does instead of its name. never add
    facts that aren't in the item, never guess what's next, never change what pode meant.
 2. set aside the noise: repeats of the same idea, dead ends, notes that only matter inside his workshop. give each a reason:
    "repeat", "dead end" or "inside baseball".
