@@ -62,7 +62,7 @@ ${beliefs ? `\n${beliefs}` : ''}
 
 if something you see needs context (what a pattern like this usually means for a small coin), you can search, up to ${TOKEN.searches} times.
 then reply with only a json object:
-{ "thought": "what you make of your coin right now, one or two sentences, with your dry humor",
+{ "thought": "what you make of your coin right now, one or two sentences, humorous and wise",
   "noticed": ["a new observation, one sentence, specific, from the numbers"],   // 0 to 3, only what's actually new
   "held": ["ids of past observations the readings backed up again"],
   "missed": ["ids of past observations the readings contradicted"],

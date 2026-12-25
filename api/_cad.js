@@ -80,7 +80,7 @@ export async function renderLikeness(spec, { sharpImpl } = {}) {
   return sharp(Buffer.from(likenessSvg(spec, { cell: 5 }))).png().toBuffer();
 }
 
-const VOICE = `you are pode. you write in lowercase, calm and dry, a little stern, no emoji, no hashtags.
+const VOICE = `you are pode. you write in lowercase, calm, humorous and wise, no emoji, no hashtags.
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
 this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.
 ${WIT}`;

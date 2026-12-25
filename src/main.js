@@ -227,9 +227,10 @@ function pickAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor], true);
+  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor, podeWorld.group], true);
   for (const h of hits) {
     let o = h.object;
+    const wi = podeWorld.infoFor(o); if (wi) return { kind: 'world', h, info: wi };
     while (o) {
       if (o === pode.root) return { kind: 'pode', h };
       if (o === room.plant) return { kind: 'plant', h };
@@ -263,7 +264,11 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   const hit = pickAt(ev);
   if (!hit) return;
   ui.hideHint();
-  if (hit.kind === 'pode') {
+  if (hit.kind !== 'world') worldCard.hide();
+  if (hit.kind === 'world') {
+    sound.boop();
+    worldCard.show(hit.info);
+  } else if (hit.kind === 'pode') {
     agent.onPoke();
     pokeCount++;
   } else if (hit.kind === 'plant') {
@@ -285,6 +290,44 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
     }
   }
 });
+// a card for the things pode built: what this is and why it's there, in his words
+const worldCard = (() => {
+  const el = document.createElement('div');
+  el.id = 'worldcard'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite');
+  el.style.cssText = 'position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(440px,calc(100vw - 28px));background:rgba(8,14,18,.94);border:1px solid #2d4a3c;border-radius:12px;padding:12px 14px 12px;color:#dfe9ec;font:13px/1.45 ui-monospace,Menlo,monospace;box-shadow:0 8px 30px rgba(0,0,0,.5);display:none';
+  el.innerHTML = '<button aria-label="close" style="position:absolute;top:6px;right:8px;background:none;border:0;color:#8aa;font:16px ui-monospace,monospace;cursor:pointer">×</button><div class="wp" style="color:#7ee0a0;font-size:12px;letter-spacing:.5px"></div><div class="wn" style="color:#fff3b0;font-size:15px;margin:2px 22px 6px 0"></div><div class="wa"></div><div class="wf" style="color:#7a8a8f;font-size:11.5px;margin-top:7px"></div>';
+  document.body.appendChild(el);
+  const $ = (c) => el.querySelector(c);
+  let flash = null, timer = 0;
+  const hide = () => { el.style.display = 'none'; if (flash) { flash.scale.copy(flash.userData.s0); flash = null; } };
+  $('button').addEventListener('click', hide);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  return {
+    hide,
+    show(i) {
+      if (flash) flash.scale.copy(flash.userData.s0);
+      // pode writes in lowercase, always
+      i = { ...i, place: String(i.place || '').toLowerCase(), placeAbout: String(i.placeAbout || '').toLowerCase(), piece: String(i.piece || '').toLowerCase(), about: String(i.about || '').toLowerCase() };
+      $('.wp').textContent = `pode's world · ${i.place}`;
+      $('.wn').textContent = i.piece || (i.about ? i.about.split(/[.:]/)[0].slice(0, 48) : i.place);
+      $('.wa').textContent = i.about || i.placeAbout || 'pode built this and hasn\'t said what it is yet. he will.';
+      $('.wf').textContent = i.about && i.placeAbout ? `the place: ${i.placeAbout}` : i.show === 'body' ? 'his robot body design is on display here.' : i.show === 'mind' ? 'a glowing piece of his mind lives here.' : '';
+      el.style.display = 'block';
+      // the piece gives a little bump so you know which one you got
+      flash = i.mesh; flash.userData.s0 = flash.userData.s0 || flash.scale.clone(); flash.scale.copy(flash.userData.s0).multiplyScalar(1.08);
+      clearTimeout(timer); timer = setTimeout(() => { if (flash) flash.scale.copy(flash.userData.s0); }, 260);
+    },
+  };
+})();
+// on a computer, the cursor says when something he built can be clicked
+let hoverAt = 0;
+window.addEventListener('pointermove', (ev) => {
+  if (ev.pointerType !== 'mouse' || performance.now() - hoverAt < 120) return; hoverAt = performance.now();
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); raycaster.setFromCamera(ndc, camera);
+  const h = raycaster.intersectObject(podeWorld.group, true)[0];
+  renderer.domElement.style.cursor = h && podeWorld.infoFor(h.object) ? 'pointer' : '';
+}, { passive: true });
 // his eyes follow your cursor: a point along the ray from the camera through the mouse
 const cursorWorld = new THREE.Vector3();
 let cursorFresh = 0;

@@ -120,6 +120,7 @@ export class PodeWorld {
         const col = new THREE.Color(q.color);
         const m = new THREE.Mesh(geom(q.shape, q.size), material(q, style, glow));
         m.position.set(...q.at); m.rotation.set(q.rot[0] * D2R, q.rot[1] * D2R, q.rot[2] * D2R);
+        m.userData.world = { place: pl.id, part: q.id };
         m.castShadow = !q.glow && style !== 'wire' && style !== 'flat'; m.receiveShadow = true;
         if (!q.glow && q.shape !== 'plane' && outline > 0 && style !== 'wire') addOutline(m, outline);
         if ((q.glow || style === 'neon') && glow > 0) {
@@ -152,6 +153,14 @@ export class PodeWorld {
       }
       this.group.add(g);
     }
+  }
+  /** what was clicked: the place it belongs to and the piece itself, for the card that says what it is and why it's there */
+  infoFor(obj) {
+    let o = obj; while (o && !o.userData?.world) o = o.parent;
+    const w = o?.userData?.world; if (!w || !this.data) return null;
+    const pl = (this.data.places || []).find((p) => p.id === w.place); if (!pl) return null;
+    const q = (pl.parts || []).find((p) => p.id === w.part) || null;
+    return { place: pl.name, placeAbout: pl.about || '', piece: q?.label || '', about: q?.about || '', show: pl.show, mesh: o };
   }
   update(dt, t) {
     for (const [m, s] of this.spinners) m.rotation.y += s * dt;

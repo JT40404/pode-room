@@ -63,3 +63,16 @@ t('a place built where people can\'t see it is moved behind the room', W.settle(
   const r6 = W.applyWorldOps(w6, [{ op: 'edit_part', place: 'm', id: 'a', set: { at: [-21, 0.5, -20] } }]);
   t('a piece given world coordinates by mistake is refused with a reason he can use', r6.applied.length === 0 && /measured from its place's centre/.test(r6.skipped[0]));
 }
+{ // anything he builds can say what it is and why it's there, for people who click it
+  const W = await import('../api/_worldlab.js');
+  const tw = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const p = W.cleanPart({ id: 'bench', shape: 'box', size: [2, 1, 1], at: [0, 0.5, 0], about: 'the bench: where the body gets tested one joint at a time, because paper never complained about a bad knee.' });
+  tw('a piece keeps its about', /paper never complained/.test(p.about));
+  tw('an about with a link never gets in', !W.cleanPart({ shape: 'box', about: 'see https://x.y' }).about);
+  const w = W.cleanWorld({ v: 1, places: [{ name: 'workshop', at: [-14, -12], parts: [p, { id: 'lamp', shape: 'sphere', label: 'lamp' }] }] });
+  const d = W.describe(w);
+  tw('he sees his pieces by id, and which still need an about', /pieces: bench \(box\)/.test(d) && /lamp \(sphere, "lamp", no about yet\)/.test(d));
+  tw('he is asked to give his pieces an about for visitors', /people walking around your world can click anything you built/.test(W.buildPrompt(w)));
+  const r = W.applyWorldOps(w, [{ op: 'edit_part', place: 'workshop', id: 'lamp', set: { about: 'a lamp, for when the ideas get dark.' } }]);
+  tw('edit_part can give a piece its about', /ideas get dark/.test(r.world.places[0].parts.find((q) => q.id === 'lamp').about));
+}

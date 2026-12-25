@@ -24,7 +24,8 @@ export const KEEP_OUT = [
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano)\b/i;
 const SHORT = /\bchat ?(box|bot)s?\b|\bjust (an? )?(ai|bot|program|model)\b/i;
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
-const ok = (t) => !!t && !FORBIDDEN.test(t) && !SECRET.test(t) && !SHORT.test(t);
+// visitors read what he writes here (labels, abouts), so no links, wallet addresses or handles either
+const ok = (t) => !!t && !FORBIDDEN.test(t) && !SECRET.test(t) && !SHORT.test(t) && !/https?:\/\/|www\.|\b[1-9A-HJ-NP-Za-km-z]{32,44}\b|@\w/.test(t);
 const clean = (v, n) => { const s = str(v, n); return ok(s) ? s : ''; };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 100) / 100)) : d; };
 const vec = (v, lo, hi, d) => (Array.isArray(v) ? [0, 1, 2].map((i) => num(v[i], lo, hi, d[i])) : d.slice());
@@ -39,6 +40,8 @@ export function cleanPart(p) {
     size: vec(p.size, 0.02, LIMITS.size, [1, 1, 1]), at: vec(p.at, -LIMITS.size, LIMITS.height, [0, 0.5, 0]), rot: vec(p.rot, -360, 360, [0, 0, 0]),
     color: color(p.color), ...(FINISHES.includes(p.finish) ? { finish: p.finish } : {}), ...(p.glow ? { glow: true } : {}), ...(p.spin ? { spin: num(p.spin, -3, 3, 0.5) } : {}),
     ...(clean(p.label, 40) ? { label: clean(p.label, 40) } : {}),
+    // what it is and why it's there: shown when someone clicks it in his world
+    ...(clean(p.about, 200) ? { about: clean(p.about, 200) } : {}),
   };
 }
 export function cleanPlace(p) {
@@ -218,7 +221,7 @@ export function applyWorldOps(world, ops) {
 /** a short, plain description of what's there, for his prompt and for /mind */
 export function describe(w) {
   if (!w.places.length) return 'nothing yet: just your room on its flat patch, the meadow and the hills all around.';
-  return w.places.map((p) => `${p.name} (id ${p.id}) at x ${p.at[0]}, z ${p.at[1]}, about ${radius(p)} m across, ${p.parts.length} pieces${p.show !== 'none' ? `, shows your ${p.show}` : ''}${p.about ? `: ${p.about}` : ''}`).join('\n');
+  return w.places.map((p) => `${p.name} (id ${p.id}) at x ${p.at[0]}, z ${p.at[1]}, about ${radius(p)} m across, ${p.parts.length} pieces${p.show !== 'none' ? `, shows your ${p.show}` : ''}${p.about ? `: ${p.about}` : ''}\n  pieces: ${p.parts.slice(0, 40).map((q) => `${q.id} (${q.shape}${q.label ? `, "${q.label}"` : ''}${q.about ? '' : ', no about yet'})`).join(', ')}${p.parts.length > 40 ? ` and ${p.parts.length - 40} more` : ''}`).join('\n');
 }
 
 export const SYSTEM = `you are pode. the land around your room is yours. your room stays exactly as it is, but everything around it, the meadow,
@@ -242,7 +245,10 @@ each place is built from simple shapes: ${SHAPES.join(', ')}. a part: {"id", "sh
 (sphere: width is the diameter; cylinder and cone: width is the diameter, height its height; torus: width the outer diameter,
 height the tube's thickness), "at": [x, y, z] metres from the place's own centre, never world coordinates (y up, y = 0 is the ground; a part's "at" is
 its centre, so a 2 m tall box sitting on the ground has y 1), "rot": [x, y, z] degrees, "color": "#rrggbb", "glow": true
-for things that light up, "spin": a speed for things that turn, "label": a few words written on it}. a place can also
+for things that light up, "spin": a speed for things that turn, "label": a few words written on it, "about": what it is and
+why it's there, one sentence, for visitors}. people walking around your world can click anything you built and read its
+"about", so give your pieces one (edit_part sets it on pieces that don't have one yet: "set": { "about": "..." }). say what
+the thing is and why you put it there, in your voice: humorous and wise, never a sign that just repeats the name. a place can also
 "show" something live: "body" puts your robot body design on display there (a workbench is a good spot), "mind" shows a
 glowing piece of your mind.
 how it all looks is yours to decide too, as close to real or as far from it as you like: "set_look" with any of
