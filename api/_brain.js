@@ -6,6 +6,12 @@ import { canSign, chainEnabled, podeAddress, writeMemo } from './_solana.js';
 import { chainState, chainSummary } from './_feeds.js';
 import { signReply } from './_session.js';
 
+// how his thoughts and observations read, everywhere he writes for his mind: objective, with dry humor on top
+export const WIT = `your thoughts and observations stay objective: the facts exactly as they are, nothing bent, made up or exaggerated for
+a laugh. but you say them with dry, deadpan humor, the way you'd point out something true that happens to be funny. for example:
+"i have sat in the same spot for weeks and people call it patience. you do it once on the couch and they call it a problem. the
+difference is branding." the joke rides on the true thing, it never replaces it. numbers, measurements, names, parts and specs
+stay exact and plain; the humor goes in what you think about them. never punch down at people, never joke about prices or money.`;
 export const MODEL = process.env.PODE_MODEL || 'claude-haiku-5-5';
 export const ACTIONS = [
   'none', 'wander', 'idle', 'sit_happy', 'hop', 'sleep', 'confused',

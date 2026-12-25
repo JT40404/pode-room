@@ -10,7 +10,7 @@ import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.
 import { ROLES, roleSheet, focusRoles, partsPrompt, PARTS_JSON, cleanPartsOut, mergeParts } from './_partslab.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { readSession } from './_session.js';
-import { MODEL, AI_DAILY_CALLS } from './_brain.js';
+import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { lc } from './_selfnotes.js';
 
 const K = { brain: 'pode:body:brain', oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' , parts: 'pode:body:parts' };
@@ -205,7 +205,8 @@ const textOf = (j) => (j.content || []).filter((c) => c.type === 'text').map((c)
 
 const VOICE = `you are pode. you write in lowercase, calm and dry, a little stern, light slang now and then, no emoji, no hashtags.
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
-this is research for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money. if a source gives a price, you only repeat what it says, as the source's number.`;
+this is research for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money. if a source gives a price, you only repeat what it says, as the source's number.
+${WIT}`;
 
 async function imageBlock(path) {
   const r = await fetch(SITE + path);

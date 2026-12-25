@@ -1,13 +1,13 @@
 // /mind: what's on pode's mind right now, live. the same picture as the thought transmission (src/thoughtcode.js),
 // full screen, with no code band. every cycle he runs bumps his mind's revision; the page checks it every few seconds
 // and redraws the moment something changes, lighting up anything new.
-import { drawMind, streams, layout, COLOR } from './thoughtcode.js';
+import { drawMind, streams, layout, COLOR, BECOMING } from './thoughtcode.js';
 
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SECS = 7, CHECK = 10e3, FULL = 5 * 60e3;
-let st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
+let form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
 // drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
 // capped at about 20 megapixels so a big monitor doesn't choke
@@ -30,7 +30,7 @@ async function tune() {
     if (!Array.isArray(j.s) || !j.s.length) return;
     const all = j.s.flatMap((s) => s.t);
     const added = seen.size ? all.filter((t) => !seen.has(t)) : [];
-    st = streams(j); at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
+    st = streams(j); form = j.form || null; at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
     if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
     const L = layout(st), now = { s: st.length, t: L.chains.length, i: L.nodes.length };
     $('meta').textContent = `${now.s} streams · ${now.t} thoughts · ${now.i} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
@@ -81,10 +81,11 @@ function frame(now) {
     const base = phone ? Math.min(W - 16 * s, H - top - bottom) : Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
     const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
-    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: phone && zoom < 1.05 });
+    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: phone && zoom < 1.05, form, ...(calm ? { become: 0.45 } : {}) });
     // the key, pinned under the header (not to the picture, so zooming never moves it)
     if (!phone) { x.save(); x.font = `${Math.round(12 * s)}px ui-monospace, Menlo, monospace`;
     st.forEach((S, si) => { const yy = (106 + si * 18) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
+    if (form?.e?.length) { const yy = (106 + st.length * 18) * s; x.fillStyle = BECOMING; x.globalAlpha = 0.6; x.beginPath(); x.arc(20 * s, yy - 4 * s, 3.5 * s, 0, 7); x.fill(); x.fillText("what he's becoming", 30 * s, yy); }
     x.restore(); }
     if (A) {
       const since = (now - lastSwap) / 1000;

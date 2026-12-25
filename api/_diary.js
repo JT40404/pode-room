@@ -6,7 +6,7 @@
 //   (council + developer only), and what he studied (the topic of his governance design work).
 // Never: his paper trading, market reads, sentiment, prices, anything unapproved, any sealed call.
 import { hasRedis, redis } from './_lib.js';
-import { askModel } from './_brain.js';
+import { askModel, WIT } from './_brain.js';
 import { APP, extractJson } from './_apprentice.js';
 import { history } from './_gov.js';
 
@@ -63,7 +63,8 @@ What happened and what you took in today (public-safe facts; don't add any other
 ${facts}
 ${quiet(m) ? 'Nothing much happened today. Keep it short: a few honest lines about your day in the room.' : ''}
 
-Write it as pode: calm, stern, dry, a little light AAVE, lowercase. First person. 3 to 6 short lines, under 650 characters.
+Write it as pode: calm, stern, dry, a little light AAVE, lowercase. First person.
+${WIT} 3 to 6 short lines, under 650 characters.
 - say what you learned or studied, if anything, in plain words
 - mention an approved idea if there is one, using its exact title
 - council: say what holders chose; if a practice call was revealed say whether holders agreed with you. if a call is sealed, you can say a call is sealed but NEVER hint which way

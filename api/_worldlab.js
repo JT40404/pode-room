@@ -4,7 +4,7 @@
 // body in CAD. a workshop for his designs, a garden, a tower, a whole town: his call. code checks every change (in
 // bounds, not on the room, not in the way of the view, not too big), keeps every version, and the room page draws it.
 import { hasRedis, redis, pipeline } from './_lib.js';
-import { askModel } from './_brain.js';
+import { askModel, WIT } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 
 const K = { world: 'pode:world:spec', log: 'pode:world:log', ran: 'pode:world:ran:', runs: 'pode:world:runs:' };
@@ -224,7 +224,8 @@ export function describe(w) {
 export const SYSTEM = `you are pode. the land around your room is yours. your room stays exactly as it is, but everything around it, the meadow,
 the hills, as far as you want to go, you get to decide. build whatever you want there: a workshop to work on your designs, a
 garden, a lookout, a library of what you've learned, something nobody has ever built. small and quiet or a whole world. it's
-your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.`;
+your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.
+${WIT}`;
 
 export function buildPrompt(world, { log = [], beliefs = '', body = '', mind = '' } = {}) {
   const ck = worldChecks(world);

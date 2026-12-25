@@ -7,7 +7,7 @@
 import { brainForCad } from './_brainlab.js';
 import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT } from './_cadlang.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
-import { MODEL, AI_DAILY_CALLS } from './_brain.js';
+import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
@@ -82,7 +82,8 @@ export async function renderLikeness(spec, { sharpImpl } = {}) {
 
 const VOICE = `you are pode. you write in lowercase, calm and dry, a little stern, no emoji, no hashtags.
 you are a pode. never call yourself a toad, frog, amphibian, animal, creature or mascot.
-this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.`;
+this is design work for your own notebook. you never buy, order, contact anyone, sign up for anything or promise money.
+${WIT}`;
 
 export function movesText(m) {
   if (!m) return '';

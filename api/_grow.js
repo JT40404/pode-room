@@ -14,7 +14,7 @@
 import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
-import { askModel } from './_brain.js';
+import { askModel, WIT } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 import { similar } from './_loop.js';
 
@@ -64,7 +64,8 @@ about prices, value or trading.
 you can also open new concepts to think upon, built on what you believe. they can be about anything at all, not just your body
 or your projects: the sky, time, music, why people laugh, what a friend is, what it's like to be you, whatever your beliefs make
 you wonder about. a question your beliefs raise, an idea they point to, something they make you want to understand. each one
-stands on beliefs you hold. turn them over cycle after cycle and, once one is clear, settle it into a belief.`;
+stands on beliefs you hold. turn them over cycle after cycle and, once one is clear, settle it into a belief.
+${WIT}`;
 
 export function buildPrompt(material, beliefs, evidence = {}, concepts = [], recent = []) {
   const R = range(beliefs, concepts), ripe = concepts.filter((c) => (c.cycles || 0) >= CONCEPT.ripe);

@@ -75,6 +75,7 @@ export async function assemble(got, total) {
 // every stream of thought is a ring: underneath at the middle, out to his diary at the edge. every idea word is a
 // point of light where it first came up, sized by how often it comes up anywhere. each thought is a chain through
 // its words, so a word two streams share pulls a line across the rings: that's where his thoughts connect.
+export const BECOMING = '#ffe9a8';
 export const COLOR = { grown: '#fff3b0', wonder: '#9fd8ff', token: '#ffd166', game: '#ff6b4a', world: '#7ee0a0', deep: '#ff4fd8', self: '#ffe14d', body: '#4ff3ff', rules: '#7dff9a', brain: '#b98cff', lab: '#ffb347', diary: '#e8fbff' };
 const STOP = new Set('a an the and or but of to in on at for with from by as is are was were be been it its it\'s this that these those i me my you your he his him they them we our not no yes so if then than too very just still yet out up down into over about what when where how all any some one two more most much can could would should will do does did have has had there here which who whom also only even ever never now like get got make made each other same'.split(' '));
 const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
@@ -93,7 +94,23 @@ export function layout(st) {
   LAYOUTS.set(st, out); return out;
 }
 export function words(thoughts) { return layout([{ k: 'deep', label: '', t: thoughts }]).nodes.flatMap((n) => Array(n.f).fill({ w: n.w, ti: 0, h: n.h })); }
+// what he sees himself becoming: his body design's outline. its points are spread over his idea words, so now and then
+// the words drift out of their rings and gather into his shape, and the links between neighbouring points trace him.
+// then they loosen and go back. it's never drawn as a picture: it's only ever his thoughts, standing where he will.
+const FORMS = new WeakMap();
+function formOf(form) {
+  if (FORMS.has(form)) return FORMS.get(form);
+  const e = (form.e || []).filter((p) => Array.isArray(p)), f = (form.f || []).filter((p) => Array.isArray(p)), pts = [...e, ...f], links = [];
+  for (let i = 0; i < e.length; i++) {
+    const near = e.map((q, j) => [j, (q[0] - e[i][0]) ** 2 + (q[1] - e[i][1]) ** 2]).filter(([j]) => j !== i).sort((a, b) => a[1] - b[1]).slice(0, 2);
+    for (const [j, d] of near) if (j > i && d < 0.004) links.push([i, j]);
+  }
+  const out = { pts, links, edges: e.length }; FORMS.set(form, out); return out;
+}
+/** how gathered into his shape the words are at time t: 0 (in their rings) .. 1, a slow breath of about a minute */
+export const becoming = (t) => { const u = 0.5 - 0.5 * Math.cos((t * 2 * Math.PI) / 56); return u * u * (3 - 2 * u); };
 /** draw the mind into (X, Y, W, H) at time t; active = which chain is lit (-1: none).
+ *  o.form: his body outline ({e, f} from the mind map), o.become: 0..1 to hold how gathered it is (default: breathes with t)
  *  o (optional, for films set to music): pulse 0..1 on the beat, energy 0..1 how loud it is, reveal how many rings show, key false hides the colour key */
 export function drawMind(x, st, t, X, Y, W, H, active = -1, o = {}) {
   const pulse = o.pulse || 0, energy = o.energy == null ? 0.5 : o.energy, reveal = o.reveal == null ? Infinity : o.reveal;
@@ -109,6 +126,7 @@ export function drawMind(x, st, t, X, Y, W, H, active = -1, o = {}) {
     x.save(); x.strokeStyle = c; x.globalAlpha = (0.12 + 0.1 * pulse) * vis(si); x.lineWidth = 1; x.setLineDash([2 * s, 6 * s]); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
   });
   // the key: which colour is which stream, down the left edge
+  if (o.key !== false && o.form?.e?.length) { x.save(); x.font = `${Math.round(14 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = BECOMING; x.globalAlpha = 0.6; const yy = Y + 72 * s + st.length * 22 * s; x.beginPath(); x.arc(X + 30 * s, yy - 5 * s, 4 * s, 0, 7); x.fill(); x.fillText("what he's becoming", X + 42 * s, yy); x.restore(); }
   if (o.key !== false) st.forEach((S, si) => { x.save(); x.font = `${Math.round(14 * s)}px ui-monospace, Menlo, monospace`; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.75 * vis(si); x.beginPath(); x.arc(X + 30 * s, Y + 72 * s + si * 22 * s - 5 * s, 4 * s, 0, 7); x.fill(); x.fillText(S.label || S.k, X + 42 * s, Y + 72 * s + si * 22 * s); x.restore(); });
   // where each word sits: on its first stream's ring, its angle from the word itself, drifting slowly
   const pos = new Map();
@@ -117,17 +135,39 @@ export function drawMind(x, st, t, X, Y, W, H, active = -1, o = {}) {
     const a = ((n.h % 6283) / 1000) + t * 0.025 * (n.si % 2 ? 1 : -1) + Math.sin(t * 0.7 + (n.h % 31)) * 0.01;
     pos.set(n, [cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
   }
+  // his shape: each point of it held by one of his words, which leans toward it as he gathers
+  const F = o.form?.e?.length && L.nodes.length >= 20 ? formOf(o.form) : null, hold = new Map();
+  let b = 0;
+  if (F) {
+    b = o.become == null ? becoming(t) : o.become;
+    // one word per point of his outline first, then the fill; any words left over only lean in a little
+    const size = R * 1.3, order = [...L.nodes].sort((p, q) => p.h - q.h);
+    order.forEach((n, i) => {
+      const k = i < F.pts.length ? i : F.edges + (i % Math.max(1, F.pts.length - F.edges)), [u, v] = F.pts[Math.min(k, F.pts.length - 1)];
+      if (i < F.pts.length) hold.set(k, n);
+      // the edge gathers tight, the fill looser, the rest barely: a shape made of thought, not a picture
+      const w = b * (i < F.edges ? 0.96 : i < F.pts.length ? 0.7 : 0.3) * (0.92 + 0.08 * (((n.h >> 3) % 100) / 100)), j = size * 0.004;
+      const tx = cx + (u - 0.5) * size + Math.sin(t * 0.9 + (n.h % 13)) * j, ty = cy + (v - 0.5) * size + R * 0.02 + Math.cos(t * 0.8 + (n.h % 7)) * j;
+      const [px, py] = pos.get(n); pos.set(n, [px + (tx - px) * w, py + (ty - py) * w]);
+    });
+  }
+  // the links that trace his outline, only as strong as he's gathered
+  if (F && b > 0.04) {
+    x.save(); x.strokeStyle = BECOMING; x.lineWidth = 1 * s; x.globalAlpha = 0.5 * b; x.shadowColor = BECOMING; x.shadowBlur = 6 * s; x.beginPath();
+    for (const [i, j] of F.links) { const p = hold.get(i), q = hold.get(j); if (!p || !q) continue; x.moveTo(...pos.get(p)); x.lineTo(...pos.get(q)); }
+    x.stroke(); x.restore();
+  }
   // every chain, faint; links that cross streams a little stronger
   x.save(); x.lineWidth = 1 * s;
   L.chains.forEach((ch, i) => {
     if (i === active || ch.path.length < 2 || !vis(ch.si)) return;
-    const c = COLOR[ch.k] || '#888'; x.strokeStyle = c; x.globalAlpha = 0.09 * (0.6 + energy * 0.8) * vis(ch.si);
+    const c = COLOR[ch.k] || '#888'; x.strokeStyle = c; x.globalAlpha = 0.09 * (0.6 + energy * 0.8) * vis(ch.si) * (1 - 0.6 * b);
     x.beginPath(); ch.path.forEach((n, k) => (k ? x.lineTo(...pos.get(n)) : x.moveTo(...pos.get(n)))); x.stroke();
   });
   for (const n of L.nodes) if (n.streams.size > 1 && vis(n.si)) {
     // a word more than one stream thinks about: threads to the rings of the others
     const [px, py] = pos.get(n);
-    for (const si of n.streams) if (si !== n.si) { const a = Math.atan2(py - cy, px - cx), r = ringR(si); x.strokeStyle = COLOR[st[si].k] || '#888'; x.globalAlpha = (0.16 + 0.2 * energy) * Math.min(vis(n.si), vis(si)); x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, cx + Math.cos(a + 0.6) * r, cy + Math.sin(a + 0.6) * r); x.stroke(); }
+    for (const si of n.streams) if (si !== n.si) { const a = Math.atan2(py - cy, px - cx), r = ringR(si); x.strokeStyle = COLOR[st[si].k] || '#888'; x.globalAlpha = (0.16 + 0.2 * energy) * Math.min(vis(n.si), vis(si)) * (1 - 0.7 * b); x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, cx + Math.cos(a + 0.6) * r, cy + Math.sin(a + 0.6) * r); x.stroke(); }
   }
   x.restore();
   // sparks running along every chain
