@@ -11,7 +11,7 @@ async function market() {
   return {
     priceUsd: m.priceUsd, marketCapUsd: m.marketCapUsd, liquidityUsd: m.liquidityUsd, volume24hUsd: m.volume24hUsd,
     buys24h: m.buys24h, sells24h: m.sells24h, change1hPct: m.change1hPct ?? null, change24hPct: m.change24hPct ?? null,
-    pairAddress: m.pairAddress ?? null, dex: m.dex ?? null, holders: met?.holders ?? null, at: m.at,
+    pairAddress: m.pairAddress ?? null, dex: m.dex ?? null, holders: met?.holders ?? null, allHolders: met?.allHolders ?? null, holdersLeftOut: met?.holdersLeftOut ?? null, holdersError: met?.holdersError ?? undefined, at: m.at,
   };
 }
 

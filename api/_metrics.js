@@ -32,10 +32,23 @@ async function holderStats() {
     by.set(owner, (by.get(owner) || 0n) + amt);
   }
   const bigRaw = toRaw(MIN_BIG, decimals);
+  // what's left out, counted so the gap to explorers' holder counts can be explained
+  const left = { programOwned: 0, pode: 0, excludeList: 0 };
+  for (const [o] of by) { const r = excludedReason(o); if (!r) continue; if (/program-owned/.test(r)) left.programOwned++; else if (/pode's own/.test(r)) left.pode++; else left.excludeList++; }
+  // which programs own the program-owned accounts (pools, locks, escrows...), so the left-out count can be explained
+  try {
+    const po = [...by].filter(([o]) => /program-owned/.test(excludedReason(o) || ''));
+    const infos = [];
+    for (let i = 0; i < po.length; i += 100) infos.push(...(await conn().getMultipleAccountsInfo(po.slice(i, i + 100).map(([o]) => new PublicKey(o)))));
+    const progs = {};
+    po.forEach(([o, v], i) => { const k = infos[i]?.owner?.toBase58() || 'no account'; const g = (progs[k] ||= { n: 0, raw: 0n }); g.n++; g.raw += v; });
+    left.programs = Object.fromEntries(Object.entries(progs).sort((x, y) => y[1].n - x[1].n).map(([k, g]) => [k, { n: g.n, pctSupply: supplyRaw > 0n ? Number((g.raw * 10000n) / supplyRaw) / 100 : null }]));
+  } catch { /* the counts are enough */ }
   const wallets = [...by].filter(([o]) => !excludedReason(o)).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
   const top10 = wallets.slice(0, 10).reduce((s, [, v]) => s + v, 0n);
   return {
     holders: wallets.length,
+    allHolders: by.size, tokenAccounts: accts.length, left,
     bigHolders: wallets.filter(([, v]) => v >= bigRaw).length,
     top10Pct: supplyRaw > 0n ? Number((top10 * 10000n) / supplyRaw) / 100 : null,
     bigList: wallets.filter(([, v]) => v >= bigRaw).map(([o]) => o),
@@ -47,7 +60,13 @@ export async function marketMetrics({ fresh = false } = {}) {
     const c = await redis(['GET', 'pode:metrics']).catch(() => null);
     if (c) return JSON.parse(c);
   }
-  const [m, h] = await Promise.all([getMarket().catch(() => null), holderStats().catch(() => null)]);
+  let holdersError = null;
+  let [m, h] = await Promise.all([getMarket().catch(() => null), holderStats().catch((e) => { holdersError = String(e?.message || e).slice(0, 200); return null; })]);
+  // a failed holder read (a busy RPC) keeps the last good count rather than blanking the ticker
+  if (hasRedis) {
+    if (h) await redis(['SET', 'pode:metrics:holders:last', JSON.stringify({ ...h, bigList: undefined, at: Date.now() }), 'EX', 3 * 86400]).catch(() => {});
+    else h = JSON.parse((await redis(['GET', 'pode:metrics:holders:last']).catch(() => null)) || 'null');
+  }
   const hold = hasRedis ? JSON.parse((await redis(['GET', 'pode:metrics:hold']).catch(() => null)) || 'null') : null;
   const prev = hasRedis ? JSON.parse((await redis(['GET', `pode:metrics:day:${day(Date.now() - DAY)}`]).catch(() => null)) || 'null') : null;
   const out = {
@@ -59,6 +78,9 @@ export async function marketMetrics({ fresh = false } = {}) {
     buys24h: m?.buys24h ?? null,
     sells24h: m?.sells24h ?? null,
     holders: h?.holders ?? null,
+    allHolders: h?.allHolders ?? null, // every owner with a balance, pools, locks and pode included (what explorers count)
+    holdersLeftOut: h?.left ?? null,
+    ...(holdersError ? { holdersError, holdersAt: h?.at ?? null } : {}),
     bigHolders: h?.bigHolders ?? null,
     top10Pct: h?.top10Pct ?? null,
     hold: hold ? { medianDays: hold.medianDays, avgDays: hold.avgDays, sample: hold.sample, at: hold.at } : null,
