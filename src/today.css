@@ -1,0 +1,19 @@
+/* /today/: the director's plain-words digest of pode's day */
+.td-head { background: var(--post, #f0e0d6); border: 1px solid #d9bfb7; padding: 14px 16px; margin: 6px 0 14px; }
+.td-head h2 { margin: 0 0 6px; font-size: 21px; color: #800000; }
+.td-head p { margin: 0; font-size: 15px; }
+.td-when { font-size: 12px; color: #7a6a60; margin-top: 8px !important; }
+.td-pick { background: var(--post, #f0e0d6); border: 1px solid #d9bfb7; margin: 0 0 8px; padding: 10px 14px; }
+.td-pick h3 { margin: 0 0 4px; font-size: 16px; color: #2b1a12; }
+.td-pick h3 .td-n { color: #800000; margin-right: 6px; }
+.td-pick .td-plain { margin: 0 0 8px; font-size: 15px; }
+.td-pick blockquote { margin: 0 0 6px; padding: 6px 10px; background: #fffaf0; border-left: 3px solid #e3d2b0; font-size: 13.5px; color: #4a3a30; }
+.td-pick blockquote::before { content: "in pode's own words: "; font-weight: bold; color: #789922; }
+.td-src { font-size: 12.5px; }
+.td-aside summary, .td-past summary { cursor: pointer; font-weight: bold; padding: 9px 0; font-size: 14px; }
+.td-aside li { font-size: 13.5px; margin: 4px 0; color: #4a3a30; }
+.td-aside .td-why { font-size: 11.5px; background: #fffaf0; border: 1px solid #e3d2b0; border-radius: 8px; padding: 0 6px; margin-right: 6px; color: #800000; }
+.td-about { font-size: 12.5px; color: #7a6a60; margin: 16px 0 0; }
+.td-past h4 { margin: 10px 0 2px; font-size: 14px; color: #800000; }
+.td-past p { margin: 0 0 6px; font-size: 14px; }
+.td-wait { font-size: 15px; color: #7a6a60; }

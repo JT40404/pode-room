@@ -109,8 +109,8 @@ export async function material() {
   return lines.join('\n\n');
 }
 
-export async function writeDraft({ ask = askModel, mat = material, now = Date.now() } = {}) {
-  const recent = (await drafts()).filter((d) => d.status !== 'rejected').map((d) => d.text);
+export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [] } = {}) {
+  const recent = [...also, ...(await drafts()).filter((d) => d.status !== 'rejected').map((d) => d.text)];
   const text = await mat();
   if (!text) return { ok: false, reason: 'no material' };
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -173,15 +173,23 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // approved ones waiting for the quiet hours to end go out first
   if (!quiet(now)) for (const d of list.filter((x) => x.status === 'approved')) await publish(d.id, { now, ...deps });
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours' };
-  const pending = list.filter((d) => d.status === 'pending').length;
+  const pending = list.filter((d) => d.status === 'pending' || d.status === 'held').length;
   if (pending >= X.pendingMax) return { ran: false, why: `${pending} drafts already waiting for you` };
   if (!force && (await postedToday(now)) >= dailyMax()) return { ran: false, why: 'enough posts today' };
   const last = Number((await redis(['GET', K.last])) || 0);
   if (!force && now - last < X.gapMs) return { ran: false, why: 'too soon' };
+  // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const r = await writeDraft({ ...deps, now });
   await redis(['SET', K.last, String(now)]);
   if (!r?.ok) return { ran: true, drafted: false, why: r?.reason || 'no draft' };
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: r.text, about: r.about, at: now, status: 'pending' };
+  const r2 = await writeDraft({ ...deps, now, also: [r.text] }).catch(() => null);
+  const both = [r, r2?.ok ? r2 : null].filter(Boolean);
+  const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
+  const chosen = both[pick.pick ?? 0];
+  const held = pick.pick === null;
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending',
+    ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
+  if (held) { await saveAll([d, ...list]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   await saveAll([d, ...list]);
   if (m === 'auto') {
     if (quiet(now)) { await update(d.id, () => ({ status: 'approved', approvedAt: now })); return { ran: true, drafted: true, waiting: 'quiet hours' }; }
@@ -199,14 +207,17 @@ export async function xDesk() {
     ] };
   }
   const list = await drafts();
-  const pending = list.filter((d) => d.status === 'pending' || d.status === 'approved');
+  const pending = list.filter((d) => d.status === 'pending' || d.status === 'approved' || d.status === 'held');
   const blocks = [{ t: 'p', tone: 'note', text: `mode: ${m}${m === 'approve' ? ' (nothing posts until you approve it)' : m === 'auto' ? ' (posts go out on their own after the checks)' : ''} · ${dailyMax()} a day at most · nothing goes out between midnight and 8 AM Central.` }];
   if (!pending.length) blocks.push({ t: 'p', tone: 'dim', text: 'no drafts waiting. he writes one every few hours.' });
   for (const d of pending) {
-    blocks.push({ t: 'h', text: `${d.status === 'approved' ? 'approved, goes out after 8 AM' : 'draft'} · ${new Date(d.at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` });
+    blocks.push({ t: 'h', text: `${d.status === 'approved' ? 'approved, goes out after 8 AM' : d.status === 'held' ? 'held by the director' : 'draft'} · ${new Date(d.at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` });
     blocks.push({ t: 'p', text: d.text });
     if (d.about) blocks.push({ t: 'p', tone: 'dim', text: `from: ${d.about}` });
+    if (d.director) blocks.push({ t: 'p', tone: d.status === 'held' ? 'warn' : 'dim', text: `the director: ${d.director}` });
+    if (d.other) blocks.push({ t: 'p', tone: 'dim', text: `his other draft: ${d.other}` });
     if (d.error) blocks.push({ t: 'p', tone: 'warn', text: d.error });
+    if (d.status === 'held') blocks.push({ t: 'button', action: 'release', label: 'put it up for approval anyway', fields: { id: d.id } }, { t: 'button', action: 'reject', label: 'reject', fields: { id: d.id } });
     if (d.status === 'pending') {
       blocks.push({ t: 'button', action: 'approve', label: 'approve and post', fields: { id: d.id }, confirm: `post this on X as pode?\n\n${d.text}` });
       blocks.push({ t: 'form', action: 'edit', submit: 'save my edit', fields: [{ name: 'text', label: 'edit it', value: d.text }, { name: 'id', type: 'hidden', value: d.id }] });
@@ -227,6 +238,7 @@ export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } 
     if (!r.ok) await update(id, () => ({ status: 'pending' }));
     return r.ok ? { ok: true, toast: 'posted on X', refresh: true } : { ok: false, reason: r.reason };
   }
+  if (action === 'release') { await update(id, (d) => (d.status === 'held' ? { status: 'pending' } : {})); return { ok: true, toast: 'up for approval', refresh: true }; }
   if (action === 'reject') { await update(id, () => ({ status: 'rejected', rejectedAt: now })); return { ok: true, toast: 'rejected', refresh: true }; }
   if (action === 'edit') {
     const text = tidy(fields.text);
@@ -235,6 +247,6 @@ export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } 
     await update(id, () => ({ text, edited: true }));
     return { ok: true, toast: 'saved', refresh: true };
   }
-  if (action === 'draft') { const r = await runX({ force: true, now, deps }); return r.drafted ? { ok: true, toast: 'new draft below', refresh: true } : { ok: false, reason: r.why || 'he couldn\'t write one that passed the checks' }; }
+  if (action === 'draft') { const r = await runX({ force: true, now, deps }); return r.drafted ? { ok: true, toast: r.held ? 'the director held it: see below' : 'new draft below', refresh: true } : { ok: false, reason: r.why || 'he couldn\'t write one that passed the checks' }; }
   return { ok: false, reason: 'unknown action' };
 }

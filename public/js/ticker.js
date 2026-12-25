@@ -31,7 +31,7 @@
     '#pode-ticker .pt-live{color:#ff3b3b;margin-right:6px;animation:pt-blink 1.6s steps(2,start) infinite}' +
     '#pode-ticker .pt-pi{color:#8a8a8a;font-weight:500}' +
     '#pode-ticker sub{font-size:9px;vertical-align:-2px}' +
-    '#pode-ticker .pt-lock{color:#ffd81c}#pode-ticker .pt-lk{cursor:pointer}#pode-ticker .pt-lk:hover .pt-k{color:#fff}' +
+    '#pode-ticker .pt-lock{color:#ffd81c}#pode-ticker .pt-lk{cursor:pointer}#pode-ticker .pt-today{cursor:pointer}#pode-ticker .pt-today .pt-k{color:#ffd81c}#pode-ticker .pt-today:hover .fl{color:#fff;text-decoration:underline}#pode-ticker .pt-lk:hover .pt-k{color:#fff}' +
     '@keyframes pt-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}' +
     '@keyframes pt-blink{to{visibility:hidden}}' +
     '@media (prefers-reduced-motion:reduce){#pode-ticker .pt-track{animation:none}#pode-ticker .pt-live{animation:none}}' +
@@ -52,6 +52,7 @@
 
   var pair = null;
   bar.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-today]')) { location.href = '/today/'; return; }
     if (e.target.closest && e.target.closest('[data-locks]')) {
       if (location.pathname.replace(/\/$/, '') === '/room') { location.hash = 'locks'; window.dispatchEvent(new Event('pode-open-locks')); }
       else location.href = '/abode/#locks';
@@ -112,6 +113,20 @@
       lk('UNLOCKS', '<span class="fl">' + still.map(function (l) { return day(l.unlock) + ' ' + mil(l.amount); }).join(' · ') + '</span>');
   }
   var last = null;
+  // the headline of pode's day (picked and written plainly by the director), a different one each time round
+  var heads = [], headAt = 0;
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function todayItem() {
+    if (!heads.length) return '';
+    var h = heads[headAt % heads.length];
+    return '<span class="pt-i pt-today" data-today="1"><span class="pt-k">PODE TODAY</span><span class="fl">' + esc(h) + '</span></span>';
+  }
+  function loadToday() {
+    fetch('/api/world?mod=today', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { var t = j && j.today; heads = t && t.headlines && t.headlines.length ? t.headlines : t && t.headline ? [t.headline] : []; if (heads.length) render(last); })
+      .catch(function () {});
+  }
   function render(d) {
     var up = d && d.change24hPct != null ? d.change24hPct : null;
     var cls = up == null ? 'fl' : up > 0.05 ? 'up' : up < -0.05 ? 'dn' : 'fl';
@@ -131,6 +146,7 @@
         item('CA', '<span class="fl">8VWH…pump</span>') +
         item('AS OF', '<span class="fl">' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span>') : '') +
       (d ? '' : lockItems()) +
+      todayItem() +
       '<span class="pt-i pt-pi">[pode industries] · market data, not advice</span>' +
       '</span>';
     // two copies side by side so the loop is seamless
@@ -151,6 +167,8 @@
   }
   load();
   setInterval(function () { if (!document.hidden) load(); }, 30000);
-  setInterval(function () { if (!document.hidden && last) render(last); }, 60000); // keep the unlock countdown fresh
+  setInterval(function () { if (!document.hidden && last) { headAt++; render(last); } }, 60000);
+  loadToday();
+  setInterval(function () { if (!document.hidden) loadToday(); }, 10 * 60000); // keep the unlock countdown fresh
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();

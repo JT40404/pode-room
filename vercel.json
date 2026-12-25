@@ -89,6 +89,14 @@
       "schedule": "7 9 29 2 *"
     },
     {
+      "path": "/api/practice?job=director",
+      "schedule": "13 1,13 * * *"
+    },
+    {
+      "path": "/api/practice?job=director&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=x",
       "schedule": "41 */3 * * *"
     },

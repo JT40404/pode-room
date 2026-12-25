@@ -30,7 +30,7 @@ export async function recordRun(job, out, now = Date.now()) {
 export async function readRuns() { if (!hasRedis) return {}; const h = await redis(['HGETALL', K.runs]).catch(() => null); const o = {}; if (Array.isArray(h)) for (let i = 0; i < h.length; i += 2) o[h[i]] = parse(h[i + 1]); else if (h) for (const [k, v] of Object.entries(h)) o[k] = parse(v); return o; }
 
 // how often each job is meant to run: past this, it's late (minutes)
-export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, game: 420, diary: 26 * 60, x: 240 }[job] ?? null);
+export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60 }[job] ?? null);
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
 const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 72, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
