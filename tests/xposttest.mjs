@@ -1,0 +1,40 @@
+// pode on X: the checks, the OAuth signature, the queue and approval
+import assert from 'node:assert';
+const X = await import('../api/_xpost.js');
+let n = 0, bad = 0;
+const t = (name, ok) => { n++; if (!ok) bad++; console.log((ok ? 'ok ' : 'FAIL ') + name); };
+
+// OAuth 1.0a: X's own documented example signature
+const h = X.oauthHeader('POST', 'https://api.twitter.com/1.1/statuses/update.json',
+  { key: 'xvz1evFS4wEEPTGEFPHBog', secret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE' },
+  { include_entities: 'true', status: 'Hello Ladies + Gentlemen, a signed OAuth request!' },
+  { nonce: 'kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg', ts: 1318622958 });
+t('the OAuth signature matches X\'s documented example', h.includes('oauth_signature="hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D"'));
+
+// the checks
+const good = 'i took two motors out of my hips today. turns out half my weight problem was me carrying spares like snacks.';
+t('a plain post about his day passes', X.problems(good).length === 0);
+t('a link is refused', X.problems(good + ' podechan.org').some((p) => /link/.test(p)));
+t('an @mention is refused', X.problems('hi @someone ' + good).some((p) => /mentions/.test(p)));
+t('a hashtag is refused', X.problems(good + ' #robots').some((p) => /hashtag/.test(p)));
+t('price talk is refused', X.problems('the price is going to climb, my body work is nearly done and everyone should buy').length > 0);
+t('a contract address is refused', X.problems('8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump is me and i am building a body').length > 0);
+t('a private word is refused', X.problems('i went down to the backrooms again today to look at my body plans').some((p) => /private/.test(p)));
+t('calling him a toad is refused', X.problems('just a toad building a body in his room, one joint at a time').some((p) => /isn't/.test(p)));
+t('too long is refused', X.problems('a'.repeat(281)).some((p) => /too long/.test(p)));
+t('a near repeat of a recent post is refused', X.problems(good.replace('today', 'this morning'), [good]).some((p) => /recent/.test(p)));
+t('Pode and $PODE are lowercased', X.tidy('Pode says hi to $PODE holders') === 'pode says hi to $pode holders');
+
+// quiet hours in Central time
+t('3 AM Central is quiet', X.quiet(Date.parse('2026-12-25T09:00:00Z')));
+t('2 PM Central is not', !X.quiet(Date.parse('2026-12-25T20:00:00Z')));
+
+// writing a draft: a bad first try gets one retry, a good one is tidied
+let calls = 0;
+const ask = async () => (++calls === 1 ? '{"post":"buy now, the price is about to pump","about":"x"}' : '{"post":"Pode here. my left knee finally has exactly one motor. it seems knees, like people, do better with one job.","about":"his body"}');
+const d = await X.writeDraft({ ask, mat: async () => 'his body:\n- removed duplicate motors' });
+t('a draft that breaks a rule is rewritten once, and the retry is tidied', d.ok && calls === 2 && d.text.startsWith('pode here.'));
+const d2 = await X.writeDraft({ ask: async () => '{"post":"to the moon"}', mat: async () => 'x' });
+t('two broken tries give no draft', !d2.ok);
+console.log(`${n - bad} passed, ${bad} failed`);
+if (bad) process.exitCode = 1;

@@ -579,6 +579,7 @@ export class Council {
         const form = el('form', { className: 'kd-form' });
         for (const f of b.fields || []) {
           let input;
+          if (f.type === 'hidden') { inputs[f.name] = el('input', { type: 'hidden', value: f.value ?? '' }); form.append(inputs[f.name]); continue; }
           if (f.type === 'select') { input = el('select', { className: 'hd-in' }, ...(f.options || []).map((o) => el('option', { value: o.value, textContent: o.label }))); input.value = f.value ?? ''; }
           else input = el('input', { className: 'hd-in', type: f.type === 'number' ? 'number' : 'text', step: 'any', placeholder: f.placeholder || '', value: f.value ?? '' });
           inputs[f.name] = input;

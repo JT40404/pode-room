@@ -111,6 +111,8 @@ export default async function handler(req, res) {
         out.desks = await import('./_private/desks.js').then((d) => d.desks()).catch(() => null);
         const ks = await keeperSignDesk().catch((e) => { console.error('keeper sign desk', e.message); return null; });
         if (ks) out.desks = [ks, ...(Array.isArray(out.desks) ? out.desks : [])];
+        const xd = await import('./_xpost.js').then((x) => x.xDesk()).catch((e) => { console.error('x desk', e.message); return null; });
+        if (xd) out.desks = [xd, ...(Array.isArray(out.desks) ? out.desks : [])];
         const kq0 = await keeperDesk().catch((e) => { console.error('keeper desk', e.message); return null; });
         // in keeper mode always; otherwise only when there's something for you (a queued action or an unsigned diary entry)
         const kq = POLICY.mode === 'keeper' || kq0?.count || kq0?.blocks?.some((x) => x.action === 'diarysign') ? kq0 : null;
@@ -167,6 +169,7 @@ export default async function handler(req, res) {
         const r = await queueDiaryMemo(Number(b.fields?.ts));
         return res.status(200).json(r.ok ? { ok: true, toast: r.already ? 'already in the queue' : 'added to the queue: sign it above', refresh: true } : r);
       }
+      if (String(b.desk) === 'xposts') { try { return res.status(200).json(await (await import('./_xpost.js')).xAct(String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); } }
       if (String(b.desk) === 'keepersign') { try { return res.status(200).json(await keeperSignAct(String(b.action || ''), b.fields && typeof b.fields === 'object' ? b.fields : {})); } catch (e) { return res.status(200).json({ ok: false, reason: e.message }); } }
       const d = await import('./_private/desks.js').catch(() => null);
       if (!d) return res.status(404).json({ error: 'no such desk' });

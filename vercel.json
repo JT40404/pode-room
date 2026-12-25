@@ -87,6 +87,14 @@
     {
       "path": "/api/practice?job=checkup&force=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x",
+      "schedule": "41 */3 * * *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
