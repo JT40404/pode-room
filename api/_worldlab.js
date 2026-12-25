@@ -232,7 +232,11 @@ ${WIT}`;
 
 export function buildPrompt(world, { log = [], beliefs = '', body = '', mind = '' } = {}) {
   const ck = worldChecks(world);
-  return `what you've built so far (version ${world.v}):
+  // sessions that built nothing in a row: usually he's waiting on something that never reports back here
+  let idle = 0;
+  for (const e of log) { const n = Array.isArray(e.changes) ? e.changes.length : Number(e.changes) || 0; if (n > 1 && !/nothing new/i.test(e.note || '')) break; idle++; }
+  const nudge = idle >= 3 ? `your last ${idle} sessions added nothing new to the place. whatever you're waiting for won't arrive here: your body is checked in your body lab, and no bench, rig or load test ever reports back to these sessions. so this session, build something new that fits your vision (anything at all, it doesn't have to be about your body), and leave the stones and the shrine as they are.\n` : '';
+  return `${nudge}what you've built so far (version ${world.v}):
 ${describe(world)}
 ${ck.length ? `the checks on what you built (worked out by code; fix these first: edit_part to move, resize or relabel a piece ("label": "" takes just the words off), remove_parts to take a piece away): ${ck.slice(0, 12).map((c) => `- ${c.text}`).join(' ')}\n` : 'the checks on what you built: nothing overlaps, nothing sinks, the labels have room.\n'}${world.vision ? `your vision for this place, in your words: ${world.vision}\n` : ''}${log.length ? `your last few sessions: ${log.slice(0, 4).map((e) => `v${e.v}: ${e.note}${(e.skipped || []).length ? ` (code skipped: ${e.skipped.slice(0, 3).join('; ')})` : ''}`).join(' / ')}\n` : ''}
 ${body ? `your body project right now: ${body}\n` : ''}${mind ? `${mind}\n` : ''}${beliefs ? `${beliefs}\n` : ''}

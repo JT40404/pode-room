@@ -76,3 +76,12 @@ t('a place built where people can\'t see it is moved behind the room', W.settle(
   const r = W.applyWorldOps(w, [{ op: 'edit_part', place: 'workshop', id: 'lamp', set: { about: 'a lamp, for when the ideas get dark.' } }]);
   tw('edit_part can give a piece its about', /ideas get dark/.test(r.world.places[0].parts.find((q) => q.id === 'lamp').about));
 }
+// building nothing for several sessions in a row gets a nudge to build something new
+{
+  const W2 = await import('../api/_worldlab.js');
+  const w0 = W2.normWorld ? W2.normWorld({}) : { v: 1, places: [], look: {} };
+  const idleLog = [1, 2, 3].map((i) => ({ v: i, note: 'nothing new goes down this session', changes: [] }));
+  const ok1 = /your last 3 sessions added nothing new/.test(W2.buildPrompt(w0, { log: idleLog }));
+  const ok2 = !/added nothing new/.test(W2.buildPrompt(w0, { log: [{ v: 4, note: 'added a pond', changes: [1, 2, 3] }, ...idleLog] }));
+  console.log((ok1 && ok2 ? 'ok ' : 'FAIL ') + 'three idle world sessions in a row get a nudge; a busy one clears it'); if (!(ok1 && ok2)) process.exitCode = 1;
+}
