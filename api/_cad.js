@@ -307,7 +307,8 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   if (!force) {
     const recent = ((await redis(['LRANGE', K.log, 0, 30])) || []).map(parse).filter(Boolean);
     const rest = restMs(stalled(recent).n), lastAt = recent.find((e) => !e.error)?.at || 0;
-    if (rest && now - lastAt < rest) return { ran: false, why: `resting: no gain in ${stalled(recent).n} sessions, next one in ${Math.ceil((rest - (now - lastAt)) / 60000)} min` };
+    const pendingTidy = rest ? await redis(['GET', K.spec]).then((x) => tidy(cleanSpec(parse(x) || withShape(SEED))).notes.length > 0).catch(() => false) : false;
+    if (rest && !pendingTidy && now - lastAt < rest) return { ran: false, why: `resting: no gain in ${stalled(recent).n} sessions, next one in ${Math.ceil((rest - (now - lastAt)) / 60000)} min` };
   }
   if (!force) {
     const was = await redis(['GET', dayKey]);

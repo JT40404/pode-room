@@ -607,6 +607,7 @@ export default async function handler(req, res) {
     // ?shape=1: his approved outside, the shape his room and the game draw him with (light: no history)
     if (req.method === 'GET' && req.query?.shape) { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json((await (await import('./_cad.js')).readShape()) || { parts: [] }); }
     // ?cad=1: his CAD model, every version of it, and what he changed each session
+    if (req.method === 'GET' && req.query?.tidy) { const c = await import('./_cad.js'), L = await import('./_cadlib.js'); const cad = await c.readCad(); const t = L.tidy(cad.spec); const ab = (s) => L.abilities(s).filter((a) => a.done).map((a) => a.id); return res.status(200).json({ notes: t.notes, abilities: [ab(cad.spec), ab(t.spec)], looks: [L.likeness(cad.spec).score, L.likeness(t.spec).score], checks: L.checks(t.spec).filter((x) => x.level !== 'ok').map((x) => x.text) }); }
     if (req.method === 'GET') return res.status(200).json(req.query?.cad ? await (await import('./_cad.js')).readCad() : await readLab());
     if (req.method === 'POST') {
       if (!(await keeper(req))) return res.status(403).json({ error: 'keeper only' });
