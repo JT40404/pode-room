@@ -540,8 +540,14 @@ html.pode-has-ticker #journal, html.pode-has-ticker #feedqr, html.pode-has-ticke
   #toggles button { white-space: nowrap; font-size: 12px; }
   body.walking #toggles, body.walking #dock, body.walking #sidecol { display: none !important; }
 }
-/* phones: the top row is full, so "walk" sits on its own under the lock and the bulb */
+/* phones: the top row is full, so "walk as pode" sits under the title, next to "how it works" */
+#btn-walk.inhead { pointer-events: auto; position: relative; z-index: 5; touch-action: manipulation; display: block; margin: 4px 0; font: inherit; font-size: 12px; font-weight: 600; background: #7ee0a0; color: #123; border: 1px solid var(--maroon); padding: 4px 10px; cursor: pointer; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35); }
+
+/* walking as him, his thoughts are subtitles at the bottom, small, so they never cover what he's looking at */
+body.walking #bubble { left: 50% !important; top: auto !important; bottom: calc(150px + env(safe-area-inset-bottom)); transform: none !important; max-width: none; }
+body.walking #bubble-text { transform: translateX(-50%); font-size: 13px; line-height: 1.35; padding: 5px 10px; max-width: min(560px, 84vw); max-height: 18vh; opacity: 0.9; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3); }
+body.walking #bubble-text::after, body.walking #bubble-text::before { display: none; }
 @media (max-width: 520px) {
-  #toggles #btn-walk { position: fixed; right: 8px; top: 120px; }
-  html.pode-has-ticker #toggles #btn-walk { top: 160px; }
+  body.walking #bubble { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body.walking #bubble-text { font-size: 12px; max-height: 14vh; }
 }

@@ -191,7 +191,8 @@ function findPode() {
 }
 // walk as pode: first person through the world he's building, at his eye height
 const walkBtn = document.getElementById('btn-walk');
-const walkLabel = (on) => (matchMedia('(max-width: 520px)').matches ? (on ? 'stop' : 'walk') : on ? 'stop walking' : 'walk as pode');
+const walkLabel = (on) => (on ? 'stop walking' : 'walk as pode');
+if (walkBtn && matchMedia('(max-width: 520px)').matches) { walkBtn.classList.add('inhead'); document.getElementById('btn-faq')?.after(walkBtn); }
 if (walkBtn) walkBtn.textContent = walkLabel(false);
 const fpThought = new THREE.Vector3();
 const fp = new FirstPerson({

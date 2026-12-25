@@ -148,6 +148,7 @@ export class FirstPerson {
     document.body.appendChild(h); this.hud = h;
     h.querySelector('.leave').addEventListener('click', () => this.exit());
     h.querySelector('.dot').style.display = this.touch ? 'none' : 'block';
+    if (this.touch) h.querySelector('.hint').style.top = 'calc(170px + env(safe-area-inset-top))';
   }
   _hint() {
     const t = this.hud.querySelector('.hint');
