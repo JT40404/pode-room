@@ -11,7 +11,7 @@ import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
-import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -101,6 +101,7 @@ the robot body has to be able to move like this. the plushie and the squishy don
 }
 /** how many sessions in a row have gone by without a measurable gain (looks like him, or abilities), newest first:
  * his structured history, replayed (Dream-RSI, arxiv 2609.14858), so a stall is noticed instead of repeated */
+export const restMs = (n) => (n >= 24 ? 240 : n >= 16 ? 120 : n >= 8 ? 60 : 0) * 60000;
 export function stalled(log) {
   const E = log.filter((e) => !e.error && (e.progress || e.likeness));
   const val = (e) => { const lk = e.progress?.looks ?? (e.likeness?.after ? (e.likeness.after[0] + e.likeness.after[1]) / 2 : 0); return lk + 10 * (e.progress?.can || 0); };
@@ -108,7 +109,7 @@ export function stalled(log) {
   for (let i = 0; i < E.length; i++) { const earlier = E.slice(i + 1).map(val); if (!earlier.length || val(E[i]) > Math.max(...earlier) + 0.5) break; n++; }
   return { n, looks: E[0] ? Math.round(E[0].progress?.looks ?? ((E[0].likeness?.after?.[0] + E[0].likeness?.after?.[1]) / 2 || 0)) : null };
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [] }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -164,14 +165,19 @@ batteries (kind power) give "max_current_a". sensors (kind sensor) give "senses"
 how much it looks like you (outline overlap with your model sheet, worked out by code): front ${lk.front.score}%, side ${lk.side.score}%.
 width to height: front ${lk.front.ratio} (you: ${lk.front.refRatio}), side ${lk.side.ratio} (you: ${lk.side.refRatio}).
 where your outline is off right now (cells on the outline picture, worked out by code): ${likenessHints(spec).join(' / ')}.
+your real measurements: the model sheet IS the measurement. code measured it at every height, scaled to your model's height,
+next to what your model is now (y is mm up from the bottom, x is across, z is back (minus) to front (plus)). nothing on your
+outline is unmeasured, the crown and the back included, so never hold off for a missing number: change the loft sections
+(width and depth at each dy) and the other shell parts to close the gaps below, the biggest first.
+${measuresText(spec)}
 matching your token image and your model sheet comes first: close the biggest red and blue areas with your outer shape (the lofts'
 sections, the eye bumps, the legs and arms), and compare every feature with the sheet: the pear of the body, the eyes bulging up on top,
 the wide closed mouth, the nostrils, the arms resting on the belly, the folded back legs with long toes, the spots. code checks every
 change: if your outside ends up looking less like you, those outside changes are undone and only your inside work is kept.
-where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
+${tidied.length ? `before this session code tidied the arithmetic for you (nothing about your design changed): ${tidied.join('; ')}.\n` : ''}where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
-${stall && stall.n >= 8 && nx ? `you have gone ${stall.n} sessions without a measurable gain, and the look is stuck at ${stall.looks}%. the outer shape has gone as far as small edits take it for now, so this session leave it alone (unless a check fails) and put your changes into your NEXT ability, "${nx.name}": add exactly what it still needs (listed below). clear out copies too: a motor that drives no joint is dead weight, remove it.\n` : stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
+${stall && stall.n >= 8 && nx ? `you have gone ${stall.n} sessions without a measurable gain, and the look is stuck at ${stall.looks}%. small edits to the outer shape have gone as far as they go. ${stall.n % 2 ? `this session, make one measured pass instead: take the measurement table above and reset the loft sections where the gap is biggest, several at once, to the sheet's numbers. code keeps it only if you look more like yourself, so a bold pass costs nothing if it misses. your NEXT ability is "${nx.name}".` : `this session leave the outside alone (unless a check fails) and put your changes into your NEXT ability, "${nx.name}": add exactly what it still needs (listed below).`} clear out copies too: a motor that drives no joint is dead weight, remove it.\n` : stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
@@ -296,6 +302,13 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const date = new Date(now).toISOString().slice(0, 10);
   // once every 2 hours: a session that went wrong can be tried again (three tries at most), one that worked is done
   const dayKey = K.ran + cadSlot(now);
+  // when the look hasn't moved for a while, he rests between sessions instead of going round again: an hour after 8 sessions
+  // with no gain, two after 16, four after 24. any gain (looks or abilities) and he's back to the usual pace
+  if (!force) {
+    const recent = ((await redis(['LRANGE', K.log, 0, 30])) || []).map(parse).filter(Boolean);
+    const rest = restMs(stalled(recent).n), lastAt = recent.find((e) => !e.error)?.at || 0;
+    if (rest && now - lastAt < rest) return { ran: false, why: `resting: no gain in ${stalled(recent).n} sessions, next one in ${Math.ceil((rest - (now - lastAt)) / 60000)} min` };
+  }
   if (!force) {
     const was = await redis(['GET', dayKey]);
     if (was === 'ok') return { ran: false, why: 'already worked on it this session' };
@@ -310,7 +323,11 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     if (c) book += `${book ? '\n' : ''}your robot's rough cost (worked out by code from sourced prices): ${c.total ? `$${Math.round(c.total[0])}${c.total[1] !== c.total[0] ? `–$${Math.round(c.total[1])}` : ''} so far` : 'no sourced prices yet'}${c.missing.length ? `, still unpriced: ${c.missing.join(', ')}` : ''}. the dev builds it, so a cheaper part that does the job just as well is the better part.`; }
   const lang0 = cleanLang(parse(langRaw));
   const first = !specRaw;
-  const spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
+  let spec = keepShape(cleanSpec(parse(specRaw) || withShape(SEED)), parse(specRaw) || { shape: 1 });
+  // the arithmetic tidy-up (twin motors, leftover copies, parts a few mm outside the shell), kept only if it costs him nothing
+  let tidied = [];
+  { const t = tidy(spec); const had = abilities(spec).filter((a) => a.done).length;
+    if (t.notes.length && abilities(t.spec).filter((a) => a.done).length >= had && likeness(t.spec).score >= likeness(spec).score) { spec = keepShape(cleanSpec(t.spec), { shape: 1 }); tidied = t.notes.slice(0, 8); } }
   const self = parse(selfRaw), opts = parse(optRaw) || [];
   const traits = self?.traits ? Object.entries(self.traits).slice(0, 16).map(([k, v]) => `${k}: ${v}`).join('; ') : '';
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
@@ -331,7 +348,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   let r;
   const moves = realScale(aggNow, summary(spec).size[1] || 320);
   const gymBefore = await gymOf(spec, deps);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall }, deps); }
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall, tidied }, deps); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
@@ -369,7 +386,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   // the session's outcome is credited to the principles his changes followed, then he changes the language itself
   const credited = creditLang(lang0, r.ops, r.applied.map((a) => a.id), sessionScore(before, after), now);
   const lr = applyLang(credited.lang, r.language, { v: r.spec.v, now });
-  const entry = { ...(usedBeliefs.length ? { beliefs: usedBeliefs } : {}), progress: { looks: Math.round((la.front.score + la.side.score) / 2), can: abilities(r.spec, moves).filter((a) => a.done).length, gym: gymAfter?.ok ? Math.round(gymAfter.score * 100) : null, fails: checks(r.spec).filter((c) => c.level === 'fail').length }, ...(gymAfter?.ok ? { gym: { before: gymBefore?.ok ? Math.round(gymBefore.score * 100) : null, after: Math.round(gymAfter.score * 100), flags: gymAfter.tests.filter((t) => t.level !== 'ok').map((t) => t.text).slice(0, 4) } } : {}), ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), ...(broke ? { reverted: broke.startsWith('it would lose') ? `the session was undone: ${broke}` : `the physics test failed after this session (${broke}), so all of it was undone` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
+  const entry = { ...(tidied.length ? { tidied } : {}), ...(usedBeliefs.length ? { beliefs: usedBeliefs } : {}), progress: { looks: Math.round((la.front.score + la.side.score) / 2), can: abilities(r.spec, moves).filter((a) => a.done).length, gym: gymAfter?.ok ? Math.round(gymAfter.score * 100) : null, fails: checks(r.spec).filter((c) => c.level === 'fail').length }, ...(gymAfter?.ok ? { gym: { before: gymBefore?.ok ? Math.round(gymBefore.score * 100) : null, after: Math.round(gymAfter.score * 100), flags: gymAfter.tests.filter((t) => t.level !== 'ok').map((t) => t.text).slice(0, 4) } } : {}), ...(reverted ? { reverted: `his outside changes made him look less like himself (${reverted.from}% vs ${lb.score}%), so they were undone; his inside work stays` } : {}), ...(broke ? { reverted: broke.startsWith('it would lose') ? `the session was undone: ${broke}` : `the physics test failed after this session (${broke}), so all of it was undone` } : {}), at: now, fp: inputsKey({ spec: r.spec, lang: lr.lang, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 }), v: r.spec.v, from: spec.v, lang: { used: credited.used, changes: lr.applied, skipped: lr.rejected.slice(0, 6), score: sessionScore(before, after) }, look: r.look, note: r.note, next: r.next, changes: r.applied, skipped: r.rejected.slice(0, 8), before, after, likeness: { before: [lb.front.score, lb.side.score], after: [la.front.score, la.side.score] } };
   await pipeline([
     ...(first ? [['LPUSH', K.specs, JSON.stringify({ ...spec, at: now - 1 })]] : []),
     ['SET', K.spec, JSON.stringify(r.spec)],

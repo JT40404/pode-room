@@ -241,3 +241,34 @@ process.exitCode = fail ? 1 : 0;
   const pi = C.applyOps(S2, [{ op: 'add', part: { id: 'pi', name: 'controller', kind: 'electronics', shape: 'box', size: [52, 12, 28], at: [0, 80, 0], color: '#1f5f3a', ref: 'Raspberry Pi Compute Module 5', parent: 'base' } }]).spec;
   assert(C.checks(pi).some((c) => /controller \(Raspberry Pi Compute Module 5\) is one, but its kind is "electronics"/.test(c.text)), 'a raspberry pi filed as electronics: told to set its kind to brain');
 }
+
+// the look loop: real measurements, the arithmetic tidy-up, and resting when stuck
+{
+  const L = await import('../api/_cadlib.js'), C = await import('../api/_cad.js');
+  const tt = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const seed = L.cleanSpec(L.SEED);
+  const m = L.sheetMeasures(seed);
+  tt('the sheet is measured at ten heights in both views', m.front.length === 10 && m.side.length === 10 && m.front.every((r) => r.sheet && r.model));
+  tt('the measurement text says where it is too wide or short', /mm (too wide|short)|matches/.test(L.measuresText(seed)));
+  tt('the prompt carries the measurements and says nothing is unmeasured', /the model sheet IS the measurement/.test(C.buildPrompt(seed, {})) && /% up \(y /.test(C.buildPrompt(seed, {})));
+  // twin motors: one carries the joint and names the other as its driver
+  const sp = structuredClone(seed);
+  const host = sp.parts.find((p) => p.kind === 'shell');
+  sp.parts.push({ id: 'hip_a', name: 'left hip pitch (duplicate, to remove)', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [-60, 60, 0], rot: [0, 0, 0], color: '#2b4fa3', ref: 'old servo', mass_g: 60, torque_kgcm: 20, parent: host.id, joint: { type: 'revolute', pivot: [-60, 60, 0], axis: [1, 0, 0], range: [-30, 90], actuator: 'hip_b', name: 'hip_pitch' } });
+  sp.parts.push({ id: 'hip_b', name: 'left hip pitch servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [-60, 60, -4], rot: [0, 0, 0], color: '#2b4fa3', ref: 'HPS-2018', mass_g: 68, torque_kgcm: 20, parent: host.id });
+  sp.parts.push({ id: 'knee_x', name: 'left knee servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [-60, 30, 2], rot: [0, 0, 0], color: '#2b4fa3', ref: 'HPS-2018', mass_g: 60, parent: host.id });
+  sp.parts.push({ id: 'knee_j', name: 'left knee joint', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [-60, 30, 0], rot: [0, 0, 0], color: '#2b4fa3', ref: 'HPS-2018', mass_g: 60, parent: host.id, joint: { type: 'revolute', pivot: [-60, 30, 0], axis: [1, 0, 0], range: [-10, 120], actuator: 'knee_j', name: 'knee' } });
+  sp.parts.push({ id: 'outside', name: 'ankle servo', kind: 'actuator', shape: 'box', size: [20, 20, 20], at: [0, 40, -100], rot: [0, 0, 0], color: '#2b4fa3', parent: host.id, mass_g: 20, joint: { type: 'revolute', pivot: [0, 40, -100], axis: [1, 0, 0], range: [-20, 20], actuator: 'outside', name: 'ankle_roll' } });
+  const t = L.tidy(L.cleanSpec(sp));
+  const by = new Map(t.spec.parts.map((p) => [p.id, p]));
+  tt('twin motors become one: the joint stays, the real servo\'s specs move over, the copy goes', by.has('hip_a') && !by.has('hip_b') && by.get('hip_a').joint.actuator === 'hip_a' && by.get('hip_a').ref === 'HPS-2018' && !/duplicate/.test(by.get('hip_a').name));
+  tt('a motor with no joint sitting on a jointed one is removed', !by.has('knee_x') && by.has('knee_j'));
+  const o = by.get('outside');
+  tt('a part just outside the shell moves in, with its pivot', o && o.at[2] > -100 && o.joint.pivot[2] === o.at[2] && t.spec.parts.filter((p) => p.kind === 'shell').some((s) => L.inside(s, o.at)));
+  tt('the tidy-up says what it did', t.notes.length >= 3);
+  tt('a clean model needs no tidying', L.tidy(seed).notes.length === 0);
+  // resting when stuck
+  tt('no rest while improving, an hour after 8 stuck sessions, four after 24', C.restMs(3) === 0 && C.restMs(8) === 3600000 && C.restMs(30) === 4 * 3600000);
+  const st = C.buildPrompt(seed, { stall: { n: 9, looks: 79 } });
+  tt('a stuck odd session makes one measured pass', /one measured pass/.test(st) || !L.abilities(seed).find((a) => a.next));
+}

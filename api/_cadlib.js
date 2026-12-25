@@ -526,8 +526,9 @@ const REFG = { front: refGrid(REF.front), side: refGrid(REF.side) };
 const refBox = (g) => { let x0 = Infinity, x1 = -1, y0 = Infinity, y1 = -1; g.forEach((row, y) => row.forEach((v, x) => { if (v) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } })); return { x0, x1, y0, y1 }; };
 const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
 /** his model's outline from outside, drawn on the same grid as the sheet's (scaled to the same height, centred the same way) */
-export function silhouette(spec, view = 'front') {
-  const ref = REF[view], rb = refBox(REFG[view]);
+/** how his model lines up with the sheet in one view: the sheet's grid is scaled to his model's height */
+function silFrame(spec, view) {
+  const rb = refBox(REFG[view]);
   const map = view === 'side' ? (q) => [-q[2], q[1]] : (q) => [q[0], q[1]];
   const polys = [];
   for (const p of spec.parts) {
@@ -535,11 +536,16 @@ export function silhouette(spec, view = 'front') {
     const groups = p.shape === 'tube' ? p.path.slice(0, -1).map((a, i) => toWorld(p, tubeSegPoints(p, a, p.path[i + 1], 6))) : [samplePoints(p, 12)];
     for (const g of groups) polys.push(hull(g.map(map)));
   }
-  const grid = Array.from({ length: ref.h }, () => Array(ref.w).fill(false));
-  if (!polys.length) return grid;
+  if (!polys.length) return { polys, rb };
   const xs = polys.flat().map((q) => q[0]), ys = polys.flat().map((q) => q[1]);
   const [mx0, mx1, my0, my1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const k = (rb.y1 - rb.y0 + 1) / Math.max(1, my1 - my0), cx = (rb.x0 + rb.x1 + 1) / 2, mcx = (mx0 + mx1) / 2;
+  return { polys, rb, mx0, mx1, my0, my1, k: (rb.y1 - rb.y0 + 1) / Math.max(1, my1 - my0), cx: (rb.x0 + rb.x1 + 1) / 2, mcx: (mx0 + mx1) / 2 };
+}
+export function silhouette(spec, view = 'front') {
+  const ref = REF[view];
+  const { polys, rb, my1, k, cx, mcx } = silFrame(spec, view);
+  const grid = Array.from({ length: ref.h }, () => Array(ref.w).fill(false));
+  if (!polys.length) return grid;
   const boxes = polys.map((pl) => ({ pl, x0: Math.min(...pl.map((q) => q[0])), x1: Math.max(...pl.map((q) => q[0])), y0: Math.min(...pl.map((q) => q[1])), y1: Math.max(...pl.map((q) => q[1])) }));
   for (let gy = 0; gy < ref.h; gy++) for (let gx = 0; gx < ref.w; gx++) {
     const x = mcx + (gx + 0.5 - cx) / k, y = my1 - (gy + 0.5 - rb.y0) / k;
@@ -578,6 +584,87 @@ export function likenessHints(spec) {
     out.push(`${view} view: ${a ? `missing (red: add shape here) at ${a}` : 'nothing missing'}; ${b ? `sticking out (blue: take shape away here) at ${b}` : 'nothing sticking out'}`);
   }
   return out;
+}
+/** the sheet, measured: at each height (scaled to his model's height), how wide and how deep the sheet says he is and how
+ * wide and deep the model is now, in mm, with where the edges sit. this is the real measurement for every part of his outline */
+export function sheetMeasures(spec, steps = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]) {
+  const out = { front: [], side: [] };
+  for (const view of ['front', 'side']) {
+    const f = silFrame(spec, view); if (!f.polys.length) continue;
+    const r = REFG[view], m = silhouette(spec, view), rb = f.rb;
+    const toMm = (gx) => +(f.mcx + (gx + 0.5 - f.cx) / f.k).toFixed(0);
+    for (const t of steps) {
+      const gy = Math.round(rb.y1 - t * (rb.y1 - rb.y0));
+      const span = (row) => { const xs = row.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); return xs.length ? [xs[0], xs[xs.length - 1]] : null; };
+      const a = span(r[gy] || []), b = span(m[gy] || []);
+      const y = Math.round(f.my0 + t * (f.my1 - f.my0));
+      const edge = (sp) => (sp ? [toMm(sp[0] - 0.5), toMm(sp[1] + 0.5)] : null);
+      // side view: x is -z, so the low edge is his front
+      const fix = (e) => (e && view === 'side' ? [-e[1], -e[0]] : e);
+      out[view].push({ at: Math.round(t * 100), y, sheet: fix(edge(a)), model: fix(edge(b)) });
+    }
+  }
+  return out;
+}
+export function measuresText(spec) {
+  const M = sheetMeasures(spec), w = (e) => (e ? `${e[1] - e[0]} mm (${e[0]} to ${e[1]})` : 'nothing');
+  const lines = [];
+  for (const [view, word, axis] of [['front', 'wide', 'x'], ['side', 'deep', 'z, back to front']]) {
+    lines.push(`${view} view, how ${word} (${axis}):`);
+    for (const row of M[view]) {
+      const d = row.sheet && row.model ? (row.model[1] - row.model[0]) - (row.sheet[1] - row.sheet[0]) : null;
+      lines.push(`- ${row.at}% up (y ${row.y}): sheet ${w(row.sheet)}, model ${w(row.model)}${d == null ? '' : Math.abs(d) < 8 ? ' · matches' : d > 0 ? ` · ${d} mm too ${word}` : ` · ${-d} mm short`}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** the tidying that's arithmetic, not design: done by code before a session so he doesn't spend sessions on it.
+ *  1. a motor that carries a joint but names a second motor as its driver, where that second motor drives nothing else:
+ *     the two become one (the joint keeps its place, the real servo's specs move over, the copy goes)
+ *  2. a motor with no joint sitting on top of one that has a joint: a leftover copy, removed
+ *  3. an inside part (and its joint pivot) sitting just outside the shell: moved in toward his middle, up to 60 mm, until inside */
+export function tidy(spec) {
+  const s = structuredClone(spec), notes = [];
+  const by = () => new Map(s.parts.map((p) => [p.id, p]));
+  const drivers = () => new Set(s.parts.filter((p) => p.joint?.actuator).map((p) => p.joint.actuator));
+  const drop = (id, into) => { for (const c of s.parts) if (c.parent === id) c.parent = into; s.parts = s.parts.filter((p) => p.id !== id); };
+  for (const a of s.parts.filter((p) => p.kind === 'actuator' && p.joint?.actuator && p.joint.actuator !== p.id)) {
+    const b = by().get(a.joint.actuator);
+    if (!b || b.kind !== 'actuator' || b.joint) continue;
+    if (s.parts.filter((p) => p.joint?.actuator === b.id).length !== 1) continue;
+    for (const k of ['ref', 'mass_g', 'torque_kgcm', 'stall_current_a']) if (b[k] != null) a[k] = b[k];
+    a.joint.actuator = a.id;
+    if (/\(duplicate[^)]*\)/i.test(a.name)) a.name = a.name.replace(/\s*\(duplicate[^)]*\)/i, '');
+    drop(b.id, a.id);
+    notes.push(`${a.name}: ${b.name} was a second motor for the same joint, so they're one motor now`);
+  }
+  const near = (p, q) => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1], p.at[2] - q.at[2]) < 25;
+  for (const c of [...s.parts.filter((p) => p.kind === 'actuator' && !p.joint && !drivers().has(p.id))]) {
+    const twin = s.parts.find((q) => q !== c && q.kind === 'actuator' && q.joint && near(c, q));
+    if (!twin) continue;
+    drop(c.id, twin.id);
+    notes.push(`${c.name} drove nothing and sat on ${twin.name}, so it's gone`);
+  }
+  const shells = s.parts.filter((p) => p.kind === 'shell');
+  const isIn = (w) => shells.some((sh) => inside(sh, w));
+  if (shells.length) {
+    const mid = [0, 0, 0];
+    for (const p of s.parts.filter((q) => INTERNAL.has(q.kind) && !isIn(q.at))) {
+      let moved = null;
+      for (let d = 5; d <= 60 && !moved; d += 5) {
+        const v = [mid[0] - p.at[0], 0, mid[2] - p.at[2]], L = Math.hypot(v[0], v[2]) || 1;
+        const at = [p.at[0] + (v[0] / L) * d, p.at[1], p.at[2] + (v[2] / L) * d].map((x) => +x.toFixed(1));
+        if (isIn(at)) moved = { at, d };
+      }
+      if (!moved) continue;
+      const off = moved.at.map((x, i) => x - p.at[i]);
+      p.at = moved.at;
+      if (p.joint?.pivot) p.joint.pivot = p.joint.pivot.map((x, i) => +(x + off[i]).toFixed(1));
+      notes.push(`${p.name} sat outside his shell, so it moved ${moved.d} mm in`);
+    }
+  }
+  return { spec: s, notes };
 }
 /** the difference, drawn: grey = matches the sheet, red = the sheet has him there but the model doesn't, blue = the model sticks out where he doesn't */
 export function likenessSvg(spec, { cell = 4 } = {}) {
