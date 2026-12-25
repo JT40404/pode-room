@@ -44,7 +44,7 @@ const DAY = 24 * HOUR;
 /** options that share one spot on the ballot. a vote for any member counts for the group; if the group wins,
  * each member that got votes is carried out with the weighted average of the amounts its voters asked for */
 export const GROUPS = { burn: ['burn', 'buyburn'] };
-export const GROUP_WORD = { burn: 'buyback and/or burn' };
+export const GROUP_WORD = { burn: 'burn' };
 const groupOf = (c) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(c)) || c;
 /** the ballot as people see it: grouped options count as one */
 export function groupedChoices(list) {
@@ -66,10 +66,13 @@ export function groupPoll(poll) {
   return { ...poll, counts };
 }
 
+/** options the keeper has switched off for good: never on a ballot, and never carried out as part of a group */
+export const OFF = ['buyburn'];
 export function ballot() {
   const want = String(process.env.GOV_CHOICES || '').split(/[\s,]+/).filter((c) => CHOICES.includes(c));
   const list = want.length ? want : CHOICES;
-  return list.filter((c) => c !== 'lp'); // liquidity: no venue for now
+  // liquidity: no venue for now. buyback & burn: off by the keeper, the burn option is just a burn
+  return list.filter((c) => c !== 'lp' && !OFF.includes(c));
 }
 
 /** a keeper setting from the environment: a number inside [lo, hi], or null when it isn't set */
@@ -1196,7 +1199,7 @@ export async function closeRound(round, now = Date.now()) {
     // a grouped option won: each part that got votes happens, sized by the average its voters asked for
     const parts = [];
     for (const c of GROUPS[actOn]) {
-      if (!(t.counts?.[c] > 0)) continue;
+      if (!(t.counts?.[c] > 0) || OFF.includes(c)) continue; // a switched-off part (buyback & burn) never runs: its votes still count for the burn
       // amounts are stored in whole pode (or lamports for SOL options), the same units as a voter typed them
       const all = SOL_CHOICES.has(c) ? BigInt(Math.round((Number(round.solBudget) || 0) * 1e9)) : BigInt(Math.floor(Number(round.budget) || 0));
       const avg = await amountAverage(round, c, t, all).catch(() => null);

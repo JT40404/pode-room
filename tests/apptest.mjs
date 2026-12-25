@@ -208,7 +208,7 @@ assert(AP.isAdmin('ADMINwa11et1111111111111111111111111111111') && !AP.isAdmin(W
     if (p.includes('new council round just opened')) return '{"text":"round r20 is open. options are on the ballot. press council, then pick this, then scan."}';
     if (p.includes('Pick its theme')) return '{"theme":"pode\'s room at night"}';
     if (p.includes('just closed')) return '{"text":"r20 closed. holders chose burn. i guessed lock. noted."}';
-    if (p.includes('Choose the options')) return '{"choices":["burn","lock","buyburn"],"why":"holders keep coming back to these"}';
+    if (p.includes('Choose the options')) return '{"choices":["burn","lock","drip","buyburn"],"why":"holders keep coming back to these"}';
     return '{}';
   };
   store.set('pode:gov:current', JSON.stringify({ id: 'r20', n: 20, status: 'voting', endsAt: Date.now() + DAY, budget: 1000, choices: G.ballot() }));

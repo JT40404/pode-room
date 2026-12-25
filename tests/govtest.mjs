@@ -169,7 +169,7 @@ assert(closed?.result?.winner === 'lock' && closed.result.outcome.done && closed
 assert(closed.result.outcome.amount === 2_000_000 && closed.result.outcome.escrow && closed.result.outcome.unlockAt === round.endsAt + 1000 + 90 * 86400e3, 'lock: the 2M budget, a Jupiter Lock escrow, unlocking in 90 days');
 await G.flushMemos(20);
 const closeMemo = memos.at(-1);
-assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 \/ keep 0 \/ bean back 0 \/ deepen the pool 0 \/ airdrop \/ drip 0 \/ bounty 0 \/ buyback & burn 0 \/ buyback & keep 0 \/ pode's pick 0 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
+assert(/council r1 closed\. airdrop 0 \/ burn 0 \/ lock 30000000 \/ keep 0 \/ bean back 0 \/ deepen the pool 0 \/ airdrop \/ drip 0 \/ bounty 0 \/ buyback & keep 0 \/ pode's pick 0 from 2 wallets\. winner: lock \(test mode, nothing sent\)\. votes sha256 [0-9a-f]{64}\. snapshot sha256 [0-9a-f]{64}/.test(closeMemo), 'pode signs an on-chain memo with the result, tallies and fingerprints');
 // anyone can recompute the fingerprints from the public record
 const rec = await G.roundRecord('r1');
 const crypto = await import('node:crypto');
@@ -512,7 +512,7 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
       G.GOV.addOptions = cur.id;
       await G.advance(cur.openedAt + 2500);
       const after = await G.current();
-      assert(G.choicesOf(after).includes('buyburn') && G.choicesOf(after).includes('buykeep') && G.choicesOf(after).length === G.ballot().length && after.optionsAddedAt, 'an open round can take the missing options, once, on the record');
+      assert(!G.choicesOf(after).includes('buyburn') && G.choicesOf(after).includes('buykeep') && G.choicesOf(after).length === G.ballot().length && after.optionsAddedAt, 'an open round can take the missing options, once, on the record');
       store.set('pode:gov:current', JSON.stringify({ ...after, choices: ['airdrop', 'burn', 'lock'] }));
       await G.advance(cur.openedAt + 2600);
       assert(G.choicesOf(await G.current()).length === 3, 'it only happens once');
@@ -529,7 +529,7 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
       G.GOV.trimOptions = 'rTrim';
       await G.advance(cur.openedAt + 2700);
       const after = await G.current();
-      assert(G.choicesOf(after).join() === 'burn,lock,drip,buyburn' && after.optionsTrimmedAt, `an unvoted round is cut down to the new ballot (got ${G.choicesOf(after)})`);
+      assert(G.choicesOf(after).join() === 'burn,lock,drip' && after.optionsTrimmedAt, `an unvoted round is cut down to the new ballot (got ${G.choicesOf(after)})`);
       // a round someone voted in keeps its options
       store.set('pode:gov:current', JSON.stringify({ ...cur, choices: ['airdrop', 'burn', 'lock', 'keep', 'drip', 'buyburn'] }));
       G.GOV.trimOptions = cur.id;
@@ -689,9 +689,9 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   assert(mv.ok && mv.lock.status === 'done', 'the right PumpSwap deposit is checked on-chain and recorded');
 
   // the ballot and the public feed
-  assert(G.ballot().length === 11 && !G.ballot().includes('lp') && G.ballot().includes('podepick') && G.ballot().includes('bounty') && G.ballot().includes('buyburn') && G.ballot().includes('buykeep'), 'new rounds offer eleven options (liquidity is off), buybacks and pode\'s pick included');
+  assert(G.ballot().length === 10 && !G.ballot().includes('lp') && !G.ballot().includes('buyburn') && G.ballot().includes('podepick') && G.ballot().includes('bounty') && G.ballot().includes('buykeep'), 'new rounds offer ten options (liquidity and buyback & burn are off), pode\'s pick included');
   const pc2 = G.publicConfig();
-  assert(pc2.ballot?.length === 11 && !JSON.stringify(pc2).match(/dripDays|bountyDays|bountySplit|beanbackMax/), 'the public feed lists the ballot but none of the keeper settings');
+  assert(pc2.ballot?.length === 10 && !JSON.stringify(pc2).match(/dripDays|bountyDays|bountySplit|beanbackMax/), 'the public feed lists the ballot but none of the keeper settings');
 }
 
 // --- airdrop sizing: holding-amount bands on the lowest balance

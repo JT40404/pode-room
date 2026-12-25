@@ -38,7 +38,7 @@ const CHOICES = {
   podepick: { label: "pode's pick", what: (r, tr) => `let pode decide. his own call for this round, sealed before you can see it, is what happens. the code sets the size from his earned trust level${tr ? `: right now level ${tr.level} (${tr.name}), so ${tr.pct}% of the pot` : ''}. amounts typed for this option don't apply.` },
 };
 // options that share one spot on the ballot (the server adds their votes together)
-const GROUPS = { burn: { label: 'buyback and/or burn', members: ['burn', 'buyburn'], what: () => 'make pode rarer. pode can burn the pode he has, or use his SOL to buy more and burn that. pick either one.' } };
+const GROUPS = { burn: { label: 'burn', members: ['burn', 'buyburn'], what: () => 'make pode rarer. pode burns the pode he has. burned pode is gone forever.' } };
 const SUB = { burn: 'burn what he has', buyburn: 'buy, then burn' };
 const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].members.includes(k)) || k;
 const grouped = (list) => { const out = []; for (const k of list) { const g = groupOf(k); if (!out.includes(g)) out.push(g); } return out; };

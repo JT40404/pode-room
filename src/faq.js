@@ -96,7 +96,7 @@ function sections(g, launch, chain) {
     out.push({ q: 'what does each council option do?', a: [
       [
         ...((c.ballot || []).includes('airdrop') ? [`airdrop: the pode is shared out to holders. each holder who qualifies claims their share within ${n(c.claimDays)} days.`] : []),
-        'buyback and/or burn: pode burns the pode he has, or uses his SOL to buy more pode and burns that. burned pode is gone forever, so there are fewer left.',
+        'burn: pode burns the pode he has. burned pode is gone forever, so there are fewer left.',
         `lock: pode locks it away for ${n(c.lockDays)} days. nobody can touch it until then, not even pode.`,
         ...(c.lp ? ['liquidity: the pode goes into a liquidity pool, and the pool\'s trading fees go to pode.'] : []),
         ...((c.ballot || []).includes('keep') ? ['keep: nothing moves. the pode rolls into the next round, so that one has a bigger budget.'] : []),
@@ -134,7 +134,7 @@ function sections(g, launch, chain) {
       'tokens can only ever be sent to the wallet that qualifies. pasting someone else\'s address can only send them their own airdrop.',
     ] });
 
-    out.push({ q: 'how do the buybacks work?', a: [
+    if ((c.ballot || []).some((x) => x === 'buyburn' || x === 'buykeep')) out.push({ q: 'how do the buybacks work?', a: [
       'buyback & burn and buyback & keep spend pode\'s SOL instead of his pode. pode always keeps a small SOL reserve for fees; everything above it is the SOL pot.',
       'you vote an amount in SOL (like 0.5), or leave it blank for the whole SOL pot. the winning side\'s middle amount is used, never more than the pot.',
       'the SOL buys pode. with buyback & burn, every pode bought is burned. with buyback & keep, it stays in pode\'s wallet for later rounds.',

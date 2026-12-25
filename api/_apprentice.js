@@ -273,7 +273,7 @@ Two separate things, and keep them separate:
 Make your own call for this round, independent of how holders vote (you can't see the votes). Which option best serves the token's long-term health right now: ${words}? Consider whether an airdrop can even pay at this market cap.
 Also forecast, for the 7 days after this round closes, whether each moves up, down or flat: holders, top10Pct, medianHold.
 
-${VOTE_OPTS.includes('burn') && choicesOf(round).includes('buyburn') ? 'note: on this ballot "burn" means the whole "buyback and/or burn" option (burn what pode holds and/or buy back with SOL and burn).' : ''}
+${VOTE_OPTS.includes('burn') && choicesOf(round).includes('buyburn') ? 'note: on this ballot "burn" means just a burn of pode he holds (votes cast for buyback & burn earlier count toward it, and no buyback happens).' : ''}
 
 Reply with JSON only:
 {"call":"${bar}","confidence":0-100,"reasoning":"under 500 characters, plain words","forecast":{"holders":"up|down|flat","top10Pct":"up|down|flat","medianHold":"up|down|flat"},
