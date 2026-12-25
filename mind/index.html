@@ -35,6 +35,13 @@
   #nav #captog { width: auto; padding: 0 10px; font-size: 12px; }
   #peek { color: #8a9a9f; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
   #cap:not(.closed) #peek { display: none; }
+  /* the colour key folds away too: what each colour means, under the header */
+  #keybox { pointer-events: auto; margin-top: 8px; }
+  #keytog { font: 12px ui-monospace, Menlo, monospace; background: rgba(255,255,255,.04); color: #8a9a9f; border: 1px solid #2a3a3f; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  #keytog:hover { color: #fff3b0; border-color: #5a5030; }
+  #keylist { list-style: none; margin: 8px 0 0; padding: 8px 10px; background: rgba(1,2,3,.82); border: 1px solid #1d2a2e; border-radius: 8px; font-size: 12px; line-height: 1.7; max-height: 50vh; overflow: auto; }
+  #keybox.closed #keylist { display: none; }
+  #keylist i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
   #nav { pointer-events: auto; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: #6a7a7f; }
   #nav button { background: rgba(255,255,255,.04); border: 1px solid #2a3a40; color: #c9d4d8; border-radius: 8px; width: 34px; height: 30px; font: 18px/1 ui-monospace, Menlo, monospace; cursor: pointer; }
   #nav button:hover { border-color: #fff3b0; color: #fff3b0; }
@@ -49,7 +56,7 @@
 <canvas id="g" aria-label="pode's thoughts as rings of ideas in 3D, live: drag to look around, pinch or scroll to fly in"></canvas>
 <canvas id="c" aria-label="pode's thoughts as rings of ideas, live"></canvas>
 <div class="top">
-  <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span> · <span id="ago"></span></div></div>
+  <div><span class="mark">[pode industries]</span><h1>pode's mind</h1><div class="meta"><span class="live">live</span> · <span id="meta">tuning in…</span> · <span id="ago"></span></div><div id="keybox" class="closed"><button id="keytog" aria-expanded="false" aria-controls="keylist">key ▸</button><ul id="keylist"></ul></div></div>
   <div class="right"><button id="view" aria-label="switch between the 3D and flat view">3D</button> <button id="music" type="button" aria-pressed="true">music: on</button><nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav></div>
 </div>
 <div id="new">something new surfaced</div>

@@ -49,7 +49,7 @@ async function tune() {
     const all = j.s.flatMap((s) => s.t);
     const added = seen.size ? all.filter((t) => !seen.has(t)) : [];
     const first = !st.length;
-    st = streams(j); form = j.form || null; if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
+    st = streams(j); form = j.form || null; fillKey(); if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
     if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
     const L = layout(st), now = { s: st.length, t: L.chains.length, i: L.nodes.length };
     $('meta').textContent = `${now.s} streams · ${now.t} thoughts · ${now.i} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
@@ -131,6 +131,22 @@ function setCap(open) {
   try { localStorage.setItem(CKEY, open ? 'open' : 'closed'); } catch {}
 }
 $('captog')?.addEventListener('click', (e) => { e.stopPropagation(); setCap(!capOpen); });
+// the colour key: a dropdown under the header, built from his streams, remembered open or closed
+const KKEY = 'pode:mind:key';
+let keyOpen = (() => { try { return localStorage.getItem(KKEY) === 'open'; } catch { return false; } })();
+function setKey(open) {
+  keyOpen = open; $('keybox')?.classList.toggle('closed', !open);
+  const b = $('keytog'); if (b) { b.textContent = open ? 'key ▾' : 'key ▸'; b.setAttribute('aria-expanded', String(open)); }
+  try { localStorage.setItem(KKEY, open ? 'open' : 'closed'); } catch {}
+}
+function fillKey() {
+  const ul = $('keylist'); if (!ul) return; ul.textContent = '';
+  const row = (color, label) => { const li = document.createElement('li'); const i = document.createElement('i'); i.style.background = color; li.append(i, document.createTextNode(label)); li.style.color = color; ul.append(li); };
+  for (const S of st) row(COLOR[S.k] || '#888', S.label || S.k);
+  if (form?.e?.length) row(BECOMING, "what he's becoming");
+}
+$('keytog')?.addEventListener('click', (e) => { e.stopPropagation(); setKey(!keyOpen); });
+setKey(keyOpen);
 setCap(capOpen);
 $('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
 // swipe the thought left or right (or drag it with a mouse)
@@ -151,13 +167,6 @@ function caption(A, now, n) {
   const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
   const pk = $('peek'); if (pk && !capOpen) pk.textContent = A.label;
 }
-function drawKey(s, top, f = 1) {
-  // top: css pixels from the top; f: smaller on a phone
-  x.save(); x.font = `${Math.round(12 * s * f)}px ui-monospace, Menlo, monospace`;
-  st.forEach((S, si) => { const yy = (top + si * 18 * f) * s; x.fillStyle = COLOR[S.k] || '#888'; x.globalAlpha = 0.8; x.beginPath(); x.arc(20 * s, yy - 4 * s * f, 3.5 * s * f, 0, 7); x.fill(); x.fillText(S.label || S.k, 30 * s, yy); });
-  if (form?.e?.length) { const yy = (top + st.length * 18 * f) * s; x.fillStyle = BECOMING; x.globalAlpha = 0.6; x.beginPath(); x.arc(20 * s, yy - 4 * s * f, 3.5 * s * f, 0, 7); x.fill(); x.fillText("what he's becoming", 30 * s, yy); }
-  x.restore();
-}
 function frame(now) {
   if (cv.clientWidth !== VW || cv.clientHeight !== VH) size();
   const t = (now - tStart) / 1000, n = chains().length, dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
@@ -166,7 +175,7 @@ function frame(now) {
   if (three && m3) {
     // 3D: the space draws itself on its own canvas; this one only carries the key, over the top
     x.clearRect(0, 0, W, H);
-    if (st.length) { m3.set(st, form); m3.frame(t, dt, i0, { calm, ...(calm ? { become: 0.45 } : {}) }); { const hb = document.querySelector('.top')?.getBoundingClientRect().bottom || 100; drawKey(s, Math.max(VW < 700 ? 150 : 106, hb + 16), VW < 700 ? 0.8 : 1); } caption(chains()[i0], now, n); }
+    if (st.length) { m3.set(st, form); m3.frame(t, dt, i0, { calm, ...(calm ? { become: 0.45 } : {}) });  caption(chains()[i0], now, n); }
     requestAnimationFrame(frame); return;
   }
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
@@ -178,9 +187,8 @@ function frame(now) {
     const base = phone ? Math.min(W - 16 * s, H - top - bottom) : Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
     const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
-    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: phone && zoom < 1.05, form, ...(calm ? { become: 0.45 } : {}) });
+    const A = drawMind(x, st, calm ? 0 : t, X, Y, side, side, i0, { pulse: beat * 0.6, energy: 0.55, key: false, form, ...(calm ? { become: 0.45 } : {}) });
     // the key, pinned under the header (not to the picture, so zooming never moves it)
-    if (!phone) drawKey(s, 106);
     caption(A, now, n);
   }
   requestAnimationFrame(frame);
