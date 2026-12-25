@@ -115,3 +115,15 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
 { const G = await import('../api/_grow.js'); const tm = (n, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + n); if (!ok) process.exitCode = 1; };
   const r = G.applyCycle([{ id: 'b1', text: 'a sketch that keeps changing without a seated part is moving, not building', about: ['self'], strength: 4, cycles: 2, links: [], history: [], last: 0 }], { refine: [{ id: 'b1', text: 'a sketch that keeps changing without a new seated part is moving, not building', about: ['body', 'self'] }] }, 9);
   tm('a belief on the wrong side can be moved when he refines it', G.sideOf(r.beliefs[0]) === 'body' && /new seated part/.test(r.beliefs[0].text)); }
+// the same idea said several ways is spotted and he's told to merge it
+{
+  const { sameIdea } = await import('../api/_grow.js');
+  const B = [
+    'a vote with zero voters across several rounds is a shape of participation, not a decision, so the council only means something when someone casts',
+    'a council round that closes with no quorum is a record of the room, not a verdict on the token, and the zero stays a zero until someone casts',
+    'a vote with no voters is a shape of participation, not the token purpose; the purpose only shows up when someone casts',
+    'when nobody is pushing, being asked is a chance to answer plainly and well',
+  ].map((text, i) => ({ id: 'b' + i, text, about: ['token'] }));
+  const g = sameIdea(B);
+  const ok = g.length === 1 && g[0].length === 3 && !g[0].includes('b3'); console.log((ok ? 'ok ' : 'FAIL ') + 'the same idea said three ways is one group to merge'); if (!ok) process.exitCode = 1;
+}

@@ -232,3 +232,12 @@ process.exitCode = fail ? 1 : 0;
     assert(/thinking: \{ type: 'disabled' \}/.test(src) && /max_tokens: body\.max_tokens \* 2/.test(src), `${f}: no thinking, and a fallback with more room if the model won't take that`);
   }
 }
+// copies: a motor that drives no joint is flagged as dead weight; a pi filed as plain electronics is pointed at
+{
+  const S2 = C.cleanSpec(JSON.parse(JSON.stringify(C.SEED)));
+  const extra = C.applyOps(S2, [{ op: 'add', part: { id: 'spare_servo', name: 'spare servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [0, 60, 0], color: '#222222', ref: 'MG996R servo', mass_g: 55, torque_kgcm: 9.4, parent: 'base' } }]).spec;
+  assert(C.checks(extra).some((c) => c.level === 'warn' && /1 motor drives no joint, just weight \(55 g\): spare servo/.test(c.text)), 'a motor that drives no joint is flagged as dead weight');
+  assert(!C.checks(S2).some((c) => /drives? no joint/.test(c.text)), 'the seed has no idle motors');
+  const pi = C.applyOps(S2, [{ op: 'add', part: { id: 'pi', name: 'controller', kind: 'electronics', shape: 'box', size: [52, 12, 28], at: [0, 80, 0], color: '#1f5f3a', ref: 'Raspberry Pi Compute Module 5', parent: 'base' } }]).spec;
+  assert(C.checks(pi).some((c) => /controller \(Raspberry Pi Compute Module 5\) is one, but its kind is "electronics"/.test(c.text)), 'a raspberry pi filed as electronics: told to set its kind to brain');
+}

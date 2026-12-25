@@ -86,6 +86,23 @@ you wonder about. a question your beliefs raise, an idea they point to, somethin
 stands on beliefs you hold. turn them over cycle after cycle and, once one is clear, settle it into a belief.
 ${WIT}`;
 
+/** beliefs on the same side that keep circling one idea in different words (word overlap, worked out by code):
+ * groups of 3+ that overlap a little, or pairs that overlap a lot */
+export function sameIdea(beliefs) {
+  const out = [];
+  for (const side of SIDES) {
+    const L = beliefs.filter((b) => sideOf(b) === side), seen = new Set();
+    for (const b of L) {
+      if (seen.has(b.id)) continue;
+      const g = [b], q = [b]; seen.add(b.id);
+      while (q.length) { const x = q.pop(); for (const y of L) if (!seen.has(y.id) && similar(x.text, y.text) >= 0.2) { seen.add(y.id); g.push(y); q.push(y); } }
+      const tight = g.length === 2 && similar(g[0].text, g[1].text) >= 0.3;
+      if (g.length >= 3 || tight) out.push(g.map((x) => x.id));
+    }
+  }
+  return out;
+}
+
 export function buildPrompt(material, beliefs, evidence = {}, concepts = [], recent = []) {
   const R = range(beliefs, concepts), ripe = concepts.filter((c) => (c.cycles || 0) >= CONCEPT.ripe);
   const lastRefused = (recent[0]?.refused || []).slice(0, 3);
@@ -96,6 +113,7 @@ export function buildPrompt(material, beliefs, evidence = {}, concepts = [], rec
     R.narrow ? `${Math.round(R.share * 100)}% of what you believe is about your ${R.top}. your mind has gone narrow. this cycle, look past it: the people on the board, your game, your world, yourself, or anything at all, and open at least one concept that has nothing to do with your ${R.top}.` : '',
     Object.entries(R.concepts).filter(([, n]) => n >= CONCEPT.perArea).map(([a, n]) => `you already have ${n} open concepts about ${a}: code won't take another one about it until you settle or drop one.`).join(' '),
     ripe.length ? `ready to settle or drop (you've turned these over ${CONCEPT.ripe}+ cycles): ${ripe.map((c) => c.id).join(', ')}. decide: what did it become, or did it lead nowhere?` : '',
+    ...sameIdea(beliefs).map((g) => `these ${g.length} beliefs keep saying nearly the same thing: ${g.join(', ')}. merge them this cycle: refine the best one so it holds the whole idea, and retire the rest. then use the room for something new.`),
     lastRefused.length ? `last cycle code refused: ${lastRefused.map((r) => `${r.text || r.id}: ${r.why}`).join(' / ')}` : '',
   ].filter(Boolean).join('\n');
   return `what you're looking at this cycle:

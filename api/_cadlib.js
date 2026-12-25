@@ -280,11 +280,14 @@ export function checks(spec) {
   }
   if (joints.length && joints.every((p) => by.get(p.joint.actuator)?.kind === 'actuator')) add('ok', `${joints.length} moving joint${joints.length > 1 ? 's' : ''}, each driven by a motor`);
   if (!joints.length) add('warn', 'nothing on him moves yet');
+  // motors that drive nothing are dead weight (often a copy left beside the one that does the work)
+  { const used = new Set(joints.map((p) => p.joint.actuator)); const idle = P.filter((p) => p.kind === 'actuator' && !used.has(p.id));
+    if (idle.length) add('warn', `${idle.length} motor${idle.length > 1 ? 's drive' : ' drives'} no joint, just weight (${idle.reduce((g, p) => g + (Number(p.mass_g) || 0), 0)} g): ${idle.slice(0, 6).map((p) => p.name).join(', ')}${idle.length > 6 ? ` and ${idle.length - 6} more` : ''}. remove each one, or give it a joint to drive`); }
   // power and brains
   if (!P.some((p) => p.kind === 'power')) add('fail', 'no battery or power supply');
   if (!P.some((p) => p.kind === 'electronics')) add('fail', 'no controller board');
   if (P.some((p) => p.kind === 'power') && P.some((p) => p.kind === 'electronics')) add('ok', 'he has power and a controller on board');
-  { const b = P.find((p) => p.kind === 'brain'); if (b) add('ok', `his brain has a computer on board${b.ref ? ` (${b.ref})` : ''}`); else add('warn', 'no onboard brain computer yet: the controller can run his motors, but he can\'t think for himself inside his body'); }
+  { const b = P.find((p) => p.kind === 'brain'); if (b) add('ok', `his brain has a computer on board${b.ref ? ` (${b.ref})` : ''}`); else { const like = P.find((p) => /raspberry pi|compute module|jetson|rock ?5|orange pi/i.test(`${p.ref || ''} ${p.name || ''}`)); add('warn', like ? `no onboard brain computer yet: ${like.name} (${String(like.ref || '').slice(0, 50)}) is one, but its kind is "${like.kind}". set its kind to "brain" to count it` : 'no onboard brain computer yet: the controller can run his motors, but he can\'t think for himself inside his body'); } }
   // floor and balance
   const all = P.map(bounds), minY = Math.min(...all.map((b) => b.lo[1]));
   if (minY < -2) add('fail', `something goes ${Math.round(-minY)} mm below the floor`);
@@ -411,7 +414,7 @@ export function abilities(spec, moves = null) {
       const miss = [];
       if (!cams.length) miss.push('a camera (kind sensor, senses: "vision"), best inside an eye, so he can see the world and himself');
       else if (!cams.some((c) => c.at[1] >= top * 0.6)) miss.push('the camera up in his head or an eye, where he looks from (down low it mostly sees his own belly)');
-      if (!P.some((p) => p.kind === 'brain')) miss.push('a brain board to run what the camera sees (kind brain)');
+      if (!P.some((p) => p.kind === 'brain')) { const like = P.find((p) => /raspberry pi|compute module|jetson/i.test(`${p.ref || ''} ${p.name || ''}`)); miss.push(like ? `a brain board (kind brain) to run what the camera sees: your ${like.name} is one already, set its kind to "brain"` : 'a brain board to run what the camera sees (kind brain)'); }
       return miss;
     } },
     // voice: a speaker by his mouth so he can talk in his own voice, two ears so he can hear people and tell where they

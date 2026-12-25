@@ -134,7 +134,7 @@ export function notHim(text) {
 }
 export const scrub = (s, max = 600) => lc(notHim(String(s || '')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max));
 const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
-export function extractJson(text) {
+export function extractJson(text, want = null) {
   if (!text) return null;
   const s = String(text);
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -143,7 +143,21 @@ export function extractJson(text) {
   if (first) return first;
   // models sometimes copy the // notes from the template or leave a trailing comma: drop those and try once more
   // (only // after a space, comma or bracket, so https:// links inside strings are left alone)
-  return parse(cand.replace(/(^|[\s,{\[])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'));
+  const second = parse(cand.replace(/(^|[\s,{\[])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'));
+  if (second) return second;
+  if (!want) return null;
+  // last try (only when we know which keys the answer has): every balanced {...} in the reply, string-aware, biggest first (prose with braces around the json)
+  const found = [];
+  for (let i = s.indexOf('{'); i >= 0 && found.length < 12; i = s.indexOf('{', i + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let k = i; k < s.length; k++) {
+      const ch = s[k];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true; else if (ch === '{') depth++; else if (ch === '}' && --depth === 0) { found.push(s.slice(i, k + 1)); break; }
+    }
+  }
+  for (const f of found.sort((x, y) => y.length - x.length)) { const o = parse(f) || parse(f.replace(/,(\s*[}\]])/g, '$1')); if (o && typeof o === 'object' && want.some((k) => k in o)) return o; }
+  return null;
 }
 // the blueprint pode draws of himself: only plain drawing elements and attributes survive, nothing that can run or load
 const SVG_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient', 'stop', 'title']);
@@ -242,7 +256,13 @@ then, after the json and outside it, your blueprint: one <svg>...</svg> drawing 
   const text = textOf(j);
   // the drawing comes after the json; take it out first so its quotes can't break the json
   const svgAt = text.search(/<svg[\s>]/i);
-  const out = extractJson(svgAt > 0 ? text.slice(0, svgAt) : text) || extractJson(text);
+  const LOOK_KEYS = ['traits', 'needs', 'note'];
+  let out = extractJson(svgAt > 0 ? text.slice(0, svgAt) : text) || extractJson(text) || extractJson(text, LOOK_KEYS);
+  if (!out) {
+    // one more go, json only: the drawing is the part that usually breaks it
+    const j2 = await call({ max_tokens: 3000, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt.replace(/reply in two parts\.[\s\S]*$/, 'reply with only the json object described here, nothing else: "traits" (4 to 8 short_key: value pairs about today\'s focus), "needs" (2 to 4 things), "note" (two or three sentences in your voice).') }] }] }).catch(() => null);
+    out = j2 && extractJson(textOf(j2), LOOK_KEYS);
+  }
   if (!out) throw new Error(`look: no json (${j.stop_reason || 'no stop reason'}, ${text.length} chars)`);
   const traits = {};
   for (const [k, v] of Object.entries(out.traits || {}).slice(0, 10)) { const key = scrub(k, 40).toLowerCase().replace(/[^a-z0-9_ ]/g, '').replace(/\s+/g, '_'); if (key) traits[key] = scrub(v, 240); }
@@ -349,7 +369,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
   const seen = new Map();
   for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = httpsUrl(r.url); if (u) seen.set(u.replace(/\/$/, ''), scrub(r.title || '', 140)); }
   const searches = (j.content || []).filter((c) => c.type === 'server_tool_use').map((c) => scrub(c.input?.query || '', 160)).filter(Boolean);
-  const out = extractJson(textOf(j));
+  const out = extractJson(textOf(j), ['options', 'thought', 'findings', 'parts', 'brain', 'oem', 'heard']);
   if (!out) throw new Error(`scan: no json (${j.stop_reason || 'no stop reason'}, ${textOf(j).length} chars)`);
   const options = (Array.isArray(out.options) ? out.options : []).slice(0, 8).map((o) => {
     const sources = (Array.isArray(o.sources) ? o.sources : []).map(httpsUrl).filter(Boolean).map((u) => u.replace(/\/$/, ''))
