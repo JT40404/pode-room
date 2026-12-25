@@ -164,7 +164,19 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
     const high = C.applyOps(stood, [cam(H * 0.85)]).spec, hasBrain = high.parts.some((p) => p.kind === 'brain');
     const see = C.abilities(high).find((a) => a.id === 'see');
     assert(hasBrain ? see.done || !see.missing.length : see.missing.some((m) => /brain board/.test(m)), 'with a camera in his head (and a brain board to run it) he can see');
-    const after = C.abilities(high); assert(!hasBrain || after.find((a) => a.id === 'balance').next, 'once he can see, balancing is next');
+    const after = C.abilities(high); assert(!hasBrain || after.find((a) => a.id === 'speak').next, 'once he can see, his voice is next');
+    // his voice: a speaker by his mouth, two ears, an amplifier, and the brain to run it
+    const noSpk = { ...high, parts: high.parts.filter((p) => !/speaker/i.test(`${p.id} ${p.name} ${p.ref || ''}`)) };
+    const sp0 = C.abilities(noSpk).find((a) => a.id === 'speak');
+    assert(sp0.missing.some((m) => /a speaker/.test(m)) && sp0.missing.some((m) => /two microphones/.test(m)), 'no speaker or ears yet: he is told he needs both');
+    const mic = (id, x) => ({ op: 'add', part: { id, name: 'ear mic ' + id, kind: 'sensor', senses: 'sound', shape: 'box', size: [10, 10, 5], at: [x, H * 0.8, 0], color: '#222222' } });
+    const spkLow = { op: 'add', part: { id: 'spk', name: 'speaker', kind: 'electronics', shape: 'box', size: [40, 15, 40], at: [0, H * 0.1, 30], color: '#444444', ref: '40 mm 3 W speaker' } };
+    const low2 = C.abilities(C.applyOps(noSpk, [spkLow, mic('ml', -60)]).spec).find((a) => a.id === 'speak');
+    assert(low2.missing.some((m) => /up in his head by his mouth/.test(m)) && low2.missing.some((m) => /has 1/.test(m)), 'a speaker down low has to move to his face, and one ear is not two');
+    const voiced = C.applyOps(noSpk, [{ ...spkLow, part: { ...spkLow.part, at: [0, H * 0.7, 30] } }, mic('ml', -60), mic('mr', 60), { op: 'add', part: { id: 'amp', name: 'audio amplifier', kind: 'electronics', shape: 'box', size: [20, 4, 20], at: [0, H * 0.5, 0], color: '#226622', ref: 'MAX98357A I2S amp' } }]).spec;
+    const sp = C.abilities(voiced).find((a) => a.id === 'speak');
+    assert(!hasBrain || sp.done, 'a speaker by his mouth, two ears and an amp: he can talk and listen');
+    assert(!hasBrain || C.abilities(voiced).find((a) => a.id === 'balance').next, 'once he has a voice, balancing is next');
   }
   const pr = D.buildPrompt(S, {});
   assert(/powerbomb/.test(pr) && /NEXT: moves his arms/.test(pr) && /shoulder pitch joint with a motor/.test(pr) && /stall_current_a/.test(pr), 'each day he is told his next ability and exactly what it still needs');

@@ -414,6 +414,20 @@ export function abilities(spec, moves = null) {
       if (!P.some((p) => p.kind === 'brain')) miss.push('a brain board to run what the camera sees (kind brain)');
       return miss;
     } },
+    // voice: a speaker by his mouth so he can talk in his own voice, two ears so he can hear people and tell where they
+    // are, and a small amplifier to drive the speaker. the brain board runs the listening and the talking
+    { id: 'speak', name: 'talks and listens: a voice of his own', needs: () => {
+      const top = Math.max(1, ...P.map((p) => p.at[1] + (p.size?.[1] || 0) / 2));
+      const spk = P.filter((p) => /speaker|driver unit|transducer/.test(words(p)) && !/servo/.test(words(p)));
+      const mics = P.filter((p) => p.senses === 'sound');
+      const miss = [];
+      if (!spk.length) miss.push('a speaker (named speaker) by his mouth, so he can talk in his own voice');
+      else if (!spk.some((s) => s.at[1] >= top * 0.45)) miss.push('the speaker up in his head by his mouth, so his voice comes from his face');
+      if (mics.length < 2) miss.push(`two microphones (kind sensor, senses: "sound"), one each side of his head, so he can hear people and tell where they are (${mics.length ? 'has 1' : 'has none'})`);
+      if (!P.some((p) => /amp|amplifier|audio|i2s|dac/.test(words(p)))) miss.push('a small audio amplifier (or I2S audio board) to drive the speaker');
+      if (!P.some((p) => p.kind === 'brain')) miss.push('a brain board to run his listening and talking (kind brain)');
+      return miss;
+    } },
     { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
     { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
     { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },

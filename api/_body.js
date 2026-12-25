@@ -81,6 +81,7 @@ export const TRACKS = {
     'giving a robot a lasting personality and memory: how companion robots and AI characters keep who they are over time (memory stores, retrieval, personality prompts, fine-tuning)',
     'splitting a robot brain into a thinking computer and a fast real-time motor controller (ROS 2, micro-ROS, ESP32 or STM32 for reflexes and balance) and how they talk to each other',
     'on-board speech for robots: local speech recognition and text-to-speech (whisper.cpp, Piper and similar) on small computers, and microphones and speakers inside a shell',
+    'a voice for a small robot: speakers and amplifiers that fit in a head, microphone arrays for hearing where people are, and local speech-to-text and text-to-speech on a pi class board',
     'robot vision on a small computer: cameras inside eyes, face and object detection, and how a robot uses what it sees to decide',
     'safety for an autonomous robot that moves near people: emergency stops, motor and torque limits, watchdogs, human override and safe falling',
     'power and cooling for a robot computer running AI inside a closed body: battery draw, heat, fans and heat sinks in small enclosures',
