@@ -13,3 +13,5 @@ const st = [{ k: 'grown', label: 'x', t: Array.from({ length: 30 }, (_, i) => `i
 drawMind(ctx, st, 0, 0, 0, 1000, 1000, -1, { form: f, become: 0 }); const loose = calls.splice(0).length, tracedLoose = ctx.traced || 0;
 drawMind(ctx, st, 0, 0, 0, 1000, 1000, -1, { form: f, become: 1 });
 t('fully gathered, his outline is traced; loose, it is not', tracedLoose === 0 && ctx.traced >= 1 && loose > 0);
+{ const { tokenForm } = await import('../api/_mindmap.js'); const f = await tokenForm();
+  t('the shape is the outline of his token image', f && f.e.length > 100 && f.f.length > 50); }

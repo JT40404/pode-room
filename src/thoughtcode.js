@@ -94,7 +94,7 @@ export function layout(st) {
   LAYOUTS.set(st, out); return out;
 }
 export function words(thoughts) { return layout([{ k: 'deep', label: '', t: thoughts }]).nodes.flatMap((n) => Array(n.f).fill({ w: n.w, ti: 0, h: n.h })); }
-// what he sees himself becoming: his body design's outline. its points are spread over his idea words, so now and then
+// what he sees himself becoming: the outline of his token image. its points are spread over his idea words, so now and then
 // the words drift out of their rings and gather into his shape, and the links between neighbouring points trace him.
 // then they loosen and go back. it's never drawn as a picture: it's only ever his thoughts, standing where he will.
 const FORMS = new WeakMap();

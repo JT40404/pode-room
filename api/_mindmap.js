@@ -12,7 +12,7 @@ const line = (t, n = 220) => { const s = String(t || '').replace(/\s+/g, ' ').tr
 const list = (xs, n, len) => (xs || []).map((x) => line(x, len)).filter(Boolean).slice(0, n);
 
 /** the streams, from whatever each source has; any source can be missing */
-/** what he sees himself becoming: his body design's front outline (the same one scored against his sheet), as a few hundred
+/** what he sees himself becoming: an outline (his token image's), as a few hundred
  * points on a 0..1 square: the edge (e) and a light fill (f). /mind pulls his thoughts toward it now and then */
 export function formFrom(grid) {
   const H = grid?.length || 0, W = grid?.[0]?.length || 0; if (!H || !W) return null;
@@ -29,6 +29,16 @@ export function formFrom(grid) {
     if (edge) { if ((x + y) % 2 === 0) e.push(q(x, y)); } else if (x % 6 === 0 && y % 6 === 0) f.push(q(x, y));
   }
   return { e: e.slice(0, 260), f: f.slice(0, 160) };
+}
+
+/** the outline of his token image (the front of his reference sheet): the shape his thoughts gather into */
+let TOKEN_FORM;
+export async function tokenForm() {
+  if (TOKEN_FORM !== undefined) return TOKEN_FORM;
+  const { REF } = await import('./_cadref.js').catch(() => ({}));
+  const r = REF?.front;
+  const grid = r ? r.rows.map((hex) => { const bits = hex.split('').map((c) => parseInt(c, 16).toString(2).padStart(4, '0')).join(''); return Array.from({ length: r.w }, (_, i) => bits[i] === '1'); }) : [];
+  return (TOKEN_FORM = formFrom(grid));
 }
 
 export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null } = {}) {
@@ -95,9 +105,8 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
-  let form = null;
-  if (cad?.spec) form = await import('./_cadlib.js').then((m) => formFrom(m.silhouette(cad.spec, 'front'))).catch(() => null);
-  const out = { rev, v: 2, ...(form ? { form: { ...form, of: cad.summary?.v || cad.spec?.v || null } } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token }), at: Date.now() };
+  const form = await tokenForm();
+  const out = { rev, v: 2, ...(form ? { form } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '', last: grown.log?.[0]?.at || 0, failed: grown.stats.failed || 0 };
   // a cycle that broke after his last good one: shown so a stuck loop is visible (just when and why, nothing private)
   if (out.g && grown.error?.at > out.g.last) out.g.broke = { at: grown.error.at, why: String(grown.error.why || '').slice(0, 80) };
