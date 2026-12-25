@@ -74,7 +74,7 @@
     },
     {
       "path": "/api/practice?job=token",
-      "schedule": "53 */4 * * *"
+      "schedule": "53 */3 * * *"
     },
     {
       "path": "/api/practice?job=token&force=1",

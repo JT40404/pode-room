@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     // ?job=world: pode builds on the land around his room (pode's world), every couple of hours
     if (req.query?.job === 'world') return res.status(200).json(await touch(await (await import('./_worldlab.js')).runWorld({ force })));
     // ?job=grow: his mind's growth cycle on its own clock (hourly while the body sprint runs; it skips when nothing is new)
-    // ?job=token: his token lab, $pode as its own subject (every four hours, research only, never prices or advice)
+    // ?job=token: his token lab: he watches $pode itself and learns it over time (every three hours)
     if (req.query?.job === 'token') return res.status(200).json(await touch(await (await import('./_tokenlab.js')).runTokenLab({ force })));
     if (req.query?.job === 'grow') return res.status(200).json(await touch(await (await import('./_grow.js')).runGrowth({ force })));
     if (req.query?.job === 'cad') return res.status(200).json(await touch(await (await import('./_cad.js')).runCad({ force })));

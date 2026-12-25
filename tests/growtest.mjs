@@ -23,7 +23,7 @@ t('strength has a ceiling', applyCycle([{ id: 'b1', text: 'x y z', about: ['self
 t('new beliefs per cycle are capped', applyCycle([], { new: ['eyes carry everything', 'springs belong in knees', 'quiet rooms invite questions', 'players love flipping', 'brains need cooling', 'smiles stay closed', 'spots mark the back', 'tables break nicely', 'nights feel longer'].map((text) => ({ text, about: ['self'] })) }, 1).beliefs.length === GROW.newPer);
 const p = buildPrompt('his body: version 9', [{ id: 'b1', text: 'keep the weight low', about: ['body'], strength: 3, cycles: 2, links: ['b2'] }]);
 t('each cycle he sees everything and what he believes so far', /version 9/.test(p) && /b1: keep the weight low \[3, 2 cycles, body\] \(tied to b2\)/.test(p) && /"refine"/.test(p) && /"connect"/.test(p));
-t('he is told to grow, not repeat, and never to talk money', /grow, don't repeat/.test(SYSTEM) && /never write about prices/.test(SYSTEM) && AREAS.includes('game'));
+t('he is told to grow, not repeat, and never to call where his coin goes', /grow, don't repeat/.test(SYSTEM) && /never guess where it goes next/.test(SYSTEM) && AREAS.includes('game'));
 const S = streamsFrom({ beliefs: [{ text: 'keep the weight low' }], game: { log: [{ note: 'no games yet' }], ideas: [{ name: 'endless party', pitch: 'no waves' }] } });
 t('/mind shows what he has come to believe, at the core, and his game', S[0].k === 'grown' && S.some((s) => s.k === 'game' && /endless party: no waves/.test(s.t.join())));
 {

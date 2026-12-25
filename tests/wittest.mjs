@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { WIT } from '../api/_brain.js';
 const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
-t('the rule keeps facts exact and puts the humor on top', /stay objective/.test(WIT) && /nothing bent, made up or exaggerated/.test(WIT) && /deadpan humor/.test(WIT) && /never joke about prices or money/.test(WIT));
+t('the rule keeps facts exact and puts the humor on top', /stay objective/.test(WIT) && /nothing bent, made up or exaggerated/.test(WIT) && /deadpan humor/.test(WIT) && /never make fun of anyone for what they hold or sold/.test(WIT));
 for (const f of ['_grow', '_cad', '_body', '_tokenlab', '_worldlab', '_gamelab', '_loop', '_diary']) t(`${f} uses it`, /\$\{WIT\}/.test(fs.readFileSync(`api/${f}.js`, 'utf8')));
 const G = await import('../api/_grow.js'), T = await import('../api/_tokenlab.js');
 t('it reaches the prompts as text', G.SYSTEM.includes('deadpan humor') && T.SYSTEM.includes('deadpan'));

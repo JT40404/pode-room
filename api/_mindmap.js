@@ -71,7 +71,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   const gl = game?.log?.[0];
   add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
   if (world) add('world', "pode's world", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
-  if (token?.log?.length) { const t0 = token.log[0]; add('token', 'his token', [line(t0.thought, 240), line(t0.forPode, 240), ...(token.notes?.learned || []).slice(0, 3).map((l) => line(l.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
+  if (token?.log?.length) { const t0 = token.log[0]; add('token', 'his token', [line(t0.thought, 240), ...(token.notes?.kept || []).slice(0, 4).map((o) => line(o.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
   add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
   return S;
 }

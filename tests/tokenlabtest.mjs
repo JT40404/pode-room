@@ -1,29 +1,36 @@
-// pode's token lab: $pode as its own subject, researched without prices, predictions or advice
+// pode's token lab: he watches $pode itself and learns it over time. observations, never forecasts or tips, no disclaimers
 import * as T from '../api/_tokenlab.js';
-import { digest, AREAS, SYSTEM as GROW_SYSTEM } from '../api/_grow.js';
+import { digest, AREAS, SYSTEM as GROW_SYSTEM, clean } from '../api/_grow.js';
 import { streamsFrom } from '../api/_mindmap.js';
 const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
-const th = T.THEMES[2];
+const m = { marketCapUsd: 48200, volume24hUsd: 9100, buys24h: 140, sells24h: 96, liquidityUsd: 15800, holders: 612, bigHolders: 88, top10Pct: 31.5, hold: { medianDays: 6.2 } };
+const s0 = T.snapOf(m, 1000), L = T.snapLine(s0, 1000);
+t('a reading keeps his coin\'s real numbers', /market cap \$48\.2k/.test(L) && /140 buys \/ 96 sells/.test(L) && /612 holders/.test(L) && /top 10 hold 31\.5%/.test(L) && /median hold 6\.2 days/.test(L));
 let r = T.applySession({}, {
-  thought: 'a council only decides when enough people show up, and three rounds closed with nobody voting.',
-  learned: [{ text: 'token votes often get low turnout because voting takes effort and one vote feels small', source: 1 }, { text: 'buy before the price moons, 100x incoming', source: 2 }, { text: 'its market cap will double', source: 1 }],
-  for_pode: 'for $pode the council needs a reason to show up, not just a qr code.', open: ['what has actually raised turnout in small token votes?'], next: 'look at delegation.',
-}, [{ url: 'https://example.org/a', title: 'a' }, { url: 'https://example.org/b', title: 'b' }], th, 100);
-t('a finding is kept in his words, with the source it came from', r.notes.learned.length === 1 && r.notes.learned[0].src.url === 'https://example.org/a' && r.notes.learned[0].theme === 'council');
-t('anything about prices, gains or tips never gets in', !JSON.stringify(r.notes).match(/price|moon|100x|market cap/));
-t('open questions are kept', r.notes.open.length === 1 && /turnout/.test(r.notes.open[0].text));
-t('the session keeps his thought and what it means for $pode', /nobody voting/.test(r.entry.thought) && /reason to show up/.test(r.entry.forPode));
-const r2 = T.applySession(r.notes, { learned: [{ text: 'token votes often get low turnout because voting takes effort and one vote feels small' }], answered: ['what has actually raised turnout in small token votes?'] }, [], th, 200);
-t('he doesn\'t keep the same finding twice, and answered questions close', r2.notes.learned.length === 1 && r2.notes.open.length === 0);
-t('the themes go round, one per session', T.themeAt(0).id === T.THEMES[0].id && T.themeAt(T.TOKEN.gapMs).id === T.THEMES[1].id && T.themeAt(T.TOKEN.gapMs * T.THEMES.length).id === T.THEMES[0].id);
-const P = T.buildPrompt(th, { notes: r.notes, council: 'round 40: no outcome, 0 voters' });
-t('his prompt has the facts, the theme and his council, and rules out prices and advice', /launched on pump\.fun/.test(P) && /holders deciding together/.test(P) && /0 voters/.test(P) && /never write about prices/.test(T.SYSTEM) && /never give\s+advice/.test(T.SYSTEM));
-t('the token is its own area of belief, apart from the body', AREAS.includes('token') && /own subject, apart from your body/.test(GROW_SYSTEM));
+  thought: 'more buys than sells today and the holder count went up. the chart did its usual lap around the block.',
+  noticed: ['holders went up by 30 while volume stayed about flat', 'it will hit 100k soon, send it', 'you should buy the dip', 'this is not financial advice but the buys outnumber the sells'],
+  open: ['does the holder count keep rising on quiet days too?'],
+}, 100);
+t('real observations about the coin are kept, numbers and buys and sells included', r.notes.kept.length === 1 && /holders went up by 30/.test(r.notes.kept[0].text) && /buys than sells/.test(r.entry.thought));
+t('calls, tips and disclaimers never get in', !JSON.stringify(r.notes).match(/100k soon|send it|buy the dip|financial advice/));
+t('open questions are kept', /quiet days/.test(r.notes.open[0].text));
+const id = r.notes.kept[0].id;
+let r2 = T.applySession(r.notes, { held: [id] }, 200);
+t('an observation the next readings back up gains weight', r2.notes.kept[0].held === 1 && r2.entry.held.includes(id));
+let r3 = T.applySession(r2.notes, { missed: [id] }, 300); r3 = T.applySession(r3.notes, { missed: [id] }, 400);
+t('one the numbers keep contradicting stays until it\'s missed more than it held', r3.notes.kept.length === 1);
+r3 = T.applySession(r3.notes, { missed: [id] }, 500);
+t('then it goes', r3.notes.kept.length === 0 && r3.entry.dropped.includes(id));
+t('answered questions close', T.applySession(r.notes, { answered: ['does the holder count keep rising on quiet days too?'] }, 600).notes.open.length === 0);
+const P = T.buildPrompt({ snaps: [s0], notes: r.notes, now: 1000 });
+t('his prompt shows his readings and asks him to check his past observations', /your readings of \$pode/.test(P) && /612 holders/.test(P) && /did it hold up since/.test(P) && /held up 0x/.test(P));
+t('no disclaimers asked for, and no forecasting', /no disclaimers/.test(T.SYSTEM) && /never guess where it goes next/.test(T.SYSTEM) && !/research for your/.test(T.SYSTEM));
+t('his growth cycle can keep beliefs about his coin\'s numbers, but not calls or disclaimers', clean('more buys than sells came with more holders, three looks in a row') !== '' && clean('market cap went from $40k to $48k') !== '' && clean('it will moon tomorrow') === '' && clean('nfa but holders are up') === '');
+t('the token is its own area of belief, apart from the body', AREAS.includes('token') && /what it actually does/.test(GROW_SYSTEM) && /no disclaimers/.test(GROW_SYSTEM));
 const big = Array.from({ length: 60 }, (_, i) => ({ at: 10 + i, v: i, note: 'x'.repeat(150), likeness: { before: [50, 50] }, progress: { looks: 50, can: 2, gym: 100 } }));
-const D = digest({ cad: big, token: [{ at: 50, name: 'supply and locks', thought: 'a lock is a promise kept by code', forPode: 'the locks show up on the ticker' }] }, 0);
-t('his growth cycle sees the token lab even in a busy body sprint', /your token lab since your last cycle/.test(D) && /promise kept by code/.test(D));
+const D = digest({ cad: big, token: [{ at: 50, thought: 'quiet day, holders held', seen: ['holders went up by 30'], held: ['o1'], missed: [] }] }, 0);
+t('his growth cycle sees what he noticed about his coin even in a busy body sprint', /watching your coin since your last cycle/.test(D) && /holders went up by 30/.test(D) && /1 past observations held up/.test(D));
 const S = streamsFrom({ token: { log: [r.entry], notes: r.notes } });
-t('/mind shows his token as its own ring', S.some((s) => s.k === 'token' && s.label === 'his token' && /turnout/.test(s.t.join())));
-let called = 0;
-const res = await T.runTokenLab({ force: true, deps: { research: async () => { called++; return { text: '{}', sources: [] }; }, rounds: async () => [] } });
-t('without redis it does nothing', res.ran === false && called === 0);
+t('/mind shows what he\'s noticed about his coin', S.some((x) => x.k === 'token' && /holders went up/.test(x.t.join())));
+const res = await T.runTokenLab({ force: true, deps: { look: async () => ({ text: '{}' }), market: async () => m, rounds: async () => [] } });
+t('without redis it does nothing', res.ran === false);
