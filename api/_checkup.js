@@ -99,7 +99,7 @@ const clean = (t, n = 300) => String(t ?? '').replace(/[\u0000-\u001f]/g, ' ').r
 const safe = (t) => !/https?:\/\/|www\.|\b[1-9A-HJ-NP-Za-km-z]{32,44}\b|@\w/.test(t);
 
 async function pagesOk(fetcher = fetch) {
-  const list = [['/', 'html'], ['/mind/', 'html'], ['/world/', 'html'], ['/robopode/', 'html'], ['/faq/', 'html'], ['/podemap/', 'html'], ['/api/podeworld', 'json']];
+  const list = [['/', 'html'], ['/mind/', 'html'], ['/abode/', 'html'], ['/robopode/', 'html'], ['/faq/', 'html'], ['/podemap/', 'html'], ['/api/podeworld', 'json']];
   return Promise.all(list.map(async ([path, kind]) => {
     try {
       const r = await fetcher(SITE + path, { headers: { 'user-agent': 'pode-checkup' }, signal: AbortSignal.timeout(8000) });

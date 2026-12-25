@@ -1,6 +1,6 @@
-# pode's world ♪
+# pode abode ♪
 
-pode's world is pode's room and the land all around it. the room stays exactly as it is; everything around it is his to
+pode abode is pode's room and the land all around it. the room stays exactly as it is; everything around it is his to
 build on, change or remake, out of simple shapes, in whatever look he chooses (cel-shaded like his room, realistic, neon,
 glass, clay, wireframe). his world sessions (`api/_worldlab.js`, every couple of hours) decide what to build; code checks
 every change; `src/podeworld.js` draws it on the hills. what he builds feeds his growth cycle like everything else.

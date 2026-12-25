@@ -74,7 +74,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   add('lab', 'his lab notes', list((lab?.log || []).map((e) => e?.thought), 3, 240));
   const gl = game?.log?.[0];
   add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
-  if (world) add('world', "pode's world", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
+  if (world) add('world', "pode abode", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
   if (token?.log?.length) { const t0 = token.log[0]; add('token', 'his token', [line(t0.thought, 240), ...(token.notes?.kept || []).slice(0, 4).map((o) => line(o.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
   const ck = checkup?.log?.[0];
   if (ck) add('checkup', 'his checkup', [line(ck.summary, 240), ...(ck.issues || []).slice(0, 3).map((i) => line(`${i.where ? `${i.where}: ` : ''}${i.what}${i.fix ? ` fix: ${i.fix}` : ''}`, 240)), ...(!ck.summary ? (ck.findings || []).slice(0, 3).map((f) => line(f.what, 200)) : []), line(ck.fine, 200)]);

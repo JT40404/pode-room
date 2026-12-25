@@ -160,7 +160,7 @@ function resize() {
   lastSize = { w, h };
 }
 let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
-// explore: a free camera to look around all of pode's world (turn all the way round, pan, go far out, WASD / arrows to move)
+// explore: a free camera to look around all of pode abode (turn all the way round, pan, go far out, WASD / arrows to move)
 let explore = false, exploreSaved = null;
 const keys = new Set();
 const exploreBtn = document.getElementById('btn-explore');
@@ -354,7 +354,7 @@ const worldCard = (() => {
       if (flash) flash.scale.copy(flash.userData.s0);
       // pode writes in lowercase, always
       i = { ...i, place: String(i.place || '').toLowerCase(), placeAbout: String(i.placeAbout || '').toLowerCase(), piece: String(i.piece || '').toLowerCase(), about: String(i.about || '').toLowerCase() };
-      $('.wp').textContent = `pode's world · ${i.place}`;
+      $('.wp').textContent = `pode abode · ${i.place}`;
       $('.wn').textContent = i.piece || (i.about ? i.about.split(/[.:]/)[0].slice(0, 48) : i.place);
       $('.wa').textContent = i.about || i.placeAbout || 'pode built this and hasn\'t said what it is yet. he will.';
       $('.wf').textContent = i.about && i.placeAbout ? `the place: ${i.placeAbout}` : i.show === 'body' ? 'his robot body design is on display here.' : i.show === 'mind' ? 'a glowing piece of his mind lives here.' : '';

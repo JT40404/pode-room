@@ -1,4 +1,4 @@
-// pode's world: the land around his room is his to build on; the room and the view of it stay clear; code checks every change
+// pode abode: the land around his room is his to build on; the room and the view of it stay clear; code checks every change
 import * as W from '../api/_worldlab.js';
 import * as G from '../api/_grow.js';
 const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
@@ -21,7 +21,7 @@ t('only simple shapes, nothing outside the list', W.cleanPart({ shape: 'teapot' 
 const p = W.buildPrompt(r.world, { log: [{ v: 2, note: 'built the roof', skipped: [] }] });
 t('every session he sees what he built and decides what comes next, his own call', /what you've built so far/.test(p) && /your imagination and your call|decide what you want this place to become/.test(p + W.SYSTEM) && /workshop/.test(W.SYSTEM));
 const dg = G.digest({ world: [{ at: 20, v: 3, places: 2, parts: 9, vision: 'a quiet town', note: 'built a workshop', changes: [{}], skipped: [] }] }, 10);
-t('what he builds goes into his growth cycle', /pode's world since your last cycle/.test(dg) && /built a workshop/.test(dg));
+t('what he builds goes into his growth cycle', /pode abode since your last cycle/.test(dg) && /built a workshop/.test(dg));
 const ev = G.worldEvidence([{ at: 20, beliefs: ['b1'], changes: [{}, {}], skipped: [] }, { at: 25, beliefs: ['b2'], changes: [], skipped: ['x', 'y'] }], 10);
 t('a belief that leads to building that holds up counts for it, one that gets skipped counts against it', ev.b1.avg > 0 && ev.b2.avg < 0);
 t('the world is one of the things his beliefs are about', G.AREAS.includes('world'));
@@ -72,7 +72,7 @@ t('a place built where people can\'t see it is moved behind the room', W.settle(
   const w = W.cleanWorld({ v: 1, places: [{ name: 'workshop', at: [-14, -12], parts: [p, { id: 'lamp', shape: 'sphere', label: 'lamp' }] }] });
   const d = W.describe(w);
   tw('he sees his pieces by id, and which still need an about', /pieces: bench \(box\)/.test(d) && /lamp \(sphere, "lamp", no about yet\)/.test(d));
-  tw('he is asked to give his pieces an about for visitors', /people walking around your world can click anything you built/.test(W.buildPrompt(w)));
+  tw('he is asked to give his pieces an about for visitors', /people walking around pode abode can click anything you built/.test(W.buildPrompt(w)));
   const r = W.applyWorldOps(w, [{ op: 'edit_part', place: 'workshop', id: 'lamp', set: { about: 'a lamp, for when the ideas get dark.' } }]);
   tw('edit_part can give a piece its about', /ideas get dark/.test(r.world.places[0].parts.find((q) => q.id === 'lamp').about));
 }

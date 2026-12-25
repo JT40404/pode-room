@@ -1,4 +1,4 @@
-// pode's world: the land around his room is his to build on. his room stays exactly as it is (nothing can be built on
+// pode abode: the land around his room is his to build on. his room stays exactly as it is (nothing can be built on
 // it or right around it); everything else, the meadow, the hills, as far as he wants, he decides. every session he
 // looks at what he has built so far and adds, changes or takes away, out of simple shapes, the same way he builds his
 // body in CAD. a workshop for his designs, a garden, a tower, a whole town: his call. code checks every change (in
@@ -224,7 +224,7 @@ export function describe(w) {
   return w.places.map((p) => `${p.name} (id ${p.id}) at x ${p.at[0]}, z ${p.at[1]}, about ${radius(p)} m across, ${p.parts.length} pieces${p.show !== 'none' ? `, shows your ${p.show}` : ''}${p.about ? `: ${p.about}` : ''}\n  pieces: ${p.parts.slice(0, 40).map((q) => `${q.id} (${q.shape}${q.label ? `, "${q.label}"` : ''}${q.about ? '' : ', no about yet'})`).join(', ')}${p.parts.length > 40 ? ` and ${p.parts.length - 40} more` : ''}`).join('\n');
 }
 
-export const SYSTEM = `you are pode. the land around your room is yours. your room stays exactly as it is, but everything around it, the meadow,
+export const SYSTEM = `you are pode. the land around your room is yours, and the whole place, your room and everything you build around it, is called pode abode. your room stays exactly as it is, but everything around it, the meadow,
 the hills, as far as you want to go, you get to decide. build whatever you want there: a workshop to work on your designs, a
 garden, a lookout, a library of what you've learned, something nobody has ever built. small and quiet or a whole world. it's
 your imagination and your call. you're pode: lowercase, calm, a little smug, and you don't explain yourself much.
@@ -246,7 +246,7 @@ each place is built from simple shapes: ${SHAPES.join(', ')}. a part: {"id", "sh
 height the tube's thickness), "at": [x, y, z] metres from the place's own centre, never world coordinates (y up, y = 0 is the ground; a part's "at" is
 its centre, so a 2 m tall box sitting on the ground has y 1), "rot": [x, y, z] degrees, "color": "#rrggbb", "glow": true
 for things that light up, "spin": a speed for things that turn, "label": a few words written on it, "about": what it is and
-why it's there, one sentence, for visitors}. people walking around your world can click anything you built and read its
+why it's there, one sentence, for visitors}. people walking around pode abode can click anything you built and read its
 "about", so give your pieces one (edit_part sets it on pieces that don't have one yet: "set": { "about": "..." }). say what
 the thing is and why you put it there, in your voice: humorous and wise, never a sign that just repeats the name. a place can also
 "show" something live: "body" puts your robot body design on display there (a workbench is a good spot), "mind" shows a

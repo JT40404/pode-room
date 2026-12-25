@@ -4,7 +4,7 @@ import { landHeight } from './outside.js';
 import { Pode } from './pode.js';
 
 /*
-  pode's world: everything pode has built on the land around his room. he designs it himself in his world sessions
+  pode abode: everything pode has built on the land around his room. he designs it himself in his world sessions
   (api/_worldlab.js), out of simple shapes, and this draws it where it stands on the hills. the room itself is never
   touched. it checks for a new version every few minutes, so what he builds shows up on its own.
 */
@@ -54,7 +54,7 @@ function material(q, style, glow) {
 
 export class PodeWorld {
   constructor(scene, { look, env = {} } = {}) {
-    this.scene = scene; this.env = env; this.base = null; this.group = new THREE.Group(); this.group.name = "pode's world";
+    this.scene = scene; this.env = env; this.base = null; this.group = new THREE.Group(); this.group.name = "pode abode";
     scene.add(this.group);
     this.look = look; this.v = -1; this.spinners = []; this.minds = []; this.data = null;
     this.load(); this.timer = setInterval(() => { if (!document.hidden) this.load(); }, EVERY);

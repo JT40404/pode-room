@@ -18,7 +18,7 @@ const LABELS = {
   reset_b: dec('R09JTkcgVEhST1VHSCBUSEUgVEFCTEU='),
   use_laptop: 'on the laptop',
   help_desk: 'at the help desk',
-  go_out: 'out in his world',
+  go_out: 'out in pode abode',
 };
 
 export class Agent {

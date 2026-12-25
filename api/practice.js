@@ -34,7 +34,7 @@ export default async function handler(req, res) {
     if (req.query?.job === 'game') return res.status(200).json(await touch(await (await import('./_gamelab.js')).runGameLab({ force })));
     // the loop learns from what's new; then his mind grows from everything at once (each step skips itself when nothing changed)
     if (req.query?.job === 'loop') { const loop = await (await import('./_loop.js')).runLoop({ force }); const grow = await (await import('./_grow.js')).runGrowth({ force }).catch((e) => ({ error: e.message })); return res.status(200).json(await touch({ ...loop, grow })); }
-    // ?job=world: pode builds on the land around his room (pode's world), every couple of hours
+    // ?job=world: pode builds on the land around his room (pode abode), every couple of hours
     if (req.query?.job === 'world') return res.status(200).json(await touch(await (await import('./_worldlab.js')).runWorld({ force })));
     // ?job=grow: his mind's growth cycle on its own clock (hourly while the body sprint runs; it skips when nothing is new)
     // ?job=token: his token lab: he watches $pode itself and learns it over time (every three hours)

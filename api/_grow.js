@@ -269,14 +269,14 @@ export function digest({ lab = [], cad = [], world = [], token = [], checkup = [
   }
   if (Wd.length) {
     const sk = Wd.reduce((n, e) => n + (e.skipped || []).length, 0), ch = Wd.reduce((n, e) => n + (e.changes || []).length, 0);
-    lines.push(`pode's world since your last cycle: ${Wd.length} building session${Wd.length > 1 ? 's' : ''}, now v${Wd[0].v} with ${Wd[0].places} places and ${Wd[0].parts} pieces; ${ch} changes kept, ${sk} skipped by code. your vision: ${String(Wd[0].vision || '').slice(0, 200)}. ` + Wd.slice(0, 6).map((e) => `v${e.v}: ${String(e.note || '').slice(0, 150)}`).join(' / '));
+    lines.push(`pode abode since your last cycle: ${Wd.length} building session${Wd.length > 1 ? 's' : ''}, now v${Wd[0].v} with ${Wd[0].places} places and ${Wd[0].parts} pieces; ${ch} changes kept, ${sk} skipped by code. your vision: ${String(Wd[0].vision || '').slice(0, 200)}. ` + Wd.slice(0, 6).map((e) => `v${e.v}: ${String(e.note || '').slice(0, 150)}`).join(' / '));
   }
   const out = lines.join('\n').slice(0, 2800);
   // the token lab goes after the cap, so a busy body sprint can never crowd it out
   const ck = Kd.length ? `\nyour checkup since your last cycle (what you found looking over your own systems): ${Kd.slice(0, 2).map((e) => `${String(e.summary || '').slice(0, 200)}${(e.issues || []).length ? ` issues: ${e.issues.slice(0, 3).map((i) => i.what).join('; ').slice(0, 300)}` : ''}`).join(' / ')}` : '';
   return (Td.length ? `${out}\nwatching your coin since your last cycle ($pode itself, apart from your body): ${Td.slice(0, 4).map((e) => `${String(e.thought || '').slice(0, 180)}${e.seen?.length ? ` noticed: ${e.seen.join('; ').slice(0, 240)}` : ''}${e.held?.length ? ` (${e.held.length} past observations held up${e.missed?.length ? `, ${e.missed.length} didn't` : ''})` : ''}`).join(' / ')}`.trim().slice(0, 4000) : out) + ck;
 }
-/** did his beliefs hold up in pode's world? a building session whose changes code kept counts for the beliefs it used,
+/** did his beliefs hold up in pode abode? a building session whose changes code kept counts for the beliefs it used,
  * one whose changes code had to skip counts against them */
 export function worldEvidence(world = [], since = 0) {
   const out = {};
