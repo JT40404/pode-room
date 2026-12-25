@@ -29,6 +29,12 @@
   .hint { font-size: 10px; line-height: 1.35; color: #4a5a5f; margin-top: 4px; max-width: 760px; }
   @media (max-width: 600px) { .hint { font-size: 9px; } }
   #read { pointer-events: auto; touch-action: pan-y; user-select: none; cursor: grab; max-width: 900px; }
+  /* the thoughts fold away so the picture has the screen: closed, only the bar shows */
+  #cap.closed #read, #cap.closed .hint { display: none; }
+  #cap.closed { background: linear-gradient(transparent, rgba(1,2,3,.7) 60%); padding-top: 8px; }
+  #nav #captog { width: auto; padding: 0 10px; font-size: 12px; }
+  #peek { color: #8a9a9f; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  #cap:not(.closed) #peek { display: none; }
   #nav { pointer-events: auto; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: #6a7a7f; }
   #nav button { background: rgba(255,255,255,.04); border: 1px solid #2a3a40; color: #c9d4d8; border-radius: 8px; width: 34px; height: 30px; font: 18px/1 ui-monospace, Menlo, monospace; cursor: pointer; }
   #nav button:hover { border-color: #fff3b0; color: #fff3b0; }
@@ -47,7 +53,7 @@
   <div class="right"><button id="view" aria-label="switch between the 3D and flat view">3D</button> <button id="music" type="button" aria-pressed="true">music: on</button><nav>[<a href="/">/b/ board</a> / <a href="/faq/">faq</a> / <a href="/world/">pode's world</a> / <a href="/robopode/">robopode</a>]</nav></div>
 </div>
 <div id="new">something new surfaced</div>
-<div id="cap"><div id="nav"><button id="prev" aria-label="previous thought">‹</button><span id="pos"></span><button id="next" aria-label="next thought">›</button></div><div id="read"><div id="lab"></div><div id="txt"></div></div><div class="hint">rings are streams of thought, lights are ideas, threads are where they connect. swipe or ‹ › to read at your own pace · pinch or scroll to zoom · drag to look around · double-tap to reset</div></div>
+<div id="cap" class="closed"><div id="nav"><button id="captog" aria-expanded="false" aria-controls="read">his thoughts ▸</button><button id="prev" aria-label="previous thought">‹</button><span id="pos"></span><button id="next" aria-label="next thought">›</button><span id="peek"></span></div><div id="read"><div id="lab"></div><div id="txt"></div></div><div class="hint">rings are streams of thought, lights are ideas, threads are where they connect. swipe or ‹ › to read at your own pace · pinch or scroll to zoom · drag to look around · double-tap to reset</div></div>
 <script type="module" src="/src/mind.js"></script>
 </body>
 </html>

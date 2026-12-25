@@ -122,6 +122,16 @@ window.podeMind = { view: () => ({ zoom, panX, panY, down: pts.size, three, cam:
 $('view')?.addEventListener('click', (e) => { e.stopPropagation(); try { localStorage.setItem(VKEY, three ? '2d' : '3d'); } catch {} setView(!three); });
 setView(three);
 $('prev')?.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
+// the thoughts fold away so they're not in the way of the picture; the page remembers open or closed
+const CKEY = 'pode:mind:thoughts';
+let capOpen = (() => { try { return localStorage.getItem(CKEY) === 'open'; } catch { return false; } })();
+function setCap(open) {
+  capOpen = open; $('cap')?.classList.toggle('closed', !open);
+  const b = $('captog'); if (b) { b.textContent = open ? 'his thoughts ▾' : 'his thoughts ▸'; b.setAttribute('aria-expanded', String(open)); }
+  try { localStorage.setItem(CKEY, open ? 'open' : 'closed'); } catch {}
+}
+$('captog')?.addEventListener('click', (e) => { e.stopPropagation(); setCap(!capOpen); });
+setCap(capOpen);
 $('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
 // swipe the thought left or right (or drag it with a mouse)
 {
@@ -139,6 +149,7 @@ function caption(A, now, n) {
   $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
   $('txt').textContent = calm || instant ? A.text : A.text.slice(0, Math.floor(since * TYPE));
   const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
+  const pk = $('peek'); if (pk && !capOpen) pk.textContent = A.label;
 }
 function drawKey(s, top, f = 1) {
   // top: css pixels from the top; f: smaller on a phone
@@ -163,7 +174,7 @@ function frame(now) {
     // the square that holds the mind. on a phone: between the header and the caption with its key inside it, as it
     // was at first, so nothing overlaps. on a wider screen: as big as fits, key pinned up top. zoom and pan on top.
     const phone = VW < 700;
-    const top = (phone ? 96 : 44) * s, bottom = (phone ? 150 : 96) * s;
+    const top = (phone ? 96 : 44) * s, bottom = (capOpen ? (phone ? 150 : 96) : (phone ? 56 : 48)) * s;
     const base = phone ? Math.min(W - 16 * s, H - top - bottom) : Math.min(W, H - top - bottom) * 1.04, side = base * zoom;
     const X = (W - side) / 2 + panX * s, Y = top + (H - top - bottom - side) / 2 + panY * s;
     const beat = calm ? 0.3 : Math.max(0, Math.sin(t * 2.2)) ** 6; // a slow heartbeat
