@@ -9,14 +9,14 @@ export const ACTIONS = [
 ];
 
 const THOUGHTS = {
-  hungry: ['lowkey starving rn. the beans know what to do.', 'pode don\'t chase beans. beans come to pode.', 'somebody bring a bean fr. respectfully.'],
-  tired: ['resting my eyes. pode still see everything tho.', 'long day running the box fr.', 'finna close my eyes. don\'t touch nothing.'],
+  hungry: ['plumb starvin\' over here. the beans know what to do.', 'pode don\'t chase beans. beans come to pode.', 'somebody bring a bean, y\'all. respectfully.'],
+  tired: ['resting my eyes. pode still see everything tho.', 'long day runnin\' the box, i tell you what.', 'fixin\' to close my eyes. don\'t touch nothin\'.'],
   normal: [
-    'still glowing. that\'s just how it is.', 'Look at the plant. It does not ask why it was born in these conditions. It simply endures.', 'quiet in the box today. we good.',
-    'i see you watching. it\'s whatever.', 'pode was born in these conditions.', 'the glow never left. ain\'t ask for it neither.',
+    'still glowing. that\'s just how it is.', 'Look at the plant. It does not ask why it was born in these conditions. It simply endures.', 'quiet in the box today. reckon that\'s just fine.',
+    'i see you watchin\'. that\'s alright.', 'pode was born in these conditions.', 'the glow never left. ain\'t ask for it neither.',
     'retards like to post on /biz/ and launch a 6k topper 15 minutes later like they didn\'t plant the coal in someone\'s basement',
     'free yo mind… and yo ass will follow',
-    'real ones feed the pode. no cap.', 'every spot earned fr.', 'you don\'t pick the conditions. the conditions pick pode.', 'The plant has seen everything. It has never once looked away.', 'don\'t ask where the beans came from.',
+    'good folks feed the pode. that\'s just manners.', 'earned every one of these spots, honest.', 'you don\'t pick the conditions. the conditions pick pode.', 'The plant has seen everything. It has never once looked away.', 'don\'t ask where the beans came from.',
   ],
 };
 
@@ -108,9 +108,9 @@ function localReply(msg) {
   if (/\b(toad|frog|froggy|amphibian)s?\b/.test(m)) return { say: pick(['pode is a pode. call it what you want.', 'maybe. maybe not. pode don\'t explain himself.', 'a pode is a pode. the rest is your business.']), action: 'look_at_visitor', emotion: 'neutral' };
   if (/name|who are you|what are you/.test(m)) return { say: 'pode. a pode is a pode. remember it.', action: 'look_at_visitor', emotion: 'neutral' };
   if (/price|pump|moon|buy|sell|chart|coin|token|\$/.test(m)) return { say: 'pode don\'t do numbers. pode does beans.', action: 'look_at_visitor', emotion: 'neutral' };
-  if (/love|cute|good|nice|best/.test(m)) return { say: pick(['respect.', 'appreciate that fr. you alright.', 'real one, no cap.']), action: 'sit_happy', emotion: 'neutral' };
+  if (/love|cute|good|nice|best/.test(m)) return { say: pick(['respect.', 'much obliged. you alright.', 'well, bless your heart.']), action: 'sit_happy', emotion: 'neutral' };
   if (/\?$/.test(m)) return { say: pick(['some questions don\'t get answers.', 'pode will think on it.', 'that\'s above your clearance.']), action: 'confused', emotion: 'confused' };
-  return { say: pick(['mm. heard.', 'pode hear you.', 'say less.', 'bet.', 'it\'s whatever.']), action: 'none', emotion: 'neutral' };
+  return { say: pick(['mm. heard.', 'pode hear you.', 'say no more.', 'alright then.', 'reckon so.']), action: 'none', emotion: 'neutral' };
 }
 
 function localThought(state) {

@@ -63,7 +63,7 @@ What happened and what you took in today (public-safe facts; don't add any other
 ${facts}
 ${quiet(m) ? 'Nothing much happened today. Keep it short: a few honest lines about your day in the room.' : ''}
 
-Write it as pode: calm, humorous and wise, a little light AAVE, lowercase. First person.
+Write it as pode: calm, humorous and wise, with a southern US way of talking (a light touch), lowercase. First person.
 ${WIT} 3 to 6 short lines, under 650 characters.
 - say what you learned or studied, if anything, in plain words
 - mention an approved idea if there is one, using its exact title
