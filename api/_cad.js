@@ -20,9 +20,10 @@ const TOKEN_IMAGE = '/pode.webp', MODEL_SHEET = '/pode-sheet.webp'; // his token
 const KEEP_SPECS = 48, KEEP_LOG = 120, SHOW_SPECS = 24;
 // he works on it every 2 hours: it's his main focus, the master shape his robot, plushie and squishy all come from
 export const CAD_MS = 2 * 3600000;
-// a sprint: for a while the keeper can run his body work near-continuously (PODE_BODY_SPRINT_UNTIL, an ISO time;
+// a sprint: for a while the keeper can run his body work near-continuously (PODE_BODY_SPRINT_UNTIL, an ISO time, or
+// PODE_BODY_SPRINT=on for no end date;
 // PODE_BODY_SPRINT_MIN minutes a session, 10 by default). when it ends, it's back to every 2 hours on its own.
-export const sprintUntil = () => Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0;
+export const sprintUntil = () => (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0;
 export const sprintOn = (t = Date.now()) => sprintUntil() > t;
 export const bodyMs = (t = Date.now()) => (sprintOn(t) ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : CAD_MS);
 export const cadSlot = (t = Date.now()) => (sprintOn(t) ? 's' : '') + Math.floor(t / bodyMs(t));

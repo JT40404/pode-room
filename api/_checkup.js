@@ -13,7 +13,7 @@ const K = { runs: 'pode:jobs:runs', log: 'pode:checkup:log', rings: 'pode:checku
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const H = 3600e3, M = 60e3;
-const sprinting = (now) => (Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0) > now;
+const sprinting = (now) => ((process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0) > now;
 
 /** every job's last run, kept for the checkup: when it ran, whether it did anything, whether it worked, and why not */
 export function runOf(out, now = Date.now()) {

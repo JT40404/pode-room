@@ -108,7 +108,7 @@ const TRACK_IDS = Object.keys(TRACKS);
 // the 3D model gets a third of the sessions; robotics (research and the parts book) gets the most of the rest, then brain, plushie and squishy
 export const ROTATION = ['digital', 'parts', 'robot', 'digital', 'parts', 'brain', 'digital', 'parts', 'robot', 'digital', 'plush', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
-const sprintMs = (t) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '') || 0; return u > t ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : 0; };
+const sprintMs = (t) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0; return u > t ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : 0; };
 // one session a slot: every 2 hours, or every few minutes during a sprint (see api/_cad.js)
 export const slotIndex = (t = Date.now()) => Math.floor(t / (sprintMs(t) || SESSION_MS)) + (sprintMs(t) ? 1e7 : 0);
 export const slotMs = (t = Date.now()) => sprintMs(t) || SESSION_MS;

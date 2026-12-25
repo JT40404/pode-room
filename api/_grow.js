@@ -41,7 +41,7 @@ export const capSides = (list, per = 10) => { const n = { self: 0, mind: 0, body
 export const BELIEF_RINGS = ['grownself', 'grown', 'grownbody'];
 export const GROW = { max: 30, perSide: 10, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
 // while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
-const sprinting = (now) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || ''); return Number.isFinite(u) && now < u; };
+const sprinting = (now) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')); return Number.isFinite(u) && now < u; };
 export const pace = (now = Date.now()) => (sprinting(now) ? { gap: GROW.sprintGapMs, daily: GROW.sprintDaily } : { gap: GROW.minGapMs, daily: GROW.daily });
 export const CONCEPT = { max: 8, newPer: 2, idle: 5, settleAfter: 2, perArea: 2, ripe: 4 };
 // what a concept can be about: anything at all, so on top of his belief areas there's everything else
