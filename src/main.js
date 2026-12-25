@@ -4,6 +4,7 @@ import './style.css';
 import { fetchLook, CANON_LOOK } from './podelook.js';
 import { Pode } from './pode.js';
 import { Room, DOOR, HALF } from './room.js';
+import { FirstPerson } from './firstperson.js';
 import { KNOWLEDGE_BOMBS, withLesson } from './brain.js';
 import { Outside } from './outside.js';
 import { XmasRoom, isDecember } from './xmasroom.js';
@@ -188,9 +189,51 @@ function findPode() {
   if (from.y < 2.5) from.y = 2.5;
   glideTo(at.clone().add(from), at, 1.2, () => { controls.enabled = true; });
 }
+// walk as pode: first person through the world he's building, at his eye height
+const walkBtn = document.getElementById('btn-walk');
+const walkLabel = (on) => (matchMedia('(max-width: 520px)').matches ? (on ? 'stop' : 'walk') : on ? 'stop walking' : 'walk as pode');
+if (walkBtn) walkBtn.textContent = walkLabel(false);
+const fpThought = new THREE.Vector3();
+const fp = new FirstPerson({
+  camera, dom: renderer.domElement,
+  solids: () => [podeWorld.group, room.group],
+  landK: () => podeWorld.heightK ?? 1,
+  eye: (() => { const b = new THREE.Box3().setFromObject(pode.root); return Math.max(0.5, Math.min(1.2, (b.max.y - b.min.y) * 0.78 || 0.8)); })(),
+  // the side wall with the doorway is a wall from both sides
+  keepOut: (x, z) => x > -HALF - 0.45 && x < -HALF + 0.3 && z > -HALF - 0.45 && z < HALF + 0.45,
+  onPick: ({ x, y }) => {
+    const hit = pickAt({ clientX: x, clientY: y });
+    if (hit?.kind === 'world') { sound.boop(); worldCard.show(hit.info); } else worldCard.hide();
+  },
+  onChange: (on) => {
+    pode.root.visible = !on;
+    document.body.classList.toggle('walking', on);
+    if (walkBtn) { walkBtn.textContent = walkLabel(on); walkBtn.setAttribute('aria-pressed', String(on)); }
+    if (!on) { worldCard.hide(); camera.position.copy(fp.saved.p); camera.quaternion.copy(fp.saved.q); controls.enabled = true; controls.update(); }
+  },
+});
+function walkAsPode() {
+  if (fp.on) return fp.exit();
+  if (glide || focusSaved) return;
+  if (explore) {
+    // leave explore without the glide back: the walk takes over the camera from here
+    explore = false; controls.enablePan = false;
+    Object.assign(controls, { minDistance: exploreSaved.minD, maxDistance: exploreSaved.maxD, minPolarAngle: exploreSaved.minP, maxPolarAngle: exploreSaved.maxP });
+    controls.target.copy(exploreSaved.t); fp.savedExplore = exploreSaved;
+    if (exploreBtn) { exploreBtn.textContent = 'explore'; exploreBtn.setAttribute('aria-pressed', 'false'); }
+    document.body.classList.remove('exploring');
+  }
+  controls.enabled = false;
+  const at = pode.root.getWorldPosition(new THREE.Vector3());
+  fp.enter(at, pode.root.rotation.y + Math.PI);
+  if (fp.savedExplore) { fp.saved.p.copy(fp.savedExplore.p); fp.savedExplore = null; camera.lookAt(controls.target); fp.saved.q.copy(camera.quaternion); }
+}
+walkBtn?.addEventListener('click', (e) => { e.currentTarget.blur(); walkAsPode(); });
+podeWorld.onBuilt = () => fp.on && fp.refresh();
 window.addEventListener('pode:find', () => { if (!explore) setExplore(true); setTimeout(findPode, 50); });
 addEventListener('keydown', (e) => {
   if (/input|textarea/i.test(document.activeElement?.tagName || '')) return;
+  if (fp.on) return;
   if (e.key === 'Escape' && explore) return setExplore(false);
   if (explore && e.key.toLowerCase() === 'f') return findPode();
   if (explore) { keys.add(e.key.toLowerCase()); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault(); }
@@ -247,6 +290,7 @@ function pickAt(ev) {
 const touching = new Set();
 let multi = false;
 renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (fp.on) return;
   touching.add(ev.pointerId);
   if (touching.size > 1) { multi = true; down = null; return; }
   down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
@@ -254,6 +298,7 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 const lift = (ev) => { touching.delete(ev.pointerId); if (!touching.size) setTimeout(() => { if (!touching.size) multi = false; }, 0); };
 renderer.domElement.addEventListener('pointercancel', (ev) => { lift(ev); down = null; });
 renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (fp.on) { lift(ev); down = null; return; }
   const wasMulti = multi || touching.size > 1;
   lift(ev);
   if (!down || wasMulti) { down = null; return; }
@@ -322,7 +367,7 @@ const worldCard = (() => {
 // on a computer, the cursor says when something he built can be clicked
 let hoverAt = 0;
 window.addEventListener('pointermove', (ev) => {
-  if (ev.pointerType !== 'mouse' || performance.now() - hoverAt < 120) return; hoverAt = performance.now();
+  if (fp.on || ev.pointerType !== 'mouse' || performance.now() - hoverAt < 120) return; hoverAt = performance.now();
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); raycaster.setFromCamera(ndc, camera);
   const h = raycaster.intersectObject(podeWorld.group, true)[0];
@@ -504,13 +549,15 @@ function frame() {
   agent.update(dt);
   pode.update(dt, t, camera);
   room.update(dt, t, () => {});
-  stepGlide(dt);
-  stepExplore(dt);
-  keepInsideWalls();
-  controls.update();
-  // the further out you pull, the more the view lifts off the room and onto the hills and sky
-  const out = explore ? 0 : THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
-  if (out > 0) camera.rotateX(out * 0.22);
+  if (fp.on) { pode.root.visible = false; fp.update(dt); } else {
+    stepGlide(dt);
+    stepExplore(dt);
+    keepInsideWalls();
+    controls.update();
+    // the further out you pull, the more the view lifts off the room and onto the hills and sky
+    const out = explore ? 0 : THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 11, 32);
+    if (out > 0) camera.rotateX(out * 0.22);
+  }
   outside.update(dt, camera);
   podeWorld.update(dt, t);
   xmasRoom?.update(dt, camera);
@@ -538,9 +585,10 @@ function frame() {
   renderer.render(scene, camera);
   renderer.render(annex.scene, camera);
   if (shook) camera.position.copy(shook);
-  ui.update(camera, pode.headWorld(head), host.clientWidth, host.clientHeight);
+  // walking as him, his thoughts come up just in front of your eyes
+  ui.update(camera, fp.on ? fp.thoughtSpot(fpThought) : pode.headWorld(head), host.clientWidth, host.clientHeight);
 }
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk };
+window.pode = { agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk, fp };

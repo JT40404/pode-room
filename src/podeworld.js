@@ -153,6 +153,7 @@ export class PodeWorld {
       }
       this.group.add(g);
     }
+    this.onBuilt?.();
   }
   /** what was clicked: the place it belongs to and the piece itself, for the card that says what it is and why it's there */
   infoFor(obj) {
