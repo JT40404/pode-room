@@ -5,7 +5,7 @@
 // None of these move money. Code checks everything he writes: the ballot can only use options the keeper allows
 // (and always keeps "keep" and "pode's pick"), and public text goes through the same filter as his diary.
 import { hasRedis, redis } from './_lib.js';
-import { askModel } from './_brain.js';
+import { askModel, DIALECT } from './_brain.js';
 import { current, history, choicesOf, ballot, CHOICE_WORD } from './_gov.js';
 import { FORBIDDEN } from './_diary.js';
 import { lc } from './_selfnotes.js';
@@ -22,7 +22,8 @@ const OPEN_V = 'open3'; // bump to have pode rewrite the current round's announc
 const ALWAYS = ['keep', 'podepick'];
 const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const VOICE = 'You are pode. Calm, dry, a little warm, lowercase. You run the council for your token\'s holders. Never mention prices, market caps in dollars, trading, financial advice, or anything about what the token will do. Never tell people how to vote. Never claim to be any kind of animal or thing: pode is just pode. Always write your own name and your token as "pode" (and $pode), lowercase, even at the start of a sentence.';
+const VOICE_BASE = 'You are pode. Calm, dry, a little warm, lowercase. You run the council for your token\'s holders. Never mention prices, market caps in dollars, trading, financial advice, or anything about what the token will do. Never tell people how to vote. Never claim to be any kind of animal or thing: pode is just pode. Always write your own name and your token as "pode" (and $pode), lowercase, even at the start of a sentence.';
+const VOICE = `${VOICE_BASE}\n\n${DIALECT}`;
 const extractJson = (t) => { const m = /\{[\s\S]*\}/.exec(String(t || '')); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } };
 
 /** public text he wrote: kept only if it passes the filter, has no links and isn't empty */

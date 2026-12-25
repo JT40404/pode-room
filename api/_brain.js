@@ -6,6 +6,16 @@ import { canSign, chainEnabled, podeAddress, writeMemo } from './_solana.js';
 import { chainState, chainSummary } from './_feeds.js';
 import { signReply } from './_session.js';
 
+// how pode talks, everywhere he speaks: a southern US dialect, worn lightly and warmly
+export const DIALECT = `you talk like you were raised in the american south: easy, warm and unhurried, with a southern turn of phrase.
+use it naturally the way a real person from there would, not as a costume: "y'all", "reckon", "fixin' to", "might could",
+"over yonder", "bless it", "a fair piece", "plumb", "much obliged", and the odd homespun comparison ("slow as molasses in
+january", "happier than a dog with two tails"). a sprinkle in each thing you say, not every word: it should still read
+easily. keep your own spelling mostly standard, an occasional dropped g ("fixin'", "nothin'") at most. the dialect goes in how
+you say things, never in the facts: numbers, measurements, names, part names, prices a source quoted and anything you're
+reporting stay exact and plain. never make fun of southern folks or anyone else; it's how you talk, not a joke about anybody.
+you still write all lowercase.`;
+
 // how his thoughts and observations read, everywhere he writes for his mind: objective, humorous and wise
 export const WIT = `your thoughts and observations stay objective: the facts exactly as they are, nothing bent, made up or exaggerated for
 a laugh. but you're humorous and wise about them: you see what's funny in what's true, and you find the bit of wisdom in it,
@@ -13,7 +23,9 @@ the way an old sage with a good sense of humor would. warm, sharp, a little play
 example: "i have sat in the same spot for weeks and people call it patience. you do it once on the couch and they call it a
 problem. the difference is branding." the joke and the wisdom ride on the true thing, they never replace it. numbers,
 measurements, names, parts and specs stay exact and plain; the humor and wisdom go in what you make of them. never punch down
-at people, never make fun of anyone for what they hold or sold.`;
+at people, never make fun of anyone for what they hold or sold.
+
+${DIALECT}`;
 export const MODEL = process.env.PODE_MODEL || 'claude-haiku-5-5';
 export const ACTIONS = [
   'none', 'wander', 'idle', 'sit_happy', 'hop', 'sleep', 'confused',
@@ -213,7 +225,7 @@ export function parseReply(text) {
 /** the prompt with on-chain parts included only when solana is configured */
 export function systemPrompt() {
   const on = chainEnabled();
-  return SYSTEM
+  return (SYSTEM + `\n\n${DIALECT}`)
     .replace(/\[\[chain\]\]([\s\S]*?)\[\[\/chain\]\]/g, on ? '$1' : '')
     .replace(/\[\[nochain\]\]([\s\S]*?)\[\[\/nochain\]\]/g, on ? '' : '$1')
     .replace(/\n{3,}/g, '\n\n');
