@@ -96,3 +96,22 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   tr('he sees what code refused last cycle', /last cycle code refused: another shell question/.test(P));
   tr('concepts can be about anything, not only his areas', G.TOPICS.includes('anything') && G.TOPICS.includes('time'));
 }
+{ // three sides of what he believes: his self, his mind, his body, each with its own room
+  const G = await import('../api/_grow.js');
+  const ts = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  ts('a belief\'s first area decides its side', G.sideOf({ about: ['self'] }) === 'self' && G.sideOf({ about: ['purpose', 'body'] }) === 'self' && G.sideOf({ about: ['body', 'self'] }) === 'body' && G.sideOf({ about: ['brain'] }) === 'body' && G.sideOf({ about: ['game'] }) === 'mind' && G.sideOf({ about: ['token'] }) === 'mind');
+  const many = Array.from({ length: 25 }, (_, i) => ({ id: 'b' + i, text: `body rule number ${i} about joint ${i * 7}`, about: ['body'], strength: 9 - i * 0.1, cycles: 1, links: [], history: [], last: 0 }));
+  const kept = G.applyCycle([...many, { id: 'm1', text: 'people laugh hardest at what is true', about: ['people'], strength: 1, cycles: 1, links: [], history: [], last: 0 }, { id: 's1', text: 'i am becoming something you can bump into', about: ['self'], strength: 1, cycles: 1, links: [], history: [], last: 0 }], { reinforce: ['m1', 's1'] }, 5).beliefs;
+  ts('the body side can\'t crowd out the others: each side keeps its own room', kept.filter((b) => G.sideOf(b) === 'body').length === G.GROW.perSide && kept.some((b) => b.id === 'm1') && kept.some((b) => b.id === 's1'));
+  const P = G.buildPrompt('x', kept);
+  ts('he sees his beliefs in their three sides', /about your self \(how you see yourself, who you are and what you are becoming\), 1 of 10/.test(P) && /about your mind/.test(P) && /about your body.*10 of 10/.test(P));
+  ts('a thin side gets a nudge', /your self and mind sides are thin/.test(P));
+  const { streamsFrom } = await import('../api/_mindmap.js');
+  const S = streamsFrom({ beliefs: kept });
+  ts('/mind shows who he believes he is, what he believes about the world and about his body', ['grownself', 'grown', 'grownbody'].every((k) => S.some((x) => x.k === k)) && S[0].k === 'grownself' && S.find((x) => x.k === 'grownself').label === 'who he believes he is');
+  const C = await import('../api/_checkup.js');
+  ts('his checkup catches a side going empty', C.measure({ growth: { beliefs: kept.filter((b) => b.id !== 's1'), log: [] }, now: 1 }).some((f) => /his self side has only 0 beliefs/.test(f.what)));
+}
+{ const G = await import('../api/_grow.js'); const tm = (n, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + n); if (!ok) process.exitCode = 1; };
+  const r = G.applyCycle([{ id: 'b1', text: 'a sketch that keeps changing without a seated part is moving, not building', about: ['self'], strength: 4, cycles: 2, links: [], history: [], last: 0 }], { refine: [{ id: 'b1', text: 'a sketch that keeps changing without a new seated part is moving, not building', about: ['body', 'self'] }] }, 9);
+  tm('a belief on the wrong side can be moved when he refines it', G.sideOf(r.beliefs[0]) === 'body' && /new seated part/.test(r.beliefs[0].text)); }

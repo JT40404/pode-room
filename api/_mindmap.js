@@ -44,7 +44,11 @@ export async function tokenForm() {
 export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null, checkup = null } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
-  add('grown', 'what he has come to believe', beliefs.slice(0, 8).map((b) => line(b.text, 240)));
+  // his beliefs, in their three sides: who he is and is becoming, what he thinks of the world, what he knows about his body
+  const side = (b) => { const a = (b?.about || [])[0]; return ['body', 'brain'].includes(a) ? 'body' : ['self', 'purpose'].includes(a) ? 'self' : 'mind'; };
+  add('grownself', 'who he believes he is', beliefs.filter((b) => side(b) === 'self').slice(0, 6).map((b) => line(b.text, 240)));
+  add('grown', 'what he believes about the world', beliefs.filter((b) => side(b) === 'mind').slice(0, 6).map((b) => line(b.text, 240)));
+  add('grownbody', 'what he believes about his body', beliefs.filter((b) => side(b) === 'body').slice(0, 6).map((b) => line(b.text, 240)));
   add('wonder', "what he's thinking about", concepts.slice(0, 6).map((c) => line(c.notes?.[0] ? `${c.text} so far: ${c.notes[0].text}` : c.text, 260)));
   add('deep', 'underneath', list(deep, 6, 160));
   const self = lab?.self || {};

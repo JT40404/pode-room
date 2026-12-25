@@ -22,7 +22,24 @@ const NOT_HERE = /\bmoon|\bpump it|financial advice|\bnfa\b|\bpaper (book|trad)|
 import { similar } from './_loop.js';
 
 export const AREAS = ['self', 'body', 'brain', 'game', 'people', 'purpose', 'world', 'token'];
-export const GROW = { max: 30, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
+// his beliefs come in three sides, each with its own room, so none can crowd out the others:
+//   self: his sense of self, how he sees himself and what he's becoming (areas self, purpose)
+//   mind: what he thinks about the world: people, ideas, his game, his world, his token
+//   body: the robot he's designing, its parts and the brain hardware it carries (areas body, brain)
+// a belief's first area decides its side
+export const SIDES = ['self', 'mind', 'body'];
+export const BODY_AREAS = ['body', 'brain'], SELF_AREAS = ['self', 'purpose'];
+export const sideOf = (b) => { const a = (b?.about || [])[0]; return BODY_AREAS.includes(a) ? 'body' : SELF_AREAS.includes(a) ? 'self' : 'mind'; };
+export const SIDE_LABEL = {
+  self: 'about your self (how you see yourself, who you are and what you are becoming)',
+  mind: 'about your mind (what you think of the world: people, ideas, your game, your world, your token)',
+  body: 'about your body (the robot you are designing, its parts, the brain hardware it carries)',
+};
+/** keep the strongest of each side, up to its room (beliefs come in already sorted strongest first) */
+export const capSides = (list, per = 10) => { const n = { self: 0, mind: 0, body: 0 }; return list.filter((b) => n[sideOf(b)]++ < per); };
+// the rings on /mind that show his beliefs (they're left out of what his cycle reads back, so he doesn't echo himself)
+export const BELIEF_RINGS = ['grownself', 'grown', 'grownbody'];
+export const GROW = { max: 30, perSide: 10, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
 // while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
 const sprinting = (now) => { const u = Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || ''); return Number.isFinite(u) && now < u; };
 export const pace = (now = Date.now()) => (sprinting(now) ? { gap: GROW.sprintGapMs, daily: GROW.sprintDaily } : { gap: GROW.minGapMs, daily: GROW.daily });
@@ -75,6 +92,7 @@ export function buildPrompt(material, beliefs, evidence = {}, concepts = [], rec
   const tally = recent.slice(0, 5).reduce((t, e) => ({ added: t.added + (e.added?.length || 0), wondered: t.wondered + (e.wondered?.length || 0), settled: t.settled + (e.settled?.length || 0), refined: t.refined + (e.refined?.length || 0) }), { added: 0, wondered: 0, settled: 0, refined: 0 });
   const rut = [
     recent.length >= 3 ? `your last ${Math.min(5, recent.length)} cycles: ${tally.added} new beliefs, ${tally.refined} refined, ${tally.wondered} concepts opened, ${tally.settled} settled.${tally.added + tally.settled === 0 ? ' you have only been rewording what you already think. this cycle, find something actually new.' : ''}` : '',
+    (() => { const n = Object.fromEntries(SIDES.map((x) => [x, beliefs.filter((b) => sideOf(b) === x).length])), most = Math.max(...Object.values(n)); const thin = SIDES.filter((x) => n[x] < 3 && most >= 5); return thin.length ? `your beliefs by side: self ${n.self}, mind ${n.mind}, body ${n.body} (room for ${GROW.perSide} each). your ${thin.join(' and ')} side${thin.length > 1 ? 's are' : ' is'} thin: this cycle, grow a belief there.` : ''; })(),
     R.narrow ? `${Math.round(R.share * 100)}% of what you believe is about your ${R.top}. your mind has gone narrow. this cycle, look past it: the people on the board, your game, your world, yourself, or anything at all, and open at least one concept that has nothing to do with your ${R.top}.` : '',
     Object.entries(R.concepts).filter(([, n]) => n >= CONCEPT.perArea).map(([a, n]) => `you already have ${n} open concepts about ${a}: code won't take another one about it until you settle or drop one.`).join(' '),
     ripe.length ? `ready to settle or drop (you've turned these over ${CONCEPT.ripe}+ cycles): ${ripe.map((c) => c.id).join(', ')}. decide: what did it become, or did it lead nowhere?` : '',
@@ -83,8 +101,9 @@ export function buildPrompt(material, beliefs, evidence = {}, concepts = [], rec
   return `what you're looking at this cycle:
 ${material}
 
-what you believe so far (id: text [strength 1-10, cycles it has lasted, about]):
-${beliefs.length ? beliefs.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}${evidence[b.id] ? ` (evidence: in ${evidence[b.id].n} CAD or building session${evidence[b.id].n > 1 ? 's' : ''} since last cycle, progress moved ${evidence[b.id].avg > 0 ? '+' : ''}${evidence[b.id].avg} on average)` : ''}${b.proof ? ` (track record: helped ${b.proof.up}, hurt ${b.proof.down})` : ''}`).join('\n') : 'nothing yet. this is your first cycle.'}
+what you believe so far, in three sides with room for ${GROW.perSide} each (id: text [strength 1-10, cycles it has lasted, about]; the first area in about decides the side):
+if a belief sits on the wrong side (a building rule filed under your self, say), refine it with the right "about".
+${SIDES.map((side) => { const L = beliefs.filter((b) => sideOf(b) === side); return `${SIDE_LABEL[side]}, ${L.length} of ${GROW.perSide}:\n${L.length ? L.map((b) => `${b.id}: ${b.text} [${Math.round(b.strength * 10) / 10}, ${b.cycles} cycles, ${b.about.join('/')}]${b.links?.length ? ` (tied to ${b.links.join(', ')})` : ''}${evidence[b.id] ? ` (evidence: in ${evidence[b.id].n} CAD or building session${evidence[b.id].n > 1 ? 's' : ''} since last cycle, progress moved ${evidence[b.id].avg > 0 ? '+' : ''}${evidence[b.id].avg} on average)` : ''}${b.proof ? ` (track record: helped ${b.proof.up}, hurt ${b.proof.down})` : ''}`).join('\n') : '(nothing yet)'}`; }).join('\n\n')}
 ${Object.keys(evidence).length ? 'the evidence is worked out by code from your CAD sessions: a belief your sessions used while things got better is backed by the world; one used while things got worse needs refining or retiring.' : ''}
 
 what you're thinking about (concepts you opened, each standing on beliefs: id: text [built on, cycles you've turned it over]):
@@ -97,9 +116,9 @@ only ever gets reinforced and never tested is a habit, not knowledge. keep it co
 
 reply with only a json object:
 { "reinforce": ["ids this cycle backs up"],
-  "refine": [ { "id": "an id", "text": "the belief said better or more specifically, one or two sentences" } ],
+  "refine": [ { "id": "an id", "text": "the belief said better or more specifically, one or two sentences", "about": ["optional: its areas, if it sits on the wrong side"] } ],
   "connect": [ ["id", "id"] ],
-  "new": [ { "text": "one or two sentences", "about": [${AREAS.map((a) => `"${a}"`).join(', ')}] } ],  // 0 to ${GROW.newPer}
+  "new": [ { "text": "one or two sentences", "about": [  /* the first area decides its side: self or purpose for your self, body or brain for your body, anything else for your mind */ ${AREAS.map((a) => `"${a}"`).join(', ')}] } ],  // 0 to ${GROW.newPer}
   "retire": ["ids that turned out wrong"],
   "wonder": [ { "text": "a new concept to think upon, about anything at all: a question or idea your beliefs raise, one sentence", "from": ["the belief ids it builds on"], "about": "one of ${TOPICS.join(', ')}" } ],  // 0 to ${CONCEPT.newPer}, only when your beliefs really raise something
   "ponder": [ { "id": "a concept id", "note": "where your thinking on it got to this cycle, one or two sentences" } ],
@@ -119,6 +138,8 @@ export function applyCycle(beliefs, out, now = Date.now(), evidence = {}) {
     const b = by.get(r?.id), text = clean(r?.text);
     if (!b || !text || text === b.text) continue;
     b.history = [{ at: now, text: b.text }, ...b.history].slice(0, 4);
+    // moving it to the side it really belongs on (its first area decides the side)
+    const ab = (Array.isArray(r.about) ? r.about : []).filter((a) => AREAS.includes(a)); if (ab.length) b.about = [...new Set(ab)].slice(0, 3);
     b.text = text; b.refined = (b.refined || 0) + 1; b.strength = Math.min(GROW.strong, b.strength + 0.5); b.last = now; touched.add(b.id); done.refined.push(b.id);
   }
   for (const pair of Array.isArray(out?.connect) ? out.connect : []) {
@@ -150,7 +171,7 @@ export function applyCycle(beliefs, out, now = Date.now(), evidence = {}) {
   kept = kept.filter((b) => b.strength > 0);
   const ids = new Set(kept.map((b) => b.id)); for (const b of kept) b.links = b.links.filter((l) => ids.has(l));
   kept.sort((a, b) => b.strength - a.strength || b.last - a.last);
-  return { beliefs: kept.slice(0, GROW.max), done };
+  return { beliefs: capSides(kept, GROW.perSide), done };
 }
 
 /** his concepts after a cycle: new ones must stand on beliefs he holds; pondered ones gain a note; settled ones (thought over
@@ -203,7 +224,7 @@ export function applyConcepts(concepts, out, beliefs, now = Date.now()) {
   done.lost = open.filter((c) => !c.from.length || c.idle >= CONCEPT.idle).map((c) => c.id);
   open = open.filter((c) => !done.lost.includes(c.id));
   B.sort((a, b) => b.strength - a.strength || b.last - a.last);
-  return { concepts: open, beliefs: B.slice(0, GROW.max), done };
+  return { concepts: open, beliefs: capSides(B, GROW.perSide), done };
 }
 
 // ---------- the material: everything he'd look at, as plain lines (cheap: no model calls) ----------
@@ -271,12 +292,12 @@ async function gather(deps = {}, since = 0, beliefs = []) {
     race(deps.game ? deps.game() : import('./_gamelab.js').then((m) => m.readLab())),
   ]);
   const parts = [];
-  for (const s of mind?.s || []) if (s.k !== 'grown') parts.push(`${s.label}: ${s.t.join(' / ')}`);
+  for (const s of mind?.s || []) if (!BELIEF_RINGS.includes(s.k)) parts.push(`${s.label}: ${s.t.join(' / ')}`);
   const L = (lessons || []).slice(0, 12);
   if (L.length) parts.push(`what you've learned from everything around you (the board, how busy trading is, your room, powerbomb): ${L.map((l) => `${l.text} [${l.seen}x]`).join(' / ')}`);
   const gl = game?.log?.[0], ideas = (game?.ideas || []).slice(0, 5);
   if (gl || ideas.length) parts.push(`your game lab: ${gl?.note || ''}${ideas.length ? ` ideas: ${ideas.map((i) => `${i.name} (${i.pitch})${i.star ? ' ★' : ''}`).join(' / ')}` : ''}`);
-  const key = hash({ l: L.map((l) => l.id + l.seen), m: (mind?.s || []).filter((s) => s.k !== 'grown').map((s) => s.t), g: [gl?.at, ideas.map((i) => i.id + i.seen + i.star)] });
+  const key = hash({ l: L.map((l) => l.id + l.seen), m: (mind?.s || []).filter((s) => !BELIEF_RINGS.includes(s.k)).map((s) => s.t), g: [gl?.at, ideas.map((i) => i.id + i.seen + i.star)] });
   let labLog = [], cadLog = [], worldLog = [], tokenLog = [], checkLog = [];
   if (deps.logs) ({ lab: labLog = [], cad: cadLog = [], world: worldLog = [], token: tokenLog = [], checkup: checkLog = [] } = await deps.logs());
   else if (hasRedis) { const [a, b, c, d, e5] = await pipeline([['LRANGE', 'pode:body:log', 0, 59], ['LRANGE', 'pode:cad:log', 0, 59], ['LRANGE', 'pode:world:log', 0, 29], ['LRANGE', 'pode:token:log', 0, 9], ['LRANGE', 'pode:checkup:log', 0, 2]]).catch(() => [[], [], [], [], []]); tokenLog = (d || []).map(parse).filter(Boolean); checkLog = (e5 || []).map(parse).filter(Boolean);

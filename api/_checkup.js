@@ -32,7 +32,7 @@ export async function readRuns() { if (!hasRedis) return {}; const h = await red
 // how often each job is meant to run: past this, it's late (minutes)
 export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, game: 420, diary: 26 * 60 }[job] ?? null);
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
-const RING_STALE = { grown: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 72, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
+const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 72, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
 /** the measuring: a list of findings, each { area, what, level: 'broken' | 'stuck' | 'stale' | 'note' } */
 export function measure({ runs = {}, rings = {}, prevRings = {}, growth = null, pages = [], now = Date.now() } = {}) {
@@ -53,6 +53,9 @@ export function measure({ runs = {}, rings = {}, prevRings = {}, growth = null, 
     const B = growth.beliefs || [], by = {}; for (const b of B) for (const a of new Set(b.about || [])) by[a] = (by[a] || 0) + 1;
     const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
     if (top && B.length >= 5 && top[1] / B.length >= 0.75) F.push({ area: 'grow', level: 'stuck', what: `${Math.round((top[1] / B.length) * 100)}% of his beliefs are about his ${top[0]}: his mind is narrow` });
+    const sideOf = (b) => { const a = (b?.about || [])[0]; return ['body', 'brain'].includes(a) ? 'body' : ['self', 'purpose'].includes(a) ? 'self' : 'mind'; };
+    const n = { self: 0, mind: 0, body: 0 }; for (const b of B) n[sideOf(b)]++;
+    for (const sd of Object.keys(n)) if (B.length >= 6 && n[sd] < 2) F.push({ area: 'grow', level: 'stuck', what: `his ${sd} side has only ${n[sd]} belief${n[sd] === 1 ? '' : 's'} (self ${n.self}, mind ${n.mind}, body ${n.body})` });
     const recent = (growth.log || []).slice(0, 5);
     if (recent.length >= 4 && !recent.some((e) => e.added?.length || e.settled?.length)) F.push({ area: 'grow', level: 'stuck', what: `his last ${recent.length} growth cycles added nothing new, only rewording` });
   }
