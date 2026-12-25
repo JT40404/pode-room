@@ -55,7 +55,7 @@ function go(d) {
   i0 = (i0 + d + n) % n; lastSwap = performance.now(); instant = true; hold = Math.max(25, dwell(C[i0].text) * 2) * 1000;
 }
 // zoom: scroll wheel or pinch, drag to look around, double-tap or 0 to reset. a plain tap is still the next thought.
-let zoom = 1, panX = 0, panY = 0, moved = false;
+let zoom = 1, panX = 0, panY = 0, moved = false, multi = false, downAt = 0, downXY = [0, 0], lastTap = null, tapTimer = 0;
 const pts = new Map(); let pinch0 = 0, zoom0 = 1;
 const clampPan = () => { const lim = (zoom - 1) * Math.min(VW, VH) * 0.55; panX = Math.max(-lim, Math.min(lim, panX)); panY = Math.max(-lim, Math.min(lim, panY)); };
 function zoomAt(f, mx, my) {
@@ -63,17 +63,29 @@ function zoomAt(f, mx, my) {
   panX += (mx - cx) * (1 - k); panY += (my - cy) * (1 - k); zoom = z; if (zoom === 1) panX = panY = 0; clampPan();
 }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
-cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = zoom; } });
+cv.addEventListener('pointerdown', (e) => { try { cv.setPointerCapture(e.pointerId); } catch { /* not every pointer can be captured */ } pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 1) { moved = false; multi = false; downAt = e.timeStamp; downXY = [e.clientX, e.clientY]; } else multi = true; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = zoom; } });
 cv.addEventListener('pointermove', (e) => {
   const p = pts.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
   if (pts.size === 2) { pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) zoomAt((zoom0 * d / pinch0) / zoom, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }
   if (zoom > 1) { panX += dx; panY += dy; clampPan(); } pts.set(e.pointerId, [e.clientX, e.clientY]);
 });
-const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
+// taps, worked out here (phones don't reliably send double-clicks): a quick double tap resets the view; a single tap waits a
+// moment to be sure it isn't the start of a double tap, then goes to the next thought. drags and pinches are never taps
+const reset = () => { zoom = 1; panX = panY = 0; };
+const up = (e) => {
+  const had = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0;
+  if (!had || pts.size || e.type === 'pointercancel') return;
+  // timed by when the touches happened, not when a busy page got round to them
+  const now = e.timeStamp, quick = now - downAt < 450, still = !moved && Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) < 12;
+  if (multi || !quick || !still) { lastTap = null; return; }
+  if (lastTap && now - lastTap.t < 420 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapTimer); lastTap = null; reset(); return; }
+  lastTap = { t: now, x: e.clientX, y: e.clientY };
+  clearTimeout(tapTimer); tapTimer = setTimeout(() => { lastTap = null; go(1); }, 380);
+};
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('dblclick', () => { zoom = 1; panX = panY = 0; });
-cv.addEventListener('click', () => { if (moved) return; go(1); });
+cv.addEventListener('dblclick', (e) => e.preventDefault());
+window.podeMind = { view: () => ({ zoom, panX, panY, down: pts.size }) }; // read-only, for checking the view
 $('prev')?.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
 $('next')?.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
 // swipe the thought left or right (or drag it with a mouse)
