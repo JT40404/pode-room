@@ -11,6 +11,7 @@ import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
+import { sprintPace, refreshPace } from './_activity.js';
 import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
@@ -25,8 +26,9 @@ export const CAD_MS = 2 * 3600000;
 // PODE_BODY_SPRINT_MIN minutes a session, 10 by default). when it ends, it's back to every 2 hours on its own.
 export const sprintUntil = () => (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0;
 export const sprintOn = (t = Date.now()) => sprintUntil() > t;
-export const bodyMs = (t = Date.now()) => (sprintOn(t) ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : CAD_MS);
-export const cadSlot = (t = Date.now()) => (sprintOn(t) ? 's' : '') + Math.floor(t / bodyMs(t));
+// the sprint paces itself by the community: full speed when the site is busy, slower when it's quiet (api/_activity.js)
+export const bodyMs = (t = Date.now()) => (sprintOn(t) ? Math.min(CAD_MS, Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 * sprintPace().factor) : CAD_MS);
+export const cadSlot = (t = Date.now()) => (sprintOn(t) ? 's' + sprintPace().factor + ':' : '') + Math.floor(t / bodyMs(t));
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 
 export function extractJson(text) {
@@ -307,6 +309,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
       ]);
     }
   }
+  await refreshPace(now, deps).catch(() => {});
   const date = new Date(now).toISOString().slice(0, 10);
   // once every 2 hours: a session that went wrong can be tried again (three tries at most), one that worked is done
   const dayKey = K.ran + cadSlot(now);

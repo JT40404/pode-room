@@ -5,6 +5,7 @@
 // scores come from the player's browser, so this can't be cheat-proof. it does turn away the easy fakes: every score needs
 // a ticket from a real game start, each ticket is good once, the game has to have lasted long enough for that score,
 // and there's a per-address rate limit. names are three letters or digits, nothing else.
+import { noteActivity } from './_activity.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline, clientIp, rateLimit } from './_lib.js';
 
@@ -61,6 +62,7 @@ export async function submit(body, ip, now = Date.now()) {
   await pipeline([['ZADD', K.board, rankScore, JSON.stringify(entry)], ['ZREMRANGEBYRANK', K.board, 0, -(KEEP + 1)]]);
   const list = await top(KEEP);
   const at = list.findIndex((e) => e.at === now && e.name === name && e.score === score);
+  await noteActivity('game', now);
   return { ok: true, rank: at >= 0 ? at + 1 : null, top: list.slice(0, SHOW) };
 }
 

@@ -11,6 +11,7 @@
 // it has become clear he settles it into a belief of its own, tied to the ones it grew from. ones he stops turning over, or
 // whose beliefs he let go, fade. what he is turning over also goes into his other systems' prompts, so they think on it too.
 // beliefs are public (they show on /mind): no prices, wallets, links, names or anything keeper-only go in.
+import { sprintPace, refreshPace } from './_activity.js';
 import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
@@ -42,7 +43,8 @@ export const BELIEF_RINGS = ['grownself', 'grown', 'grownbody'];
 export const GROW = { max: 30, perSide: 10, newPer: 3, minGapMs: 170 * 60000, daily: 6, decay: 0.25, strong: 10, sprintGapMs: 55 * 60000, sprintDaily: 24 };
 // while his body sprint runs, sessions pile up fast, so he grows about hourly; otherwise about every three hours
 const sprinting = (now) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')); return Number.isFinite(u) && now < u; };
-export const pace = (now = Date.now()) => (sprinting(now) ? { gap: GROW.sprintGapMs, daily: GROW.sprintDaily } : { gap: GROW.minGapMs, daily: GROW.daily });
+// on a quiet day the sprint slows, and his growth goes back toward its usual pace with it
+export const pace = (now = Date.now()) => { if (!sprinting(now)) return { gap: GROW.minGapMs, daily: GROW.daily }; const f = sprintPace().factor; return f >= 6 ? { gap: GROW.minGapMs, daily: GROW.daily } : f >= 3 ? { gap: 110 * 60000, daily: 12 } : { gap: GROW.sprintGapMs, daily: GROW.sprintDaily }; };
 export const CONCEPT = { max: 8, newPer: 2, idle: 5, settleAfter: 2, perArea: 2, ripe: 4 };
 // what a concept can be about: anything at all, so on top of his belief areas there's everything else
 export const TOPICS = [...AREAS, 'nature', 'time', 'art', 'feelings', 'ideas', 'anything'];
@@ -361,6 +363,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const [bRaw, seen, logRaw, cRaw] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LRANGE', K.log, 0, 4], ['GET', K.concepts]]);
   const recent = (logRaw || []).map(parse).filter(Boolean), beliefs = parse(bRaw) || [], last = recent[0], concepts = parse(cRaw) || [];
+  await refreshPace(now).catch(() => {});
   if (!force && last && now - last.at < pace(now).gap) return { ran: false, why: 'grew recently' };
   const { material, key, evidence } = await gather(deps, last?.at || 0, beliefs);
   if (!material) return { ran: false, why: 'nothing to look at' };

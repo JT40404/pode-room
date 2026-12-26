@@ -39,7 +39,8 @@ assert(has(t, /servo driver and controller take up the same space|controller and
   assert(!C.checks(t).some((c) => /duplicate/.test(c.text)), 'two different parts that overlap are only a warning');
 }
 {
-  const D = await import('../api/_cad.js');
+  const D = await import('../api/_cad.js'), A = await import('../api/_activity.js');
+  A.setPaceForTest(A.paceFor(40));
   process.env.PODE_BODY_SPRINT_UNTIL = new Date(Date.UTC(2030, 0, 1)).toISOString(); process.env.PODE_BODY_SPRINT_MIN = '10';
   const t0 = Date.UTC(2029, 0, 1, 12, 0), a = D.cadSlot(t0), b = D.cadSlot(t0 + 10 * 60000);
   assert(D.sprintOn(t0) && a !== b && D.bodyMs(t0) === 600000, 'in a sprint a new session opens every 10 minutes');
@@ -47,6 +48,10 @@ assert(has(t, /servo driver and controller take up the same space|controller and
   assert(!D.sprintOn(after) && D.cadSlot(after) === D.cadSlot(after + 30 * 60000) && D.bodyMs(after) === 2 * 3600000, 'when the sprint ends it goes back to every 2 hours on its own');
   const B = await import('../api/_body.js');
   assert(B.slotIndex(t0) !== B.slotIndex(t0 + 10 * 60000) && B.slotMs(t0) === 600000 && B.slotMs(after) === 2 * 3600000, 'the body lab follows the same sprint');
+  A.setPaceForTest(A.paceFor(8)); assert(D.bodyMs(t0) === 1800000 && B.slotMs(t0) === 1800000, 'some activity: the sprint runs at a third of the speed');
+  A.setPaceForTest(A.paceFor(0)); assert(D.bodyMs(t0) === 3600000 && B.slotMs(t0) === 3600000 && D.cadSlot(t0) !== a, 'a quiet site: the sprint slows to about hourly, on its own slots');
+  assert(A.paceFor(25).level === 'busy' && A.paceFor(6).level === 'some' && A.paceFor(5).level === 'quiet', 'activity levels');
+  A.setPaceForTest(A.paceFor(40));
   delete process.env.PODE_BODY_SPRINT_UNTIL; delete process.env.PODE_BODY_SPRINT_MIN;
 }
 t = C.applyOps(S, [{ op: 'remove', id: 'neck_servo' }]).spec;

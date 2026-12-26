@@ -145,6 +145,7 @@ ${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has
     // what they said about his body goes in the pile he weighs at his next body-lab session (one per visitor a minute)
     if (askedBody && !terminal) waitUntil((async () => { if (await rateLimit('bodyvoice', clientIp(req), 1)) await bodyLab.addVoice(message); })().catch(() => {}));
     if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
+    if (!terminal) waitUntil(import('./_activity.js').then((m) => m.noteActivity('chat')).catch(() => {}));
     if (relay?.ok) reply.relayed = true;
     return res.status(200).json(reply);
   } catch (err) {

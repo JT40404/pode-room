@@ -6,6 +6,7 @@
 // and only then stored in Vercel Blob. Screening fails closed: if it can't run, the image is refused.
 // Words are never moderated. Reports are only for images: three different reporters hide a post's image (its text
 // stays up); the keeper can unhide it. Images are also checked by pode before they appear.
+import { noteActivity } from './_activity.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline, rateLimit, clientIp, readJson } from './_lib.js';
 import { readSession } from './_session.js';
@@ -409,6 +410,7 @@ export async function post(wallet, body, now = Date.now(), deps = {}) {
     if (!tid0) await prune(deps);
     // the poster can ask for this post to go on solana; the keeper decides later
     if (['fp', 'thumb'].includes(body.onchain)) await (deps.inscribe || (await import('./_inscribe.js'))).request(p, body.onchain, now).catch(() => {});
+    await noteActivity('board', now);
     return { ok: true, no, tid, post: publicPost(p) };
   }
 }

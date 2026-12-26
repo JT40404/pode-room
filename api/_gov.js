@@ -17,6 +17,7 @@
 //
 // The AI decides none of this. The schedule, the budget, the tally and every amount come from
 // these settings and the votes; PODE_SPEND_MODE (off / dryrun / live) still gates every send.
+import { noteActivity } from './_activity.js';
 import { Keypair, PublicKey } from '@solana/web3.js';
 import BN from 'bn.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
@@ -618,6 +619,7 @@ export async function castVote(wallet, choice, now = Date.now(), { signature, si
   const { decimals } = await mintInfo();
   const weight = toUi(BigInt(w), decimals);
   await enqueueMemo({ kind: 'vote', round: round.id, wallet, text: `council ${round.id} vote: ${wallet} ${prev ? `changed ${prev} -> ` : ''}${choice}${amt != null ? ` with ${amt} pode` : ''}${unl != null ? `, unlock ${isoDay(unl)}` : ''}, weight ${Math.floor(weight)}. voter sig ${signature}` });
+  await noteActivity('vote', now);
   return { ok: true, round: round.id, choice, amount: amt, ...(unl != null ? { unlock: isoDay(unl) } : {}), changed: prev && prev !== choice ? prev : null, weight };
 }
 
@@ -1603,6 +1605,7 @@ export async function castSiteVote({ visitor, ip, choice, answer, remove = false
     await redis(['EXPIRE', k, Math.ceil((round.endsAt - now) / 1000) + 86400]);
   }
   await pipeline([['HSET', POLL(round.id), key, choice], ['EXPIRE', POLL(round.id), Math.ceil((round.endsAt - now) / 1000) + 86400 * 400]]);
+  await noteActivity('vote', now);
   return { ok: true, round: round.id, choice, changed: prev && prev !== choice ? prev : null, poll: true };
 }
 

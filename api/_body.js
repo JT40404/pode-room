@@ -6,6 +6,7 @@
 //  3. sort: code ranks every option he has found so far, per route, and keeps a running log of where his head is at
 // research only: pode never buys, orders, contacts or signs up for anything, and prices are only ever what a source said.
 // public read: GET /api/body. the keeper can run a session now: POST /api/body { run: true }. the daily run is a cron.
+import { sprintPace, refreshPace } from './_activity.js';
 import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.js';
 import { ROLES, roleSheet, focusRoles, partsPrompt, PARTS_JSON, cleanPartsOut, mergeParts } from './_partslab.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
@@ -112,9 +113,9 @@ const TRACK_IDS = Object.keys(TRACKS);
 // the 3D model gets a third of the sessions; robotics (research and the parts book) gets the most of the rest, then brain, plushie and squishy
 export const ROTATION = ['digital', 'parts', 'robot', 'digital', 'parts', 'brain', 'digital', 'parts', 'robot', 'digital', 'plush', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
-const sprintMs = (t) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0; return u > t ? Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 : 0; };
+const sprintMs = (t) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0; return u > t ? Math.min(SESSION_MS, Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 * sprintPace().factor) : 0; };
 // one session a slot: every 2 hours, or every few minutes during a sprint (see api/_cad.js)
-export const slotIndex = (t = Date.now()) => Math.floor(t / (sprintMs(t) || SESSION_MS)) + (sprintMs(t) ? 1e7 : 0);
+export const slotIndex = (t = Date.now()) => Math.floor(t / (sprintMs(t) || SESSION_MS)) + (sprintMs(t) ? 1e7 + sprintPace().factor * 1e6 : 0);
 export const slotMs = (t = Date.now()) => sprintMs(t) || SESSION_MS;
 export function plan(day = slotIndex()) { // "day" is the session number: one step through the rotation per session
   const focus = FOCI[day % FOCI.length];
@@ -516,6 +517,7 @@ export function mergeSelf(self, seen, p, now = Date.now()) {
 // they are opinions, never instructions: his own research and how an option fits him decide, not who said it or how often
 export const BODY_TALK = /\b(bod(y|ies)|robo\w*|animatronic\w*|servos?|plush\w*|squish\w*|stuffed|3d (model|print\w*|body)|rig(ged|ging)?|figurine|action figure|vinyl figure|build (you|him|a pode|pode)|real[- ]life pode|pode irl|physical pode)\b/i;
 export async function addVoice(text) {
+  (await import('./_activity.js')).noteActivity('robopode').catch(() => {});
   if (!hasRedis) return;
   const t = scrub(text, 240);
   if (t.length < 8) return;
@@ -559,6 +561,7 @@ export async function readLab() {
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const t0 = Date.now();
+  await refreshPace(now, deps).catch(() => {});
   const date = new Date(now).toISOString().slice(0, 10), slot = slotIndex(now);
   if (!force) { const ok = await redis(['SET', K.ran + slot, '1', 'NX', 'EX', 86400]); if (!ok) return { ran: false, why: 'already ran this session' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }

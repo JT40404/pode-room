@@ -52,9 +52,12 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   const s1 = r.beliefs.find((b) => b.id === 'b1').strength, s2 = r.beliefs.find((b) => b.id === 'b2').strength;
   t3('a belief the world backs up gains, one it doesn\'t loses, on top of his own call', s2 > s1 && r.done.proven.includes('b2') && r.done.doubted.includes('b1'));
   t3('the evidence is in his prompt', /progress moved \+1\.5/.test(G.buildPrompt('x', B, { b2: { n: 2, avg: 1.5 } })));
+  const A = await import('../api/_activity.js'); A.setPaceForTest(A.paceFor(40));
   process.env.PODE_BODY_SPRINT_UNTIL = new Date(Date.now() + 3600e3).toISOString();
   const fast = G.pace(); delete process.env.PODE_BODY_SPRINT_UNTIL; const slow = G.pace();
   t3('he grows about hourly during the body sprint and about every three hours otherwise', fast.gap < 3600e3 && slow.gap > 2 * 3600e3 && fast.daily > slow.daily);
+  process.env.PODE_BODY_SPRINT_UNTIL = new Date(Date.now() + 3600e3).toISOString(); A.setPaceForTest(A.paceFor(0)); const quiet = G.pace(); delete process.env.PODE_BODY_SPRINT_UNTIL;
+  t3('on a quiet site the sprint stops speeding up his growth', quiet.gap === slow.gap && quiet.daily === slow.daily);
 }
 { // concepts: new things to think upon, built on his beliefs
   const G = await import('../api/_grow.js');

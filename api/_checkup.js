@@ -4,6 +4,7 @@
 // pages and the data behind them answer), then he reads those findings with what he knows about himself and says what
 // looks wrong, where, and what would fix it. he doesn't change code or settings on his own: anything that needs the dev
 // goes to the dev's suggestion inbox. what he finds shows on /mind as his checkup and feeds his growth cycle.
+import { sprintPace, refreshPace } from './_activity.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { askModel, WIT } from './_brain.js';
@@ -13,7 +14,9 @@ const K = { runs: 'pode:jobs:runs', log: 'pode:checkup:log', rings: 'pode:checku
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const H = 3600e3, M = 60e3;
-const sprinting = (now) => ((process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0) > now;
+const sprintEnv = (now) => ((process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0) > now;
+// a slowed sprint (quiet site) is checked like the usual pace, so it never looks like a missed run
+const sprinting = (now) => sprintEnv(now) && sprintPace().factor < 6;
 
 /** every job's last run, kept for the checkup: when it ran, whether it did anything, whether it worked, and why not */
 export function runOf(out, now = Date.now()) {
@@ -85,7 +88,7 @@ export function buildPrompt(findings, context = '') {
   return `what code measured across your systems just now:
 ${findings.length ? findings.map((f) => `- [${f.level}] ${f.what}`).join('\n') : '- nothing out of place: every job ran on time and worked, and every ring of your mind has moved recently.'}
 ${context ? `\nwhat else you know about yourself right now:\n${context}\n` : ''}
-how you work, for reference: your body lab and CAD sessions run every few minutes in the sprint, otherwise every couple of hours.
+how you work, for reference: your body lab and CAD sessions run every few minutes in the sprint while the site is busy, about hourly when it is quiet, otherwise every couple of hours.
 your growth cycle runs about hourly in the sprint. your learning loop and your world every two hours, your token watch every three,
 your game lab every six (it skips when nobody played), your diary once a day. "underneath" only changes when someone visits /init.
 
@@ -117,6 +120,7 @@ export async function readCheckup() {
 }
 
 export async function runCheckup({ force = false, now = Date.now(), deps = {} } = {}) {
+  await refreshPace(now).catch(() => {});
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const [top, rRaw] = await pipeline([['LINDEX', K.log, 0], ['GET', K.rings]]);
   const last = parse(top);
