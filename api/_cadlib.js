@@ -118,6 +118,14 @@ export function applyOps(spec, ops) {
       const before = JSON.stringify(p[op.field]);
       Object.keys(p).forEach((k) => delete p[k]); Object.assign(p, c);
       applied.push({ op: 'set', id: p.id, text: `${p.name}: ${op.field} ${before ?? '-'} → ${JSON.stringify(p[op.field]) ?? '-'}`, why });
+    } else if (op?.op === 'fit_outline') {
+      // code fits his body sections, legs and arms to the sheet in one go (his face is never touched). once a session
+      if (applied.some((a) => a.op === 'fit_outline')) { rejected.push('fit_outline: once a session'); continue; }
+      const f = fitOutline(cleanSpec(s));
+      if (f.after <= f.before) { rejected.push(`fit_outline: no closer to the sheet (${f.before}%)`); continue; }
+      const outer = new Map(f.spec.parts.map((q) => [q.id, q]));
+      s.parts = s.parts.map((q) => (outer.has(q.id) && (q.kind === 'shell') ? structuredClone(outer.get(q.id)) : q));
+      applied.push({ op: 'fit_outline', id: 'outline', text: `fitted his outline to the sheet by code: ${f.before}% → ${f.after}%`, why });
     } else rejected.push('unknown op');
   }
   const out = cleanSpec({ ...s, notes: s.notes });
@@ -522,7 +530,7 @@ export function project(spec, { view = 'front', xray = false, size = 400, label 
 
 // ---------- how much he looks like himself: his outline against the model sheet's, front and side ----------
 const refGrid = (r) => r.rows.map((hex) => { const bits = hex.split('').map((c) => parseInt(c, 16).toString(2).padStart(4, '0')).join(''); return Array.from({ length: r.w }, (_, i) => bits[i] === '1'); });
-const REFG = { front: refGrid(REF.front), side: refGrid(REF.side) };
+export const REFG = { front: refGrid(REF.front), side: refGrid(REF.side) };
 const refBox = (g) => { let x0 = Infinity, x1 = -1, y0 = Infinity, y1 = -1; g.forEach((row, y) => row.forEach((v, x) => { if (v) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } })); return { x0, x1, y0, y1 }; };
 const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
 /** his model's outline from outside, drawn on the same grid as the sheet's (scaled to the same height, centred the same way) */
@@ -541,15 +549,28 @@ function silFrame(spec, view) {
   const [mx0, mx1, my0, my1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   return { polys, rb, mx0, mx1, my0, my1, k: (rb.y1 - rb.y0 + 1) / Math.max(1, my1 - my0), cx: (rb.x0 + rb.x1 + 1) / 2, mcx: (mx0 + mx1) / 2 };
 }
-export function silhouette(spec, view = 'front') {
+// the sheet's picture frame plus this many cells of margin each side: a model wider than the sheet is counted as sticking
+// out, instead of being cut off at the frame edge (which hid the overflow, so narrowing him a little never changed his score)
+export const PADX = 24;
+const REFP = {};
+/** the sheet's grid with the same margin, empty there */
+export function refPadded(view, px = PADX) { const k = `${view}:${px}`; return (REFP[k] ||= REFG[view].map((row) => [...Array(px).fill(false), ...row, ...Array(px).fill(false)])); }
+/** cells of margin each side needed so the whole model fits on the grid (at least PADX) */
+export function marginFor(spec, view) {
+  const f = silFrame(spec, view); if (!f.polys.length) return PADX;
+  const half = ((f.mx1 - f.mx0) / 2) * f.k, frame = REF[view].w / 2;
+  return Math.max(PADX, Math.ceil(half - frame) + 2);
+}
+export function silhouette(spec, view = 'front', px = 0) {
   const ref = REF[view];
+  if (px === 'auto') px = marginFor(spec, view);
   const { polys, rb, my1, k, cx, mcx } = silFrame(spec, view);
-  const grid = Array.from({ length: ref.h }, () => Array(ref.w).fill(false));
+  const grid = Array.from({ length: ref.h }, () => Array(ref.w + 2 * px).fill(false));
   if (!polys.length) return grid;
   const boxes = polys.map((pl) => ({ pl, x0: Math.min(...pl.map((q) => q[0])), x1: Math.max(...pl.map((q) => q[0])), y0: Math.min(...pl.map((q) => q[1])), y1: Math.max(...pl.map((q) => q[1])) }));
-  for (let gy = 0; gy < ref.h; gy++) for (let gx = 0; gx < ref.w; gx++) {
+  for (let gy = 0; gy < ref.h; gy++) for (let gx = -px; gx < ref.w + px; gx++) {
     const x = mcx + (gx + 0.5 - cx) / k, y = my1 - (gy + 0.5 - rb.y0) / k;
-    grid[gy][gx] = boxes.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inPoly(b.pl, x, y));
+    grid[gy][gx + px] = boxes.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inPoly(b.pl, x, y));
   }
   return grid;
 }
@@ -557,7 +578,7 @@ export function silhouette(spec, view = 'front') {
 export function likeness(spec) {
   const out = {};
   for (const view of ['front', 'side']) {
-    const m = silhouette(spec, view), r = REFG[view]; let both = 0, any = 0, extra = 0, missing = 0;
+    const px = marginFor(spec, view), m = silhouette(spec, view, px), r = refPadded(view, px); let both = 0, any = 0, extra = 0, missing = 0;
     for (let y = 0; y < r.length; y++) for (let x = 0; x < r[y].length; x++) { const a = m[y][x], b = r[y][x]; if (a && b) both++; if (a || b) any++; if (a && !b) extra++; if (b && !a) missing++; }
     const rb = refBox(r), mb = refBox(m);
     out[view] = { score: any ? Math.round((100 * both) / any) : 0, extra, missing,
@@ -571,11 +592,11 @@ export function likeness(spec) {
 export function likenessHints(spec) {
   const out = [];
   for (const view of ['front', 'side']) {
-    const m = silhouette(spec, view), r = REFG[view], H = r.length, W = r[0].length;
+    const P = marginFor(spec, view), m = silhouette(spec, view, P), r = refPadded(view, P), H = r.length, W = REFG[view][0].length;
     const rows = ['top', 'middle', 'bottom'], cols = view === 'front' ? ['his right', 'centre', 'his left'] : ['back', 'middle', 'front'];
     const miss = {}, extra = {};
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const z = `${rows[Math.min(2, Math.floor((y * 3) / H))]} ${cols[Math.min(2, Math.floor((x * 3) / W))]}`;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W + 2 * P; x++) {
+      const z = `${rows[Math.min(2, Math.floor((y * 3) / H))]} ${cols[Math.max(0, Math.min(2, Math.floor(((x - P) * 3) / W)))]}`;
       if (r[y][x] && !m[y][x]) miss[z] = (miss[z] || 0) + 1;
       if (m[y][x] && !r[y][x]) extra[z] = (extra[z] || 0) + 1;
     }
@@ -591,8 +612,8 @@ export function sheetMeasures(spec, steps = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55,
   const out = { front: [], side: [] };
   for (const view of ['front', 'side']) {
     const f = silFrame(spec, view); if (!f.polys.length) continue;
-    const r = REFG[view], m = silhouette(spec, view), rb = f.rb;
-    const toMm = (gx) => +(f.mcx + (gx + 0.5 - f.cx) / f.k).toFixed(0);
+    const P = marginFor(spec, view), r = refPadded(view, P), m = silhouette(spec, view, P), rb = f.rb;
+    const toMm = (gx) => +(f.mcx + (gx - P + 0.5 - f.cx) / f.k).toFixed(0);
     for (const t of steps) {
       const gy = Math.round(rb.y1 - t * (rb.y1 - rb.y0));
       const span = (row) => { const xs = row.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); return xs.length ? [xs[0], xs[xs.length - 1]] : null; };
@@ -617,6 +638,85 @@ export function measuresText(spec) {
     }
   }
   return lines.join('\n');
+}
+
+/** fit his body's loft sections to the sheet, by code: at each section's height, read how wide (front) and how deep and
+ *  where (side) the sheet says he is against what the model is, and nudge width, depth and front/back offset toward it.
+ *  greedy and checked: a pass is kept only if the overall look score goes up. returns the fitted spec and the scores */
+export function fitOutline(spec, { passes = 10 } = {}) {
+  let best = structuredClone(spec), bestScore = likeness(best).score;
+  const start = bestScore, lofts = () => best.parts.filter((p) => p.shape === 'loft' && p.kind === 'shell');
+  const spanAt = (sp, view, y) => {
+    const f = silFrame(sp, view); if (!f.polys.length) return null;
+    const P = marginFor(sp, view), gy = Math.round(f.rb.y0 + (f.my1 - y) * f.k - 0.5), r = refPadded(view, P)[gy], m = silhouette(sp, view, P)[gy];
+    if (!r || !m) return null;
+    const span = (row) => { const xs = row.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); return xs.length ? [xs[0], xs[xs.length - 1]] : null; };
+    const a = span(r), b = span(m); if (!a || !b) return null;
+    const mm = (gx) => f.mcx + (gx - P + 0.5 - f.cx) / f.k;
+    const A = [mm(a[0] - 0.5), mm(a[1] + 0.5)], B = [mm(b[0] - 0.5), mm(b[1] + 0.5)];
+    return view === 'side' ? { want: A[1] - A[0], have: B[1] - B[0], shift: -((A[0] + A[1]) / 2 - (B[0] + B[1]) / 2) } : { want: A[1] - A[0], have: B[1] - B[0], shift: 0 };
+  };
+  // first the whole body: each loft's width and depth scaled as one, so his pear shape stays a pear
+  const score2 = (sp) => { const l = likeness(sp); return l.front.score + l.side.score; };
+  let bestFine0 = score2(best);
+  const scaleLoft = (id, ax, f) => { const t = structuredClone(best), p = t.parts.find((q) => q.id === id); p.sections = p.sections.map((x) => { const y = [x[0], x[1], x[2], x[3] || 0]; if (y[1] >= 10) y[ax] = +(y[ax] * f).toFixed(1); return y; }); return cleanSpec(t); };
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let moved = false;
+    for (const id of lofts().map((p) => p.id)) for (const ax of [1, 2]) for (const f of [0.94, 1.06]) {
+      const c = scaleLoft(id, ax, f), sc = score2(c);
+      if (sc > bestFine0) { best = c; bestFine0 = sc; moved = true; }
+    }
+    if (!moved) break;
+  }
+  bestScore = likeness(best).score;
+  // then each section, a little: never more than an eighth off the scaled profile, closed ends left closed
+  const orig = new Map(lofts().map((p) => [p.id, p.sections.map((x) => [x[0], x[1], x[2], x[3] || 0])]));
+  let step = 0.5;
+  for (let n = 0; n < passes && step > 0.05; n++) {
+    const trial = structuredClone(best);
+    for (const p of trial.parts.filter((q) => q.shape === 'loft' && q.kind === 'shell')) {
+      const base = p.at[1];
+      p.sections = p.sections.map(([dy, w, d, dz = 0], i) => {
+        if (w < 10) return [dy, w, d, dz]; // a closed end stays closed
+        const o = orig.get(p.id)?.[i] || [dy, w, d, dz], lim = (v, ov) => Math.min(ov * 1.125, Math.max(ov * 0.875, v));
+        const y = base + dy, F = spanAt(best, 'front', y), S = spanAt(best, 'side', y);
+        const nw = F ? Math.max(4, w + (F.want - F.have) * step) : w, nd = S ? Math.max(4, d + (S.want - S.have) * step) : d, ndz = S ? dz + S.shift * step : dz;
+        return [dy, +lim(nw, o[1]).toFixed(1), +lim(nd, o[2]).toFixed(1), +Math.max(o[3] - 20, Math.min(o[3] + 20, ndz)).toFixed(1)];
+      });
+    }
+    const c = cleanSpec(trial), sc = likeness(c).score;
+    if (sc > bestScore) { best = c; bestScore = sc; } else step /= 2;
+  }
+  // then the paired parts that set his outline too, each pair kept mirrored: legs (toes ride along), arms (fingers ride
+  // along), eye bumps (eyes and pupils ride along). size and place, nudged one at a time, kept only if he looks more like himself
+  const fine = () => { const sc = likeness(best); return sc.front.score + sc.side.score; };
+  let bestFine = fine();
+  // his face (eye bumps, eyes, mouth) is never moved by the fitter: it's his look, not a silhouette detail
+  const GROUPS = [{ main: /^leg_[lr]$/, ride: /^toe_[lr]\d$/ }, { main: /^arm_[lr]$/, ride: /^finger_[lr]\d$/ }];
+  const side = (id) => (/_l\d?$/.test(id) ? -1 : 1);
+  const tryMove = (g, fn) => {
+    const t = structuredClone(best);
+    const mains = t.parts.filter((p) => g.main.test(p.id)); if (!mains.length) return false;
+    for (const p of t.parts) if (g.main.test(p.id) || g.ride.test(p.id)) fn(p, side(p.id), g.main.test(p.id));
+    const c = cleanSpec(t); c.shape = best.shape;
+    const prev = best; best = c; const f = fine();
+    if (f > bestFine) { bestFine = f; return true; }
+    best = prev; return false;
+  };
+  for (let sweep = 0; sweep < 3; sweep++) {
+    let moved = false;
+    for (const g of GROUPS) {
+      for (const d of [8, -8]) {
+        if (!g.keepX) moved = tryMove(g, (p, sx) => { p.at[0] += sx * d; }) || moved;
+        moved = tryMove(g, (p) => { p.at[1] += d; }) || moved;
+        moved = tryMove(g, (p) => { p.at[2] += d; }) || moved;
+      }
+      for (const k of [1.1, 1 / 1.1]) for (const ax of [0, 1, 2]) moved = tryMove(g, (p, sx, main) => { if (main) p.size[ax] = +(p.size[ax] * k).toFixed(1); }) || moved;
+    }
+    if (!moved) break;
+  }
+  bestScore = likeness(best).score;
+  return { spec: best, before: start, after: bestScore, lofts: lofts().map((p) => p.id) };
 }
 
 /** the tidying that's arithmetic, not design: done by code before a session so he doesn't spend sessions on it.
@@ -670,7 +770,7 @@ export function tidy(spec) {
 export function likenessSvg(spec, { cell = 4 } = {}) {
   let body = '', x0 = 0;
   for (const view of ['front', 'side']) {
-    const m = silhouette(spec, view), r = REFG[view], w = r[0].length;
+    const P = PADX, m = silhouette(spec, view, P), r = refPadded(view, P), w = r[0].length;
     for (let y = 0; y < r.length; y++) {
       let run = null;
       const flush = (x) => { if (run) { body += `<rect x="${x0 + run.x * cell}" y="${y * cell}" width="${(x - run.x) * cell}" height="${cell}" fill="${run.c}"/>`; run = null; } };

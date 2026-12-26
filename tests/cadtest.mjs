@@ -108,9 +108,9 @@ assert(/MG996R/.test(scad) && /revolute joint/.test(scad), 'the file notes the r
   assert(retry.ran && retry.v === 3, 'and a day that went wrong can be tried again');
   assert(!(await D.runCad({ deps, now: Date.UTC(2026, 11, 25, 13, 55) })).ran, 'but once it has worked, that session is done');
   {
-    const squash = { look: 'x', ops: [{ op: 'set', id: 'brow_l', field: 'size', value: [300, 300, 300], why: 'bigger' }, { op: 'set', id: 'leg_l', field: 'at', value: [-300, 250, -10], why: 'move it' }, { op: 'set', id: 'battery', field: 'at', value: [-20, 40, -8], why: 'move it' }] };
+    const squash = { look: 'x', ops: [{ op: 'set', id: 'leg_l', field: 'at', value: [-420, 60, -10], why: 'move it' }, { op: 'set', id: 'leg_r', field: 'at', value: [420, 60, -10], why: 'move it' }, { op: 'set', id: 'battery', field: 'at', value: [-20, 40, -8], why: 'move it' }] };
     const r = await D.runCad({ deps: { ...deps, call: async () => ({ content: [{ type: 'text', text: JSON.stringify(squash) }], stop_reason: 'end_turn' }) }, now: Date.UTC(2026, 11, 27, 13) });
-    assert(r.ran && r.looks[1] === r.looks[0] && r.changes === 1 && r.looks[1] >= 79, 'an outside change that makes him look less like himself is undone (the likeness never drops)');
+    assert(r.ran && r.looks[1] === r.looks[0] && r.changes === 1, 'an outside change that makes him look less like himself is undone (the likeness never drops)');
     const log = await D.readCad();
     assert(/undone/.test(log.log[0].reverted || '') && log.spec.parts.find((p) => p.id === 'battery').at[0] === -20, 'it says so, and his inside work in the same session stays');
     const pr2 = D.buildPrompt(C.SEED, {});

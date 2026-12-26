@@ -168,7 +168,9 @@ where your outline is off right now (cells on the outline picture, worked out by
 your real measurements: the model sheet IS the measurement. code measured it at every height, scaled to your model's height,
 next to what your model is now (y is mm up from the bottom, x is across, z is back (minus) to front (plus)). nothing on your
 outline is unmeasured, the crown and the back included, so never hold off for a missing number: change the loft sections
-(width and depth at each dy) and the other shell parts to close the gaps below, the biggest first.
+(width and depth at each dy) and the other shell parts to close the gaps below, the biggest first. the score counts what sticks
+out past the sheet too, so a model that's too wide loses points for every millimetre over. if the gaps are big, the fit_outline
+op gets you most of the way in one go and you refine from there.
 ${measuresText(spec)}
 matching your token image and your model sheet comes first: close the biggest red and blue areas with your outer shape (the lofts'
 sections, the eye bumps, the legs and arms), and compare every feature with the sheet: the pear of the body, the eyes bulging up on top,
@@ -177,7 +179,7 @@ change: if your outside ends up looking less like you, those outside changes are
 ${tidied.length ? `before this session code tidied the arithmetic for you (nothing about your design changed): ${tidied.join('; ')}.\n` : ''}where it stands: version ${s.v}, ${s.parts} parts, ${s.motors} motors, ${s.joints} joints, about ${s.mass_g} g, ${s.size.join(' x ')} mm.
 the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
-${stall && stall.n >= 8 && nx ? `you have gone ${stall.n} sessions without a measurable gain, and the look is stuck at ${stall.looks}%. small edits to the outer shape have gone as far as they go. ${stall.n % 2 ? `this session, make one measured pass instead: take the measurement table above and reset the loft sections where the gap is biggest, several at once, to the sheet's numbers. code keeps it only if you look more like yourself, so a bold pass costs nothing if it misses. your NEXT ability is "${nx.name}".` : `this session leave the outside alone (unless a check fails) and put your changes into your NEXT ability, "${nx.name}": add exactly what it still needs (listed below).`} clear out copies too: a motor that drives no joint is dead weight, remove it.\n` : stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
+${stall && stall.n >= 8 && nx ? `you have gone ${stall.n} sessions without a measurable gain, and the look is stuck at ${stall.looks}%. small edits to the outer shape have gone as far as they go. ${stall.n % 2 ? `this session, make one measured pass instead: use the fit_outline op, or take the measurement table above and reset the loft sections where the gap is biggest, several at once, to the sheet's numbers. code keeps it only if you look more like yourself, so a bold pass costs nothing if it misses. your NEXT ability is "${nx.name}".` : `this session leave the outside alone (unless a check fails) and put your changes into your NEXT ability, "${nx.name}": add exactly what it still needs (listed below).`} clear out copies too: a motor that drives no joint is dead weight, remove it.\n` : stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
@@ -207,7 +209,8 @@ reply with only a json object (plain json, no comments):
   "ops": [
     {"op": "set", "id": "<part id>", "field": "size|at|rot|color|shape|kind|name|material|ref|note|parent|mass_g|torque_kgcm|joint", "value": <new value>, "why": "short reason"},
     {"op": "add", "part": {"id": "lowercase_id", "name": "...", "kind": "...", "shape": "...", "size": [x,y,z], "at": [x,y,z], "rot": [0,0,0], "color": "#rrggbb", "parent": "<id>", "ref": "...", "mass_g": 0}, "why": "..."},
-    {"op": "remove", "id": "<part id>", "why": "..."}
+    {"op": "remove", "id": "<part id>", "why": "..."},
+    {"op": "fit_outline", "why": "..."}  (code fits your body's sections, legs and arms to the sheet in one go, at most once a session; it never touches your face. kept only if you look more like yourself, and you can refine it after)
   ],
   (any model change can also carry "lang": "<principle id>" when it follows one of your principles)
   "language": [
@@ -255,7 +258,10 @@ export async function readShape() {
 }
 export function approve(shape, spec, now = Date.now()) {
   const looks = likeness(spec).score;
-  if (shape && looks < shape.looks) return null;
+  // the approved shape is scored again with today's measure (the measure got stricter: it now counts what sticks out past
+  // the sheet's frame), so a new design is compared like for like
+  const was = shape?.parts?.length ? likeness({ parts: shape.parts }).score : null;
+  if (shape && looks < (was ?? shape.looks)) return null;
   return { v: spec.v, looks, parts: outerParts(spec), at: now };
 }
 /** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
