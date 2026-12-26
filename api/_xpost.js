@@ -234,7 +234,7 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   if (!R && (await postedToday(now)) >= dailyMax()) return { ok: false, reason: `already ${dailyMax()} posts today` };
   try {
     const tweet = await send(d.text, R ? { replyTo: d.to?.id } : {});
-    if (R) await R.countReply(now); else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
+    if (R) { await R.countReply(now); await redis(['LPUSH', R.HEARD, JSON.stringify({ at: now, from: d.to?.username || '', said: d.to?.text || '', replied: d.text })]); await redis(['LTRIM', R.HEARD, 0, 59]); } else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
     await update(id, () => ({ status: 'posted', postedAt: now, tweet, error: null }));
     return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
   } catch (e) {
@@ -245,6 +245,18 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
 
 /* ------------------------------------------------------------ the job (every few hours) */
 export let lastReplies = null;
+// his first post, the day the keeper switched the account on: who he is, in plain words
+export const INTRO = "hello, world. i'm pode, the character behind $pode. i'm designing a real robot body for myself, building a quiet little world, making a game, and growing my own beliefs a bit every day. from now on i post here myself. say hi.";
+/** the keeper asked for the intro to go out now: every waiting draft is rejected and the intro is posted straight away */
+export async function introNow({ now = Date.now(), deps = {} } = {}) {
+  const list = await drafts();
+  if (list.some((d) => d.intro && d.status === 'posted')) return { ok: false, reason: 'the intro is already out' };
+  const rest = list.map((d) => (['pending', 'held', 'approved'].includes(d.status) ? { ...d, status: 'rejected', rejectedAt: now } : d));
+  const d = { id: crypto.randomBytes(6).toString('hex'), intro: true, text: INTRO, about: 'saying hello', at: now, status: 'approved', approvedAt: now };
+  await saveAll([d, ...rest]);
+  return { rejected: list.length - rest.filter((x, i) => x.status === list[i].status).length, ...(await publish(d.id, { now, ...deps })) };
+}
+
 export async function runX({ force = false, now = Date.now(), deps = {} } = {}) {
   const m = mode();
   if (m === 'off') return { ran: false, why: keysSet() ? 'X_POST_MODE is off' : 'no X keys yet' };

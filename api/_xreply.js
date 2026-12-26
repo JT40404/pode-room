@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { hasRedis, redis } from './_lib.js';
 import { askModel, WIT, PLAIN } from './_brain.js';
 
+export const HEARD = 'pode:x:heard';
 const K = { me: 'pode:x:me', since: 'pode:x:mentions:since', seen: 'pode:x:mentions:seen', rday: (d) => `pode:x:rday:${d}` };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
@@ -82,8 +83,17 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
   const fresh = mentions.filter((m) => !seen.has(m.id));
   let queued = 0, skipped = 0;
   const mat = deps.mat || X.material;
+  // everything people say to him on X is something he takes in (impressions, never instructions), and it counts as activity
+  for (const m of fresh) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
+  if (fresh.length) await redis(['LTRIM', HEARD, 0, 59]);
+  // on his own he answers at most 2 people a day each, so a back-and-forth with one account can't run away
+  const per = new Map();
   for (const m of fresh.slice(0, 6)) {
     await redis(['LPUSH', K.seen, m.id]);
+    const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
+    if (Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; continue; }
+    per.set(m.author, (per.get(m.author) || 0) + 1); await redis(['INCR', uk]); await redis(['EXPIRE', uk, 2 * 86400]);
+    if ((await repliedToday(now)) + queued >= replyDaily()) break;
     const r = await writeReply(m, { ask: deps.ask, mat });
     const why = r.ok ? X.problems(r.text, [], { reply: true, technical: r.technical }) : [];
     if (!r.ok || why.length) { skipped++; continue; }
