@@ -129,6 +129,8 @@ export async function material() {
     if (t.length) lines.push(`${s.label}:\n${t.map((x) => `- ${x}`).join('\n')}`);
   }
   if (m?.g?.growth) lines.push(`your mind's latest cycle: ${String(m.g.growth).slice(0, 240)}`);
+  const voice = await import('./_grow.js').then((g) => g.voiceFor()).catch(() => '');
+  if (voice) lines.push(voice);
   return lines.join('\n\n');
 }
 

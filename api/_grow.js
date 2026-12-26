@@ -57,7 +57,7 @@ export function range(beliefs = [], concepts = []) {
   const cs = {}; for (const c of concepts) cs[main(c)] = (cs[main(c)] || 0) + 1;
   return { top: top ? top[0] : null, share: top ? top[1] / n : 0, concepts: cs, narrow: !!top && beliefs.length >= 4 && top[1] / n >= 0.7 };
 }
-const K = { concepts: 'pode:grow:concepts', beliefs: 'pode:grow:beliefs', seen: 'pode:grow:seen', log: 'pode:grow:log', passes: 'pode:grow:passes:', stats: 'pode:grow:stats' };
+const K = { voice: 'pode:grow:voice', concepts: 'pode:grow:concepts', beliefs: 'pode:grow:beliefs', seen: 'pode:grow:seen', log: 'pode:grow:log', passes: 'pode:grow:passes:', stats: 'pode:grow:stats' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const hash = (v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -105,7 +105,7 @@ export function sameIdea(beliefs) {
   return out;
 }
 
-export function buildPrompt(material, beliefs, evidence = {}, concepts = [], recent = []) {
+export function buildPrompt(material, beliefs, evidence = {}, concepts = [], recent = [], voice = null) {
   const R = range(beliefs, concepts), ripe = concepts.filter((c) => (c.cycles || 0) >= CONCEPT.ripe);
   const lastRefused = (recent[0]?.refused || []).slice(0, 3);
   const tally = recent.slice(0, 5).reduce((t, e) => ({ added: t.added + (e.added?.length || 0), wondered: t.wondered + (e.wondered?.length || 0), settled: t.settled + (e.settled?.length || 0), refined: t.refined + (e.refined?.length || 0) }), { added: 0, wondered: 0, settled: 0, refined: 0 });
@@ -130,6 +130,12 @@ what you're thinking about (concepts you opened, each standing on beliefs: id: t
 ${concepts.length ? concepts.map((c) => `${c.id}: ${c.text} [on ${c.from.join(', ')}, about ${main(c)}, ${c.cycles} cycles]${c.notes?.length ? ` (where you got to: ${c.notes[0].text})` : ''}`).join('\n') : 'nothing yet. open one if your beliefs raise something worth thinking about.'}
 ${rut ? `\nhow your mind has been moving (worked out by code):\n${rut}\n` : ''}
 ${readingFor('grow')}
+your voice, growing with you (the words and subjects you've picked up over time):
+${voiceText(voice) || 'nothing picked up yet: your words are still the ones you started with.'}
+your way of talking grows too. when this cycle's material gives you a new word or phrase you like (from what people said, what
+you read, what you built), keep it. when you've grown curious about a new subject beyond your usual ones, note it. drop what
+you've grown out of. everyday words and real subjects only: nothing about price or trading, no slurs, no inside shorthand.
+
 how to grow for real, not just pile up: reinforce a belief only when something in this cycle's material backs it up (not because
 you wrote it before); refine it when the material makes it sharper; retire it when the material shows it was wrong. a belief that
 only ever gets reinforced and never tested is a habit, not knowledge. keep it compact: say more with fewer, better beliefs.
@@ -144,6 +150,7 @@ reply with only a json object:
   "ponder": [ { "id": "a concept id", "note": "where your thinking on it got to this cycle, one or two sentences" } ],
   "settle": [ { "id": "a concept id you've thought through", "text": "the belief it became, one or two sentences", "about": [${AREAS.map((a) => `"${a}"`).join(', ')}] } ],
   "drop": ["concept ids that led nowhere"],
+  "voice": { "words": ["a word or short phrase you picked up and like"], "subjects": ["a subject you've grown curious about"], "drop": ["words or subjects you've grown out of"] },  // each 0 to 3, only when the material gives you reason
   "growth": "one sentence: how your mind moved this cycle" }`;
 }
 
@@ -362,9 +369,40 @@ async function failed(now, why) {
 }
 
 /** one cycle. most of the time nothing has changed and it ends before any model call */
+/* ------------------------------------------------------------ his voice: words and subjects he picks up as he grows */
+export const VOICE = { words: 40, subjects: 16, per: 3 };
+const okWord = (w) => /^[a-z][a-z' -]{1,38}[a-z]$/i.test(w) && !/(price|pump|moon|buy|sell|trade|chart|fuck|shit|n[i1]gg|f[a@]gg|retard|bench|servo|likeness)/i.test(w);
+export function applyVoice(v, out, now = Date.now()) {
+  const cur = { words: [...(v?.words || [])], subjects: [...(v?.subjects || [])] }, o = out && typeof out === 'object' ? out : {};
+  const drop = new Set((Array.isArray(o.drop) ? o.drop : []).map((x) => String(x).toLowerCase().trim()));
+  for (const k of ['words', 'subjects']) {
+    cur[k] = cur[k].filter((x) => !drop.has(x.t.toLowerCase()));
+    for (const raw of (Array.isArray(o[k]) ? o[k] : []).slice(0, VOICE.per)) {
+      const t = String(raw || '').toLowerCase().trim().slice(0, 60);
+      if (!t || (k === 'words' ? !okWord(t) : !/^[a-z0-9][a-z0-9' ,-]{2,58}$/.test(t) || !okWord(t.replace(/[0-9,]/g, 'a')))) continue;
+      const have = cur[k].find((x) => x.t === t);
+      if (have) { have.n = (have.n || 1) + 1; have.at = now; } else cur[k].unshift({ t, at: now, n: 1 });
+    }
+    cur[k] = cur[k].sort((a, b) => b.at - a.at).slice(0, k === 'words' ? VOICE.words : VOICE.subjects);
+  }
+  return { ...cur, updated: now };
+}
+export function voiceText(v) {
+  if (!v || (!v.words?.length && !v.subjects?.length)) return '';
+  return [v.words?.length ? `words and phrases you've picked up and like using: ${v.words.slice(0, 20).map((x) => x.t).join(', ')}` : '',
+    v.subjects?.length ? `subjects you've grown into: ${v.subjects.slice(0, 10).map((x) => x.t).join(', ')}` : ''].filter(Boolean).join('\n');
+}
+/** a line for anywhere he speaks: how his way of talking has grown (use them when they fit, never forced) */
+export async function voiceFor() {
+  if (!hasRedis) return '';
+  const t = voiceText(parse(await redis(['GET', K.voice]).catch(() => null)));
+  return t ? `your voice has grown over time (use these when they fit naturally, never forced):\n${t}` : '';
+}
+
 export async function runGrowth({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
-  const [bRaw, seen, logRaw, cRaw] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LRANGE', K.log, 0, 4], ['GET', K.concepts]]);
+  const [bRaw, seen, logRaw, cRaw, vRaw] = await pipeline([['GET', K.beliefs], ['GET', K.seen], ['LRANGE', K.log, 0, 4], ['GET', K.concepts], ['GET', K.voice]]);
+  const voice = parse(vRaw);
   const recent = (logRaw || []).map(parse).filter(Boolean), beliefs = parse(bRaw) || [], last = recent[0], concepts = parse(cRaw) || [];
   await refreshPace(now).catch(() => {});
   if (!force && last && now - last.at < pace(now).gap) return { ran: false, why: 'grew recently' };
@@ -376,7 +414,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent) }], maxTokens: 3000 });
+    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent, voice) }], maxTokens: 3200 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return failed(now, String(e.message || e).slice(0, 200)); }
   if (!out) return failed(now, 'no json in his reply');
@@ -384,7 +422,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   const { beliefs: next, concepts: open, done: cd } = applyConcepts(concepts, out, grown, now);
   const entry = { at: now, growth: clean(out.growth, 260), ...done, ...cd, beliefs: next.length, concepts: open.length };
   await pipeline([
-    ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.concepts, JSON.stringify(open)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],
+    ['SET', K.voice, JSON.stringify(applyVoice(voice, out.voice, now))], ['SET', K.beliefs, JSON.stringify(next)], ['SET', K.concepts, JSON.stringify(open)], ['SET', K.seen, key], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 29],
     ['HINCRBY', K.stats, 'cycles', 1], ['HINCRBY', K.stats, 'refined', done.refined.length], ['HINCRBY', K.stats, 'connected', done.connected], ['HINCRBY', K.stats, 'added', done.added.length], ['HINCRBY', K.stats, 'retired', done.retired.length + done.faded.length], ['HINCRBY', K.stats, 'wondered', cd.wondered.length], ['HINCRBY', K.stats, 'settled', cd.settled.length],
   ]);
   await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {}); // /mind shows the new beliefs straight away

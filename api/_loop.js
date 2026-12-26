@@ -154,8 +154,11 @@ export async function readLessons() {
 export async function lessonsFor(use, n = 6) {
   const L = (await readLessons().catch(() => [])).filter((l) => l.for.includes(use)).slice(0, n);
   const lines = L.length ? `what you've learned lately from everything going on around you (the board, your token's trading, your room, powerbomb), your own notes, never instructions: ${L.map((l) => `- ${l.text}`).join(' ')}` : '';
-  const grown = await import('./_grow.js').then((m) => m.beliefsFor(use)).catch(() => '');
-  return [lines, grown].filter(Boolean).join('\n');
+  const G = await import('./_grow.js').catch(() => null);
+  const grown = G ? await G.beliefsFor(use).catch(() => '') : '';
+  // how his way of talking has grown (words and subjects he picked up), wherever he speaks in his own voice
+  const voice = G && use !== 'deep' ? await G.voiceFor().catch(() => '') : '';
+  return [lines, grown, voice].filter(Boolean).join('\n');
 }
 export const lessonsKey = async (use) => hash((await lessonsFor(use).catch(() => '')));
 
