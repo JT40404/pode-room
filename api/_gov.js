@@ -132,7 +132,13 @@ export const GOV = {
   minVote: num('GOV_MIN_VOTE', AIRDROP.minHold), // tokens needed in the snapshot to vote
   onchain: (process.env.GOV_ONCHAIN || 'on').toLowerCase() !== 'off', // round opens, every vote and results as pode-signed memos
   maxVoteChanges: Math.max(1, num('GOV_MAX_VOTE_CHANGES', 5)), // per wallet per round (each change is a memo)
+  // GOV_LIVE_ROUND_ENDS=<ISO time>: one real round (not testing) that closes exactly then. the test round voting when it's
+  // set ends with no result (nothing moves) and the live round opens in its place, once. after it closes no new round
+  // opens on its own until this setting is changed or removed
+  liveEnds: (() => { const t = Date.parse(String(process.env.GOV_LIVE_ROUND_ENDS || '').trim()); return Number.isFinite(t) ? t : null; })(),
 };
+const LIVE_KEY = (t) => `pode:gov:live:${t}`;
+export const isLiveRound = (r) => !!r && (r.liveRound === true || r.live === true || (GOV.liveEnds && r.endsAt === GOV.liveEnds));
 
 /* ------------------------------------------------------------ on-chain record
  * Every council event becomes a memo signed by pode's wallet:
@@ -502,7 +508,7 @@ export function carriedRaw(budget, carry, wallet) {
   return carry;
 }
 
-export async function openRound(now = Date.now(), { snapshot = snapshotHolders } = {}) {
+export async function openRound(now = Date.now(), { snapshot = snapshotHolders, endsAt = null, live = false } = {}) {
   const { decimals } = await mintInfo();
   const bal = await podeBalances();
   let budgetRaw = GOV.pot === 'abovefloor' ? budgetFrom(null, bal, decimals) : (bal.tokenRaw * BigInt(Math.round(GOV.roundPct * 100))) / 10000n;
@@ -527,13 +533,14 @@ export async function openRound(now = Date.now(), { snapshot = snapshotHolders }
   const entries = [];
   for (const [w, raw] of holders) { total += raw; entries.push(w, raw.toString()); }
   for (let i = 0; i < entries.length; i += 1000) await redis(['HSET', K.snap(id), ...entries.slice(i, i + 1000)]);
-  const ttl = Math.ceil((GOV.voteHours * HOUR + 60 * DAY) / 1000);
+  const ends = endsAt && endsAt > now ? endsAt : now + GOV.voteHours * HOUR;
+  const ttl = Math.ceil((ends - now + 60 * DAY) / 1000);
   await pipeline([['EXPIRE', K.snap(id), ttl], ['EXPIRE', K.votes(id), ttl]]);
   const round = {
     id, n,
     status: 'voting',
     openedAt: now,
-    endsAt: now + GOV.voteHours * HOUR,
+    endsAt: ends,
     budget: toUi(budgetRaw, decimals),
     budgetRaw: budgetRaw.toString(),
     walletAtOpen: toUi(bal.tokenRaw, decimals),
@@ -550,7 +557,8 @@ export async function openRound(now = Date.now(), { snapshot = snapshotHolders }
       return { choices: b.choices, ballotBy: b.by, ...(b.why ? { ballotWhy: b.why } : {}) };
     })()),
     claimDays: GOV.claimDays,
-    testing: GOV.testing || undefined,
+    testing: live ? undefined : GOV.testing || undefined,
+    ...(live ? { liveRound: true } : {}),
   };
   await redis(['SET', K.cur, JSON.stringify(round)]);
   if (carried > 0n) await redis(['DECRBY', MK.carry, carried.toString()]);
@@ -1336,6 +1344,20 @@ export async function advance(now = Date.now(), opts = {}) {
       }
       return out;
     }
+    if (GOV.liveEnds && GOV.liveEnds > now && !(await redis(['GET', LIVE_KEY(GOV.liveEnds)]))) {
+      // going live: a test round that's voting ends with no result (nothing moves, left out of the history like a test
+      // restart), then the live round opens. marked done only once the live round exists, so a cut-off attempt runs again
+      if (round?.status === 'voting' && !isLiveRound(round)) {
+        if (!(await redis(['GET', `pode:gov:restarted:${round.id}`]))) await redis(['SET', `pode:gov:restarted:${round.id}`, String(now)]);
+        await log({ type: 'gov_cancel', round: round.id, why: 'replaced by the live round' });
+      }
+      if (!(round?.status === 'voting' && isLiveRound(round))) {
+        const out = await openRound(now, { ...opts, endsAt: GOV.liveEnds, live: true });
+        if (out.opened) await redis(['SET', LIVE_KEY(GOV.liveEnds), out.opened.id]);
+        return { live: true, ...out };
+      }
+      await redis(['SET', LIVE_KEY(GOV.liveEnds), round.id]);
+    }
     if (round?.status === 'voting' && GOV.shorten === round.id && round.endsAt > now + GOV.voteHours * HOUR
       && (await redis(['SET', `pode:gov:shortened:${round.id}`, String(now), 'NX'])) === 'OK') {
       round = { ...round, endsAt: now + GOV.voteHours * HOUR, shortenedAt: now };
@@ -1369,6 +1391,7 @@ export async function advance(now = Date.now(), opts = {}) {
       await redis(['DEL', HOLD]);
       await log({ type: 'gov_hold', released: true, why: 'test cadence' });
     }
+    if (GOV.liveEnds && now >= GOV.liveEnds && !opts.force) return { held: true, why: 'the live round has closed; the next round waits for the keeper' };
     if (!opts.force) {
       const hold = await getHold(now);
       if (hold) return { held: true, hold };
@@ -1440,9 +1463,9 @@ export async function publicGov() {
   const held = !!(await getHold());
   const openDoor = round.status === 'voting' ? await anyHolder(round) : !!(await redis(['GET', ANY(round.id)]));
   return {
-    active: govActive(), config: publicConfig(), voteTo: podeAddress()?.toBase58() || null, txVoteLamports: TXVOTE_LAMPORTS, round: { ...pub, live, quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
+    active: govActive(), config: publicConfig(), voteTo: podeAddress()?.toBase58() || null, txVoteLamports: TXVOTE_LAMPORTS, round: { ...pub, live, ...(isLiveRound(round) ? { liveRound: true } : {}), quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
     held, openDoor,
-    nextOpen: round.status === 'closed' && !held ? round.openedAt + everyMs() : null,
+    nextOpen: round.status === 'closed' && !held && !(GOV.liveEnds && Date.now() >= GOV.liveEnds) ? round.openedAt + everyMs() : null,
     history: (await history(5)).map(({ budgetRaw: _b, totalWeightRaw: _t, ...h }) => h),
   };
 }

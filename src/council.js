@@ -51,7 +51,7 @@ const RESULT = {
   beanback: (o) => (o.wallets ? `bean back won · ${n(o.amount)} pode to ${n(o.wallets)} wallets that fed pode` : `bean back won · nobody fed pode, so it rolled into the next round`),
   mainpool: (o) => `deepen the pool won · ${n(o.amount)} pode added to pode's main pool`,
   drip: (o) => `drip won · ${n(o.amount)} pode opened for claims, paid out a little each day`,
-  bounty: (o) => `bounty won · a ${n(o.amount)} pode contest on /b/${o.endsAt ? ` until ${new Date(o.endsAt).toLocaleDateString()}` : ''}`,
+  bounty: (o) => `bounty won · a ${n(o.amount)} pode contest on /b/${o.endsAt ? ` until ${utcDay(o.endsAt)}` : ''}`,
   lp: (o) => `liquidity won · ${n(o.amount)} pode added as liquidity`,
   buyburn: (o) => (o.sol != null ? `buyback & burn won · ${n(o.sol, 3)} SOL buys pode, then it's burned` : 'buyback & burn won'),
   buykeep: (o) => (o.sol != null ? `buyback & keep won · ${n(o.sol, 3)} SOL buys pode for pode's wallet` : 'buyback & keep won'),
@@ -61,7 +61,7 @@ const RESULT = {
     const inner = RESULT[p.call] ? RESULT[p.call](o).replace(/^[^·]*won · /, '') : p.call;
     return `pode's pick won · he chose ${CHOICES[p.call]?.label || p.call}${p.call !== 'keep' ? ` at ${p.pct}% of the pot (trust level ${p.level})` : ''} · ${inner}`;
   },
-  lock: (o) => `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? new Date(o.unlockAt).toLocaleDateString() : '—'}`,
+  lock: (o) => `lock won · ${n(o.amount)} pode locked until ${o.unlockAt ? utcDay(o.unlockAt) : '—'}`,
 };
 
 async function api(path, opts = {}) {
@@ -73,7 +73,11 @@ async function api(path, opts = {}) {
 
 /** "round 2", or "round 2 (testing)" while we're still testing */
 /** "dec 19, 2026 · 9:19 pm" in the viewer's time zone, for every idea and lesson */
-const stamp = (ms) => (ms ? new Date(ms).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).toLowerCase() : null);
+// every council time is shown in UTC, so everyone reads the same clock
+const UTC = { timeZone: 'UTC' };
+const utcTime = (ms) => `${new Date(ms).toLocaleString('en-US', { ...UTC, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} UTC`;
+const utcDay = (ms) => new Date(ms).toLocaleDateString('en-US', { ...UTC, year: 'numeric', month: 'short', day: 'numeric' });
+const stamp = (ms) => (ms ? utcTime(ms).toLowerCase() : null);
 const stamps = (written, kept) => [written ? `written ${stamp(written)}` : '', kept ? `kept ${stamp(kept)}` : ''].filter(Boolean).join(' · ');
 const roundName = (r) => `round ${r.n}${r.testing ? ' (testing)' : ''}`;
 
@@ -230,7 +234,7 @@ export class Council {
       if (o.dryrun) kids.push(el('p', { className: 'pd-small', textContent: 'test mode: recorded, not sent.' }));
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
       if (w === 'airdrop' && o.done) kids.push(el('button', { type: 'button', className: 'cn-btn', textContent: 'check my airdrop', on: { click: () => { this.close(); this.openAirdrop?.(); } } }));
-      if (s.nextOpen) kids.push(el('p', { className: 'pd-small', textContent: `next round opens around ${new Date(s.nextOpen).toLocaleString()}.` }));
+      if (s.nextOpen) kids.push(el('p', { className: 'pd-small', textContent: `next round opens around ${utcTime(s.nextOpen)}.` }));
       else if (s.held) kids.push(el('p', { className: 'pd-small', textContent: 'the next round is on hold for now. it will show up here when it opens.' }));
       kids.push(this.recordLine(r));
     }
@@ -255,7 +259,7 @@ export class Council {
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
       el('ul', {},
-        el('li', { textContent: `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
+        el('li', { textContent: r?.liveRound ? `this round closes ${utcTime(r.endsAt)}. the next round opens when the keeper sets it.` : `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
         el('li', { textContent: `pode always keeps a little for himself (${c.keepPctSupply ?? 1}% of all pode). everything else he holds is what you vote on.` }),
         el('li', { textContent: 'people who hold pode vote from their wallet app. the more pode you hold, the more your vote counts.' }),
         el('li', { textContent: 'anyone can also vote here without a wallet. those votes make up a quarter of the result.' }),
@@ -280,7 +284,7 @@ export class Council {
     if (lastId) { box.append(el('p', {}, el('b', { textContent: `on ${lastId}: ` }), d.notes[lastId].close.text)); any = true; }
     if (r?.ballotBy === 'pode') { box.append(el('p', { className: 'pd-small', textContent: `this round's options were picked by pode${r.ballotWhy ? `: "${r.ballotWhy}"` : '.'}` })); any = true; }
     if (d.next) {
-      const when = new Date(d.next.appliesAfter).toLocaleString();
+      const when = utcTime(d.next.appliesAfter);
       box.append(el('p', { className: 'pd-small' }, el('b', { textContent: d.next.vetoed ? 'his proposed ballot (vetoed by the keeper): ' : 'his proposed ballot for the next round: ' }),
         d.next.choices.map((k) => CHOICES[k]?.label || k).join(', '), d.next.why ? ` · "${d.next.why}"` : '', d.next.vetoed ? '' : ` · used from ${when} unless the keeper vetoes it`));
       if (s.admin && !d.next.vetoed) box.append(el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'veto his ballot', on: { click: async () => {
@@ -401,7 +405,7 @@ export class Council {
     const box = el('div', { className: 'ap-box ap-admin' },
       el('h3', { className: 'cn-h3', textContent: 'pode\'s ecosystem desk' }),
       el('p', { className: 'pd-small ap-note', textContent: `the whole solana market and its mood, from free public data, plus two simulated books of ${$$(e.settings.startUsd)} each. no trades are ever sent.` }));
-    if (e.read?.text) box.append(el('div', { className: 'ap-idea' }, el('b', { textContent: `pode's market read · ${new Date(e.read.at).toLocaleDateString()}` }), el('p', { textContent: e.read.text })));
+    if (e.read?.text) box.append(el('div', { className: 'ap-idea' }, el('b', { textContent: `pode's market read · ${utcDay(e.read.at)}` }), el('p', { textContent: e.read.text })));
     if (e.snapshot) {
       const fg = e.snapshot.fearGreed;
       box.append(el('p', { className: 'pd-small' }, el('b', { textContent: 'sentiment: ' }), `${fg ? `fear & greed ${fg.value} (${fg.label})` : 'fear & greed n/a'} · paid boosts on solana: ${e.snapshot.paidBoosts?.solana ?? '?'} ${admin ? ` · x: ${e.snapshot.xConnected ? 'connected' : 'not connected (add X_BEARER_TOKEN in vercel to switch it on)'}` : ''}${e.snapshot.network?.tps ? ` · network ~${e.snapshot.network.tps} tps` : ''}`),
@@ -427,7 +431,7 @@ export class Council {
     if (ls.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved book lessons' }), ...ls.map(([b, v]) => el('div', {}, el('b', { textContent: b }), el('ul', {}, ...v.map((t) => el('li', { textContent: t })))))));
     for (const d of designs) {
       const list = (label, xs) => (xs?.length ? [el('p', {}, el('b', { textContent: label })), el('ul', {}, ...xs.map((x) => el('li', { textContent: x })))] : []);
-      box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `delegation design: ${d.title} (${new Date(d.at).toLocaleDateString()})` }),
+      box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: `delegation design: ${d.title} (${utcDay(d.at)})` }),
         el('p', { textContent: d.summary }), ...list('how it works', d.mechanics),
         d.attacks?.length ? el('div', {}, el('b', { textContent: 'attacks and fixes' }), el('ul', {}, ...d.attacks.map((a) => el('li', { textContent: `${a.attack} → ${a.mitigation}` })))) : null,
         ...list('worth proving in lean', d.leanProperties), ...list('changes', d.spec?.changes), ...list('settings', d.spec?.settings), ...list('tests', d.spec?.tests),
@@ -459,7 +463,7 @@ export class Council {
       if (fails.length) box.append(el('p', { className: 'pd-small ap-dim', textContent: `screened out: ${fails.map(([w, n]) => `${w} ${n}`).join(' · ')}${L.screen?.errors?.length ? ` · data errors: ${L.screen.errors.join('; ')}` : ''}` }));
       if (sc.lessons?.length) box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'approved scout lessons' }), el('ul', {}, ...sc.lessons.map((t) => el('li', { textContent: t })))));
     }
-    const rows = (sc.log || []).slice(0, 8).map((x) => el('tr', {}, ...[new Date(x.at).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric' }), $$(x.v), $$(x.bench), `${x.coins}`, `${x.cashPct}%`].map((t) => el('td', { textContent: t }))));
+    const rows = (sc.log || []).slice(0, 8).map((x) => el('tr', {}, ...[new Date(x.at).toLocaleString('en-US', { timeZone: 'UTC', month: 'numeric', day: 'numeric', hour: '2-digit', hour12: false }) + ' UTC', $$(x.v), $$(x.bench), `${x.coins}`, `${x.cashPct}%`].map((t) => el('td', { textContent: t }))));
     box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'recent runs' }),
       el('table', { className: 'ap-table' }, el('tr', {}, ...['run', 'book', 'SOL hold', 'coins', 'cash'].map((t) => el('th', { textContent: t }))), ...rows)));
     return box;
@@ -487,7 +491,7 @@ export class Council {
     }
     if (hold) {
       if (hold.note) box.append(el('p', { className: 'cn-howto', textContent: `reminder: ${hold.note}` }));
-      box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${new Date(hold.since).toLocaleString()}. the current vote still closes on time; nothing new opens until you press start. after that, rounds go back to every ${s.config?.everyDays || 7} days.` }));
+      box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${utcTime(hold.since)}. the current vote still closes on time; nothing new opens until you press start. after that, rounds go back to every ${s.config?.everyDays || 7} days.` }));
       const btn = el('button', { type: 'button', className: 'cn-btn', textContent: `start round ${next} now`, on: { click: () => {
         if (!confirm(`open council round ${next} now? it snapshots holders and goes on-chain right away.`)) return;
         btn.disabled = true;
@@ -497,7 +501,7 @@ export class Council {
       box.append(btn);
     } else {
       const note = el('input', { className: 'hd-in', placeholder: 'reminder for yourself (optional)', maxLength: 300 });
-      box.append(el('p', { className: 'pd-small ap-dim', textContent: s.nextOpen ? `next round opens on its own around ${new Date(s.nextOpen).toLocaleString()}.` : 'rounds open on their own every week.' }), note,
+      box.append(el('p', { className: 'pd-small ap-dim', textContent: s.nextOpen ? `next round opens on its own around ${utcTime(s.nextOpen)}.` : 'rounds open on their own every week.' }), note,
         el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'hold the next round', on: { click: () => post({ step: 'round-hold', note: note.value }, 'next round on hold') } }));
     }
     return box;
@@ -524,14 +528,14 @@ export class Council {
       const st = r?.status || 'not checked yet';
       const row = el('div', { className: 'ap-call' },
         el('p', {}, el('b', { textContent: a.name || a.id }), ` · ${st === 'ok' || st === 'baseline' ? '✓ same code' : st === 'changed' ? '⚠ CHANGED' : st}`),
-        el('p', { className: 'pd-small ap-dim', textContent: `${a.frozen ? 'frozen (can\'t be upgraded)' : `upgradeable${a.authority ? ' by ' + a.authority.slice(0, 6) + '…' : ''}`} · approved ${new Date(a.approvedAt).toLocaleDateString()} (${a.approvedBy}) · code ${a.sha256.slice(0, 10)}…` }));
+        el('p', { className: 'pd-small ap-dim', textContent: `${a.frozen ? 'frozen (can\'t be upgraded)' : `upgradeable${a.authority ? ' by ' + a.authority.slice(0, 6) + '…' : ''}`} · approved ${utcDay(a.approvedAt)} (${a.approvedBy}) · code ${a.sha256.slice(0, 10)}…` }));
       if (st === 'changed') {
         row.append(el('p', { className: 'cn-warn', textContent: `on-chain now: code ${String(r.sha256).slice(0, 10)}…, deployed at slot ${r.deploySlot ?? '?'}${(r.authority ?? null) !== (a.authority ?? null) ? `, upgrade authority now ${r.authority || 'none (frozen)'}` : ''}. check what changed before approving.` }),
           el('button', { type: 'button', className: 'cn-btn', textContent: 'approve the new code', on: { click: () => post({ step: 'preflight-approve', id: a.id }) } }));
       }
       ul.append(row);
     }
-    box.append(ul, el('p', { className: 'pd-small ap-dim', textContent: last ? `last check ${new Date(last.at).toLocaleString()}` : 'not checked yet' }),
+    box.append(ul, el('p', { className: 'pd-small ap-dim', textContent: last ? `last check ${utcTime(last.at)}` : 'not checked yet' }),
       el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'check now', on: { click: () => post({ step: 'preflight-check' }) } }));
     return box;
   }
@@ -563,7 +567,7 @@ export class Council {
       else if (b.t === 'table') out.push(el('table', { className: 'ap-table kd-table' }, el('tr', {}, ...(b.head || []).map((t) => el('th', { textContent: t }))), ...(b.rows || []).map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: String(c) }))))));
       else if (b.t === 'details') { const dd = el('details', { className: 'pd-small', open: !!b.open }, el('summary', { textContent: b.summary })); dd.append(...this.deskBlocks(b.blocks || [], send)); out.push(dd); }
       else if (b.t === 'sign') {
-        const age = b.age ? ` · planned ${new Date(b.age).toLocaleString()}` : '';
+        const age = b.age ? ` · planned ${utcTime(b.age)}` : '';
         out.push(el('div', { className: 'kq-row' },
           el('p', { className: 'pd-small', textContent: `${b.label}${b.status === 'sent' ? ' · sent, waiting for confirmation' : ''}${age}` }),
           b.reason ? el('p', { className: 'pd-small ap-dim', textContent: b.reason }) : null,
@@ -654,7 +658,7 @@ export class Council {
       el('p', { className: 'pd-small', textContent: `today: "${L.traderWhy}" (${L.traderConf}% sure)` }),
       el('p', {}, el('b', { textContent: 'market maker ' }), `${$$(L.v.mm)} · ${L.mmPct}% in the pool · fees so far ${$$(L.v.mmFees)} · vs 50/50 hold ${vs(L.v.mm, L.v.mmHold)} · vs always-in-pool ${vs(L.v.mm, L.v.mmPassive)}`),
       el('p', { className: 'pd-small', textContent: `today: "${L.mmWhy}" · pool vs hold, before fees: ${L.v.ilPct}%` }),
-      el('p', { className: 'pd-small ap-dim', textContent: `day ${p.days} · started ${new Date(p.startedAt).toLocaleDateString()}${L.readable ? '' : ' · today\'s answer was unreadable, so he kept yesterday\'s positions'}` }));
+      el('p', { className: 'pd-small ap-dim', textContent: `day ${p.days} · started ${utcDay(p.startedAt)}${L.readable ? '' : ' · today\'s answer was unreadable, so he kept yesterday\'s positions'}` }));
     const rows = p.log.slice(0, 7).map((e) => el('tr', {}, ...[e.day.slice(5), e.price.toPrecision(3), `${e.traderPct}%`, $$(e.v.trader), $$(e.v.traderHold), `${e.mmPct}%`, $$(e.v.mm), $$(e.v.mmHold)].map((t) => el('td', { textContent: t }))));
     box.append(el('details', { className: 'pd-small' }, el('summary', { textContent: 'last 7 days' }),
       el('table', { className: 'ap-table' }, el('tr', {}, ...['day', 'price', 'trader %', 'trader', 'hold', 'mm %', 'mm', '50/50'].map((t) => el('th', { textContent: t }))), ...rows)));

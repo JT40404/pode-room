@@ -621,6 +621,11 @@ assert(rr.code === 200 && rr.out.ok && rr.out.choice === 'lock', 'API: a connect
   const capped2 = await G.openRound(tNow2 + 2000, { snapshot: async () => new Map([[W.a.toBase58(), 5_000_000n * U]]) });
   assert(capped2.opened?.budget === 25_000_000 && BigInt(store.get('pode:gov:carry')) === (60_000_000n - 23_000_000n) * U, 'carry never lifts a budget past a quarter of the wallet; the rest keeps waiting');
   run(['DEL', 'pode:gov:carry']); podeTokens = savedTokens;
+  {
+    const ends = tNow2 + 6 * 86400000 + 123;
+    const lv = await G.openRound(tNow2 + 2500, { snapshot: async () => new Map([[W.a.toBase58(), 5_000_000n * U]]), endsAt: ends, live: true });
+    assert(lv.opened?.endsAt === ends && lv.opened.liveRound === true && !lv.opened.testing, 'a live round closes exactly at the time set and is not a testing round');
+  }
   // the budget follows pode's wallet while voting, and never takes him under 1% of supply
   {
     const cur = await G.current();

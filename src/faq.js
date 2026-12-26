@@ -5,7 +5,7 @@ const n = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { maximumFraction
 const big = (v) => (v >= 1e6 ? `$${n(v / 1e6, 1)}M` : v >= 1e3 ? `$${n(v / 1e3, 0)}k` : `$${n(v)}`);
 const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (t) => `${new Date(t).toLocaleString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} UTC`;
 const left = (ms) => {
   if (ms <= 0) return 'closing now';
   const h = Math.floor(ms / 3600e3);
@@ -51,7 +51,7 @@ function sections(g, launch, chain) {
     // ------------------------------------------------ the short version
     out.push({ open: true, q: 'the 30-second version', a: [
       [
-        `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`,
+        `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. ${r?.liveRound ? `everything he holds above that is up for a vote in round ${r.n}, which closes ${when(r.endsAt)}.` : `every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`}`,
         r?.testing ? `${r.n ? `round ${r.n}` : 'this round'} is a testing round: any wallet holding pode can vote, and pode's wallet doesn't send anything yet.`
           : `if you hold at least ${min} pode when a vote opens, you get a say. the more you hold, the more your vote counts.`,
         `you pick one option on the ballot (${ballotWords}) and how many pode should go to it.`,
