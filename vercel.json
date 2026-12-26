@@ -98,7 +98,7 @@
     },
     {
       "path": "/api/practice?job=x",
-      "schedule": "41 */3 * * *"
+      "schedule": "11 * * * *"
     },
     {
       "path": "/api/practice?job=x&force=1",
