@@ -21,6 +21,8 @@ const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 const ctHour = (t = Date.now()) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hour12: false })) % 24;
 
+// the keys, trimmed (a pasted value can carry a stray space or line break)
+const xKeys = () => ({ key: (process.env.X_API_KEY || '').trim(), secret: (process.env.X_API_SECRET || '').trim(), token: (process.env.X_ACCESS_TOKEN || '').trim(), tokenSecret: (process.env.X_ACCESS_SECRET || '').trim() });
 export const keysSet = () => ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'].every((k) => (process.env[k] || '').length > 5);
 export function mode() {
   const m = String(process.env.X_POST_MODE || '').toLowerCase();
@@ -134,15 +136,61 @@ export function oauthHeader(method, url, { key, secret, token, tokenSecret }, ex
   const sig = crypto.createHmac('sha1', `${enc(secret)}&${enc(tokenSecret)}`).update(base).digest('base64');
   return 'OAuth ' + Object.entries({ ...o, oauth_signature: sig }).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${enc(k)}="${enc(v)}"`).join(', ');
 }
+/* ------------------------------------------------------------ OAuth 2.0 user tokens (the newer console's kind)
+ * X's newer console hands out an OAuth 2.0 user token (2 hours) and a refresh token instead of an OAuth 1.0a pair.
+ * then X_ACCESS_TOKEN is the access token, X_ACCESS_SECRET the refresh token, and X_CLIENT_ID (+ X_CLIENT_SECRET for
+ * a confidential app) let code swap the refresh token for a fresh pair. refresh tokens change every use, so the
+ * current pair lives in redis (server side only), seeded from the env the first time. */
+const OK2 = 'pode:x:oauth2', LOCK2 = 'pode:x:oauth2:lock';
+export const isOauth1 = () => /^\d+-/.test(xKeys().token);
+async function tokens2() {
+  const saved = hasRedis ? parse(await redis(['GET', OK2]).catch(() => null)) : null;
+  const t = xKeys();
+  // a new token pasted into the env replaces what's saved
+  if (saved && saved.seed === t.token.slice(0, 12)) return saved;
+  return { access: t.token, refresh: t.tokenSecret, exp: 0, seed: t.token.slice(0, 12) };
+}
+export async function refresh2({ fetchFn = fetch, now = Date.now() } = {}) {
+  const id = (process.env.X_CLIENT_ID || '').trim(), sec = (process.env.X_CLIENT_SECRET || '').trim();
+  if (!id) throw new Error('the X token is an OAuth 2.0 one that runs out every 2 hours: add X_CLIENT_ID (and X_CLIENT_SECRET) in Vercel so it can renew itself');
+  if (hasRedis && !(await redis(['SET', LOCK2, '1', 'NX', 'EX', 20]))) { await new Promise((r) => setTimeout(r, 2500)); return tokens2(); }
+  try {
+    const cur = await tokens2();
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: cur.refresh, client_id: id }).toString();
+    const headers = { 'content-type': 'application/x-www-form-urlencoded', ...(sec ? { authorization: 'Basic ' + Buffer.from(`${id}:${sec}`).toString('base64') } : {}) };
+    const r = await fetchFn('https://api.x.com/2/oauth2/token', { method: 'POST', headers, body }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(`x wouldn't renew the token (${r.status}: ${String(j.error_description || j.error || '').slice(0, 120)})`);
+    const next = { access: j.access_token, refresh: j.refresh_token || cur.refresh, exp: now + (Number(j.expires_in) || 7200) * 1000 - 120000, seed: cur.seed };
+    if (hasRedis) await redis(['SET', OK2, JSON.stringify(next)]);
+    return next;
+  } finally { if (hasRedis) await redis(['DEL', LOCK2]).catch(() => {}); }
+}
+/** call X as pode: OAuth 1.0a when that's the kind of token, otherwise the OAuth 2.0 bearer, renewed when it runs out */
+export async function xFetch(method, url, { body, fetchFn = fetch, now = Date.now() } = {}) {
+  const send = (auth) => fetchFn(url, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  if (isOauth1()) return send(oauthHeader(method, url, xKeys()));
+  let t = await tokens2();
+  if (t.exp && now > t.exp) t = await refresh2({ fetchFn, now });
+  let r = await send(`Bearer ${t.access}`);
+  if (r.status === 401) { t = await refresh2({ fetchFn, now }); r = await send(`Bearer ${t.access}`); }
+  return r;
+}
 export async function sendPost(text, { fetchFn = fetch } = {}) {
-  const url = 'https://api.x.com/2/tweets';
-  const auth = oauthHeader('POST', url, { key: process.env.X_API_KEY, secret: process.env.X_API_SECRET, token: process.env.X_ACCESS_TOKEN, tokenSecret: process.env.X_ACCESS_SECRET });
-  const r = await fetchFn(url, { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const r = await xFetch('POST', 'https://api.x.com/2/tweets', { body: { text }, fetchFn });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j?.data?.id) throw new Error(`x said ${r.status}: ${String(j?.detail || j?.title || j?.errors?.[0]?.message || 'no id back').slice(0, 160)}`);
   return j.data.id;
 }
 
+/** a read-only check that the keys work: who X says they belong to (one owned read, nothing posted) */
+export async function checkKeys({ fetchFn = fetch } = {}) {
+  if (!keysSet()) return { ok: false, reason: 'the four X keys aren\'t all set' };
+  try {
+    const r = await xFetch('GET', 'https://api.x.com/2/users/me', { fetchFn }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j?.data?.username) return { ok: false, kind: isOauth1() ? 'oauth1' : 'oauth2', reason: `x said ${r.status}: ${String(j?.detail || j?.title || j?.errors?.[0]?.message || 'no account back').slice(0, 160)}` };
+    return { ok: true, kind: isOauth1() ? 'oauth1' : 'oauth2', username: j.data.username };
+  } catch (e) { return { ok: false, kind: isOauth1() ? 'oauth1' : 'oauth2', reason: String(e.message || e).slice(0, 200) }; }
+}
 /** send one approved draft now, if the day and the hour allow it */
 export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   const list = await drafts();
@@ -227,6 +275,7 @@ export async function xDesk() {
   const done = list.filter((d) => d.status === 'posted').slice(0, 6);
   if (done.length) blocks.push({ t: 'table', head: ['posted', 'post'], rows: done.map((d) => [new Date(d.postedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), d.text.slice(0, 90) + (d.text.length > 90 ? '…' : '')]) });
   blocks.push({ t: 'button', action: 'draft', label: 'write a new draft now', fields: {} });
+  blocks.push({ t: 'button', action: 'check', label: 'check the keys (posts nothing)', fields: {} });
   return { id: 'xposts', title: `pode on X${pending.filter((d) => d.status === 'pending').length ? ` · ${pending.filter((d) => d.status === 'pending').length} waiting` : ''}`, count: pending.filter((d) => d.status === 'pending').length, blocks };
 }
 export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } = {}) {
@@ -238,6 +287,7 @@ export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } 
     if (!r.ok) await update(id, () => ({ status: 'pending' }));
     return r.ok ? { ok: true, toast: 'posted on X', refresh: true } : { ok: false, reason: r.reason };
   }
+  if (action === 'check') { const r = await checkKeys(deps); return r.ok ? { ok: true, toast: `the keys work: they post as @${r.username}` } : { ok: false, reason: r.reason }; }
   if (action === 'release') { await update(id, (d) => (d.status === 'held' ? { status: 'pending' } : {})); return { ok: true, toast: 'up for approval', refresh: true }; }
   if (action === 'reject') { await update(id, () => ({ status: 'rejected', rejectedAt: now })); return { ok: true, toast: 'rejected', refresh: true }; }
   if (action === 'edit') {

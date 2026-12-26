@@ -36,5 +36,17 @@ const d = await X.writeDraft({ ask, mat: async () => 'his body:\n- removed dupli
 t('a draft that breaks a rule is rewritten once, and the retry is tidied', d.ok && calls === 2 && d.text.startsWith('pode here.'));
 const d2 = await X.writeDraft({ ask: async () => '{"post":"to the moon"}', mat: async () => 'x' });
 t('two broken tries give no draft', !d2.ok);
+{ // an OAuth 2.0 token: bearer, renewed on a 401 with the client id
+  const env = { ...process.env };
+  Object.assign(process.env, { X_API_KEY: 'k'.repeat(25), X_API_SECRET: 's'.repeat(50), X_ACCESS_TOKEN: 'acc2'.repeat(20), X_ACCESS_SECRET: 'ref2'.repeat(20), X_CLIENT_ID: 'cid123', X_CLIENT_SECRET: 'csec' });
+  const seen = [];
+  const f = async (url, o) => { seen.push([url, o.headers.authorization]); if (url.endsWith('/oauth2/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'fresh', refresh_token: 'r2', expires_in: 7200 }) };
+    return o.headers.authorization === 'Bearer fresh' ? { ok: true, status: 200, json: async () => ({ data: { username: 'podetoken', id: '1' } }) } : { ok: false, status: 401, json: async () => ({ title: 'Unauthorized' }) }; };
+  const c = await X.checkKeys({ fetchFn: f });
+  t('an OAuth 2.0 token is sent as a bearer and renewed once when X says 401', c.ok && c.kind === 'oauth2' && seen[0][1].startsWith('Bearer acc2') && seen.some(([u, a]) => u.endsWith('/oauth2/token') && a.startsWith('Basic ')));
+  process.env.X_ACCESS_TOKEN = '12345-' + 'a'.repeat(40);
+  t('an OAuth 1.0a token (number-dash) is signed', X.isOauth1());
+  for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
