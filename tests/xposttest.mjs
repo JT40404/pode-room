@@ -48,5 +48,16 @@ t('two broken tries give no draft', !d2.ok);
   t('an OAuth 1.0a token (number-dash) is signed', X.isOauth1());
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env);
 }
+{ // replies
+  const R = await import('../api/_xreply.js');
+  const tech = 'the hip uses an mg996r servo at 11 kg·cm, seated in the frame';
+  t('a technical reply may use technical terms', X.problems(tech, [], { reply: true, technical: true }).length === 0 && X.problems(tech).length > 0);
+  t('a reply still never talks price', X.problems('price is up, buy now', [], { reply: true, technical: true }).length > 0);
+  const r = await R.writeReply({ text: 'what motors are in your hips?', username: 'fan' }, { ask: async (o) => { t('the reply prompt allows technical answers and bans price talk', /technical question/.test(o.system) && /never talk about price/.test(o.system)); return '{"skip":false,"technical":true,"reply":"' + tech + '"}'; }, mat: async () => 'body: hips' });
+  t('a technical question gets a technical draft', r.ok && r.technical && r.text === tech);
+  const s = await R.writeReply({ text: 'wen moon, should i buy', username: 'x' }, { ask: async () => '{"skip":true,"why":"price question"}' });
+  t('a price question is skipped', !s.ok && s.skip);
+  t('replies wait for approval by default', R.replyMode() === 'approve');
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

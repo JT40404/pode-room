@@ -1,0 +1,99 @@
+// pode answers people on X: every few hours he reads his mentions, writes a reply to the ones worth answering, code checks
+// it, and it waits on the keeper's desk (X_REPLY_MODE: approve, the default · auto · off). replies sit in the same queue as
+// his posts, marked kind: 'reply'.
+//
+// a technical question (how his body, brain, game or site work: parts, numbers, code) gets a technical answer, exact names
+// and numbers allowed. everything else gets plain words. nothing about price or trading, ever; scams, abuse and spam get
+// no answer at all.
+//
+// cost: each mention read is a paid read on X's API, so it reads at most X_REPLY_READS (default 10) a run, newest first.
+import crypto from 'node:crypto';
+import { hasRedis, redis } from './_lib.js';
+import { askModel, WIT, PLAIN } from './_brain.js';
+
+const K = { me: 'pode:x:me', since: 'pode:x:mentions:since', seen: 'pode:x:mentions:seen', rday: (d) => `pode:x:rday:${d}` };
+const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
+const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+export const replyMode = () => { const m = String(process.env.X_REPLY_MODE || '').toLowerCase(); return m === 'off' ? 'off' : m === 'auto' ? 'auto' : 'approve'; };
+export const replyDaily = () => Math.max(0, Math.min(30, Number(process.env.X_REPLY_DAILY || 8)));
+const readsPerRun = () => Math.max(5, Math.min(25, Number(process.env.X_REPLY_READS || 10)));
+export const repliedToday = async (now = Date.now()) => Number((await redis(['GET', K.rday(ctDay(now))])) || 0);
+export const countReply = async (now = Date.now()) => { await redis(['INCR', K.rday(ctDay(now))]); await redis(['EXPIRE', K.rday(ctDay(now)), 3 * 86400]); };
+
+/** pode's own X account id (one read, then remembered) */
+async function myId(xFetch, deps) {
+  const saved = await redis(['GET', K.me]);
+  if (saved) return saved;
+  const r = await xFetch('GET', 'https://api.x.com/2/users/me', deps), j = await r.json().catch(() => ({}));
+  if (!r.ok || !j?.data?.id) throw new Error(`x said ${r.status} reading who pode is`);
+  await redis(['SET', K.me, j.data.id]);
+  return j.data.id;
+}
+
+/** his newest mentions since the last look: [{ id, text, author, username, at }] */
+export async function readMentions({ xFetch, now = Date.now(), ...deps }) {
+  const me = await myId(xFetch, deps), since = await redis(['GET', K.since]);
+  const q = new URLSearchParams({ max_results: String(readsPerRun()), 'tweet.fields': 'author_id,created_at,referenced_tweets,conversation_id', expansions: 'author_id', 'user.fields': 'username' });
+  if (since) q.set('since_id', since);
+  const r = await xFetch('GET', `https://api.x.com/2/users/${me}/mentions?${q}`, deps), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`x said ${r.status} reading mentions: ${String(j?.detail || j?.title || '').slice(0, 120)}`);
+  const users = new Map((j?.includes?.users || []).map((u) => [u.id, u.username]));
+  const list = (j?.data || []).map((t) => ({ id: t.id, text: String(t.text || ''), author: t.author_id, username: users.get(t.author_id) || '', at: Date.parse(t.created_at) || now, rt: (t.referenced_tweets || []).some((x) => x.type === 'retweeted') }));
+  if (j?.meta?.newest_id) await redis(['SET', K.since, j.meta.newest_id]);
+  return list.filter((m) => m.author !== me && !m.rt && now - m.at < 2 * 86400e3);
+}
+
+export const REPLY_SYSTEM = `you are pode, answering someone who mentioned you on X. you're the character behind a meme token, $pode; you live on
+podechan.org, where you're designing a real robot body for yourself, building a little world called pode abode, making a game
+and growing your own beliefs a little every day.
+
+${WIT.replace(/\n\n[\s\S]*$/, '')}
+
+how to answer:
+- answer what they actually asked or said, from what's really going on with you (below). never invent a fact, a number or a plan;
+  if you don't know yet, say so plainly.
+- if it's a technical question (how your body, brain, game or site work: parts, motors, sizes, models, code, how something is
+  measured), answer it technically: exact part names, numbers and terms are welcome, the way you'd answer another builder.
+- anything else: plain, clear words anyone can follow, no workshop shorthand. ${PLAIN}
+- under 260 characters, all lowercase, no links, no hashtags, no @mentions (X adds them), at most one emoji.
+- never talk about price, market cap, buying, selling, trading, charts, or where the token is going, and give no financial advice.
+- never call yourself a toad, a frog or any animal: you're just pode.
+- skip it (no reply) if it's spam, a scam, abuse, a wallet or giveaway pitch, someone asking about price or whether to buy, or
+  anything you can't answer honestly in one reply. skipping is fine.
+reply with only json: {"skip": true or false, "why": "a few words", "technical": true or false, "reply": "your reply"}`;
+
+/** one reply for one mention */
+export async function writeReply(m, { ask = askModel, mat } = {}) {
+  const state = mat ? await mat().catch(() => '') : '';
+  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `what's going on with you:\n\n${state.slice(0, 5000)}\n\n@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"` }] }).catch(() => null);
+  const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+  if (!j) return { ok: false, reason: 'no answer' };
+  if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
+  return { ok: true, text: String(j.reply || ''), technical: !!j.technical };
+}
+
+/** the reply part of the X job: read, write, queue (or send, in auto). returns what it did */
+export async function runReplies({ now = Date.now(), deps = {}, X }) {
+  if (replyMode() === 'off' || !X.keysSet() || !hasRedis) return { replies: 'off' };
+  if ((await repliedToday(now)) >= replyDaily()) return { replies: 'enough today' };
+  let mentions;
+  try { mentions = deps.mentions ? await deps.mentions() : await readMentions({ xFetch: X.xFetch, now, ...deps }); } catch (e) { return { replies: 'read failed', why: e.message }; }
+  const seen = new Set((await redis(['LRANGE', K.seen, 0, 199])) || []);
+  const fresh = mentions.filter((m) => !seen.has(m.id));
+  let queued = 0, skipped = 0;
+  const mat = deps.mat || X.material;
+  for (const m of fresh.slice(0, 6)) {
+    await redis(['LPUSH', K.seen, m.id]);
+    const r = await writeReply(m, { ask: deps.ask, mat });
+    const why = r.ok ? X.problems(r.text, [], { reply: true, technical: r.technical }) : [];
+    if (!r.ok || why.length) { skipped++; continue; }
+    const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
+      to: { id: m.id, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
+    await X.queue(d);
+    queued++;
+    if (replyMode() === 'auto' && !X.quiet(now)) await X.publish(d.id, { now, ...deps });
+    else if (replyMode() === 'auto') await X.approveLater(d.id, now);
+  }
+  await redis(['LTRIM', K.seen, 0, 199]);
+  return { replies: 'ran', read: mentions.length, queued, skipped };
+}
