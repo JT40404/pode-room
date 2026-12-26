@@ -4,7 +4,7 @@
 //
 // keys (Vercel env, set by the keeper, never in the repo): X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
 // X_POST_MODE: approve (the default once the keys are there) · auto · off
-// X_DAILY_MAX: posts a day (default 6, at least 2h20m apart, so they spread from 8 AM to midnight). quiet hours: nothing goes out between midnight and 8 AM Central.
+// posts go out every 2 hours (the hourly job, at least 115 min after the last). X_DAILY_MAX: an optional daily cap (none by default). quiet hours: nothing goes out between midnight and 8 AM Central.
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import crypto from 'node:crypto';
@@ -15,7 +15,7 @@ import { NOT_OBSERVING } from './_tokenlab.js';
 import { similar } from './_loop.js';
 
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
-export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 140 * 60000 };
+export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 115 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
 export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
@@ -33,7 +33,8 @@ export function mode() {
   if (!keysSet()) return 'off';
   return m === 'auto' ? 'auto' : 'approve';
 }
-const dailyMax = () => Math.max(0, Math.min(12, Number(process.env.X_DAILY_MAX || 6)));
+// no daily limit unless the keeper sets one: the 2-hour spacing is what paces him
+const dailyMax = () => (process.env.X_DAILY_MAX ? Math.max(0, Number(process.env.X_DAILY_MAX)) : Infinity);
 export const quiet = (t = Date.now()) => ctHour(t) < 8;
 
 /* ------------------------------------------------------------ the checks every post must pass (worked out by code) */
