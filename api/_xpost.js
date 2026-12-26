@@ -15,7 +15,7 @@ import { NOT_OBSERVING } from './_tokenlab.js';
 import { similar } from './_loop.js';
 
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
-export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 150 * 60000 };
+export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 140 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
 export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
@@ -277,14 +277,15 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const rep = lastReplies = await (await import('./_xreply.js')).runReplies({ now, deps, X: await import('./_xpost.js') }).catch((e) => ({ replies: 'failed', why: e.message }));
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours', ...rep };
   const pending = list.filter((d) => (d.status === 'pending' || d.status === 'held') && d.kind !== 'reply').length;
-  if (pending >= X.pendingMax) return { ran: false, why: `${pending} drafts already waiting for you` };
+  // waiting drafts only hold him back when the keeper approves by hand; on his own, nothing waits on anyone
+  if (m !== 'auto' && pending >= X.pendingMax) return { ran: false, why: `${pending} drafts already waiting for you` };
   if (!force && (await postedToday(now)) >= dailyMax()) return { ran: false, why: 'enough posts today' };
   const last = Number((await redis(['GET', K.last])) || 0);
   if (!force && now - last < X.gapMs) return { ran: false, why: 'too soon' };
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const r = await writeDraft({ ...deps, now });
   await redis(['SET', K.last, String(now)]);
-  if (!r?.ok) return { ran: true, drafted: false, why: r?.reason || 'no draft' };
+  if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
   const r2 = await writeDraft({ ...deps, now, also: [r.text] }).catch(() => null);
   const both = [r, r2?.ok ? r2 : null].filter(Boolean);
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
@@ -292,6 +293,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const held = pick.pick === null;
   const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending',
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
+  // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
+  if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   await saveAll([d, ...(await drafts())]);
   if (m === 'auto') {
