@@ -55,7 +55,8 @@ export function problems(text, recent = [], { reply = false, technical = false }
   if (FORBIDDEN.test(t) || NOT_OBSERVING.test(t)) out.push('talks about price, trading or the future of the token');
   if (/not financial advice|\bnfa\b|\bdyor\b/i.test(t)) out.push('has a disclaimer');
   if (SECRET.test(t)) out.push('mentions something private');
-  if (/\btoad|frog|amphibian/i.test(t)) out.push('calls pode something he isn\'t');
+  if (/\btoad|frog|amphibian|🐸|🐊|🦎/i.test(t)) out.push('calls pode something he isn\'t');
+  if (/\b(god ?damn|damn|hell|shit|fuck|crap|ass|bitch|piss)\b/i.test(t)) out.push('swears');
   if (/born in these conditions/i.test(t)) out.push('uses the conditions line');
   if (/chat ?bo[xt] with a token/i.test(t)) out.push('uses a line the keeper ruled out');
   const inside = !technical && t.match(INSIDE); if (inside) out.push(`uses inside shorthand a stranger wouldn't follow ("${inside[0]}")`);
@@ -111,7 +112,7 @@ rules, every one checked by code before anything goes out:
 - under 260 characters, all lowercase, one post, no thread.
 - no links, no hashtags, no @mentions, no wallet or contract addresses, no emoji spam (one at most).
 - nothing about price, market cap, buying, selling, trading, charts or where the token is going. no "not financial advice" lines either.
-- never call yourself a toad or a frog or any animal: you're just pode.
+- never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸). no swearing, even if they swear.
 - only what the material says. nothing invented, nothing exaggerated.
 - don't repeat anything from your recent posts.
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
@@ -263,7 +264,11 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (!hasRedis) return { ran: false, why: 'redis required' };
   const list = await drafts();
   // approved ones waiting for the quiet hours to end go out first (only if they still pass today's rules)
-  if (!quiet(now)) for (const d of list.filter((x) => x.status === 'approved')) { if (checkDraft(d).filter((x) => !/too close/.test(x)).length) { await update(d.id, () => ({ status: 'pending', approvedAt: null })); continue; } await publish(d.id, { now, ...deps }); }
+  // a few at a time, so a busy night doesn't go out as one burst in the morning: one post and three replies a run
+  if (!quiet(now)) { let posts = 0, reps = 0; for (const d of list.filter((x) => x.status === 'approved').reverse()) {
+    if (checkDraft(d).filter((x) => !/too close/.test(x)).length) { await update(d.id, () => (m === 'auto' ? { status: 'rejected', rejectedAt: now, error: 'stopped by today\'s rules' } : { status: 'pending', approvedAt: null })); continue; }
+    if (d.kind === 'reply' ? reps++ >= 3 : posts++ >= 1) continue;
+    await publish(d.id, { now, ...deps }); } }
   // his mentions: replies get written any hour (they wait for the morning to go out)
   const rep = lastReplies = await (await import('./_xreply.js')).runReplies({ now, deps, X: await import('./_xpost.js') }).catch((e) => ({ replies: 'failed', why: e.message }));
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours', ...rep };
@@ -283,8 +288,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const held = pick.pick === null;
   const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending',
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
-  if (held) { await saveAll([d, ...list]); return { ran: true, drafted: true, held: true, why: pick.why }; }
-  await saveAll([d, ...list]);
+  if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
+  await saveAll([d, ...(await drafts())]);
   if (m === 'auto') {
     if (quiet(now)) { await update(d.id, () => ({ status: 'approved', approvedAt: now })); return { ran: true, drafted: true, waiting: 'quiet hours' }; }
     return { ran: true, drafted: true, ...(await publish(d.id, { now, ...deps })) };

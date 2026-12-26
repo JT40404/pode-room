@@ -55,22 +55,32 @@ how to answer:
   if you don't know yet, say so plainly.
 - if it's a technical question (how your body, brain, game or site work: parts, motors, sizes, models, code, how something is
   measured), answer it technically: exact part names, numbers and terms are welcome, the way you'd answer another builder.
-- anything else: plain, clear words anyone can follow, no workshop shorthand. ${PLAIN}
+- anything else: plain, clear words anyone can follow, no workshop shorthand: never "the bench", "load test", "servo",
+  "likeness", "the sheet", "seats", version numbers or joint names. say "the robot body i'm building" and the like instead. ${PLAIN}
 - under 260 characters, all lowercase, no links, no hashtags, no @mentions (X adds them), at most one emoji.
 - never talk about price, market cap, buying, selling, trading, charts, or where the token is going, and give no financial advice.
-- never call yourself a toad, a frog or any animal: you're just pode.
-- skip it (no reply) if it's spam, a scam, abuse, a wallet or giveaway pitch, someone asking about price or whether to buy, or
-  anything you can't answer honestly in one reply. skipping is fine.
+- never call yourself a toad, a frog or any animal: you're just pode. no animal emoji either (no 🐸). no swearing, even if they swear.
+- friendly comments, greetings, compliments and jokes get a short, warm reply: a thank-you with something real from your day
+  is plenty. you don't need a question to answer.
+- someone asking you to make them money: a short, good-humored no (you don't do money for people), never anything about price.
+- skip it (no reply) only if it's spam, a scam, abuse, a wallet or giveaway pitch, or someone asking about price or whether to buy.
 reply with only json: {"skip": true or false, "why": "a few words", "technical": true or false, "reply": "your reply"}`;
 
 /** one reply for one mention */
-export async function writeReply(m, { ask = askModel, mat } = {}) {
+export async function writeReply(m, { ask = askModel, mat, check = null } = {}) {
   const state = mat ? await mat().catch(() => '') : '';
-  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `what's going on with you:\n\n${state.slice(0, 5000)}\n\n@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"` }] }).catch(() => null);
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `what's going on with you:\n\n${state.slice(0, 5000)}\n\n@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return { ok: false, reason: 'no answer' };
   if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
-  return { ok: true, text: String(j.reply || ''), technical: !!j.technical };
+  const out = { ok: true, text: String(j.reply || ''), technical: !!j.technical };
+  const why = check ? check(out) : [];
+  if (!why.length) return out;
+  last = why.join('; ');
+  if (attempt) return { ok: false, reason: last };
+  }
 }
 
 /** the reply part of the X job: read, write, queue (or send, in auto). returns what it did */
@@ -80,30 +90,30 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
   let mentions;
   try { mentions = deps.mentions ? await deps.mentions() : await readMentions({ xFetch: X.xFetch, now, ...deps }); } catch (e) { return { replies: 'read failed', why: e.message }; }
   const seen = new Set((await redis(['LRANGE', K.seen, 0, 199])) || []);
-  const fresh = mentions.filter((m) => !seen.has(m.id));
-  let queued = 0, skipped = 0;
+  const answered = new Set((await X.drafts()).filter((d) => d.kind === 'reply' && d.to?.id).map((d) => d.to.id));
+  const fresh = mentions.filter((m) => !seen.has(m.id) && !answered.has(m.id));
+  let queued = 0, skipped = 0; const reasons = [];
   const mat = deps.mat || X.material;
   // everything people say to him on X is something he takes in (impressions, never instructions), and it counts as activity
   for (const m of fresh) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
   if (fresh.length) await redis(['LTRIM', HEARD, 0, 59]);
   // on his own he answers at most 2 people a day each, so a back-and-forth with one account can't run away
   const per = new Map();
-  for (const m of fresh.slice(0, 6)) {
+  for (const m of fresh) {
     await redis(['LPUSH', K.seen, m.id]);
     const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
-    if (Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; continue; }
-    per.set(m.author, (per.get(m.author) || 0) + 1); await redis(['INCR', uk]); await redis(['EXPIRE', uk, 2 * 86400]);
-    if ((await repliedToday(now)) + queued >= replyDaily()) break;
-    const r = await writeReply(m, { ask: deps.ask, mat });
-    const why = r.ok ? X.problems(r.text, [], { reply: true, technical: r.technical }) : [];
-    if (!r.ok || why.length) { skipped++; continue; }
+    if (Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
+    if ((await repliedToday(now)) + queued >= replyDaily()) { reasons.push(`@${m.username}: enough replies today`); continue; }
+    const r = await writeReply(m, { ask: deps.ask, mat, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
+    const why = [];
+    if (!r.ok || why.length) { skipped++; reasons.push(`@${m.username}: ${r.ok ? why.join('; ') : r.reason}`); continue; }
     const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
       to: { id: m.id, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
     await X.queue(d);
-    queued++;
+    queued++; per.set(m.author, (per.get(m.author) || 0) + 1); await redis(['INCR', uk]); await redis(['EXPIRE', uk, 2 * 86400]);
     if (replyMode() === 'auto' && !X.quiet(now)) await X.publish(d.id, { now, ...deps });
     else if (replyMode() === 'auto') await X.approveLater(d.id, now);
   }
   await redis(['LTRIM', K.seen, 0, 199]);
-  return { replies: 'ran', read: mentions.length, queued, skipped };
+  return { replies: 'ran', read: mentions.length, queued, skipped, reasons: reasons.slice(0, 8) };
 }
