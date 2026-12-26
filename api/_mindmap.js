@@ -41,6 +41,15 @@ export async function tokenForm() {
   return (TOKEN_FORM = formFrom(grid));
 }
 
+// words that came in: lowercase letters only, 3 to 14 long, nothing abusive, sexual, private or room-ish, at most 8
+const BLOCKED = /(n[i1!]gg|f[a@]gg?[o0]t|k[i1]ke|sp[i1]c|ch[i1]nk|tr[a@]nn(y|ie)|r[e3]t[a@]rd|nazi|hitler|kkk|pedo|rape|porn|sex|cum|dick|cock|puss|tits|boob|nude|fuck|shit|cunt|bitch|whore|slut|kill|suicide|annex|backroom|shadow|evil|piano|seed|private|password|wallet)/i;
+export function inWords(said) {
+  const seen = new Set();
+  // whole tokens with digits or odd mixed case (addresses, keys, codes) go before anything is split
+  const raw = String(said || '').split(/\s+/).filter((t) => !/\d/.test(t) && t.length <= 20 && !/[a-z][A-Z]|[A-Z]{2,}[a-z]/.test(t.replace(/^[A-Z][a-z]/, 'aa'))).join(' ');
+  const w = raw.toLowerCase().split(/[^a-z']+/).map((x) => x.replace(/^'+|'+$/g, '')).filter((x) => x.length >= 3 && x.length <= 14 && !BLOCKED.test(x) && !seen.has(x) && seen.add(x));
+  return w.slice(0, 8).join(' ');
+}
 export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null, checkup = null } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
@@ -100,8 +109,14 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   const rev = await mindRev();
   if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
   const [deep, lab, cad, diary, game, grown, world, token, checkup] = await Promise.all([
-    // his subconscious: what surfaced on its own, and what it has output lately (never what went in)
-    race(Promise.all([redis(['LRANGE', 'pode:deep:recent', 0, 9]), redis(['LRANGE', 'pode:deep:talk', 0, 19])]).then(([a, b]) => [...(b || []).map((x) => { try { return JSON.parse(x).out; } catch { return ''; } }).filter((o) => o && o.length >= 24 && !/^(input received|request denied|insufficient data|these are the conditions)/.test(o)).slice(0, 4), ...(a || [])]).catch(() => [])),
+    // the inner ring: what surfaced on its own, what it output lately, and the words that came in (single filtered words
+    // only, never what anyone typed as written)
+    race(Promise.all([redis(['LRANGE', 'pode:deep:recent', 0, 9]), redis(['LRANGE', 'pode:deep:talk', 0, 19])]).then(([a, b]) => {
+      const T = (b || []).map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter(Boolean);
+      const outs = T.map((e) => e.out).filter((o) => o && o.length >= 24 && !/^(input received|request denied|insufficient data|these are the conditions)/.test(o)).slice(0, 3);
+      const ins = T.slice(0, 6).map((e) => inWords(e.said)).filter(Boolean).slice(0, 4);
+      return [...outs, ...ins, ...(a || [])];
+    }).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
     race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
     race(import('./_diary.js').then((m) => m.journal(1)).catch(() => [])),

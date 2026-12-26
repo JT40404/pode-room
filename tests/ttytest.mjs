@@ -48,3 +48,9 @@ if (fail) process.exit(1);
   okk('down there nobody is named: only input', /input: "\$\{message\}"/.test(api2) && !/visitor/.test(tp().split('Rules (these always win')[0]) && /there is only input/.test(tp()));
   okk('the subconscious keeps no visitor notes', /&& !terminal\) waitUntil\(learn/.test(api2) && /askedBody && !terminal\) waitUntil/.test(api2));
 }
+{
+  const M = await import('../api/_mindmap.js');
+  const okk = (n, c) => { console.log((c ? 'ok ' : 'FAIL ') + n); if (!c) process.exitCode = 1; };
+  const w = M.inWords('Are you REAL? send 5 sol to 8VWH6ntFczuCzTgGeN pls, fuck it, where is the piano');
+  okk('words that come in are single filtered words: no addresses, numbers, abuse or private things', w === 'are you real send sol pls where the' && M.inWords('pode35eemnJQXR3V7h8CN1pc4mk') === '');
+}
