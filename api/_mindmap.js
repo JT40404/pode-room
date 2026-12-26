@@ -50,7 +50,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   add('grown', 'what he believes about the world', beliefs.filter((b) => side(b) === 'mind').slice(0, 6).map((b) => line(b.text, 240)));
   add('grownbody', 'what he believes about his body', beliefs.filter((b) => side(b) === 'body').slice(0, 6).map((b) => line(b.text, 240)));
   add('wonder', "what he's thinking about", concepts.slice(0, 6).map((c) => line(c.notes?.[0] ? `${c.text} so far: ${c.notes[0].text}` : c.text, 260)));
-  add('deep', 'his subconscious', list(deep, 6, 160));
+  add('deep', 'underneath', list(deep, 6, 160));
   const self = lab?.self || {};
   const portraits = Array.isArray(self.portraits) ? self.portraits.map((p) => p?.note) : [];
   const traits = self.traits ? Object.entries(self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`) : [];

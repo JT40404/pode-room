@@ -12,7 +12,7 @@ const CHECK = 10e3, FULL = 5 * 60e3, TYPE = 38; // TYPE: characters a second as 
 // yourself stays twice as long, at least 25 s, and shows in full right away
 const dwell = (text) => Math.min(30, Math.max(10, 4 + String(text || '').length / 15));
 let hold = 10e3, instant = false;
-let form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
+let deepT = [], form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
 // drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
 // capped at about 20 megapixels so a big monitor doesn't choke
@@ -46,10 +46,11 @@ async function tune() {
     const r = await fetch('/api/pode', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'mindmap' }) });
     const j = await r.json();
     if (!Array.isArray(j.s) || !j.s.length) return;
-    const all = j.s.flatMap((s) => s.t);
+    const shown = j.s.filter((s) => s.k !== 'deep'), all = shown.flatMap((s) => s.t);
+    deepT = j.s.find((s) => s.k === 'deep')?.t || []; m3?.drift?.(deepT);
     const added = seen.size ? all.filter((t) => !seen.has(t)) : [];
     const first = !st.length;
-    st = streams(j); form = j.form || null; fillKey(); if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
+    st = streams({ ...j, s: shown }); form = j.form || null; fillKey(); if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
     if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
     const L = layout(st), now = { s: st.length, t: L.chains.length, i: L.nodes.length };
     $('meta').textContent = `${now.s} streams · ${now.t} thoughts · ${now.i} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
@@ -175,7 +176,7 @@ function frame(now) {
   if (three && m3) {
     // 3D: the space draws itself on its own canvas; this one only carries the key, over the top
     x.clearRect(0, 0, W, H);
-    if (st.length) { m3.set(st, form); m3.frame(t, dt, i0, { calm, ...(calm ? { become: 0.45 } : {}) });  caption(chains()[i0], now, n); }
+    if (st.length) { if (m3.driftWords == null) m3.drift(deepT); m3.set(st, form); m3.frame(t, dt, i0, { calm, ...(calm ? { become: 0.45 } : {}) });  caption(chains()[i0], now, n); }
     requestAnimationFrame(frame); return;
   }
   x.fillStyle = '#010203'; x.fillRect(0, 0, W, H);
