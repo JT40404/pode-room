@@ -279,6 +279,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // his mentions: replies get written any hour (they wait for the morning to go out)
   await keepFresh({ now }).catch(() => {});
   const rep = lastReplies = {};
+  await readLanded({ now }).catch(() => {});
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours', ...rep };
   const pending = list.filter((d) => (d.status === 'pending' || d.status === 'held') && d.kind !== 'reply').length;
   // waiting drafts only hold him back when the keeper approves by hand; on his own, nothing waits on anyone
@@ -315,6 +316,30 @@ export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
 /** the keeper wants the replies that haven't gone out yet rewritten under the current rules */
+/** how his recent posts and replies landed: likes, replies, reposts, quotes (owned reads, every 6 hours at most) */
+export async function readLanded({ now = Date.now(), fetchFn = fetch } = {}) {
+  if (!keysSet() || !hasRedis) return null;
+  const last = Number((await redis(['GET', 'pode:x:landed:at'])) || 0);
+  if (now - last < 6 * 3600e3) return null;
+  await redis(['SET', 'pode:x:landed:at', String(now)]);
+  const list = await drafts(), mine = list.filter((d) => d.status === 'posted' && d.tweet && now - (d.postedAt || d.at) < 4 * 86400e3).slice(0, 25);
+  if (!mine.length) return null;
+  const r = await xFetch('GET', `https://api.x.com/2/tweets?ids=${mine.map((d) => d.tweet).join(',')}&tweet.fields=public_metrics`, { fetchFn });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return null;
+  const by = new Map((j.data || []).map((t) => [t.id, t.public_metrics || {}]));
+  await saveAll((await drafts()).map((d) => (by.has(d.tweet) ? { ...d, landed: { likes: by.get(d.tweet).like_count || 0, replies: by.get(d.tweet).reply_count || 0, reposts: (by.get(d.tweet).retweet_count || 0) + (by.get(d.tweet).quote_count || 0), at: now } } : d)));
+  return by.size;
+}
+/** for his growth cycle: what landed and what fell flat lately, in a line or two each */
+export async function landedFor() {
+  if (!hasRedis) return '';
+  const got = (await drafts()).filter((d) => d.status === 'posted' && d.landed).slice(0, 25);
+  if (got.length < 3) return '';
+  const score = (d) => d.landed.likes + 3 * d.landed.replies + 2 * d.landed.reposts;
+  const s = [...got].sort((a, b) => score(b) - score(a)), fmt = (d) => `"${d.text.slice(0, 140)}" (${d.kind === 'reply' ? 'a reply' : 'a post'}: ${d.landed.likes} likes, ${d.landed.replies} replies)`;
+  return `how your recent things on X landed. got the most back: ${s.slice(0, 3).map(fmt).join(' / ')}. fell flattest: ${s.slice(-3).map(fmt).join(' / ')}`;
+}
 /** the quick job (every few minutes): read new comments, answer them, and send any approved replies still waiting. any hour */
 export async function runQuickReplies({ now = Date.now(), deps = {} } = {}) {
   if (mode() === 'off') return { ran: false, why: 'off' };
