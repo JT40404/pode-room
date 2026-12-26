@@ -699,6 +699,8 @@ export function fitOutline(spec, { passes = 10 } = {}) {
     const mains = t.parts.filter((p) => g.main.test(p.id)); if (!mains.length) return false;
     for (const p of t.parts) if (g.main.test(p.id) || g.ride.test(p.id)) fn(p, side(p.id), g.main.test(p.id));
     const c = cleanSpec(t); c.shape = best.shape;
+    // nothing he sits on goes through the floor
+    if (c.parts.some((p) => (g.main.test(p.id) || g.ride.test(p.id)) && p.kind === 'shell' && p.at[1] - p.size[1] / 2 < -1)) return false;
     const prev = best; best = c; const f = fine();
     if (f > bestFine) { bestFine = f; return true; }
     best = prev; return false;
@@ -745,6 +747,11 @@ export function tidy(spec) {
     if (!twin) continue;
     drop(c.id, twin.id);
     notes.push(`${c.name} drove nothing and sat on ${twin.name}, so it's gone`);
+  }
+  // 4. a shell part sunk into the floor (a toe or foot below y = 0) is lifted to sit on it
+  for (const p of s.parts.filter((q) => q.kind === 'shell' && q.shape !== 'loft' && q.shape !== 'tube' && q.size?.[1] && q.at[1] - q.size[1] / 2 < -1)) {
+    const lift = +(p.size[1] / 2 - p.at[1]).toFixed(1); p.at[1] = +(p.at[1] + lift).toFixed(1);
+    notes.push(`${p.name} was sunk ${lift} mm into the floor, so it sits on it now`);
   }
   const shells = s.parts.filter((p) => p.kind === 'shell');
   const isIn = (w) => shells.some((sh) => inside(sh, w));
