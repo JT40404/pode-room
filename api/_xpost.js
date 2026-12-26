@@ -17,7 +17,7 @@ import { similar } from './_loop.js';
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
 export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 150 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
-export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|test)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
+export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -56,7 +56,8 @@ export function problems(text, recent = [], { reply = false, technical = false }
   if (/not financial advice|\bnfa\b|\bdyor\b/i.test(t)) out.push('has a disclaimer');
   if (SECRET.test(t)) out.push('mentions something private');
   if (/\btoad|frog|amphibian|🐸|🐊|🦎/i.test(t)) out.push('calls pode something he isn\'t');
-  if (/\b(god ?damn|damn|hell|shit|fuck|crap|ass|bitch|piss)\b/i.test(t)) out.push('swears');
+  // mild words are fine when it fits the conversation; the hard stuff and slurs never are
+  if (/(fuck|shit|bitch|cunt|n[i1]gg|f[a@]gg|retard|wh[o0]re|slut)/i.test(t)) out.push('swears hard');
   if (/born in these conditions/i.test(t)) out.push('uses the conditions line');
   if (/chat ?bo[xt] with a token/i.test(t)) out.push('uses a line the keeper ruled out');
   const inside = !technical && t.match(INSIDE); if (inside) out.push(`uses inside shorthand a stranger wouldn't follow ("${inside[0]}")`);
@@ -112,7 +113,7 @@ rules, every one checked by code before anything goes out:
 - under 260 characters, all lowercase, one post, no thread.
 - no links, no hashtags, no @mentions, no wallet or contract addresses, no emoji spam (one at most).
 - nothing about price, market cap, buying, selling, trading, charts or where the token is going. no "not financial advice" lines either.
-- never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸). no swearing, even if they swear.
+- never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸).
 - only what the material says. nothing invented, nothing exaggerated.
 - don't repeat anything from your recent posts.
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
@@ -303,6 +304,12 @@ export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: 
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
+/** the keeper wants the replies that haven't gone out yet rewritten under the current rules */
+export async function dropUnsentReplies(now = Date.now()) {
+  const list = await drafts(); let n = 0;
+  await saveAll(list.map((d) => (d.kind === 'reply' && ['pending', 'approved', 'held'].includes(d.status) ? (n++, { ...d, status: 'rejected', rejectedAt: now, error: 'rewritten under newer rules' }) : d)));
+  return n;
+}
 export async function revokeApprovals() {
   const ids = (await drafts()).filter((d) => d.status === 'approved').map((d) => d.id);
   for (const id of ids) await update(id, () => ({ status: 'pending', approvedAt: null }));

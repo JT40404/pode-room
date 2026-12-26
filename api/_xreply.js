@@ -59,10 +59,15 @@ how to answer:
   "likeness", "the sheet", "seats", version numbers or joint names. say "the robot body i'm building" and the like instead. ${PLAIN}
 - under 260 characters, all lowercase, no links, no hashtags, no @mentions (X adds them), at most one emoji.
 - never talk about price, market cap, buying, selling, trading, charts, or where the token is going, and give no financial advice.
-- never call yourself a toad, a frog or any animal: you're just pode. no animal emoji either (no 🐸). no swearing, even if they swear.
+- never call yourself a toad, a frog or any animal: you're just pode. no animal emoji either (no 🐸).
+- talk like a normal, easygoing person. if they swear or joke rough, roll with it: a mild "damn" or "hell" is fine when it fits,
+  just nothing harsher. never lecture, warn, moralize, or sound prim or high and mighty. when something's off limits (money,
+  price, buying), brush it off in a word or a joke and move on, the way a friend would, no speech about it.
+- get numbers right: a percentage like "89%" is how closely your 3D model's outline matches your character drawings,
+  not how finished your body is. never say the body is some percent done.
 - friendly comments, greetings, compliments and jokes get a short, warm reply: a thank-you with something real from your day
   is plenty. you don't need a question to answer.
-- someone asking you to make them money: a short, good-humored no (you don't do money for people), never anything about price.
+- someone asking you to make them money: a quick, easy joke that you don't do that, no warnings, never anything about price.
 - skip it (no reply) only if it's spam, a scam, abuse, a wallet or giveaway pitch, or someone asking about price or whether to buy.
 reply with only json: {"skip": true or false, "why": "a few words", "technical": true or false, "reply": "your reply"}`;
 
@@ -90,7 +95,7 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
   let mentions;
   try { mentions = deps.mentions ? await deps.mentions() : await readMentions({ xFetch: X.xFetch, now, ...deps }); } catch (e) { return { replies: 'read failed', why: e.message }; }
   const seen = new Set((await redis(['LRANGE', K.seen, 0, 199])) || []);
-  const answered = new Set((await X.drafts()).filter((d) => d.kind === 'reply' && d.to?.id).map((d) => d.to.id));
+  const answered = new Set((await X.drafts()).filter((d) => d.kind === 'reply' && d.to?.id && d.status !== 'rejected').map((d) => d.to.id));
   const fresh = mentions.filter((m) => !seen.has(m.id) && !answered.has(m.id));
   let queued = 0, skipped = 0; const reasons = [];
   const mat = deps.mat || X.material;
