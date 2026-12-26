@@ -158,12 +158,20 @@ export async function refresh2({ fetchFn = fetch, now = Date.now() } = {}) {
     const cur = await tokens2();
     const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: cur.refresh, client_id: id }).toString();
     const headers = { 'content-type': 'application/x-www-form-urlencoded', ...(sec ? { authorization: 'Basic ' + Buffer.from(`${id}:${sec}`).toString('base64') } : {}) };
-    const r = await fetchFn('https://api.x.com/2/oauth2/token', { method: 'POST', headers, body }), j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) throw new Error(`x wouldn't renew the token (${r.status}: ${String(j.error_description || j.error || '').slice(0, 120)})`);
+    let r = await fetchFn('https://api.x.com/2/oauth2/token', { method: 'POST', headers, body }), j = await r.json().catch(() => ({}));
+    // a public client (no secret on X's side) is refused with a Basic header: try once with the client id alone
+    if (!r.ok && sec) { const r2 = await fetchFn('https://api.x.com/2/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }); const j2 = await r2.json().catch(() => ({})); if (r2.ok) { r = r2; j = j2; } else j = { ...j, also: `${r2.status} ${j2.error_description || j2.error || ''}` }; }
+    if (!r.ok || !j.access_token) throw new Error(`x wouldn't renew the token (${r.status}: ${String(j.error_description || j.error || j.title || j.detail || '').slice(0, 120)}${j.also ? `; without the secret: ${String(j.also).slice(0, 100)}` : ''})`);
     const next = { access: j.access_token, refresh: j.refresh_token || cur.refresh, exp: now + (Number(j.expires_in) || 7200) * 1000 - 120000, seed: cur.seed };
     if (hasRedis) await redis(['SET', OK2, JSON.stringify(next)]);
     return next;
   } finally { if (hasRedis) await redis(['DEL', LOCK2]).catch(() => {}); }
+}
+/** keep the OAuth 2.0 pair alive between posts (the x cron calls this): renew it once it has run out */
+export async function keepFresh({ now = Date.now(), fetchFn = fetch } = {}) {
+  if (!keysSet() || isOauth1() || !(process.env.X_CLIENT_ID || '').trim()) return null;
+  const t = await tokens2();
+  return t.exp && now > t.exp ? refresh2({ fetchFn, now }).then(() => 'renewed').catch((e) => `renew failed: ${e.message}`) : 'fresh';
 }
 /** call X as pode: OAuth 1.0a when that's the kind of token, otherwise the OAuth 2.0 bearer, renewed when it runs out */
 export async function xFetch(method, url, { body, fetchFn = fetch, now = Date.now() } = {}) {
