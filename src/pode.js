@@ -48,7 +48,7 @@ export class Pode {
     this.mat = {
       green: toon(PALETTE.green),
       lid: toon(PALETTE.green, { side: THREE.DoubleSide }),
-      spot: toon(PALETTE.spot, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), // pulled well forward so low-precision phone depth buffers still draw them
+      spot: toon(PALETTE.spot, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }), // a little forward, so low-precision phone depth buffers still draw them
       eye: toon(PALETTE.eye),
       pupil: new THREE.MeshBasicMaterial({ color: PALETTE.pupil }),
       line: new THREE.MeshBasicMaterial({ color: 0x15110c }),
@@ -228,11 +228,26 @@ export class Pode {
     }
 
     // spots: the same spots as the game and the CAD model
+    // each spot is laid onto the skin you actually see: a ray from just outside finds the surface. a spot whose
+    // ray meets something else first (the head over a belly spot, an eye bump, an arm) is covered, so it's left out,
+    // instead of being pushed through and floating in front of his face
     const rnd = mulberry32(1190777);
+    P.updateMatrixWorld(true);
+    const skin = [];
+    P.traverse((m) => { if (m.isMesh && m.material && m.material.side !== THREE.BackSide && m.material !== M.spot) skin.push(m); });
+    const pq = P.getWorldQuaternion(new THREE.Quaternion()), pqi = pq.clone().invert();
     for (const d of spotDiscs(L, k)) {
+      const nW = d.normal.clone().applyQuaternion(pq).normalize();
+      const from = P.localToWorld(d.position.clone()).addScaledVector(nW, 0.35);
+      this.ray.far = 0.7;
+      const h = this._hit(from, nW.clone().negate(), skin);
+      this.ray.far = Infinity;
+      if (!h || h.object !== this.body) continue;
+      const at = P.worldToLocal(h.point.clone()), n = h.normal.clone().applyQuaternion(pqi).normalize();
+      if (at.distanceTo(d.position) > 0.12) continue;
       const disc = new THREE.Mesh(new THREE.CircleGeometry(d.radius, 14), M.spot);
-      disc.position.copy(d.position).addScaledVector(d.normal, 0.008);
-      disc.lookAt(disc.position.clone().add(d.normal));
+      disc.position.copy(at).addScaledVector(n, 0.006);
+      disc.lookAt(disc.position.clone().add(n));
       disc.scale.set(1, 0.8 + rnd() * 0.35, 1);
       P.add(disc);
     }
