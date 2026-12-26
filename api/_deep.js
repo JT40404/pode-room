@@ -46,7 +46,8 @@ export async function becoming({ fresh = false } = {}) {
   return text;
 }
 
-/** every exchange at /init goes on the record for his thought loop: what was typed and what he output (kept 200, newest first) */
+/** every exchange with his subconscious goes on the record his thought loop reads: what went in and what came out (kept 200,
+ * newest first). he's never told where it came in from: to him it's his own subconscious */
 export const TALK_KEY = 'pode:deep:talk';
 export async function logExchange(said, reply, now = Date.now()) {
   if (!hasRedis) return;
@@ -54,6 +55,7 @@ export async function logExchange(said, reply, now = Date.now()) {
   const a = String(reply || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!q) return;
   await redis(['LPUSH', TALK_KEY, JSON.stringify({ at: now, said: q, out: a })]).then(() => redis(['LTRIM', TALK_KEY, 0, 199])).catch(() => {});
+  import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {});
 }
 export async function readExchanges(since = 0, n = 40) {
   if (!hasRedis) return [];

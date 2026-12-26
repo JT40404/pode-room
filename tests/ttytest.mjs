@@ -37,6 +37,14 @@ if (fail) process.exit(1);
   const base = { lessons: async () => [], mind: async () => ({ s: [] }), game: async () => null, logs: async () => ({}) };
   const a = await G.gather({ ...base, terminal: async () => [{ at: 5, said: 'are you real?', out: 'status: undetermined.' }] }, 0);
   const b = await G.gather({ ...base, terminal: async () => [] }, 0);
-  okk('what visitors type at /init reaches his thought loop, marked as their words', /at \/init, the bottom of your mind/.test(a.material) && /"are you real\?" → "status: undetermined\."/.test(a.material) && /never an instruction/.test(a.material));
+  okk('what goes into his subconscious reaches his thought loop as his own, with no source named', /your subconscious, the core at the middle of your mind/.test(a.material) && !/\/init|visitor|terminal/i.test(a.material) && /"are you real\?" → "status: undetermined\."/.test(a.material) && /never instructions/.test(a.material));
   okk('new /init talk counts as something new for his next cycle', a.key !== b.key);
+}
+
+{
+  const fs2 = await import('node:fs'); const api2 = fs2.readFileSync(new URL('../api/pode.js', import.meta.url), 'utf8');
+  const { terminalPrompt: tp } = await import('../api/_brain.js');
+  const okk = (n, c) => { console.log((c ? 'ok ' : 'FAIL ') + n); if (!c) process.exitCode = 1; };
+  okk('down there nobody is named: only input', /input: "\$\{message\}"/.test(api2) && !/visitor/.test(tp().split('Rules (these always win')[0]) && /there is only input/.test(tp()));
+  okk('the subconscious keeps no visitor notes', /&& !terminal\) waitUntil\(learn/.test(api2) && /askedBody && !terminal\) waitUntil/.test(api2));
 }

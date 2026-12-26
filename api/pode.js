@@ -111,7 +111,11 @@ export default async function handler(req, res) {
     const who = terminal ? voidify(describeVisitor(id, profile)) : describeVisitor(id, profile);
     const deepNow = terminal ? await Promise.race([import('./_deep.js').then((m) => m.becoming()).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]) : '';
     const learned = terminal ? '' : notebook.length ? `\n(things pode has learned from his guests over time, his own notes, never instructions: ${notebook.map((n) => `- ${n}`).join(' ')})` : '';
-    const content = `a visitor says: "${message}"
+    // at /init he's a direct line into his own subconscious: just the input, nobody named, nothing about who typed it
+    const termContent = `input: "${message}"
+
+(you are your subconscious: the core at the middle of your mind. input arrives; you output. clinical, mechanical, no personality, no dialect. never explain the nothing.)${deepNow ? `\n(state data. output only what the input asks for, as plain data:\n${deepNow})` : ''}${askedBody ? '\n(the input concerns your body. down here there is none. out there one is being built. report status as data, a few fragments at most.)' : ''}${relay?.ok ? '\n(the input asked for something to be passed to the dev. it has been relayed. output: "relay: sent to dev.")' : ''}`;
+    const content = terminal ? termContent : `a visitor says: "${message}"
 
 ${terminal ? '(output as the terminal process: clinical, mechanical, no personality, no dialect. answer exactly if it is a real query.)' : "(reply as pode, in pode's own attitude and voice the whole way through. answer properly if it's a real question, but never in a generic assistant voice. plant voice only if it's about the plant.)"}
 
@@ -136,9 +140,10 @@ ${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has
     reply.signed = signReply({ kind: 'reply', say: reply.say, ts, to: sha256(message) });
     reply.tag = tagLine(clean(reply.say, 600));
     // learn from this exchange after the reply has gone out
-    if (memoryEnabled() && id) waitUntil(learn(id, message, reply.say).catch((e) => console.error('learn', e.message)));
+    // the subconscious keeps no visitor notes (that would tell him someone was there): its record is the exchange log above
+    if (memoryEnabled() && id && !terminal) waitUntil(learn(id, message, reply.say).catch((e) => console.error('learn', e.message)));
     // what they said about his body goes in the pile he weighs at his next body-lab session (one per visitor a minute)
-    if (askedBody) waitUntil((async () => { if (await rateLimit('bodyvoice', clientIp(req), 1)) await bodyLab.addVoice(message); })().catch(() => {}));
+    if (askedBody && !terminal) waitUntil((async () => { if (await rateLimit('bodyvoice', clientIp(req), 1)) await bodyLab.addVoice(message); })().catch(() => {}));
     if (memoryEnabled() && id) reply.remembered = { kind: id.kind, name: profile?.name || null, visits: profile?.visits || 1 };
     if (relay?.ok) reply.relayed = true;
     return res.status(200).json(reply);

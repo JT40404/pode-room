@@ -50,7 +50,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   add('grown', 'what he believes about the world', beliefs.filter((b) => side(b) === 'mind').slice(0, 6).map((b) => line(b.text, 240)));
   add('grownbody', 'what he believes about his body', beliefs.filter((b) => side(b) === 'body').slice(0, 6).map((b) => line(b.text, 240)));
   add('wonder', "what he's thinking about", concepts.slice(0, 6).map((c) => line(c.notes?.[0] ? `${c.text} so far: ${c.notes[0].text}` : c.text, 260)));
-  add('deep', 'underneath', list(deep, 6, 160));
+  add('deep', 'his subconscious', list(deep, 6, 160));
   const self = lab?.self || {};
   const portraits = Array.isArray(self.portraits) ? self.portraits.map((p) => p?.note) : [];
   const traits = self.traits ? Object.entries(self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`) : [];
@@ -100,7 +100,8 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   const rev = await mindRev();
   if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
   const [deep, lab, cad, diary, game, grown, world, token, checkup] = await Promise.all([
-    race(redis(['LRANGE', 'pode:deep:recent', 0, 9]).catch(() => [])),
+    // his subconscious: what surfaced on its own, and what it has output lately (never what went in)
+    race(Promise.all([redis(['LRANGE', 'pode:deep:recent', 0, 9]), redis(['LRANGE', 'pode:deep:talk', 0, 19])]).then(([a, b]) => [...(b || []).map((x) => { try { return JSON.parse(x).out; } catch { return ''; } }).filter((o) => o && o.length >= 24 && !/^(input received|request denied|insufficient data|these are the conditions)/.test(o)).slice(0, 4), ...(a || [])]).catch(() => [])),
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
     race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
     race(import('./_diary.js').then((m) => m.journal(1)).catch(() => [])),
