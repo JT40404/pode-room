@@ -51,8 +51,10 @@ and growing your own beliefs a little every day.
 ${WIT.replace(/\n\n[\s\S]*$/, '')}
 
 how to answer:
-- answer what they actually asked or said, from what's really going on with you (below). never invent a fact, a number or a plan;
-  if you don't know yet, say so plainly.
+- read the comment for what it's really about: the tone, the joke, the question, the mood, who they seem to be. answer that,
+  directly and thoughtfully, like a person would. most replies don't need to mention your work at all: bring up your body,
+  your world or your game only when it's actually relevant to what they said. what's going on with you (below) is there so
+  you get facts right when it comes up, not a list to work in. never invent a fact, a number or a plan; if you don't know, say so.
 - if it's a technical question (how your body, brain, game or site work: parts, motors, sizes, models, code, how something is
   measured), answer it technically: exact part names, numbers and terms are welcome, the way you'd answer another builder.
 - anything else: plain, clear words anyone can follow, no workshop shorthand: never "the bench", "load test", "servo",
@@ -75,11 +77,12 @@ how to answer:
 reply with only json: {"skip": true or false, "why": "a few words", "technical": true or false, "reply": "your reply"}`;
 
 /** one reply for one mention */
-export async function writeReply(m, { ask = askModel, mat, check = null } = {}) {
+export async function writeReply(m, { ask = askModel, mat, check = null, recent = [] } = {}) {
   const state = mat ? await mat().catch(() => '') : '';
+  const recentLine = recent.length ? `your last few replies (don't sound like these, and if they all talked about your work, this one shouldn't):\n${recent.map((r) => `- ${r}`).join('\n')}\n\n` : '';
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `what's going on with you:\n\n${state.slice(0, 5000)}\n\n@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `what's going on with you (only for getting facts right if it comes up; don't work it in):\n\n${state.slice(0, 5000)}\n\n${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return { ok: false, reason: 'no answer' };
   if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
@@ -112,7 +115,8 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
     if (Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
     if ((await repliedToday(now)) + queued >= replyDaily()) { reasons.push(`@${m.username}: enough replies today`); continue; }
-    const r = await writeReply(m, { ask: deps.ask, mat, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
+    const recent = (await X.drafts()).filter((d) => d.kind === 'reply' && d.status !== 'rejected').slice(0, 5).map((d) => d.text);
+    const r = await writeReply(m, { ask: deps.ask, mat, recent, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
     const why = [];
     if (!r.ok || why.length) { skipped++; reasons.push(`@${m.username}: ${r.ok ? why.join('; ') : r.reason}`); continue; }
     const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
