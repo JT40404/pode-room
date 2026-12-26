@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { layout, COLOR, BECOMING, becoming } from './thoughtcode.js';
 
 const hashOf = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
-const col = (k) => new THREE.Color(COLOR[k] || '#888888');
+const col = (k) => new THREE.Color(k === 'deep' ? '#ffd98a' : COLOR[k] || '#888888');
 const HOME = new THREE.Vector3(0, 3, 17);
 
 function glowTex() {
@@ -59,25 +59,6 @@ export class Mind3D {
     if (!this.moved) this.camera.position.copy(this.home);
     this.mat && (this.mat.uniforms.k.value = h * 0.9 / Math.tan((this.camera.fov * Math.PI) / 360) / 2);
   }
-  /** now and then a single faint word rises out of the orb and fades */
-  drift(texts) {
-    this.driftWords = [...new Set((texts || []).join(' ').toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter((w) => w.length > 3))];
-  }
-  _drift(t, dt, calm) {
-    const W = this.driftWords; if (!W?.length || calm || !this.root) return;
-    if (this.wisp) {
-      const w = this.wisp, u = (t - w.t0) / w.dur;
-      if (u >= 1) { this.root.remove(w.s); w.s.material.map.dispose(); w.s.material.dispose(); this.wisp = null; this.nextWisp = t + 14 + Math.random() * 22; return; }
-      w.s.position.copy(w.dir).multiplyScalar(0.3 + 2.2 * u); w.s.position.y += 0.6 * u;
-      w.s.material.opacity = 0.42 * Math.sin(Math.PI * u);
-      return;
-    }
-    if (this.nextWisp == null) this.nextWisp = t + 10 + Math.random() * 15;
-    if (t < this.nextWisp) return;
-    const s = textSprite(W[Math.floor(Math.random() * W.length)], '#ffe7a3', 26); s.material.opacity = 0; this.root.add(s);
-    const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.5) * 0.8;
-    this.wisp = { s, t0: t, dur: 7 + Math.random() * 3, dir: new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)) };
-  }
   reset() { this.moved = false; this.camera.position.copy(this.home || HOME); this.controls.target.set(0, 0, 0); this.controls.autoRotate = true; }
   /** build the space for a mind. only when its streams change */
   set(st, form) {
@@ -87,7 +68,9 @@ export class Mind3D {
     const root = this.root = new THREE.Group(); this.scene.add(root);
     const L = this.L = layout(st), rings = Math.max(1, L.rings), R = 12;
     // each stream: a ring with its own tilt, further out the further down his streams it is
-    this.ringR = (si) => R * (0.3 + 0.7 * ((si + 0.5) / rings));
+    // one quiet ring sits close round the orb, unlabelled; the rest spread out as before
+    const inner = (si) => st[si]?.k === 'deep', rank = st.map((S, si) => st.slice(0, si).filter((x) => x.k !== 'deep').length), outer = Math.max(1, st.filter((x) => x.k !== 'deep').length);
+    this.ringR = (si) => (inner(si) ? R * 0.13 : R * (0.3 + 0.7 * ((rank[si] + 0.5) / outer)));
     this.tilt = st.map((S) => { const h = hashOf(S.k); return new THREE.Quaternion().setFromEuler(new THREE.Euler(((h % 1000) / 1000 - 0.5) * 1.6, ((h >> 10) % 1000) / 1000 * Math.PI, ((h >> 20) % 1000) / 1000 * 0.6)); });
     st.forEach((S, si) => {
       const pts = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * this.ringR(si), 0, Math.sin(a) * this.ringR(si)).applyQuaternion(this.tilt[si])); }
@@ -96,7 +79,7 @@ export class Mind3D {
     });
     // the words
     const N = L.nodes.length; this.idx = new Map(L.nodes.map((n, i) => [n, i]));
-    this.base = L.nodes.map((n) => ({ a: (n.h % 6283) / 1000, r: this.ringR(n.si) + ((n.h >> 8) % 100 - 50) / 50 * (R / rings) * 0.35, y: ((n.h >> 4) % 100 - 50) / 50 * 0.7, dir: n.si % 2 ? 1 : -1 }));
+    this.base = L.nodes.map((n) => ({ a: (n.h % 6283) / 1000, r: this.ringR(n.si) + ((n.h >> 8) % 100 - 50) / 50 * (inner(n.si) ? R * 0.03 : (R / outer) * 0.35), y: ((n.h >> 4) % 100 - 50) / 50 * 0.7, dir: n.si % 2 ? 1 : -1 }));
     this.pos = new Float32Array(N * 3);
     const g = new THREE.BufferGeometry(), colors = new Float32Array(N * 3), sizes = new Float32Array(N), alpha = new Float32Array(N);
     L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = 0.15 + Math.sqrt(n.f) * 0.11; alpha[i] = 0.75 + Math.min(0.25, n.f * 0.05); });
@@ -124,7 +107,7 @@ export class Mind3D {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3)); sg.setAttribute('size', new THREE.BufferAttribute(ss, 1)); sg.setAttribute('alpha', new THREE.BufferAttribute(sa, 1));
     this.sparks = new THREE.Points(sg, this.mat); root.add(this.sparks);
     // the words he comes back to most, written next to their lights
-    this.labels = L.nodes.map((n, i) => [n, i]).filter(([n]) => n.f >= 4).slice(0, 70).map(([n, i]) => { const s = textSprite(n.w, COLOR[st[n.si].k] || '#aaa', 30); s.material.opacity = 0.55; root.add(s); return { s, i }; });
+    this.labels = L.nodes.map((n, i) => [n, i]).filter(([n]) => n.f >= 4 && !inner(n.si)).slice(0, 70).map(([n, i]) => { const s = textSprite(n.w, COLOR[st[n.si].k] || '#aaa', 30); s.material.opacity = 0.55; root.add(s); return { s, i }; });
     this.litLabels = [];
     // his core
     const core = this.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: 0xffe14d, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); core.scale.setScalar(1.4); root.add(core);
@@ -215,7 +198,6 @@ export class Mind3D {
     } else this.lit.visible = this.litCore.visible = false;
     for (const l of [...this.labels, ...this.litLabels]) { l.s.position.set(P[l.i * 3] + 0.12, P[l.i * 3 + 1], P[l.i * 3 + 2]); }
     const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.7); this.core.scale.setScalar(1.2 + 0.6 * pulse);
-    this._drift(t, dt, calm);
     this.renderer.render(this.scene, cam);
   }
 }
