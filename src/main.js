@@ -52,7 +52,8 @@ let pixelIdx = Number(safeStorage('pode:pixel') ?? 1);
 if (!(pixelIdx in PIXEL_LEVELS)) pixelIdx = 1;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 4000);
+// near at 0.25 (not 0.1): phones often keep only 16 bits of depth, and at the default distance that made his painted spots sink into his skin
+const camera = new THREE.PerspectiveCamera(32, 1, 0.25, 4000);
 camera.position.set(0, 4.3, 8.6);
 
 const controls = new OrbitControls(camera, renderer.domElement);

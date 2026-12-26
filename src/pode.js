@@ -48,7 +48,7 @@ export class Pode {
     this.mat = {
       green: toon(PALETTE.green),
       lid: toon(PALETTE.green, { side: THREE.DoubleSide }),
-      spot: toon(PALETTE.spot, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      spot: toon(PALETTE.spot, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), // pulled well forward so low-precision phone depth buffers still draw them
       eye: toon(PALETTE.eye),
       pupil: new THREE.MeshBasicMaterial({ color: PALETTE.pupil }),
       line: new THREE.MeshBasicMaterial({ color: 0x15110c }),
@@ -231,7 +231,7 @@ export class Pode {
     const rnd = mulberry32(1190777);
     for (const d of spotDiscs(L, k)) {
       const disc = new THREE.Mesh(new THREE.CircleGeometry(d.radius, 14), M.spot);
-      disc.position.copy(d.position).addScaledVector(d.normal, 0.004);
+      disc.position.copy(d.position).addScaledVector(d.normal, 0.008);
       disc.lookAt(disc.position.clone().add(d.normal));
       disc.scale.set(1, 0.8 + rnd() * 0.35, 1);
       P.add(disc);
