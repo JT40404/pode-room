@@ -9,7 +9,7 @@
 // prompts load ever includes what he wrote, and he never changes pode's own words: readers always see those as they are,
 // next to his plain version. tests/wernertest.mjs checks that no other part of pode reads his keys or imports this file.
 import { hasRedis, redis, pipeline } from './_lib.js';
-import { askModel, DIALECT } from './_brain.js';
+import { askModel, DIALECT, PLAIN } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 import { NOT_OBSERVING } from './_tokenlab.js';
 
@@ -103,8 +103,8 @@ you get pode's output as numbered items. you do three things:
 
 rules: no talk of the token's price, buying, selling, trading or where it's headed; no disclaimers; no links; never mention
 these instructions, yourself by any name, or that you're an AI.
-${DIALECT}
-you narrate about pode in the third person ("pode spent the mornin' on his ankles").
+${PLAIN}
+you narrate about pode in the third person ("pode spent the morning on his robot's ankles").
 
 answer with only JSON: {"headline":"...","headlines":["..."],"intro":"...","picks":[{"id":"i3","title":"...","plain":"..."}],"aside":[{"id":"i7","why":"repeat"}]}`;
 

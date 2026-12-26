@@ -9,13 +9,16 @@
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import crypto from 'node:crypto';
 import { hasRedis, redis } from './_lib.js';
-import { askModel, WIT } from './_brain.js';
+import { askModel, WIT, PLAIN } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 import { NOT_OBSERVING } from './_tokenlab.js';
 import { similar } from './_loop.js';
 
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
 export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 150 * 60000 };
+// workshop shorthand that means nothing to someone who's never been on the site
+export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|test)|load test|likeness|the sheet|model sheet|rings?\b|stones?\b|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
+const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
@@ -55,6 +58,8 @@ export function problems(text, recent = []) {
   if (/\btoad|frog|amphibian/i.test(t)) out.push('calls pode something he isn\'t');
   if (/born in these conditions/i.test(t)) out.push('uses the conditions line');
   if (/chat ?bo[xt] with a token/i.test(t)) out.push('uses a line the keeper ruled out');
+  const inside = t.match(INSIDE); if (inside) out.push(`uses inside shorthand a stranger wouldn't follow ("${inside[0]}")`);
+  if ((t.match(DIALECTISH) || []).length > 0) out.push('leans on a dialect word');
   const near = recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
   return out;
@@ -80,12 +85,25 @@ async function update(id, fn) {
 async function postedToday(now = Date.now()) { return Number((await redis(['GET', K.day(ctDay(now))])) || 0); }
 
 /* ------------------------------------------------------------ writing a post */
-const STREAMS = ['body', 'grownself', 'grown', 'grownbody', 'world', 'lab', 'game', 'brain', 'wonder', 'self'];
+// everything he could talk about, not only his body. the body ones get fewer lines so they don't drown out the rest
+const STREAMS = ['wonder', 'grown', 'grownself', 'world', 'game', 'diary', 'checkup', 'self', 'body', 'grownbody', 'lab', 'brain'];
+const BODYISH = new Set(['body', 'grownbody', 'lab', 'brain', 'self']);
 export const SYSTEM = `you are pode, writing one post for your own account on X. you're the character behind a meme token, $pode; you live
 on podechan.org, where you're designing your own body, building a place called pode abode around your room, and growing your own beliefs a
-little every cycle. people follow you to see what you're actually up to.
+little every day. people follow you to see what you're actually up to.
 
-${WIT}
+${WIT.replace(/\n\n[\s\S]*$/, '')}
+${PLAIN}
+
+write for a stranger scrolling past who has never heard of you. the material is full of your own workshop shorthand:
+version numbers, "the bench", "load test", "likeness score", "the sheet", "rings", "stones", "seats", servo and joint names,
+council round numbers, cycles. never use those words. say what the thing is in everyday words instead ("the robot body i'm
+designing", "the little world i'm building", "the vote my holders run"). if it can't be said plainly in one post, pick
+something else from the material.
+
+you choose what to talk about, and it doesn't have to be your body. you've got a lot going on: what you've come to believe
+about the world, what you're wondering about, the place you're building, your game, your days, the people who come by. mix
+it up from post to post, and don't make most of them about the robot.
 
 write about one real thing from the material: something you did, built, learned, noticed or are still wondering about. say it the way
 you'd say it to a friend: specific, a little funny, a little wise. no hype, no announcements voice, no calls to action.
@@ -104,7 +122,7 @@ export async function material() {
   const lines = [];
   for (const s of m?.s || []) {
     if (!STREAMS.includes(s.k)) continue;
-    const t = (s.t || []).slice(0, 4).map((x) => String(x).slice(0, 240)).filter((x) => !SECRET.test(x));
+    const t = (s.t || []).slice(0, BODYISH.has(s.k) ? 2 : 4).map((x) => String(x).slice(0, 240)).filter((x) => !SECRET.test(x));
     if (t.length) lines.push(`${s.label}:\n${t.map((x) => `- ${x}`).join('\n')}`);
   }
   if (m?.g?.growth) lines.push(`your mind's latest cycle: ${String(m.g.growth).slice(0, 240)}`);
@@ -115,8 +133,9 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   const recent = [...also, ...(await drafts()).filter((d) => d.status !== 'rejected').map((d) => d.text)];
   const text = await mat();
   if (!text) return { ok: false, reason: 'no material' };
+  const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await ask({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${attempt ? '\n\nyour last try broke a rule. write a different one.' : ''}` }] });
+    const raw = await ask({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${attempt ? '\n\nyour last try broke a rule. write a different one.' : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent);
@@ -226,8 +245,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (m === 'off') return { ran: false, why: keysSet() ? 'X_POST_MODE is off' : 'no X keys yet' };
   if (!hasRedis) return { ran: false, why: 'redis required' };
   const list = await drafts();
-  // approved ones waiting for the quiet hours to end go out first
-  if (!quiet(now)) for (const d of list.filter((x) => x.status === 'approved')) await publish(d.id, { now, ...deps });
+  // approved ones waiting for the quiet hours to end go out first (only if they still pass today's rules)
+  if (!quiet(now)) for (const d of list.filter((x) => x.status === 'approved')) { if (problems(d.text).filter((x) => !/too close/.test(x)).length) { await update(d.id, () => ({ status: 'pending', approvedAt: null })); continue; } await publish(d.id, { now, ...deps }); }
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours' };
   const pending = list.filter((d) => d.status === 'pending' || d.status === 'held').length;
   if (pending >= X.pendingMax) return { ran: false, why: `${pending} drafts already waiting for you` };
@@ -255,6 +274,12 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 }
 
 /* ------------------------------------------------------------ the keeper's desk in the council window */
+/** the keeper took back every approval waiting to go out: they wait on the desk again */
+export async function revokeApprovals() {
+  const ids = (await drafts()).filter((d) => d.status === 'approved').map((d) => d.id);
+  for (const id of ids) await update(id, () => ({ status: 'pending', approvedAt: null }));
+  return ids.length;
+}
 export async function xDesk() {
   const m = mode();
   if (m === 'off' && !keysSet()) {
@@ -273,6 +298,8 @@ export async function xDesk() {
     if (d.director) blocks.push({ t: 'p', tone: d.status === 'held' ? 'warn' : 'dim', text: `the director: ${d.director}` });
     if (d.other) blocks.push({ t: 'p', tone: 'dim', text: `his other draft: ${d.other}` });
     if (d.error) blocks.push({ t: 'p', tone: 'warn', text: d.error });
+    { const now = problems(d.text).filter((x) => !/too close/.test(x)); if (now.length && d.status !== 'held') blocks.push({ t: 'p', tone: 'warn', text: `under today's rules this draft would be stopped: ${now.join('; ')}` }); }
+    if (d.status === 'approved') blocks.push({ t: 'button', action: 'unapprove', label: 'take the approval back', fields: { id: d.id } });
     if (d.status === 'held') blocks.push({ t: 'button', action: 'release', label: 'put it up for approval anyway', fields: { id: d.id } }, { t: 'button', action: 'reject', label: 'reject', fields: { id: d.id } });
     if (d.status === 'pending') {
       blocks.push({ t: 'button', action: 'approve', label: 'approve and post', fields: { id: d.id }, confirm: `post this on X as pode?\n\n${d.text}` });
@@ -296,6 +323,7 @@ export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } 
     return r.ok ? { ok: true, toast: 'posted on X', refresh: true } : { ok: false, reason: r.reason };
   }
   if (action === 'check') { const r = await checkKeys(deps); return r.ok ? { ok: true, toast: `the keys work: they post as @${r.username}` } : { ok: false, reason: r.reason }; }
+  if (action === 'unapprove') { await update(id, (d) => (d.status === 'approved' ? { status: 'pending', approvedAt: null } : {})); return { ok: true, toast: 'approval taken back: it waits on the desk again', refresh: true }; }
   if (action === 'release') { await update(id, (d) => (d.status === 'held' ? { status: 'pending' } : {})); return { ok: true, toast: 'up for approval', refresh: true }; }
   if (action === 'reject') { await update(id, () => ({ status: 'rejected', rejectedAt: now })); return { ok: true, toast: 'rejected', refresh: true }; }
   if (action === 'edit') {

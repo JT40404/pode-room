@@ -39,7 +39,7 @@ const retry = await D.direct(items, { ask: async () => (++calls === 1 ? 'not jso
 t('a broken answer is retried once', retry.ok && calls === 2);
 const bad2 = await D.direct(items, { ask: async () => JSON.stringify({ headline: 'the price is fixin\' to climb', picks: [] }) });
 t('a digest that breaks the rules isn\'t used', !bad2.ok);
-t('the prompt narrates in the third person and in the southern voice', /third person/.test(D.SYSTEM) && /american south/.test(D.SYSTEM) && !/werner/i.test(D.SYSTEM));
+t('the prompt narrates in the third person and in plain words', /third person/.test(D.SYSTEM) && /plain, clear english/.test(D.SYSTEM) && !/werner/i.test(D.SYSTEM));
 
 // choosing between pode's two X drafts: he only chooses
 t('he picks draft 2', (await D.pickPost(['a', 'b'], { ask: async () => '{"pick":2,"why":"the second one makes sense on its own"}' })).pick === 1);
