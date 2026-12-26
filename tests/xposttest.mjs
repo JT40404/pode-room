@@ -59,5 +59,12 @@ t('two broken tries give no draft', !d2.ok);
   t('a price question is skipped', !s.ok && s.skip);
   t('replies wait for approval by default', R.replyMode() === 'approve');
 }
+{ // a question about his existence gets the grave, contemplative voice; a plain hello doesn't
+  const R = await import('../api/_xreply.js'); let seen = '';
+  await R.writeReply({ text: 'pode are you alive?', username: 'q' }, { ask: async (o) => { seen = o.messages[0].content; return '{"skip":false,"technical":false,"reply":"something was made where nothing was asked for."}'; } });
+  t('an existence question gets the contemplative voice', /grave,\s+unhurried, contemplative/.test(seen) && !/herzog/i.test(seen));
+  await R.writeReply({ text: 'gm pode', username: 'q' }, { ask: async (o) => { seen = o.messages[0].content; return '{"skip":false,"technical":false,"reply":"gm to you too."}'; } });
+  t('a plain hello does not', !/contemplative/.test(seen));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

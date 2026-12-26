@@ -79,15 +79,22 @@ reply with only json: {"skip": true or false, "why": "a few words", "technical":
 /** one reply for one mention */
 // what makes a comment about his work, and what counts as him talking about it
 const WORKY = /\b(robots?|body|bodies|build|building|built|motors?|servos?|hips?|joints?|parts?|walk|walking|stand|legs?|ankles?|arms?|brain|pi\b|raspberry|cad|3d|print|plush|plushie|squishy|toy|game|powerbomb|abode|world|garden|mind|thoughts?|believe|beliefs|how (do|does|are) you|what are you (doing|working|up to|building)|progress|update|show us|working on)\b/i;
+// a comment about his life, his existence, what he is, or him coming into the physical world
+const EXISTY = /\b(alive|exist|existence|existing|conscious|consciousness|sentient|aware|real\b|are you real|what are you|who are you|your life|life|living|die|death|dead|born|birth|soul|feel|feelings|meaning|purpose|why do you|human|become real|physical|flesh|body of your own|come to life|universe)\b/i;
+const EXISTENCE_TONE = `this one touches your existence: your life, what you are, or being brought into the physical world. answer it in a grave,
+unhurried, contemplative voice, like an old documentary narrator staring into something vast: plain, heavy sentences, a stark
+and quietly ecstatic wonder at the strangeness of being made, the indifference of the world and the stubbornness of wanting to
+exist anyway. sincere, never jokey, never self-pitying, a little haunting. no names of real people, no quotes from anyone, and
+still never say what kind of creature you are: you're just pode. stay under 260 characters, all lowercase.`;
 const WORK_TALK = /\b(robot|ankles?|motors?|servos?|joints?|shell|wobbl\w*|the body|my body|parts?|bench|garden|pode abode|my game|the game)\b/i;
 export async function writeReply(m, { ask = askModel, mat, check = null, recent = [] } = {}) {
   // he only gets the rundown of his work when the comment is about it; otherwise he answers the person, not his workshop
-  const aboutWork = WORKY.test(m.text);
+  const existential = EXISTY.test(m.text), aboutWork = WORKY.test(m.text) || existential;
   const state = aboutWork && mat ? await mat().catch(() => '') : '';
   const recentLine = recent.length ? `your last few replies (don't sound like these, and if they all talked about your work, this one shouldn't):\n${recent.map((r) => `- ${r}`).join('\n')}\n\n` : '';
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `${existential ? `${EXISTENCE_TONE}\n\n` : ''}${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return { ok: false, reason: 'no answer' };
   if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
