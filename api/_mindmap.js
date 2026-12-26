@@ -104,6 +104,21 @@ export async function mindRev() {
   return Number(await redis(['GET', 'pode:mind:rev']).catch(() => 0)) || 0;
 }
 
+const HIST = { key: 'pode:mind:hist', keep: 10, show: 14, streams: new Set(['grownself', 'grown', 'grownbody', 'wonder', 'self', 'lab', 'game', 'world', 'diary', 'rules', 'token']) };
+export async function withHistory(S, { load, save, similar } = {}) {
+  const sim = similar || (await import('./_loop.js')).similar;
+  const hist = (load ? await load() : parse(await redis(['GET', HIST.key]))) || {};
+  const out = S.map((st) => {
+    if (!HIST.streams.has(st.k)) return st;
+    const old = (hist[st.k] || []).filter((h) => !st.t.some((t) => t === h || sim(t, h) >= 0.6));
+    // anything shown now that isn't kept yet goes in (newest first); the oldest fall off past the cap
+    const kept = [...st.t, ...old].filter((t, i, a) => a.findIndex((u) => u === t || sim(u, t) >= 0.6) === i).slice(0, HIST.keep + st.t.length);
+    hist[st.k] = kept.slice(0, HIST.keep + 6);
+    return { ...st, t: [...st.t, ...old].slice(0, Math.max(st.t.length, HIST.show)) };
+  });
+  if (save) await save(hist); else await redis(['SET', HIST.key, JSON.stringify(hist)]);
+  return out;
+}
 export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now(), rev: 0 };
   const rev = await mindRev();
@@ -133,6 +148,9 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '', last: grown.log?.[0]?.at || 0, failed: grown.stats.failed || 0 };
   // a cycle that broke after his last good one: shown so a stuck loop is visible (just when and why, nothing private)
   if (out.g && grown.error?.at > out.g.last) out.g.broke = { at: grown.error.at, why: String(grown.error.why || '').slice(0, 80) };
+  // his older thoughts stay on the web too: what each stream used to say (current first, then what came before), so the web
+  // keeps growing as he does instead of only ever showing his latest few
+  if (withBeliefs) out.s = await withHistory(out.s).catch(() => out.s);
   if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).catch(() => {});
   return out;
 }

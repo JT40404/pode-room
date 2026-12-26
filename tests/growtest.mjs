@@ -139,3 +139,12 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   t3('a word he keeps using counts up; one he grew out of goes', v.words[0].n === 2 && !v.subjects.length);
   t3('the growth prompt asks for his voice', /your voice, growing with you/.test(G.buildPrompt('x', [], {}, [], [], v)) && /"voice"/.test(G.buildPrompt('x', [])));
 }
+{ // the web keeps his older thoughts: current first, then what came before; the hidden inner ring never keeps history
+  const t3 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const M = await import('../api/_mindmap.js');
+  let H = {}; const io = { load: async () => H, save: async (h) => { H = h; }, similar: (a, b) => (a === b ? 1 : 0) };
+  await M.withHistory([{ k: 'grown', t: ['a', 'b'] }, { k: 'deep', t: ['x'] }], io);
+  const s2 = await M.withHistory([{ k: 'grown', t: ['c', 'b'] }, { k: 'deep', t: ['y'] }], io);
+  t3('a stream shows its current thoughts first, then the ones that came before', s2[0].t.join() === 'c,b,a');
+  t3('the inner ring keeps no history', s2[1].t.join() === 'y' && !H.deep);
+}
