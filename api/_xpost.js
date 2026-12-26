@@ -56,6 +56,7 @@ export function problems(text, recent = [], { reply = false, technical = false }
   if (/not financial advice|\bnfa\b|\bdyor\b/i.test(t)) out.push('has a disclaimer');
   if (SECRET.test(t)) out.push('mentions something private');
   if (/\btoad|frog|amphibian|🐸|🐊|🦎/i.test(t)) out.push('calls pode something he isn\'t');
+  if (/^\s*(ha+|haha+|heh|lol|lmao)\b/i.test(t)) out.push('opens with a fake laugh');
   // mild words are fine when it fits the conversation; the hard stuff and slurs never are
   if (/(fuck|shit|bitch|cunt|n[i1]gg|f[a@]gg|retard|wh[o0]re|slut)/i.test(t)) out.push('swears hard');
   if (/born in these conditions/i.test(t)) out.push('uses the conditions line');
