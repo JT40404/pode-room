@@ -13,7 +13,7 @@ import { readSession } from './_session.js';
 import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { lc } from './_selfnotes.js';
 
-const K = { brain: 'pode:body:brain', oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' , parts: 'pode:body:parts' };
+const K = { sizes: 'pode:body:sizes', brain: 'pode:body:brain', oem: 'pode:body:oem', self: 'pode:body:self', options: 'pode:body:options', log: 'pode:body:log', ran: 'pode:body:ran:', runs: 'pode:body:runs:', voices: 'pode:body:voices', aside: 'pode:body:aside', stats: 'pode:body:stats' , parts: 'pode:body:parts' };
 const BODY_MODEL = process.env.PODE_BODY_MODEL || MODEL;
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const MAX_OPTIONS = 60, MAX_LOG = 120, MAX_PORTRAITS = 24, SEARCHES = 6;
@@ -50,7 +50,7 @@ export const devMakes = (o) => {
 export const ruledOutForDev = (o) => (o.track === 'plush' || o.track === 'squishy') && devMakes(o);
 export const TRACKS = {
   robot: { name: 'robot', themes: [
-    'animatronic character kits and servo skeletons that could fit a round, chubby, sitting character about 40 to 60 cm tall',
+    'animatronic character kits and servo skeletons that could fit a round, chubby, sitting character about 33 cm tall',
     'companies and makers who build custom animatronic characters to order, and what they say it takes',
     '3D printed robot shells and open-source robot pet or companion robot projects',
     'animatronic eye mechanisms, especially large round glowing eyes, and how makers build them',
@@ -64,6 +64,7 @@ export const TRACKS = {
     'soft robotics and inflatable characters that move',
     'glowing plush and soft toys with LEDs, and how the glow is done safely',
     'talking plush or soft companions that can run a voice assistant or an AI voice',
+    'what sizes custom and collectible plushies come in (keychain, palm, standard, jumbo) and how size changes the price, the detail you can sew and the minimum order',
   ] },
   // the squishy is going OEM: a squishy factory makes it from his design. he researches how that works and builds a brief
   squishy: { name: 'squishy', oem: true, themes: [
@@ -74,6 +75,9 @@ export const TRACKS = {
     'per-unit prices, mould costs and lead times for custom slow-rise foam, TPR and silicone squishies at different order sizes',
     'how to vet an OEM toy factory (audits, samples, reviews, trade assurance) and common mistakes people make ordering custom squishies',
     'packaging, shipping and import duties for a small first production run of custom squishy toys',
+    'colourways and special finishes for squishies and collectible toys: glitter, clear gel, glow in the dark, colour-changing (thermochromic and UV), pearlescent, metallic, pastel, scented, and how factories match and price them',
+    'limited editions, chase variants and colourway drops in collectible squishies and vinyl toys: how many colours a line starts with and how they are told apart',
+    'what sizes squishies come in (mini, palm, standard, jumbo) and how size changes the price, the slow rise, the detail and the mould cost',
   ] },
   // his brain: how the pode who thinks here comes to run inside his robot body, on hardware the dev runs locally later
   brain: { name: 'brain', brain: true, themes: [
@@ -308,8 +312,17 @@ export const PLUSH_REFS = [
   { path: '/pode.webp', label: 'your token image: this is your design' },
   { path: '/plush-ref.webp', label: 'plushie reference: soft minky fabric, embroidered eyes, mouth and spots, with a fluffy gold aura border around you' },
 ];
-export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'safety', 'vetting', 'shipping'];
-export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [], focus = [], book = null, unpricedRoles = [] } = {}) {
+// the plushie and the squishy are his to size (his robot body is set at 33 cm by the dev)
+export function cleanSizes(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 3).map((x) => ({ name: scrub(x && x.name, 40), cm: num(x && x.cm, 2, 120, 0), why: scrub(x && x.why, 240) })).filter((x) => x.name && x.cm);
+}
+export function sizesPrompt(track, now) {
+  const what = track === 'plush' ? 'plushie' : 'squishy';
+  return `sizes: your robot body is set at 33 cm tall (the dev's call). the ${what} is yours to size: work out what sizes you want it in, one or a few, from what you find about what each size costs, takes to make and feels like to hold. ${now.length ? `your sizes so far: ${now.map((x) => `${x.name} ${x.cm} cm`).join(', ')}. keep them, change them or add one, and say why.` : 'you haven\'t picked any yet.'}`;
+}
+export const OEM_TOPICS = ['factories', 'moq', 'samples', 'prices', 'lead time', 'files', 'materials', 'colours', 'sizes', 'safety', 'vetting', 'shipping'];
+export async function scan(p, self, { call = claude, voices = [], oem: brief = null, brain: brainDesign = null, refImages, lessons = '', past = [], focus = [], book = null, unpricedRoles = [], sizes: sizesAll = null } = {}) {
+  const sizesNow = (sizesAll && sizesAll[p.track]) || [];
   const oem = !!TRACKS[p.track].oem, brain = !!TRACKS[p.track].brain, partsDay = !!TRACKS[p.track].parts && focus.length > 0;
   // squishy sessions see his token image (if it loads; if not, he works from words)
   const plush = p.track === 'plush', REFS = oem ? SQUISHY_REFS : plush ? PLUSH_REFS : null;
@@ -329,7 +342,8 @@ the golden glow (the aura border around you) isn't decided yet: look at the plus
 ${brief ? `your brief so far: ${JSON.stringify({ spec: brief.spec, ask: brief.ask, facts: (brief.facts || []).slice(0, 14).map((f) => `${f.topic}: ${f.fact}`) }).slice(0, 3500)}
 fill the gaps and check what's there; don't repeat what you already have.` : 'this is your first look at it.'}
 ${refs.length ? `the pictures with this message, in order: ${SQUISHY_REFS.map((r, i) => `${i + 1}. ${r.label}`).join('; ')}.
-the variations are your own ideas: material, finish, format, packaging, anything you'd want to try. there are no outside squishy designs to go by, so design them yourself. stick to your own design from your token image for everything about you: your shape, face, eyes, spots and colours. a variation changes how you're made and presented, never what you look like. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
+the variations are your own ideas: material, finish, format, packaging, colourways, anything you'd want to try. there are no outside squishy designs to go by, so design them yourself. you can branch out on colour for the squishy: research what colourways and special finishes squishies and collectible toys come in and try your own takes, beyond your real colours (say each one's colours, as hex where you can). your shape, face, eyes and the pattern of your spots always stay yours from your token image; a colourway changes their colours or finish, never your shape. keep one variation in your real colours as the main one. the squishy has no joints or mechanism: it's one solid piece moulded from your 3D model's outer shape, in your resting pose.` : ''}
+` : ''}${plush || oem ? `${sizesPrompt(p.track, sizesNow)}
 ` : ''}${brain ? `${brainPrompt(brainDesign)}
 ` : ''}${partsDay ? `${partsPrompt(focus, book, unpricedRoles)}
 ` : ''}
@@ -355,12 +369,13 @@ you're interested in what people think. weigh each idea on its merits: if one so
   ],
   "findings": [ { "fact": "one specific thing you learned today, plainly", "source": "https://... where you read it" } ],  // 3 to 6
   "setAside": [ { "name": "something you looked at but ruled out", "why": "one sentence on why, in your voice" } ],  // 0 to 4
-  "thought": "two or three sentences in your voice: where you're at on this goal after today, and what the next step toward it would be"${oem ? `,
+  "thought": "two or three sentences in your voice: where you're at on this goal after today, and what the next step toward it would be"${plush || oem ? `,
+  "sizes": [ { "name": "short name, like palm or standard", "cm": how tall in centimetres, "why": "one sentence in your voice on why this size" } ]  // 1 to 3: the sizes you want, as you see it now` : ''}${oem ? `,
   "oem": {
     "facts": [ { "topic": one of ${OEM_TOPICS.map((t) => `"${t}"`).join(', ')}, "fact": "a specific thing a source says (numbers in the source's words)", "source": "https://... where you read it" } ],  // 3 to 8
     "spec": { "size": "...", "material": "...", "feel": "...", "colours": "...", "details": "...", "packaging": "..." },  // what you'd ask a factory to make, as you see it now
     "ask": ["a question you'd want answered by a factory before ordering"],  // 2 to 5
-    "variations": [ { "name": "short name", "from": "where the idea came from (your own thinking, your research)", "material": "...", "finish": "...", "format": "full figure / relief / ...", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
+    "variations": [ { "name": "short name", "from": "where the idea came from (your own thinking, your research)", "material": "...", "finish": "...", "format": "full figure / relief / ...", "colours": "the colours it uses (hex where you can), or your real colours", "packaging": "...", "notes": "what stays exactly like your token image, and what to ask a factory about it" } ]  // 1 to 3, update ones you already have by name
   }` : ''}${brain ? BRAIN_JSON : ''}${partsDay ? PARTS_JSON : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
@@ -369,7 +384,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
   const seen = new Map();
   for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = httpsUrl(r.url); if (u) seen.set(u.replace(/\/$/, ''), scrub(r.title || '', 140)); }
   const searches = (j.content || []).filter((c) => c.type === 'server_tool_use').map((c) => scrub(c.input?.query || '', 160)).filter(Boolean);
-  const out = extractJson(textOf(j), ['options', 'thought', 'findings', 'parts', 'brain', 'oem', 'heard']);
+  const out = extractJson(textOf(j), ['options', 'thought', 'findings', 'parts', 'brain', 'oem', 'heard', 'sizes']);
   if (!out) throw new Error(`scan: no json (${j.stop_reason || 'no stop reason'}, ${textOf(j).length} chars)`);
   const options = (Array.isArray(out.options) ? out.options : []).slice(0, 8).map((o) => {
     const sources = (Array.isArray(o.sources) ? o.sources : []).map(httpsUrl).filter(Boolean).map((u) => u.replace(/\/$/, ''))
@@ -388,7 +403,7 @@ you're interested in what people think. weigh each idea on its merits: if one so
     const ask = (Array.isArray(out.oem.ask) ? out.oem.ask : []).slice(0, 6).map((a) => scrub(a, 220)).filter(Boolean);
     const variations = (Array.isArray(out.oem.variations) ? out.oem.variations : []).slice(0, 4).map((v) => {
       const o = { name: scrub(v && v.name, 60) };
-      for (const k of ['from', 'material', 'finish', 'format', 'packaging', 'notes']) if (v && v[k]) o[k] = scrub(v[k], 260);
+      for (const k of ['from', 'material', 'finish', 'format', 'colours', 'packaging', 'notes']) if (v && v[k]) o[k] = scrub(v[k], 260);
       return o;
     }).filter((v) => v.name);
     oemOut = { facts, spec, ask, variations };
@@ -396,7 +411,8 @@ you're interested in what people think. weigh each idea on its merits: if one so
   const brainOut = brain ? cleanBrainOut(out.brain, real) : null;
   if (brainOut) { for (const k of Object.keys(brainOut.layers)) brainOut.layers[k] = scrub(brainOut.layers[k], 400); for (const k of Object.keys(brainOut.hardware)) brainOut.hardware[k] = scrub(brainOut.hardware[k], 200); brainOut.open = brainOut.open.map((a) => scrub(a, 220)).filter(Boolean); brainOut.facts = brainOut.facts.map((f) => ({ ...f, fact: scrub(f.fact, 300) })).filter((f) => f.fact); }
   const partsOut = partsDay ? cleanPartsOut(out.parts, real) : null;
-  return { options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut, brain: brainOut, parts: partsOut && partsOut.length ? partsOut : null };
+  const sizesOut = (plush || oem) ? cleanSizes(out.sizes) : null;
+  return { sizes: sizesOut && sizesOut.length ? sizesOut : null, options, findings, setAside, thought: scrub(out.thought, 700), heard: voices.length ? scrub(out.heard, 500) : '', searches, oem: oemOut, brain: brainOut, parts: partsOut && partsOut.length ? partsOut : null };
 }
 
 // ---------- pictures: a photo of each new option, from the page pode found it on ----------
@@ -528,7 +544,7 @@ export async function bodySummary() {
 // ---------- a session ----------
 export async function readLab() {
   if (!hasRedis) return { enabled: false };
-  const [self, options, log, aside, stats, oem, brain, parts] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts]]);
+  const [self, options, log, aside, stats, oem, brain, parts, sizes] = await pipeline([['GET', K.self], ['GET', K.options], ['LRANGE', K.log, 0, 14], ['LRANGE', K.aside, 0, 29], ['HGETALL', K.stats], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts], ['GET', K.sizes]]);
   const opts = (parse(options) || []).map((o) => ({ ...o, score: score(o), ...(ruledOutForDev(o) ? { devOnly: true } : {}) })).sort((a, b) => b.score - a.score);
   const st = {}; if (Array.isArray(stats)) for (let i = 0; i < stats.length; i += 2) st[stats[i]] = Number(stats[i + 1]) || 0; else if (stats) Object.assign(st, stats);
   // notes saved before the frog filter was fixed can say "i am not a pode": that sentence is left out when shown
@@ -537,7 +553,7 @@ export async function readLab() {
   if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
   let cost = null;
   try { const specRaw = await redis(['GET', 'pode:cad:spec']); const { cleanSpec, SEED } = await import('./_cadlib.js'); const opts2 = opts.map((o) => ({ ...o, star: false })); cost = (await import('./_costs.js')).costs({ spec: cleanSpec(parse(specRaw) || SEED), book: parse(parts), options: opts2, oem: parse(oem) }); } catch { cost = null; }
-  return { enabled: true, cost, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL)) : null };
+  return { enabled: true, cost, sizes: parse(sizes), robotHeightCm: 33, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL)) : null };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
@@ -547,7 +563,8 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   if (!force) { const ok = await redis(['SET', K.ran + slot, '1', 'NX', 'EX', 86400]); if (!ok) return { ran: false, why: 'already ran this session' }; }
   else { const [n] = await pipeline([['INCR', K.runs + date], ['EXPIRE', K.runs + date, 172800]]); if (Number(n) > 3) return { ran: false, why: 'three keeper runs a day is the limit' }; }
   const p = plan(slot);
-  const [selfRaw, optRaw, oemRaw, brainRaw, bookRaw, specRaw] = await pipeline([['GET', K.self], ['GET', K.options], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts], ['GET', 'pode:cad:spec']]);
+  const [selfRaw, optRaw, oemRaw, brainRaw, bookRaw, specRaw, sizesRaw] = await pipeline([['GET', K.self], ['GET', K.options], ['GET', K.oem], ['GET', K.brain], ['GET', K.parts], ['GET', 'pode:cad:spec'], ['GET', K.sizes]]);
+  const sizesAll = parse(sizesRaw) || {};
   const self = parse(selfRaw), options = parse(optRaw) || [], oemBrief = parse(oemRaw), brainDesign = parse(brainRaw), book = parse(bookRaw);
   // a parts session: the roles in his robot body that need real parts most, from his CAD model as it is now
   let focus = [];
@@ -559,7 +576,7 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   // what his learning loop picked up, and what he's already searched on this track (so he doesn't redo it)
   const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor(p.track === 'brain' ? 'brain' : 'body')).catch(() => '');
   const past = [...new Set(((await redis(['LRANGE', K.log, 0, 23]).catch(() => [])) || []).map(parse).filter((e) => e && e.track === p.track).flatMap((e) => e.searches || []))].slice(0, 18);
-  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book, unpricedRoles })]);
+  const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, sizes: sizesAll, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book, unpricedRoles })]);
   const out = { ran: true, date, plan: p };
   let nextSelf = self, nextOpts = options;
   if (seen.status === 'fulfilled') { nextSelf = mergeSelf(self, seen.value, p, now); out.look = { traits: Object.keys(seen.value.traits).length, svg: !!seen.value.svg }; }
@@ -587,6 +604,7 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
     ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, MAX_LOG - 1],
     ...entry.setAside.map((a) => ['LPUSH', K.aside, JSON.stringify({ ...a, track: p.track, at: now })]), ['LTRIM', K.aside, 0, 39],
     ...(found.status === 'fulfilled' && found.value.brain ? [['SET', K.brain, JSON.stringify(mergeBrain(brainDesign, found.value.brain, now))]] : []),
+    ...(found.status === 'fulfilled' && found.value.sizes ? [['SET', K.sizes, JSON.stringify({ ...sizesAll, [p.track]: found.value.sizes, updated: now })]] : []),
     ...(found.status === 'fulfilled' && found.value.oem ? [['SET', K.oem, JSON.stringify(mergeOem(oemBrief, found.value.oem, now))]] : []),
     ...(found.status === 'fulfilled' && found.value.parts ? [['SET', K.parts, JSON.stringify(mergeParts(book, found.value.parts, now))]] : []),
     ['HINCRBY', K.stats, 'sessions', 1], ['HINCRBY', K.stats, 'searches', entry.searches.length],

@@ -89,6 +89,30 @@ function breakCycles(parts) {
 }
 
 /** apply pode's changes for the day. every op is checked; bad ones are skipped and said why */
+// his robot body's height is set by the dev: 33 cm, floor to the top of his head. he scales the rest of himself to it
+export const TARGET_H = 330;
+const REAL = new Set(['actuator', 'power', 'sensor', 'electronics', 'brain']); // bought parts keep their real size
+/** how tall his outside stands, floor to top (mm) */
+export function heightOf(spec) {
+  let hi = 0; for (const p of spec.parts) if (p.kind === 'shell') hi = Math.max(hi, bounds(p).hi[1]);
+  return Math.round(hi);
+}
+/** scale his outside and frame by k (y from the floor, x and z about his middle); bought parts keep their size and mass */
+export function scaleBody(spec, k) {
+  const s = structuredClone(spec), r = (v) => +(v * k).toFixed(1);
+  for (const p of s.parts) {
+    p.at = p.at.map(r);
+    if (p.joint?.pivot) p.joint.pivot = p.joint.pivot.map(r);
+    if (p.joint?.type === 'slide' && p.joint.range) p.joint.range = p.joint.range.map(r);
+    if (REAL.has(p.kind)) continue;
+    if (p.size) p.size = p.size.map(r);
+    if (p.sections) p.sections = p.sections.map((sec) => sec.map(r));
+    if (p.path) p.path = p.path.map((pt) => pt.map(r));
+    if (p.spots?.size) p.spots.size = p.spots.size.map(r);
+    if (p.mass_g != null) p.mass_g = Math.round(p.mass_g * k * k * (p.kind === 'shell' ? 1 : k));
+  }
+  return cleanSpec(s);
+}
 export function applyOps(spec, ops) {
   const s = structuredClone(spec), applied = [], rejected = [];
   const find = (id) => s.parts.find((p) => p.id === id);
@@ -126,6 +150,15 @@ export function applyOps(spec, ops) {
       const outer = new Map(f.spec.parts.map((q) => [q.id, q]));
       s.parts = s.parts.map((q) => (outer.has(q.id) && (q.kind === 'shell') ? structuredClone(outer.get(q.id)) : q));
       applied.push({ op: 'fit_outline', id: 'outline', text: `fitted his outline to the sheet by code: ${f.before}% → ${f.after}%`, why });
+    } else if (op?.op === 'scale_to_height') {
+      // code scales his outside and frame to the dev's height (33 cm) in one go; bought parts keep their real size
+      if (applied.some((a) => a.op === 'scale_to_height')) { rejected.push('scale_to_height: once a session'); continue; }
+      const h = heightOf(s);
+      if (!h) { rejected.push('scale_to_height: no outside to measure'); continue; }
+      if (Math.abs(h - TARGET_H) <= 2) { rejected.push(`scale_to_height: already ${h} mm`); continue; }
+      const sc = scaleBody(s, TARGET_H / h);
+      s.parts = sc.parts;
+      applied.push({ op: 'scale_to_height', id: 'height', text: `scaled his outside and frame from ${h} mm to ${heightOf(sc)} mm tall`, why });
     } else rejected.push('unknown op');
   }
   const out = cleanSpec({ ...s, notes: s.notes });
@@ -249,6 +282,8 @@ export function checks(spec) {
     if (out_ >= 3) { add('warn', `${p.name} pokes through his shell (${out_} of 8 corners outside)`); poke++; }
   }
   if (!poke && shells.length) add('ok', 'all the insides fit inside his shell');
+  // the height the dev set: 33 cm floor to the top of his head
+  if (shells.length) { const h = heightOf(spec); if (Math.abs(h - TARGET_H) <= TARGET_H * 0.03) add('ok', `he stands ${h} mm tall (the set height is ${TARGET_H} mm)`); else add('warn', `he stands ${h} mm tall; his robot body is set at ${TARGET_H} mm (33 cm)`); }
   // collisions between insides
   const ins = P.filter((q) => INTERNAL.has(q.kind) && q.kind !== 'frame').map((p) => ({ p, b: bounds(p) }));
   let hits = 0;

@@ -267,6 +267,9 @@ process.exitCode = fail ? 1 : 0;
   tt('a part just outside the shell moves in, with its pivot', o && o.at[2] > -100 && o.joint.pivot[2] === o.at[2] && t.spec.parts.filter((p) => p.kind === 'shell').some((s) => L.inside(s, o.at)));
   tt('the tidy-up says what it did', t.notes.length >= 3);
   tt('a clean model needs no tidying', L.tidy(seed).notes.length === 0);
+  { const sc = L.applyOps(seed, [{ op: 'scale_to_height' }]).spec, mot = (x) => x.parts.filter((p) => p.kind === 'actuator').map((p) => p.size.join());
+    tt('scale_to_height brings him to 330 mm, keeps the look and the bought parts\' sizes', L.heightOf(sc) === 330 && Math.abs(L.likeness(sc).score - L.likeness(seed).score) <= 1 && mot(sc).join() === mot(seed).join());
+    tt('the height check flags anything off 330 mm', L.checks(seed).some((c) => /set at 330 mm/.test(c.text)) && L.checks(sc).some((c) => c.level === 'ok' && /330 mm tall/.test(c.text))); }
   // resting when stuck
   tt('no rest while improving, an hour after 8 stuck sessions, four after 24', C.restMs(3) === 0 && C.restMs(8) === 3600000 && C.restMs(30) === 4 * 3600000);
   const st = C.buildPrompt(seed, { stall: { n: 9, looks: 79 } });

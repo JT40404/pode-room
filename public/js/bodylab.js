@@ -112,9 +112,16 @@
     }
     // the plushie's reference picture (whether the golden glow goes on it is still undecided)
     h += '<h4 class="bl-h">plushie: the reference</h4><div class="bl-oem-refs"><a href="/plush-ref.webp" target="_blank" rel="noopener"><img src="/plush-ref.webp" alt="plushie reference" width="96" height="96" loading="lazy"><span>plushie reference</span></a><span class="bl-small">what a plushie of him could look like: soft minky fabric, embroidered eyes, mouth and spots. whether the golden glow (the fluffy aura border) goes on it is still to be decided, so he looks at it both ways. his look always comes from his token image.</span></div>';
+    // sizes he's picked for the plushie and the squishy (his robot body is set at 33 cm)
+    function sizesLine(t, what) {
+      var z = (d.sizes || {})[t] || [];
+      return '<div class="bl-small"><b>' + what + ' sizes he wants</b> (his robot body is 33 cm): ' + (z.length ? z.map(function (x) { return esc(x.name) + ' ' + esc(String(x.cm)) + ' cm' + (x.why ? ' <span class="bl-dim">(' + esc(x.why) + ')</span>' : ''); }).join(' · ') : 'not picked yet: he works them out in his next ' + what + ' session') + '</div>';
+    }
+    h += sizesLine('plush', 'plushie');
     // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
     var oem = d.oem;
     h += '<h4 class="bl-h">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
+    h += sizesLine('squishy', 'squishy');
     h += '<div class="bl-oem-refs"><span class="bl-cap">reference pictures</span>' + [['/squishy-ref-golden.webp', 'glitter gel, collector box'], ['/squishy-ref-aura.webp', 'foam relief, aura border']].map(function (r) { return '<a href="' + r[0] + '" target="_blank" rel="noopener"><img src="' + r[0] + '" alt="' + r[1] + '" width="96" height="96" loading="lazy"><span>' + r[1] + '</span></a>'; }).join('') + '<span class="bl-small">reference pictures from the dev, shown here for you. pode doesn\'t design from them: his squishy and its variations are his own, from his token image.</span></div>';
     if (!oem || !(oem.facts || []).length) h += '<p class="bl-wait">his first OEM research session is coming up.</p>';
     else {
@@ -128,8 +135,8 @@
       Object.keys(topics).forEach(function (t) { h += '<div class="bl-oem-t"><b>' + esc(t) + '</b>' + findList(topics[t]) + '</div>'; });
       h += '</div>';
       if ((oem.variations || []).length) {
-        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s come up with (always his own design)</div><div class="cad-scroll"><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>format</th><th>packaging</th></tr>' +
-          oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="3" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div></div>';
+        h += '<div class="bl-oem-var"><div class="bl-cap">variations he\'s come up with (always his own design)</div><div class="cad-scroll"><table class="bl-cmp"><tr><th>variation</th><th>material / finish</th><th>colours</th><th>format</th><th>packaging</th></tr>' +
+          oem.variations.map(function (v) { return '<tr><td><b>' + esc(v.name) + '</b>' + (v.from ? '<div class="bl-small">' + esc(v.from) + '</div>' : '') + '</td><td>' + esc([v.material, v.finish].filter(Boolean).join(' · ')) + '</td><td>' + esc(v.colours || '') + '</td><td>' + esc(v.format || '') + '</td><td>' + esc(v.packaging || '') + '</td></tr>' + (v.notes ? '<tr><td></td><td colspan="4" class="bl-small">' + esc(v.notes) + '</td></tr>' : ''); }).join('') + '</table></div></div>';
       }
       if ((oem.ask || []).length) h += '<div class="bl-oem-ask"><div class="bl-cap">questions for a factory, when it\'s time</div><ul class="bl-list">' + oem.ask.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div>';
       h += '</div>';

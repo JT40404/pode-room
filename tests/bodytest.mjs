@@ -176,7 +176,7 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const img = { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'AA==' } };
   const r = await B.scan(p, null, { call: fake, refImages: [img, img, img] });
   const content = calls[0].messages[0].content, pr = content[content.length - 1].text;
-  assert(content.filter((c) => c.type === 'image').length === 3 && /token image: this is your design/.test(pr) && /stick to your own design from your token image/.test(pr) && /never what you look like/.test(pr), 'squishy sessions see the variation references, but his design always comes from his token image');
+  assert(content.filter((c) => c.type === 'image').length === 3 && /token image: this is your design/.test(pr) && /your shape, face, eyes and the pattern of your spots always stay yours/.test(pr) && /branch out on colour/.test(pr) && /sizes: your robot body is set at 33 cm/.test(pr), 'squishy sessions see the variation references, but his design always comes from his token image');
   assert(/the squishy has no joints or mechanism/.test(pr), 'the squishy has no joints');
   assert(/OEM/.test(pr) && /don't contact any factory, ask for a quote, message a seller or sign up/.test(pr), 'the research prompt says plainly: no contacting factories, no quotes, no sign-ups');
   assert(r.oem && r.oem.facts.length === 2 && r.oem.facts.every((f) => f.source.url === 'https://factory.example/oem') && r.oem.facts[1].topic === 'factories', 'brief facts only keep sources the search really returned');

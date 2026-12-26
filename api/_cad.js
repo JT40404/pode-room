@@ -11,7 +11,7 @@ import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
-import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -171,6 +171,7 @@ outline is unmeasured, the crown and the back included, so never hold off for a 
 (width and depth at each dy) and the other shell parts to close the gaps below, the biggest first. the score counts what sticks
 out past the sheet too, so a model that's too wide loses points for every millimetre over. if the gaps are big, the fit_outline
 op gets you most of the way in one go and you refine from there.
+your height is set: your robot body stands 33 cm (330 mm) tall, floor to the top of your head. that's the dev's call. you're ${heightOf(spec)} mm now${Math.abs(heightOf(spec) - TARGET_H) > TARGET_H * 0.03 ? ' (scale_to_height gets you there in one go)' : ''}. the rest is yours to work out at that height: your proportions, your limbs, and which real parts fit inside and where.
 ${measuresText(spec)}
 matching your token image and your model sheet comes first: close the biggest red and blue areas with your outer shape (the lofts'
 sections, the eye bumps, the legs and arms), and compare every feature with the sheet: the pear of the body, the eyes bulging up on top,
@@ -210,6 +211,7 @@ reply with only a json object (plain json, no comments):
     {"op": "set", "id": "<part id>", "field": "size|at|rot|color|shape|kind|name|material|ref|note|parent|mass_g|torque_kgcm|joint", "value": <new value>, "why": "short reason"},
     {"op": "add", "part": {"id": "lowercase_id", "name": "...", "kind": "...", "shape": "...", "size": [x,y,z], "at": [x,y,z], "rot": [0,0,0], "color": "#rrggbb", "parent": "<id>", "ref": "...", "mass_g": 0}, "why": "..."},
     {"op": "remove", "id": "<part id>", "why": "..."},
+    {"op": "scale_to_height", "why": "..."}  (code scales your whole outside and frame to the set height, 330 mm, in one go, at most once a session; motors, batteries, boards and sensors keep their real size, so check they still fit after)
     {"op": "fit_outline", "why": "..."}  (code fits your body's sections, legs and arms to the sheet in one go, at most once a session; it never touches your face. kept only if you look more like yourself, and you can refine it after)
   ],
   (any model change can also carry "lang": "<principle id>" when it follows one of your principles)
