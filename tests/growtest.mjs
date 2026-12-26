@@ -130,3 +130,12 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   const g = sameIdea(B);
   const ok = g.length === 1 && g[0].length === 3 && !g[0].includes('b3'); console.log((ok ? 'ok ' : 'FAIL ') + 'the same idea said three ways is one group to merge'); if (!ok) process.exitCode = 1;
 }
+{ // his voice grows: words and subjects he picks up, nothing about price, no slurs, no shorthand
+  const t3 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const G = await import('../api/_grow.js');
+  let v = G.applyVoice(null, { words: ['podetacular', 'to the moon', 'servo stack'], subjects: ['bonsai trees', 'buy signals'] }, 1);
+  t3('he keeps new everyday words and subjects, not price talk or shorthand', v.words.map((x) => x.t).join() === 'podetacular' && v.subjects.map((x) => x.t).join() === 'bonsai trees');
+  v = G.applyVoice(v, { words: ['podetacular'], drop: ['bonsai trees'] }, 2);
+  t3('a word he keeps using counts up; one he grew out of goes', v.words[0].n === 2 && !v.subjects.length);
+  t3('the growth prompt asks for his voice', /your voice, growing with you/.test(G.buildPrompt('x', [], {}, [], [], v)) && /"voice"/.test(G.buildPrompt('x', [])));
+}
