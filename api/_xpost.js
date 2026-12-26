@@ -305,6 +305,16 @@ export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
 /** the keeper wants the replies that haven't gone out yet rewritten under the current rules */
+/** the quick job (every few minutes): read new comments, answer them, and send any approved replies still waiting. any hour */
+export async function runQuickReplies({ now = Date.now(), deps = {} } = {}) {
+  if (mode() === 'off') return { ran: false, why: 'off' };
+  await keepFresh({ now }).catch(() => {});
+  const R = await import('./_xreply.js');
+  let sent = 0;
+  if (R.replyMode() === 'auto') for (const d of (await drafts()).filter((x) => x.kind === 'reply' && x.status === 'approved').reverse().slice(0, 8)) { const r = await publish(d.id, { now, ...deps }); if (r.ok) sent++; }
+  const rep = await R.runReplies({ now, deps, X: await import('./_xpost.js') }).catch((e) => ({ replies: 'failed', why: e.message }));
+  return { sent, ...rep };
+}
 export async function dropUnsentReplies(now = Date.now()) {
   const list = await drafts(); let n = 0;
   await saveAll(list.map((d) => (d.kind === 'reply' && ['pending', 'approved', 'held'].includes(d.status) ? (n++, { ...d, status: 'rejected', rejectedAt: now, error: 'rewritten under newer rules' }) : d)));

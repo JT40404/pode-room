@@ -16,7 +16,7 @@ const K = { me: 'pode:x:me', since: 'pode:x:mentions:since', seen: 'pode:x:menti
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 export const replyMode = () => { const m = String(process.env.X_REPLY_MODE || '').toLowerCase(); return m === 'off' ? 'off' : m === 'auto' ? 'auto' : 'approve'; };
-export const replyDaily = () => Math.max(0, Math.min(30, Number(process.env.X_REPLY_DAILY || 8)));
+export const replyDaily = () => Math.max(0, Math.min(50, Number(process.env.X_REPLY_DAILY || 20)));
 const readsPerRun = () => Math.max(5, Math.min(25, Number(process.env.X_REPLY_READS || 10)));
 export const repliedToday = async (now = Date.now()) => Number((await redis(['GET', K.rday(ctDay(now))])) || 0);
 export const countReply = async (now = Date.now()) => { await redis(['INCR', K.rday(ctDay(now))]); await redis(['EXPIRE', K.rday(ctDay(now)), 3 * 86400]); };
@@ -65,10 +65,11 @@ how to answer:
   price, buying), brush it off in a word or a joke and move on, the way a friend would, no speech about it.
 - get numbers right: a percentage like "89%" is how closely your 3D model's outline matches your character drawings,
   not how finished your body is. never say the body is some percent done.
-- friendly comments, greetings, compliments and jokes get a short, warm reply: a thank-you with something real from your day
-  is plenty. you don't need a question to answer.
+- you choose who you answer. reply to the ones you actually want to: a real question, something that makes you laugh or
+  think, someone you'd like to thank. let the rest go without a word; not every comment needs an answer, and skipping is
+  always fine. when you do answer a friendly one, short and warm is plenty.
 - someone asking you to make them money: a quick, easy joke that you don't do that, no warnings, never anything about price.
-- skip it (no reply) only if it's spam, a scam, abuse, a wallet or giveaway pitch, or someone asking about price or whether to buy.
+- always skip it if it's spam, a scam, abuse, a wallet or giveaway pitch, or someone asking about price or whether to buy.
 reply with only json: {"skip": true or false, "why": "a few words", "technical": true or false, "reply": "your reply"}`;
 
 /** one reply for one mention */
@@ -116,8 +117,8 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
       to: { id: m.id, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
     await X.queue(d);
     queued++; per.set(m.author, (per.get(m.author) || 0) + 1); await redis(['INCR', uk]); await redis(['EXPIRE', uk, 2 * 86400]);
-    if (replyMode() === 'auto' && !X.quiet(now)) await X.publish(d.id, { now, ...deps });
-    else if (replyMode() === 'auto') await X.approveLater(d.id, now);
+    // replies go out a few minutes after the comment, any hour (quiet hours are for his own posts)
+    if (replyMode() === 'auto') await X.publish(d.id, { now, ...deps });
   }
   await redis(['LTRIM', K.seen, 0, 199]);
   return { replies: 'ran', read: mentions.length, queued, skipped, reasons: reasons.slice(0, 8) };
