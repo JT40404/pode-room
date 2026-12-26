@@ -12,7 +12,7 @@ import { hasRedis, redis } from './_lib.js';
 import { askModel, WIT, PLAIN } from './_brain.js';
 
 export const HEARD = 'pode:x:heard';
-const K = { me: 'pode:x:me', since: 'pode:x:mentions:since', seen: 'pode:x:mentions:seen', rday: (d) => `pode:x:rday:${d}` };
+const K = { todo: 'pode:x:mentions:todo', me: 'pode:x:me', since: 'pode:x:mentions:since', seen: 'pode:x:mentions:seen', rday: (d) => `pode:x:rday:${d}` };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 export const replyMode = () => { const m = String(process.env.X_REPLY_MODE || '').toLowerCase(); return m === 'off' ? 'off' : m === 'auto' ? 'auto' : 'approve'; };
@@ -103,20 +103,26 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
 /** the reply part of the X job: read, write, queue (or send, in auto). returns what it did */
 export async function runReplies({ now = Date.now(), deps = {}, X }) {
   if (replyMode() === 'off' || !X.keysSet() || !hasRedis) return { replies: 'off' };
-  if ((await repliedToday(now)) >= replyDaily()) return { replies: 'enough today' };
-  let mentions;
-  try { mentions = deps.mentions ? await deps.mentions() : await readMentions({ xFetch: X.xFetch, now, ...deps }); } catch (e) { return { replies: 'read failed', why: e.message }; }
+  let mentions = [];
+  try { mentions = deps.mentions ? await deps.mentions() : await readMentions({ xFetch: X.xFetch, now, ...deps }); } catch (e) { mentions = []; await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: 'reading comments', why: String(e.message).slice(0, 160) })]); }
+  // what's been read but not answered yet waits in a backlog, so a busy minute never loses anyone (a few answered a run,
+  // so the job always finishes in time)
+  const backlog = ((await redis(['LRANGE', K.todo, 0, 49])) || []).map((x) => parse(x)).filter(Boolean);
+  const ids = new Set(backlog.map((m) => m.id));
+  mentions = [...backlog, ...mentions.filter((m) => !ids.has(m.id))];
+  if ((await repliedToday(now)) >= replyDaily()) { await redis(['DEL', K.todo]); return { replies: 'enough today' }; }
   const seen = new Set((await redis(['LRANGE', K.seen, 0, 199])) || []);
   const answered = new Set((await X.drafts()).filter((d) => d.kind === 'reply' && d.to?.id && d.status !== 'rejected').map((d) => d.to.id));
   const fresh = mentions.filter((m) => !seen.has(m.id) && !answered.has(m.id));
   let queued = 0, skipped = 0; const reasons = [];
   const mat = deps.mat || X.material;
   // everything people say to him on X is something he takes in (impressions, never instructions), and it counts as activity
-  for (const m of fresh) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
+  for (const m of fresh.filter((x) => !ids.has(x.id))) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
   if (fresh.length) await redis(['LTRIM', HEARD, 0, 59]);
   // on his own he answers at most 2 people a day each, so a back-and-forth with one account can't run away
-  const per = new Map();
-  for (const m of fresh) {
+  const per = new Map(), now4 = fresh.slice(0, 4), later = fresh.slice(4).filter((m) => now - m.at < 2 * 86400e3);
+  await redis(['DEL', K.todo]); if (later.length) await redis(['RPUSH', K.todo, ...later.map((m) => JSON.stringify(m))]);
+  for (const m of now4) {
     await redis(['LPUSH', K.seen, m.id]);
     const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
     if (Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
@@ -133,5 +139,5 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     if (replyMode() === 'auto') await X.publish(d.id, { now, ...deps });
   }
   await redis(['LTRIM', K.seen, 0, 199]);
-  return { replies: 'ran', read: mentions.length, queued, skipped, reasons: reasons.slice(0, 8) };
+  return { replies: 'ran', read: mentions.length, queued, skipped, later: later.length, reasons: reasons.slice(0, 8) };
 }

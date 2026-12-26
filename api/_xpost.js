@@ -243,7 +243,9 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
     await update(id, () => ({ status: 'posted', postedAt: now, tweet, error: null }));
     return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
   } catch (e) {
-    await update(id, () => ({ error: String(e.message).slice(0, 200) }));
+    // X said no this time (a hiccup, a busy minute): it goes back in line and is tried again next run, up to 3 times
+    await update(id, (x) => ((x.tries || 0) + 1 >= 3 ? { status: 'rejected', rejectedAt: now, error: `X refused it 3 times: ${String(e.message).slice(0, 160)}` } : { status: 'approved', approvedAt: x.approvedAt || now, tries: (x.tries || 0) + 1, error: String(e.message).slice(0, 200) }));
+    await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: d.kind === 'reply' ? 'sending a reply' : 'posting', why: String(e.message).slice(0, 160) })]);
     return { ok: false, reason: e.message };
   }
 }
@@ -274,7 +276,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
     if (d.kind === 'reply' ? reps++ >= 3 : posts++ >= 1) continue;
     await publish(d.id, { now, ...deps }); } }
   // his mentions: replies get written any hour (they wait for the morning to go out)
-  const rep = lastReplies = await (await import('./_xreply.js')).runReplies({ now, deps, X: await import('./_xpost.js') }).catch((e) => ({ replies: 'failed', why: e.message }));
+  await keepFresh({ now }).catch(() => {});
+  const rep = lastReplies = {};
   if (!force && quiet(now)) return { ran: false, why: 'quiet hours', ...rep };
   const pending = list.filter((d) => (d.status === 'pending' || d.status === 'held') && d.kind !== 'reply').length;
   // waiting drafts only hold him back when the keeper approves by hand; on his own, nothing waits on anyone
@@ -363,6 +366,7 @@ export async function xDesk() {
   if (done.length) blocks.push({ t: 'table', head: ['posted', 'post'], rows: done.map((d) => [new Date(d.postedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), d.text.slice(0, 90) + (d.text.length > 90 ? '…' : '')]) });
   blocks.push({ t: 'button', action: 'draft', label: 'write a new draft now', fields: {} });
   blocks.push({ t: 'button', action: 'check', label: 'check the keys (posts nothing)', fields: {} });
+  { const e = parse(await redis(['GET', 'pode:x:error']).catch(() => null)); if (e && Date.now() - e.at < 86400e3) blocks.push({ t: 'p', tone: 'warn', text: `last X trouble (${new Date(e.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT, ${e.where}): ${e.why}` }); }
   return { id: 'xposts', title: `pode on X${pending.filter((d) => d.status === 'pending').length ? ` · ${pending.filter((d) => d.status === 'pending').length} waiting` : ''}`, count: pending.filter((d) => d.status === 'pending').length, blocks };
 }
 export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } = {}) {
