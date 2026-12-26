@@ -4,7 +4,7 @@
 //
 // keys (Vercel env, set by the keeper, never in the repo): X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
 // X_POST_MODE: approve (the default once the keys are there) · auto · off
-// X_DAILY_MAX: posts a day (default 4). quiet hours: nothing goes out between midnight and 8 AM Central.
+// X_DAILY_MAX: posts a day (default 6, at least 2h20m apart, so they spread from 8 AM to midnight). quiet hours: nothing goes out between midnight and 8 AM Central.
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import crypto from 'node:crypto';
@@ -33,7 +33,7 @@ export function mode() {
   if (!keysSet()) return 'off';
   return m === 'auto' ? 'auto' : 'approve';
 }
-const dailyMax = () => Math.max(0, Math.min(12, Number(process.env.X_DAILY_MAX || 4)));
+const dailyMax = () => Math.max(0, Math.min(12, Number(process.env.X_DAILY_MAX || 6)));
 export const quiet = (t = Date.now()) => ctHour(t) < 8;
 
 /* ------------------------------------------------------------ the checks every post must pass (worked out by code) */
