@@ -11,7 +11,7 @@ const CHECK = 10e3, FULL = 5 * 60e3, TYPE = 38; // TYPE: characters a second as 
 // how long a thought stays up: enough to read it (about 4 s plus 15 characters a second), 10 to 30 s. one you picked
 // yourself stays twice as long, at least 25 s, and shows in full right away
 const dwell = (text) => Math.min(30, Math.max(10, 4 + String(text || '').length / 15));
-let hold = 10e3, instant = false;
+let hold = 10e3, instant = false, nextUp = null, clock = 0;
 let deepT = [], withDeep = [], form = null, st = [], seen = new Set(), at = 0, rev = -1, counts = null, lastFull = 0, i0 = 0, tStart = performance.now(), lastSwap = 0, fresh = new Set();
 
 // drawn at up to 3× the screen (at least 2×, even on a plain screen), so the lines and words stay sharp when zoomed;
@@ -49,9 +49,9 @@ async function tune() {
     const shown = j.s.filter((s) => s.k !== 'deep'), all = shown.flatMap((s) => s.t);
     deepT = j.s.find((s) => s.k === 'deep')?.t || [];
     const added = seen.size ? all.filter((t) => !seen.has(t)) : [];
-    const first = !st.length;
-    st = streams({ ...j, s: shown }); withDeep = deepT.length ? [...st, ...streams({ ...j, s: j.s.filter((s) => s.k === 'deep') })] : st; form = j.form || null; fillKey(); if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
-    if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); jumpTo(added[0]); }
+    const first = !st.length, cur = chains()[i0]?.text;
+    st = streams({ ...j, s: shown }); withDeep = deepT.length ? [...st, ...streams({ ...j, s: j.s.filter((s) => s.k === 'deep') })] : st; form = j.form || null; fillKey(); if (!first && cur) { const k = chains().findIndex((c) => c.text === cur); i0 = k >= 0 ? k : Math.min(i0, Math.max(0, chains().length - 1)); } if (first) { lastSwap = performance.now(); hold = dwell(chains()[0]?.text) * 1000; } at = j.at || Date.now(); seen = new Set(all); lastFull = Date.now(); if (Number.isFinite(j.rev)) rev = j.rev;
+    if (added.length) { fresh = new Set(added); const el = $('new'); el.textContent = added.length === 1 ? 'something new surfaced' : `${added.length} new thoughts surfaced`; el.style.opacity = 1; setTimeout(() => (el.style.opacity = 0), 6000); nextUp = added[0]; }
     const L = layout(st), now = { s: st.length, t: L.chains.length, i: L.nodes.length };
     $('meta').textContent = `${now.s} streams · ${now.t} thoughts · ${now.i} ideas${j.g?.cycles ? ` · grown over ${j.g.cycles} cycle${j.g.cycles === 1 ? '' : 's'}` : ''}`;
     if (counts && (now.s !== counts.s || now.t !== counts.t || now.i !== counts.i)) {
@@ -170,8 +170,8 @@ function caption(A, now, n) {
 }
 function frame(now) {
   if (cv.clientWidth !== VW || cv.clientHeight !== VH) size();
-  const t = (now - tStart) / 1000, n = chains().length, dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-  if (n && now - lastSwap > hold) { i0 = (i0 + 1) % n; lastSwap = now; instant = false; hold = dwell(chains()[i0]?.text) * 1000; }
+  const n = chains().length, dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now; clock += dt; const t = clock;
+  if (n && now - lastSwap > hold) { const k = nextUp ? chains().findIndex((c) => c.text === nextUp) : -1; nextUp = null; i0 = k >= 0 ? k : (i0 + 1) % n; lastSwap = now; instant = false; hold = dwell(chains()[i0]?.text) * 1000; }
   const W = cv.width, H = cv.height, s = W / VW;
   if (three && m3) {
     // 3D: the space draws itself on its own canvas; this one only carries the key, over the top

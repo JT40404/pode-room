@@ -64,6 +64,8 @@ export class Mind3D {
   set(st, form) {
     if (st === this.st && form === this.form) return;
     this.st = st; this.form = form;
+    // where each word was, so a refresh glides into the new picture instead of snapping (new words rise from the core)
+    const was = new Map(); if (this.L && this.pos) this.L.nodes.forEach((n, i) => was.set(`${this.st0?.[n.si]?.k}:${n.w}`, [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]])); this.st0 = st;
     if (this.root) { this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); }); }
     const root = this.root = new THREE.Group(); this.scene.add(root);
     const L = this.L = layout(st), rings = Math.max(1, L.rings), R = 12;
@@ -81,6 +83,7 @@ export class Mind3D {
     const N = L.nodes.length; this.idx = new Map(L.nodes.map((n, i) => [n, i]));
     this.base = L.nodes.map((n) => ({ a: (n.h % 6283) / 1000, r: this.ringR(n.si) + ((n.h >> 8) % 100 - 50) / 50 * (inner(n.si) ? R * 0.03 : (R / outer) * 0.35), y: ((n.h >> 4) % 100 - 50) / 50 * 0.7, dir: n.si % 2 ? 1 : -1 }));
     this.pos = new Float32Array(N * 3);
+    this.from = was.size ? new Float32Array(L.nodes.flatMap((n) => was.get(`${st[n.si]?.k}:${n.w}`) || [0, 0, 0])) : null; this.glide = 0;
     const g = new THREE.BufferGeometry(), colors = new Float32Array(N * 3), sizes = new Float32Array(N), alpha = new Float32Array(N);
     L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = 0.15 + Math.sqrt(n.f) * 0.11; alpha[i] = 0.75 + Math.min(0.25, n.f * 0.05); });
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -154,12 +157,15 @@ export class Mind3D {
     const L = this.L, P = this.pos, tt = calm ? 0 : t;
     // where each word sits: on its ring, drifting slowly round; pulled toward his shape as he gathers
     const b = this.F ? (become == null ? becoming(tt) : become) : 0, F = this.F, tmp = new THREE.Vector3();
+    this.glide = Math.min(1, (this.glide || 0) + dt / 2.5); const g = this.glide, e = g * g * (3 - 2 * g);
     L.nodes.forEach((n, i) => {
       const B = this.base[i], a = B.a + tt * 0.025 * B.dir + Math.sin(tt * 0.7 + (n.h % 31)) * 0.01;
       tmp.set(Math.cos(a) * B.r, B.y, Math.sin(a) * B.r).applyQuaternion(this.tilt[n.si]);
       if (F) { const w = b * F.weight[i], j = 0.04; tmp.x += (F.target[i * 3] + Math.sin(tt * 0.9 + (n.h % 13)) * j - tmp.x) * w; tmp.y += (F.target[i * 3 + 1] + Math.cos(tt * 0.8 + (n.h % 7)) * j - tmp.y) * w; tmp.z += (F.target[i * 3 + 2] - tmp.z) * w; }
+      if (this.from && g < 1) { const o = i * 3; tmp.x = this.from[o] + (tmp.x - this.from[o]) * e; tmp.y = this.from[o + 1] + (tmp.y - this.from[o + 1]) * e; tmp.z = this.from[o + 2] + (tmp.z - this.from[o + 2]) * e; }
       P[i * 3] = tmp.x; P[i * 3 + 1] = tmp.y; P[i * 3 + 2] = tmp.z;
     });
+    if (this.from && g >= 1) this.from = null;
     this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.computeBoundingSphere();
     const at = (i, o, arr, k) => { arr[k] = P[i * 3]; arr[k + 1] = P[i * 3 + 1]; arr[k + 2] = P[i * 3 + 2]; };
     const lp = this.lines.geometry.attributes.position.array; this.segs.forEach(([p, q], k) => { at(p, 0, lp, k * 6); at(q, 0, lp, k * 6 + 3); });
