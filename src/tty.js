@@ -41,14 +41,14 @@ async function typeOut(prefix, text, cls) {
 }
 
 const HELP = [
-  'just type to talk to pode.',
+  'input: type text. output: pode.',
   '',
-  '/help      this',
+  '/help      list commands',
   '/clear     wipe the screen',
-  '/whoami    what pode knows about you',
-  '/forget    make pode forget you',
-  '/music     sound on or off',
-  '/exit      leave',
+  '/whoami    stored record for this visitor',
+  '/forget    delete stored record',
+  '/music     audio on/off',
+  '/exit      terminate session',
 ];
 
 let busy = false, lastInput = Date.now();
@@ -84,14 +84,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 
 async function ask(text) {
   busy = true;
-  const dots = line('pode is typing', 'd', false);
-  const tick = setInterval(() => { dots.textContent = dots.textContent.length > 18 ? 'pode is typing' : dots.textContent + '.'; }, 400);
+  const dots = line('processing', 'd', false);
+  const tick = setInterval(() => { dots.textContent = dots.textContent.length > 14 ? 'processing' : dots.textContent + '.'; }, 400);
   let r;
   try { r = await brain.chat(text, {}); } finally { clearInterval(tick); dots.remove(); }
-  if (r?.offline) { line('(no signal. nothing came back.)', 'e'); brain.history.splice(-2); save(); busy = false; return; }
+  if (r?.offline) { line('error: no signal. null response.', 'e'); brain.history.splice(-2); save(); busy = false; return; }
   if (r?.remembered) brain.remembered = r.remembered;
   await typeOut('pode: ', String(r?.say || '...'), 'p');
-  if (r?.relayed) line('(passed to the dev.)', 'd');
+  if (r?.relayed) line('relay: sent to dev.', 'd');
   save(); busy = false;
 }
 
@@ -101,12 +101,12 @@ async function command(c) {
   else if (cmd === 'clear' || cmd === 'cls') { out.innerHTML = ''; lines = []; brain.history = []; save(); }
   else if (cmd === 'whoami') {
     const m = brain.remembered;
-    line(m ? `pode remembers you${m.name ? ` as ${m.name}` : ''}. visits: ${m.visits}. (${m.kind === 'b' ? 'by this browser' : 'by your wallet'})` : 'say something first. pode remembers people by this browser.', 'd');
+    line(m ? `record: found. name: ${m.name || 'none'}. visits: ${m.visits}. key: ${m.kind === 'b' ? 'browser' : 'wallet'}.` : 'record: none. send input first. key: browser.', 'd');
   } else if (cmd === 'forget') await ask('forget me');
-  else if (cmd === 'ls') line('nothing here.', 'd');
-  else if (cmd === 'music' || cmd === 'sound' || cmd === 'mute') { const on = cmd === 'mute' ? false : !musicOn; setMusic(on); line(on ? 'sound on.' : 'sound off.', 'd'); }
-  else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('bye.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
-  else line(`${cmd || ''}: command not found. try /help`, 'e');
+  else if (cmd === 'ls') line('nothing.', 'd');
+  else if (cmd === 'music' || cmd === 'sound' || cmd === 'mute') { const on = cmd === 'mute' ? false : !musicOn; setMusic(on); line(on ? 'audio: on.' : 'audio: off.', 'd'); }
+  else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('session terminated.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
+  else line(`error: ${cmd || ''}: command not found. /help`, 'e');
 }
 
 input.addEventListener('keydown', async (e) => {
@@ -142,7 +142,7 @@ box.addEventListener('click', () => { if (!getSelection().toString()) input.focu
   c.textContent += ' ok'; lines[lines.length - 1][1] = c.textContent; save();
   await sleep(250);
   line('nothing.', 'd');
-  line('type to talk. /help for commands.', 'd');
+  line('input ready. /help for commands.', 'd');
   line('', 'd');
   input.disabled = false; input.focus();
 })();

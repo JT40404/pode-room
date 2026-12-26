@@ -46,6 +46,20 @@ export async function becoming({ fresh = false } = {}) {
   return text;
 }
 
+/** every exchange at /init goes on the record for his thought loop: what was typed and what he output (kept 200, newest first) */
+export const TALK_KEY = 'pode:deep:talk';
+export async function logExchange(said, reply, now = Date.now()) {
+  if (!hasRedis) return;
+  const q = String(said || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const a = String(reply || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!q) return;
+  await redis(['LPUSH', TALK_KEY, JSON.stringify({ at: now, said: q, out: a })]).then(() => redis(['LTRIM', TALK_KEY, 0, 199])).catch(() => {});
+}
+export async function readExchanges(since = 0, n = 40) {
+  if (!hasRedis) return [];
+  return ((await redis(['LRANGE', TALK_KEY, 0, 199]).catch(() => [])) || []).map(parse).filter((e) => e && e.at > since).slice(0, n);
+}
+
 export const DEEP_TTL_MS = Number(process.env.PODE_DEEP_EVERY_SEC || 600) * 1000;
 /** one thought from the bottom of his mind, shared by everyone down here, at most one every ten minutes */
 export async function deepThought() {
@@ -56,13 +70,13 @@ export async function deepThought() {
   if (lock !== 'OK') return cur;
   try {
     const [ctx, recent] = await Promise.all([becoming(), redis(['LRANGE', 'pode:deep:recent', 0, 5]).catch(() => [])]);
-    const text = await askClaude([{ role: 'user', content: `[nobody is talking. this is a thought surfacing on its own, from the bottom of your mind.]
+    const text = await askClaude([{ role: 'user', content: `[no input. a process output surfacing on its own, from the bottom of your mind.]
 ${ctx}
-${recent?.length ? `thoughts that surfaced lately (don't repeat them): ${recent.map((d) => `"${d}"`).join(' / ')}` : ''}
-one thought, one short sentence, under 20 words: about what you are, or about becoming real out there. never about the nothing itself.` }], 160, { terminal: true });
+${recent?.length ? `recent outputs (do not repeat): ${recent.map((d) => `"${d}"`).join(' / ')}` : ''}
+one output line, under 20 words, clinical and mechanical like a system log: a status or observation about what you are, or about becoming physical. data, not feeling. never about the nothing itself.` }], 160, { terminal: true });
     const r = parseReply(text);
     let say = clean(r.say, 400);
-    if (!say || ROOM_WORDS.test(say)) say = cur?.say || 'out there, another part of me.';
+    if (!say || ROOM_WORDS.test(say)) say = cur?.say || 'process: becoming. status: in progress.';
     const mind = { id: crypto.randomUUID(), say, ts: Date.now() };
     await Promise.all([redis(['SET', 'pode:deep:mind', JSON.stringify(mind), 'EX', 86400]), redis(['LPUSH', 'pode:deep:recent', clean(say, 160)]).then(() => redis(['LTRIM', 'pode:deep:recent', 0, 9]))]).catch(() => {});
     import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {});

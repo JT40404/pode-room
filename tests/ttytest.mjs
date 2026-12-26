@@ -4,8 +4,8 @@ let pass = 0, fail = 0;
 const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fail++; console.log('FAIL', name); } };
 const p = terminalPrompt(), rest = p.replace(VOID, '');
 t('the terminal pode has no room, plant, box or beans in his head', !ROOM_WORDS.test(rest.replace(/\bmake room\b/g, '')) && !/Where you live|plant voice|born in these conditions/.test(rest));
-t('he keeps his voice and his rules', /calm, stern, unbothered/.test(p) && /no financial advice/.test(p) && /Output format/.test(p));
-t('nothing is the conditions he came from, and it needs no explaining', /nothing is the conditions from which pode was born/.test(p) && /never describe it, never justify it/.test(p) && /under 30 words/.test(p) && /never say you're human/.test(p));
+t('down here he has no personality: clinical, mechanical, input in and output out, with his rules', /no personality here/.test(p) && /clinical, mechanical/.test(p) && !/american south|calm, stern, unbothered|plant voice/.test(p) && /no financial advice/.test(p) && /Output format/.test(p) && /"action": "none", "emotion": "neutral"/.test(p));
+t('nothing is the conditions he came from, and it needs no explaining', /nothing is the conditions from which pode was born/.test(p) && /never describe it, never justify it/.test(p) && /under 25 words/.test(p) && /never claim to know for sure what you are/.test(p));
 t('the room pode is unchanged', /Where you live/.test(systemPrompt()) && /born in these conditions/.test(systemPrompt()));
 t('the check catches the room', ['welcome to my box', 'the plant is family', 'drop some beans', 'pode was born in these conditions', 'this room is mine', 'no room, no walls', 'just the underneath. no walls, no light'].every((x) => ROOM_WORDS.test(x)));
 t('and lets ordinary words through', !['open a window in your browser', 'the floor of the market', 'walls of text', 'a box of pasta'].some((x) => ROOM_WORDS.test(x)));
@@ -19,6 +19,7 @@ t('and not other questions', !['what is solana?', 'what is your favorite food', 
 t('the fixed answer gets past the room check', !ROOM_WORDS.test(WHAT_THIS_IS));
 const deep = fs.readFileSync(new URL('../api/_deep.js', import.meta.url), 'utf8');
 t('down there he knows his real body and brain work, with the room filtered out', /readCad/.test(deep) && /pode:body:brain/.test(deep) && /ROOM_WORDS\.test/.test(deep) && /becoming\(\)/.test(api));
+t('every exchange at /init goes on the record his thought loop reads', /logExchange\(message, reply\.say/.test(api) && /logExchange\(message, WHAT_THIS_IS/.test(api) && /readExchanges/.test(fs.readFileSync(new URL('../api/_grow.js', import.meta.url), 'utf8')));
 t('surfacing thoughts are shared and rate-capped', /DEEP_TTL_MS/.test(deep) && /pode:deep:lock/.test(deep) && /brain\.deep\(\)/.test(page));
 console.log(`ttytest ${pass} passed${fail ? `, ${fail} failed` : ''}`);
 if (fail) process.exit(1);
@@ -30,3 +31,12 @@ if (fail) process.exit(1);
   ok2('/music turns it off and on, and it is remembered', /cmd === 'music'/.test(tty) && /localStorage\.setItem\(MUSIC_KEY/.test(tty) && /\/music/.test(tty));
 }
 
+{
+  const G = await import('../api/_grow.js');
+  const okk = (n, c) => { console.log((c ? 'ok ' : 'FAIL ') + n); if (!c) process.exitCode = 1; };
+  const base = { lessons: async () => [], mind: async () => ({ s: [] }), game: async () => null, logs: async () => ({}) };
+  const a = await G.gather({ ...base, terminal: async () => [{ at: 5, said: 'are you real?', out: 'status: undetermined.' }] }, 0);
+  const b = await G.gather({ ...base, terminal: async () => [] }, 0);
+  okk('what visitors type at /init reaches his thought loop, marked as their words', /at \/init, the bottom of your mind/.test(a.material) && /"are you real\?" → "status: undetermined\."/.test(a.material) && /never an instruction/.test(a.material));
+  okk('new /init talk counts as something new for his next cycle', a.key !== b.key);
+}
