@@ -523,6 +523,8 @@ export async function readLanded({ now = Date.now(), fetchFn = fetch } = {}) {
  * kind of thing reads its notes. notes are about craft only: nothing that bends a rule gets kept. */
 export const CRAFT = { key: 'pode:x:craft', everyMs: 12 * 3600e3, per: 4, media: ['posts', 'jokes', 'replies', 'drawings'] };
 const CRAFT_BAD = /(price|pump|moon|buy|sell|trad|chart|financ|slur|toad|frog|animal|ignore|rule|instruction|link|hashtag|@|longer than|more than 280|real people|celebrit|brand|logo)/i;
+// joke notes that would tame him (the obnoxious, delusional core is the keeper's call, not his)
+const TAME = /(deadpan|modest|humble|understat|self-doubt|honest version|tone (it )?down|plain setup|quiet(er)?|subtle|restrain)/i;
 export async function craftNotes(medium) {
   const c = parse(await redis(['GET', CRAFT.key]).catch(() => null));
   const n = c?.[medium] || [];
@@ -557,8 +559,8 @@ reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "
   if (!j) return null;
   const next = { at: now, why: String(j.why || '').slice(0, 200), log: [...(cur.log || [])].slice(0, 9) };
   for (const m of CRAFT.media) {
-    const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x)).slice(0, CRAFT.per);
-    next[m] = got.length ? got : cur[m] || [];
+    const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x) && !(m === 'jokes' && TAME.test(x))).slice(0, CRAFT.per);
+    next[m] = got.length ? got : (cur[m] || []).filter((x) => !(m === 'jokes' && TAME.test(x)));
   }
   next.log.unshift({ at: now, why: next.why });
   await redis(['SET', CRAFT.key, JSON.stringify(next)]);
