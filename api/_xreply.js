@@ -137,6 +137,40 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   }
 }
 
+/* ------------------------------------------------------------ is it a bot?
+ * after BOT.after replies to one account in a day (and again every BOT.every more), he looks at the account (age, posting
+ * rate, followers, bio) and what it's been saying to him (templated, generic, instant, links) and decides. a bot is left
+ * alone for a week; a person is rechecked later. one read of the account per check. */
+export const BOT = { after: 3, every: 8, quietDays: 7 };
+const BK = { verdict: (id) => `pode:x:bot:${id}`, said: (id) => `pode:x:said:${id}` };
+export async function botCheck(m, repliesSoFar, { xFetch, now = Date.now(), ask = null } = {}) {
+  if (!hasRedis || !m.author) return null;
+  // remember what this account says to him (the last 12 things), for the check
+  await redis(['LPUSH', BK.said(m.author), JSON.stringify({ at: m.at, text: m.text.slice(0, 280) })]); await redis(['LTRIM', BK.said(m.author), 0, 11]); await redis(['EXPIRE', BK.said(m.author), 14 * 86400]);
+  const v = parse(await redis(['GET', BK.verdict(m.author)]));
+  if (v?.bot) return v;
+  const due = repliesSoFar >= BOT.after && (!v || repliesSoFar >= (v.at_n || 0) + BOT.every);
+  if (!due) return v;
+  let acct = {};
+  if (xFetch) {
+    const r = await xFetch('GET', `https://api.x.com/2/users/${m.author}?user.fields=created_at,description,public_metrics,verified,verified_type`).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {}; acct = j.data || {};
+  }
+  const said = ((await redis(['LRANGE', BK.said(m.author), 0, 11])) || []).map(parse).filter(Boolean);
+  const { askModel } = await import('./_brain.js');
+  const raw = await (ask || askModel)({ maxTokens: 200, system: `you check whether an X account talking to pode is a bot or an automated promo account. signs of a bot: the same
+template again and again, generic praise that fits any post, replies within seconds every time, links or "dm me" pitches, a brand
+new account posting hundreds of times a day, a bio selling promotion or growth. signs of a person: specific reactions to what pode
+said, jokes, questions, typos, a normal account. a fan who replies a lot is still a person. when unsure, it's a person.
+reply with only json: {"bot": true or false, "why": "a few words"}`, messages: [{ role: 'user', content: `account: @${m.username} · ${JSON.stringify({ created_at: acct.created_at, bio: String(acct.description || '').slice(0, 200), metrics: acct.public_metrics, verified: acct.verified_type || acct.verified })}\nwhat it has said to pode lately (newest first, with times):\n${said.map((x) => `- [${new Date(x.at).toISOString().slice(5, 16)}] ${x.text}`).join('\n')}` }] }).catch(() => null);
+  const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+  if (!j || typeof j.bot !== 'boolean') return v;
+  const verdict = { bot: j.bot, why: String(j.why || '').slice(0, 80), at: now, at_n: repliesSoFar, username: m.username };
+  await redis(['SET', BK.verdict(m.author), JSON.stringify(verdict), 'EX', (j.bot ? BOT.quietDays : 2) * 86400]);
+  await redis(['LPUSH', 'pode:x:botchecks', JSON.stringify(verdict)]); await redis(['LTRIM', 'pode:x:botchecks', 0, 49]);
+  return verdict;
+}
+
 /** the picture for a reply: { buf, type } */
 export async function picture(draw, { fetchFn = fetch } = {}) {
   if (draw.kind === 'self') {
@@ -185,6 +219,10 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     const isIdea = (await import('./_body.js')).looksLikeIdea(m.text);
     if (!isIdea && !m.must && !MODE_ASK.test(m.text) && Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= perPerson()) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
     if ((await repliedToday(now)) + queued >= replyDaily()) { reasons.push(`@${m.username}: enough replies today`); continue; }
+    // a few replies into a conversation with one account, he checks it isn't a bot before going on
+    { const n = Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0);
+      const b = await botCheck(m, n, { xFetch: X.xFetch, now, ask: deps.ask }).catch(() => null);
+      if (b?.bot) { skipped++; reasons.push(`@${m.username}: looks like a bot (${b.why})`); continue; } }
     const recent = (await X.drafts()).filter((d) => d.kind === 'reply' && d.status !== 'rejected').slice(0, 5).map((d) => d.text);
     const r = await writeReply(m, { ask: deps.ask, mat, recent, must: !!m.must, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
     const why = [];
