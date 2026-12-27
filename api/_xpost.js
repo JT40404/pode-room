@@ -35,7 +35,8 @@ export function mode() {
 }
 // no daily limit unless the keeper sets one: the 2-hour spacing is what paces him
 const dailyMax = () => (process.env.X_DAILY_MAX ? Math.max(0, Number(process.env.X_DAILY_MAX)) : Infinity);
-export const quiet = (t = Date.now()) => ctHour(t) < 8;
+// quiet hours are off for now (the keeper wants to see how posting around the clock goes): X_QUIET=on brings back midnight to 8 AM Central
+export const quiet = (t = Date.now()) => String(process.env.X_QUIET || '').toLowerCase() === 'on' && ctHour(t) < 8;
 
 /* ------------------------------------------------------------ the checks every post must pass (worked out by code) */
 export function tidy(text) {

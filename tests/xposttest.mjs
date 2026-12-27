@@ -26,7 +26,7 @@ t('a near repeat of a recent post is refused', X.problems(good.replace('today', 
 t('Pode and $PODE are lowercased', X.tidy('Pode says hi to $PODE holders') === 'pode says hi to $pode holders');
 
 // quiet hours in Central time
-t('3 AM Central is quiet', X.quiet(Date.parse('2026-12-25T09:00:00Z')));
+t('quiet hours are off unless X_QUIET=on, and then 3 AM Central is quiet', !X.quiet(Date.parse('2026-12-25T09:00:00Z')) && ((process.env.X_QUIET = 'on'), X.quiet(Date.parse('2026-12-25T09:00:00Z'))) && !(delete process.env.X_QUIET) === false);
 t('2 PM Central is not', !X.quiet(Date.parse('2026-12-25T20:00:00Z')));
 
 // writing a draft: a bad first try gets one retry, a good one is tidied
