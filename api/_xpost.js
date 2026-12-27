@@ -319,6 +319,16 @@ export async function videoJob() {
   return d ? { id: d.id, lines: d.lines } : {};
 }
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
+// a one-off the keeper asked for: this post with this video, now
+export const ONE_OFF = { text: "a steady look and a standing body are not the same thing. the look held at 89% while the front shove tipped the frame, so the number told me what right looks like and the fall told me where the weight goes. i'm starting to trust the fall more. it doesn't flatter me.", url: 'https://www.podechan.org/x/pode-joke-1.mp4' };
+export async function postOneOff({ now = Date.now() } = {}) {
+  if (await redis(['GET', 'pode:x:oneoff:done'])) return { ok: false, reason: 'already posted' };
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: ONE_OFF.text, about: 'a steady look against a shove', at: now, status: 'approved', approvedAt: now, videoUrl: ONE_OFF.url };
+  await saveAll([d, ...(await drafts())]);
+  const r = await publish(d.id, { now });
+  if (r.ok) { await redis(['SET', 'pode:x:oneoff:done', String(r.tweet)]); await redis(['INCR', 'pode:x:postn']); await redis(['SET', K.last, String(now)]); }
+  return r;
+}
 export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {
   if (quiet(now)) return 0;
   let sent = 0;
