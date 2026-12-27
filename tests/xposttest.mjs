@@ -79,5 +79,11 @@ t('two broken tries give no draft', !d2.ok);
   t('the post carries the video', /"media_ids":\["77"\]/.test(calls[calls.length - 1]));
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env);
 }
+{ // joke videos: "listen to me." first, the joke, nothing about price
+  const ok = await X.writeJoke('i added a wind chime', { ask: async (o) => { t('the joke prompt has the format and the level', /listen to me\./.test(o.system) && /bring tubes/.test(o.system) && /never the post itself/.test(o.system)); return '{"lines":["i put up a wind chime!","it has a better career than me!","a bird landed on it and got a standing ovation!","i am suing the sky!"]}'; } });
+  t('a joke always opens with "listen to me."', ok.ok && ok.lines[0] === 'listen to me.' && ok.lines.length === 5);
+  const bad = await X.writeJoke('x', { ask: async () => '{"lines":["listen to me.","buy now before the price moons!","wow!","ok!"]}' });
+  t('a joke about price never makes it', !bad.ok);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

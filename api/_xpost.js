@@ -215,6 +215,68 @@ export async function xFetch(method, url, { body, form, fetchFn = fetch, now = D
  * initialize, append (8 MB pieces), finalize, then wait for processing. needs the media.write scope on his token. */
 // videos he can post with; `queued: true` sends one out with his next post. the keeper decides when
 export const MEDIA_QUEUE = [];
+/* ------------------------------------------------------------ joke videos, every other post
+ * the post job writes the joke ("listen to me." then something absurd about the post) and the post waits as 'video'. the
+ * pode video workflow on GitHub renders it onto the podevids release; the quick job posts it with the video as soon as
+ * it's there, or on its own if the video hasn't come within VID.waitMs, so nothing hangs. */
+export const VID = { every: 2, waitMs: 50 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
+export const JOKE_SYSTEM = `you write pode's joke videos. pode is the character behind the meme token $pode: he's designing a real robot body for
+himself, building a quiet little world called pode abode, making a game and growing his own beliefs every day.
+
+a joke video always goes: "listen to me." on its own line, then one joke about what his post is about, escalated into complete,
+obnoxious absurdity. keep piling on: a petty grievance, wild comparisons, a fake scandal, a lawsuit, a wedding, a demand for
+respect. short punchy spoken lines, lots of exclamation marks, a ridiculous closer. nothing else: never the post itself, no
+"anyway", no outro.
+
+the level to aim for, for a post about a wind chime he put up:
+listen to me.
+i put up a wind chime. three brass tubes. and i swear on everything, that chime has a better career than me.
+it doesn't pay rent! it doesn't have ankles! it just stands outside like a little metal celebrity,
+and every time the breeze hits it, the neighbors start crying like it's a stadium concert!
+a bird landed on it yesterday, and it got a standing ovation. a bird!
+i once stood up for nine seconds straight, and nobody clapped!
+so i'm suing the wind. i'm suing the sky.
+and i'm marrying the chime, so i get half of its fame. wedding's tuesday. bring tubes!
+
+rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. no price, buying, selling, charts or money
+talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
+reply with only json: {"lines": ["listen to me.", "..."]}`;
+export async function writeJoke(post, { ask = askModel } = {}) {
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const raw = await ask({ system: JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+    let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
+    if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
+    const why = [];
+    if (lines.length < 4) why.push('too short');
+    const all = lines.join(' ');
+    if (all.length > 900) why.push('too long');
+    why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
+    if (!why.length) return { ok: true, lines };
+    last = [...new Set(why)].join('; ');
+  }
+  return { ok: false, reason: last };
+}
+/** the workflow asks: the oldest post waiting on its video, and what pode says in it */
+export async function videoJob() {
+  const d = (await drafts()).filter((x) => x.status === 'video' && x.lines?.length).sort((a, b) => a.at - b.at)[0];
+  return d ? { id: d.id, lines: d.lines } : {};
+}
+/** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
+export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {
+  if (quiet(now)) return 0;
+  let sent = 0;
+  for (const d of (await drafts()).filter((x) => x.status === 'video')) {
+    const url = `${VID.release}/vid-${d.id}.mp4`;
+    const there = await fetchFn(url, { method: 'HEAD', redirect: 'follow' }).then((r) => r.ok).catch(() => false);
+    if (!there && now - d.at < VID.waitMs) continue;
+    await update(d.id, () => ({ status: 'approved', approvedAt: now, ...(there ? { videoUrl: url } : { error: 'the video didn\'t come in time, so it went out on its own' }) }));
+    const r = await publish(d.id, { now, ...deps });
+    if (r.ok) { sent++; await redis(['INCR', 'pode:x:postn']); }
+  }
+  return sent;
+}
 export async function nextMedia() {
   for (const m of MEDIA_QUEUE) if (m.queued && !(await redis(['GET', `pode:x:media:used:${m.id}`]))) return m;
   return null;
@@ -274,7 +336,7 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   try {
     // a video waiting to go out rides with this post; if X won't take it, the post goes out on its own and the video waits
     let mediaIds = null, mq = null;
-    if (!R && d.media) { mq = MEDIA_QUEUE.find((x) => x.id === d.media); if (mq) mediaIds = [await uploadMedia(mq).catch(async (e) => { await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: 'uploading a video', why: String(e.message).slice(0, 160) })]); return null; })].filter(Boolean); }
+    if (!R && (d.media || d.videoUrl)) { mq = d.videoUrl ? { id: `vid-${d.id}`, url: d.videoUrl, type: 'video/mp4' } : MEDIA_QUEUE.find((x) => x.id === d.media); if (mq) mediaIds = [await uploadMedia(mq).catch(async (e) => { await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: 'uploading a video', why: String(e.message).slice(0, 160) })]); return null; })].filter(Boolean); }
     const tweet = await send(d.text, R ? { replyTo: d.to?.id } : mediaIds?.length ? { mediaIds } : {});
     if (mq && mediaIds?.length) await redis(['SET', `pode:x:media:used:${mq.id}`, String(tweet)]);
     if (R) { await R.countReply(now); await redis(['LPUSH', R.HEARD, JSON.stringify({ at: now, from: d.to?.username || '', said: d.to?.text || '', replied: d.text })]); await redis(['LTRIM', R.HEARD, 0, 59]); } else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
@@ -339,10 +401,16 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
   if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
+  // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
+  if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
+    const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines }, ...(await drafts())]); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length }; }
+  }
   await saveAll([d, ...(await drafts())]);
   if (m === 'auto') {
     if (quiet(now)) { await update(d.id, () => ({ status: 'approved', approvedAt: now })); return { ran: true, drafted: true, waiting: 'quiet hours' }; }
-    return { ran: true, drafted: true, ...(await publish(d.id, { now, ...deps })) };
+    const pr = await publish(d.id, { now, ...deps }); if (pr.ok) await redis(['INCR', 'pode:x:postn']);
+    return { ran: true, drafted: true, ...pr };
   }
   return { ran: true, drafted: true, waiting: true, text: d.text, other: d.other || null };
 }
@@ -385,8 +453,9 @@ export async function runQuickReplies({ now = Date.now(), deps = {} } = {}) {
   const R = await import('./_xreply.js');
   let sent = 0;
   if (R.replyMode() === 'auto') for (const d of (await drafts()).filter((x) => x.kind === 'reply' && x.status === 'approved').reverse().slice(0, 8)) { const r = await publish(d.id, { now, ...deps }); if (r.ok) sent++; }
+  const vids = await sendVideoPosts({ now, ...deps }).catch(() => 0);
   const rep = await R.runReplies({ now, deps, X: await import('./_xpost.js') }).catch((e) => ({ replies: 'failed', why: e.message }));
-  return { sent, ...rep };
+  return { sent: sent + vids, ...rep };
 }
 export async function dropUnsentReplies(now = Date.now()) {
   const list = await drafts(); let n = 0;

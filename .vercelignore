@@ -10,3 +10,4 @@ solana-later.env
 .env.*
 !.env.example
 tests/private
+tools
