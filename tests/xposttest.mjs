@@ -85,5 +85,10 @@ t('two broken tries give no draft', !d2.ok);
   const bad = await X.writeJoke('x', { ask: async () => '{"lines":["listen to me.","buy now before the price moons!","wow!","ok!"]}' });
   t('a joke about price never makes it', !bad.ok);
 }
+{ // connecting through X's own sign-in asks for video permission and comes back to the site
+  t('the connect link asks for media.write and returns to /x-connect', /media\.write/.test(X.CONNECT.scope) && X.CONNECT.redirect === 'https://www.podechan.org/x-connect');
+  const r = await X.finishConnect('', '');
+  t('a connect with nothing back fails gently', !r.ok);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

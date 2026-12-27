@@ -548,6 +548,8 @@ export class Council {
         const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'desk', desk: d.id, action, fields }) });
         if (!j.ok) return this.ui.toast(j.reason || j.error || 'didn\'t work');
         if (j.toast) this.ui.toast(j.toast);
+        // a desk step that hands the keeper to X's own sign-in (only ever x.com)
+        if (j.open && /^https:\/\/x\.com\/i\/oauth2\/authorize\?/.test(j.open)) { location.href = j.open; return; }
         if (j.blocks && out) { out.replaceChildren(...this.deskBlocks(j.blocks, send)); out.hidden = false; }
         if (j.refresh) await this.refresh();
       } catch (e) { this.ui.toast(e.message); }

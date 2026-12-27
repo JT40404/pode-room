@@ -270,6 +270,10 @@
   },
   "rewrites": [
     {
+      "source": "/x-connect",
+      "destination": "/api/world?mod=xauth"
+    },
+    {
       "source": "/api/podeworld",
       "destination": "/api/world?mod=build"
     },

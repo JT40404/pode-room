@@ -194,6 +194,36 @@ export async function refresh2({ fetchFn = fetch, now = Date.now() } = {}) {
     return next;
   } finally { if (hasRedis) await redis(['DEL', LOCK2]).catch(() => {}); }
 }
+/* ------------------------------------------------------------ connecting his account with every permission
+ * the console's token can't carry media.write, so the keeper connects @podetoken through X's own sign-in instead: the desk
+ * makes the link, X sends the keeper back to /x-connect, and the new pair (with media.write) is saved where pode reads it. */
+export const CONNECT = { redirect: 'https://www.podechan.org/x-connect', scope: 'tweet.read tweet.write users.read offline.access media.write' };
+const b64u = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export async function connectLink() {
+  const id = (process.env.X_CLIENT_ID || '').trim();
+  if (!id) throw new Error('X_CLIENT_ID isn\'t set');
+  const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(40));
+  const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
+  await redis(['SET', `pode:x:connect:${state}`, verifier, 'EX', 900]);
+  const q = new URLSearchParams({ response_type: 'code', client_id: id, redirect_uri: CONNECT.redirect, scope: CONNECT.scope, state, code_challenge: challenge, code_challenge_method: 'S256' });
+  return `https://x.com/i/oauth2/authorize?${q}`;
+}
+export async function finishConnect(code, state, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (!code || !state) return { ok: false, reason: 'X sent nothing back' };
+  const verifier = await redis(['GET', `pode:x:connect:${state}`]);
+  if (!verifier) return { ok: false, reason: 'that link ran out (15 minutes) or was already used: make a new one on the desk' };
+  await redis(['DEL', `pode:x:connect:${state}`]);
+  const id = (process.env.X_CLIENT_ID || '').trim(), sec = (process.env.X_CLIENT_SECRET || '').trim();
+  const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: CONNECT.redirect, code_verifier: verifier, client_id: id }).toString();
+  const r = await fetchFn('https://api.x.com/2/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(sec ? { authorization: 'Basic ' + Buffer.from(`${id}:${sec}`).toString('base64') } : {}) }, body });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) return { ok: false, reason: `X said ${r.status}: ${String(j.error_description || j.error || '').slice(0, 120)}` };
+  const t = xKeys();
+  await redis(['SET', OK2, JSON.stringify({ access: j.access_token, refresh: j.refresh_token, exp: now + (Number(j.expires_in) || 7200) * 1000 - 120000, seed: t.token.slice(0, 12), scope: j.scope || CONNECT.scope })]);
+  const who = await checkKeys({ fetchFn }).catch(() => ({}));
+  return { ok: true, username: who.username || '', scope: j.scope || '' };
+}
+
 /** keep the OAuth 2.0 pair alive between posts (the x cron calls this): renew it once it has run out */
 export async function keepFresh({ now = Date.now(), fetchFn = fetch } = {}) {
   if (!keysSet() || isOauth1() || !(process.env.X_CLIENT_ID || '').trim()) return null;
@@ -507,6 +537,7 @@ export async function xDesk() {
   if (done.length) blocks.push({ t: 'table', head: ['posted', 'post'], rows: done.map((d) => [new Date(d.postedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), d.text.slice(0, 90) + (d.text.length > 90 ? '…' : '')]) });
   blocks.push({ t: 'button', action: 'draft', label: 'write a new draft now', fields: {} });
   blocks.push({ t: 'button', action: 'check', label: 'check the keys (posts nothing)', fields: {} });
+  blocks.push({ t: 'button', action: 'connect', label: 'connect @podetoken with video permission', fields: {} });
   { const e = parse(await redis(['GET', 'pode:x:error']).catch(() => null)); if (e && Date.now() - e.at < 86400e3) blocks.push({ t: 'p', tone: 'warn', text: `last X trouble (${new Date(e.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT, ${e.where}): ${e.why}` }); }
   return { id: 'xposts', title: `pode on X${pending.filter((d) => d.status === 'pending').length ? ` · ${pending.filter((d) => d.status === 'pending').length} waiting` : ''}`, count: pending.filter((d) => d.status === 'pending').length, blocks };
 }
@@ -519,6 +550,7 @@ export async function xAct(action, fields = {}, { now = Date.now(), deps = {} } 
     if (!r.ok) await update(id, () => ({ status: 'pending' }));
     return r.ok ? { ok: true, toast: 'posted on X', refresh: true } : { ok: false, reason: r.reason };
   }
+  if (action === 'connect') { const url = await connectLink(); return { ok: true, toast: 'opening X: sign in as @podetoken and allow it', open: url }; }
   if (action === 'check') { const r = await checkKeys(deps); return r.ok ? { ok: true, toast: `the keys work: they post as @${r.username}` } : { ok: false, reason: r.reason }; }
   if (action === 'unapprove') { await update(id, (d) => (d.status === 'approved' ? { status: 'pending', approvedAt: null } : {})); return { ok: true, toast: 'approval taken back: it waits on the desk again', refresh: true }; }
   if (action === 'release') { await update(id, (d) => (d.status === 'held' ? { status: 'pending' } : {})); return { ok: true, toast: 'up for approval', refresh: true }; }

@@ -28,6 +28,12 @@ export default async function handler(req, res) {
   if (req.query?.mod === 'mind') { res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60'); return res.status(200).json(await (await import('./_mindmap.js')).mindmap().catch(() => ({ v: 2, s: [] }))); }
   // /api/podeworld: what pode has built on the land around his room
   // /today/: the director's plain-words digest of pode's day, and the ticker's headline
+  if (req.query?.mod === 'xauth') {
+    const r = await (await import('./_xpost.js')).finishConnect(String(req.query.code || ''), String(req.query.state || '')).catch((e) => ({ ok: false, reason: e.message }));
+    const esc = (x) => String(x).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
+    res.setHeader('content-type', 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).send(`<!doctype html><meta name=viewport content="width=device-width"><body style="font:16px monospace;background:#010203;color:#e8fbff;padding:40px">${r.ok ? `<p>connected${r.username ? ` as @${esc(r.username)}` : ''}. pode can post videos now.</p><p style="color:#9aa7ad">permissions: ${esc(r.scope)}</p>` : `<p>that didn't work: ${esc(r.reason)}</p>`}<p><a style="color:#ffb000" href="/abode/">back to pode abode</a></p><p style="color:#ffb000">[pode industries]</p>`);
+  }
   if (req.query?.mod === 'xvideo') { res.setHeader('Cache-Control', 'no-store'); return res.status(200).json(await (await import('./_xpost.js')).videoJob().catch(() => ({}))); }
   if (req.query?.mod === 'today') { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json(await (await import('./_werner.js')).today().catch(() => ({ enabled: false }))); }
   if (req.query?.mod === 'build') return (await import('./_worldlab.js')).default(req, res);
