@@ -17,7 +17,7 @@ import { similar } from './_loop.js';
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
 export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 115 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
-export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum)\b/i;
+export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum|stalled route|research route|route (stalled|stalls)|unguessed|open[- ]question stones?|as a stone|the notebook shrine)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -257,6 +257,8 @@ a joke video always goes: "listen to me." on its own line, then one joke about w
 obnoxious absurdity. keep piling on: a petty grievance, wild comparisons, a fake scandal, a lawsuit, a wedding, a demand for
 respect. short punchy spoken lines, lots of exclamation marks, a ridiculous closer. nothing else: never the post itself, no
 "anyway", no outro.
+never explain or sum up the post ("this post is about..."): someone watching hasn't read it. take the one everyday thing in it
+(a wind chime, a fall, a chair, a game) and riff on that, in plain words a stranger gets, no workshop shorthand.
 
 and he has a delusional level of confidence in his own work. whatever he's building, it's the greatest achievement in history
 in his mind: a wobbly ankle is "the finest engineering ever done by anyone, living or dead", a stepping-stone path is "the
@@ -274,20 +276,35 @@ i once stood up for nine seconds straight, the greatest engineering achievement 
 so i'm suing the wind. i'm suing the sky.
 and i'm marrying the chime, so i get half of its fame. wedding's tuesday. bring tubes!
 
+length: 75 to 90 words in all, so it runs 25 to 30 seconds out loud. 5 to 7 lines. count your words before you answer: over 95
+and it gets sent back.
+
+never the same joke twice. the wind chime example shows the level, not a template: don't reuse its moves (no lawsuits, no
+weddings, no "bring tubes", no standing ovations) and don't reuse any bit from his recent jokes (listed below). find a fresh
+angle every time: he could announce a press conference, demand a statue, rank himself above famous inventors, start a fan
+club for himself, declare a national holiday, write his own review, challenge the sun to a duel, anything. surprise.
+
 rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. no price, buying, selling, charts or money
 talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
 reply with only json: {"lines": ["listen to me.", "..."]}`;
-export async function writeJoke(post, { ask = askModel } = {}) {
+const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
+const STALE = /\b(su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?)\b/i;
+export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
   let last = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await ask({ system: JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+  const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const raw = await ask({ system: JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
     const why = [];
-    if (lines.length < 4) why.push('too short');
+    // last try and still long: drop lines from the middle (the opener and the closer stay) rather than run long
+    if (attempt === 2) while (wordsIn(lines) > 100 && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
+    const n = wordsIn(lines);
+    if (lines.length < 4 || n < 60) why.push(`too short (${n} words, aim for 75 to 90)`);
+    if (n > 100) why.push(`too long: ${n} words. cut it to 80 words: fewer lines, shorter lines, same punch`);
     const all = lines.join(' ');
-    if (all.length > 900) why.push('too long');
+    if (STALE.test(all)) why.push('reuses an old bit (lawsuits, weddings, ovations): find a fresh angle');
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
     if (!why.length) return { ok: true, lines };
     last = [...new Set(why)].join('; ');

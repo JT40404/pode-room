@@ -56,7 +56,7 @@ jobs:
           [ -s kokoro-v1.0.onnx ] || curl -sLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
           [ -s voices-v1.0.bin ] || curl -sLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
           cd "$GITHUB_WORKSPACE"
-          python3 repo/tools/pode-video/voice.py lines.txt voice.wav
+          PODE_SPEED=1.12 python3 repo/tools/pode-video/voice.py lines.txt voice.wav
           python3 repo/tools/pode-video/animate.py voice.wav "vid-${{ steps.job.outputs.id }}.mp4"
       - name: publish to the podevids release
         if: steps.job.outputs.id != '' && steps.have.outputs.done != '1'
