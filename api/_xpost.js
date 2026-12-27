@@ -135,14 +135,14 @@ export async function material() {
   return lines.join('\n\n');
 }
 
-export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [] } = {}) {
+export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [], media = null } = {}) {
   const recent = [...also, ...(await drafts()).filter((d) => d.status !== 'rejected').map((d) => d.text)];
   const text = await mat();
   if (!text) return { ok: false, reason: 'no material' };
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await ask({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent);
@@ -201,8 +201,8 @@ export async function keepFresh({ now = Date.now(), fetchFn = fetch } = {}) {
   return t.exp && now > t.exp ? refresh2({ fetchFn, now }).then(() => 'renewed').catch((e) => `renew failed: ${e.message}`) : 'fresh';
 }
 /** call X as pode: OAuth 1.0a when that's the kind of token, otherwise the OAuth 2.0 bearer, renewed when it runs out */
-export async function xFetch(method, url, { body, fetchFn = fetch, now = Date.now() } = {}) {
-  const send = (auth) => fetchFn(url, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+export async function xFetch(method, url, { body, form, fetchFn = fetch, now = Date.now() } = {}) {
+  const send = (auth) => fetchFn(url, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : form ? { body: form } : {}) });
   if (isOauth1()) return send(oauthHeader(method, url, xKeys()));
   let t = await tokens2();
   if (t.exp && now > t.exp) t = await refresh2({ fetchFn, now });
@@ -210,8 +210,43 @@ export async function xFetch(method, url, { body, fetchFn = fetch, now = Date.no
   if (r.status === 401) { t = await refresh2({ fetchFn, now }); r = await send(`Bearer ${t.access}`); }
   return r;
 }
-export async function sendPost(text, { fetchFn = fetch, replyTo = null } = {}) {
-  const r = await xFetch('POST', 'https://api.x.com/2/tweets', { body: { text, ...(replyTo ? { reply: { in_reply_to_tweet_id: replyTo } } : {}) }, fetchFn });
+/* ------------------------------------------------------------ videos with his posts
+ * the keeper hands over a pode video; it's hosted on the site and goes out with his next post. X's chunked upload:
+ * initialize, append (8 MB pieces), finalize, then wait for processing. needs the media.write scope on his token. */
+export const MEDIA_QUEUE = [
+  { id: 'drifting-off', url: 'https://www.podechan.org/x/pode-drifting-off.mp4', type: 'video/mp4',
+    about: 'a short video of you sitting in your room, glowing, slowly getting drowsy and drifting off' },
+];
+export async function nextMedia() {
+  for (const m of MEDIA_QUEUE) if (!(await redis(['GET', `pode:x:media:used:${m.id}`]))) return m;
+  return null;
+}
+export async function uploadMedia(m, { fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const file = await fetchFn(m.url); if (!file.ok) throw new Error(`couldn't fetch the video (${file.status})`);
+  const buf = Buffer.from(await file.arrayBuffer());
+  const r0 = await xFetch('POST', 'https://api.x.com/2/media/upload/initialize', { body: { media_type: m.type, total_bytes: buf.length, media_category: 'tweet_video' }, fetchFn });
+  const j0 = await r0.json().catch(() => ({})); const id = j0?.data?.id || j0?.data?.media_id || j0?.media_id_string;
+  if (!r0.ok || !id) throw new Error(`x wouldn't start the upload (${r0.status}: ${String(j0?.detail || j0?.title || '').slice(0, 120)})`);
+  for (let i = 0, seg = 0; i < buf.length; i += 4 * 1024 * 1024, seg++) {
+    const form = new FormData(); form.append('segment_index', String(seg)); form.append('media', new Blob([buf.subarray(i, i + 4 * 1024 * 1024)], { type: m.type }), 'pode.mp4');
+    const ra = await xFetch('POST', `https://api.x.com/2/media/upload/${id}/append`, { form, fetchFn });
+    if (!ra.ok) throw new Error(`x stopped the upload at piece ${seg} (${ra.status})`);
+  }
+  const rf = await xFetch('POST', `https://api.x.com/2/media/upload/${id}/finalize`, { fetchFn }), jf = await rf.json().catch(() => ({}));
+  if (!rf.ok) throw new Error(`x wouldn't finish the upload (${rf.status}: ${String(jf?.detail || jf?.title || '').slice(0, 120)})`);
+  let info = jf?.data?.processing_info;
+  for (let k = 0; info && info.state !== 'succeeded' && k < 20; k++) {
+    if (info.state === 'failed') throw new Error('x couldn\'t process the video');
+    await wait(Math.min(10, info.check_after_secs || 2) * 1000);
+    const rs = await xFetch('GET', `https://api.x.com/2/media/upload?command=STATUS&media_id=${id}`, { fetchFn }), js = await rs.json().catch(() => ({}));
+    info = js?.data?.processing_info;
+  }
+  if (info && info.state !== 'succeeded') throw new Error('x was still processing the video');
+  return String(id);
+}
+
+export async function sendPost(text, { fetchFn = fetch, replyTo = null, mediaIds = null } = {}) {
+  const r = await xFetch('POST', 'https://api.x.com/2/tweets', { body: { text, ...(replyTo ? { reply: { in_reply_to_tweet_id: replyTo } } : {}), ...(mediaIds?.length ? { media: { media_ids: mediaIds } } : {}) }, fetchFn });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j?.data?.id) throw new Error(`x said ${r.status}: ${String(j?.detail || j?.title || j?.errors?.[0]?.message || 'no id back').slice(0, 160)}`);
   return j.data.id;
@@ -239,7 +274,11 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   if (R && (await R.repliedToday(now)) >= R.replyDaily()) return { ok: false, reason: `already ${R.replyDaily()} replies today` };
   if (!R && (await postedToday(now)) >= dailyMax()) return { ok: false, reason: `already ${dailyMax()} posts today` };
   try {
-    const tweet = await send(d.text, R ? { replyTo: d.to?.id } : {});
+    // a video waiting to go out rides with this post; if X won't take it, the post goes out on its own and the video waits
+    let mediaIds = null, mq = null;
+    if (!R && d.media) { mq = MEDIA_QUEUE.find((x) => x.id === d.media); if (mq) mediaIds = [await uploadMedia(mq).catch(async (e) => { await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: 'uploading a video', why: String(e.message).slice(0, 160) })]); return null; })].filter(Boolean); }
+    const tweet = await send(d.text, R ? { replyTo: d.to?.id } : mediaIds?.length ? { mediaIds } : {});
+    if (mq && mediaIds?.length) await redis(['SET', `pode:x:media:used:${mq.id}`, String(tweet)]);
     if (R) { await R.countReply(now); await redis(['LPUSH', R.HEARD, JSON.stringify({ at: now, from: d.to?.username || '', said: d.to?.text || '', replied: d.text })]); await redis(['LTRIM', R.HEARD, 0, 59]); } else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
     await update(id, () => ({ status: 'posted', postedAt: now, tweet, error: null }));
     return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
@@ -288,15 +327,16 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const last = Number((await redis(['GET', K.last])) || 0);
   if (!force && now - last < X.gapMs) return { ran: false, why: 'too soon' };
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
-  const r = await writeDraft({ ...deps, now });
+  const media = await nextMedia().catch(() => null);
+  const r = await writeDraft({ ...deps, now, media });
   await redis(['SET', K.last, String(now)]);
   if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
-  const r2 = await writeDraft({ ...deps, now, also: [r.text] }).catch(() => null);
+  const r2 = await writeDraft({ ...deps, now, media, also: [r.text] }).catch(() => null);
   const both = [r, r2?.ok ? r2 : null].filter(Boolean);
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
   const chosen = both[pick.pick ?? 0];
   const held = pick.pick === null;
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending',
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
   if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: true, held: true, why: pick.why }; }

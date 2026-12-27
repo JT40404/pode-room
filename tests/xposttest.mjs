@@ -66,5 +66,18 @@ t('two broken tries give no draft', !d2.ok);
   await R.writeReply({ text: 'gm pode', username: 'q' }, { ask: async (o) => { seen = o.messages[0].content; return '{"skip":false,"technical":false,"reply":"gm to you too."}'; } });
   t('a plain hello does not', !/contemplative/.test(seen));
 }
+{ // a video upload: initialize, append, finalize, wait, then the post carries the media id
+  const env = { ...process.env };
+  Object.assign(process.env, { X_API_KEY: 'k', X_API_SECRET: 's', X_ACCESS_TOKEN: 'acc2'.repeat(20), X_ACCESS_SECRET: 'r', X_CLIENT_ID: 'c' });
+  const calls = [];
+  const f = async (url, o = {}) => { calls.push(url.replace('https://api.x.com', '')); const ok = (j) => ({ ok: true, status: 200, json: async () => j, arrayBuffer: async () => new Uint8Array(5e6).buffer });
+    if (url.includes('podechan.org')) return ok({}); if (url.endsWith('/initialize')) return ok({ data: { id: '77' } }); if (url.endsWith('/finalize')) return ok({ data: { processing_info: { state: 'pending', check_after_secs: 1 } } });
+    if (url.includes('command=STATUS')) return ok({ data: { processing_info: { state: 'succeeded' } } }); if (url.endsWith('/tweets')) { calls.push(o.body); return ok({ data: { id: '9' } }); } return ok({}); };
+  const id = await X.uploadMedia(X.MEDIA_QUEUE[0], { fetchFn: f, wait: async () => {} });
+  t('a video goes up in pieces and waits for processing', id === '77' && calls.filter((c) => /append/.test(c)).length === 2 && calls.some((c) => /STATUS/.test(c)));
+  await X.sendPost('hello', { fetchFn: f, mediaIds: [id] });
+  t('the post carries the video', /"media_ids":\["77"\]/.test(calls[calls.length - 1]));
+  for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
