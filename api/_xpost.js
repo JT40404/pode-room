@@ -260,6 +260,8 @@ export async function writeJoke(post, { ask = askModel } = {}) {
 }
 /** the workflow asks: the oldest post waiting on its video, and what pode says in it */
 export async function videoJob() {
+  // a test render the keeper's helper can ask for (never posted): the workflow makes vid-test.mp4
+  const test = parse(await redis(['GET', 'pode:x:vidtest']).catch(() => null)); if (test?.lines) return { id: 'test', lines: test.lines };
   const d = (await drafts()).filter((x) => x.status === 'video' && x.lines?.length).sort((a, b) => a.at - b.at)[0];
   return d ? { id: d.id, lines: d.lines } : {};
 }

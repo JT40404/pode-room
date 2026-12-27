@@ -127,6 +127,14 @@
     {
       "path": "/api/practice?job=xr",
       "schedule": "*/4 * * * *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&vidtest=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&vidtest=off",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
