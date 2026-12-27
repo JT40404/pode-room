@@ -32,8 +32,13 @@ jobs:
 
       - name: install lean
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
-          sh elan-init.sh -y --default-toolchain none
+          # the download now and then answers 503 for a moment: try a few times before calling it a failure
+          for i in 1 2 3 4 5; do
+            curl -sSfL --retry 4 --retry-all-errors --retry-delay 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh \
+              && sh elan-init.sh -y --default-toolchain none && break
+            echo "install attempt $i failed, waiting"; sleep 15
+            [ "$i" = 5 ] && exit 1
+          done
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: install packages

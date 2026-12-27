@@ -135,6 +135,10 @@
     {
       "path": "/api/practice?job=x&force=1&vidtest=off",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&mediatest=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
