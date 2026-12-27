@@ -44,6 +44,19 @@ export async function readMentions({ xFetch, now = Date.now(), ...deps }) {
   return list.filter((m) => m.author !== me && !m.rt && now - m.at < 2 * 86400e3);
 }
 
+// someone asking him for a picture
+const DRAWY = /\b(draw|drawing|sketch|doodle|paint|painting|picture|pic|image|illustrat\w*|show (me|us) (what|how|a|your))\b/i;
+const IMG = { daily: 4, key: (d) => `pode:x:imgday:${d}` };
+export const DRAW_RULES = `they're asking you for a picture. you can answer with one, if you want to:
+- if it's about what you look like or want to look like (yourself, your body, your future self), add "draw": {"kind": "self"}
+  and the picture will be your own character sheet: the look you're building your robot body toward.
+- for anything else, draw it yourself: add "draw": {"kind": "doodle", "svg": "<svg ...>...</svg>"}. a 600 by 600 svg
+  (viewBox="0 0 600 600") in a clumsy ms paint style: a flat white or pale background rect, thick wobbly strokes
+  (stroke-width 8 to 14, stroke-linecap round), flat bright fills, lopsided shapes, nothing realistic. only path, circle,
+  ellipse, rect, line, polyline, polygon and g. no text, no images, no gradients. 10 to 40 shapes.
+- never draw real people, famous characters, logos or brands, anything sexual, violent or gory, or anything about price or money.
+  if they ask for one of those, draw something else funny instead or just answer in words.
+- your reply text goes with the picture: short, and wildly, delusionally proud of it, like it belongs in a museum.`;
 export const REPLY_SYSTEM = `you are pode, answering someone who mentioned you on X. you're the character behind a meme token, $pode; you live on
 podechan.org, where you're designing a real robot body for yourself, building a little world called pode abode, making a game
 and growing your own beliefs a little every day.
@@ -94,17 +107,36 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   const recentLine = recent.length ? `your last few replies (don't sound like these, and if they all talked about your work, this one shouldn't):\n${recent.map((r) => `- ${r}`).join('\n')}\n\n` : '';
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-  const raw = await ask({ system: REPLY_SYSTEM, maxTokens: 400, messages: [{ role: 'user', content: `${existential ? `${EXISTENCE_TONE}\n\n` : ''}${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+  const wantsPic = DRAWY.test(m.text);
+  const raw = await ask({ system: wantsPic ? `${REPLY_SYSTEM}\n\n${DRAW_RULES}\nreply with only json: {"skip": ..., "why": ..., "technical": ..., "reply": ..., "draw": {...} or null}` : REPLY_SYSTEM, maxTokens: wantsPic ? 3500 : 400, messages: [{ role: 'user', content: `${existential ? `${EXISTENCE_TONE}\n\n` : ''}${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return { ok: false, reason: 'no answer' };
   if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
-  const out = { ok: true, text: String(j.reply || ''), technical: !!j.technical };
+  const out = { ok: true, text: String(j.reply || ''), technical: !!j.technical, draw: wantsPic && j.draw && typeof j.draw === 'object' ? j.draw : null };
   const why = check ? check(out) : [];
   if (!aboutWork && WORK_TALK.test(out.text)) why.push('talks about your work when they didn\'t ask about it');
   if (!why.length) return out;
   last = why.join('; ');
   if (attempt) return { ok: false, reason: last };
   }
+}
+
+/** the picture for a reply: { buf, type } */
+export async function picture(draw, { fetchFn = fetch } = {}) {
+  if (draw.kind === 'self') {
+    const r = await fetchFn('https://www.podechan.org/pode-sheet.webp');
+    if (!r.ok) return null;
+    return { buf: Buffer.from(await r.arrayBuffer()), type: 'image/webp' };
+  }
+  if (draw.kind !== 'doodle') return null;
+  const { cleanSvg } = await import('./_body.js');
+  let svg = cleanSvg(String(draw.svg || ''));
+  if (!svg || /<(text|tspan|image|linearGradient|radialGradient)\b/i.test(svg)) return null;
+  if ((svg.match(/<(path|circle|ellipse|rect|line|polyline|polygon)\b/g) || []).length < 6) return null;
+  svg = svg.replace(/<svg([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height)="[^"]*"/g, '')} width="600" height="600">`);
+  const { Resvg } = await import('@resvg/resvg-js');
+  const png = new Resvg(svg, { background: '#ffffff', fitTo: { mode: 'width', value: 1080 } }).render().asPng();
+  return { buf: Buffer.from(png), type: 'image/png' };
 }
 
 /** the reply part of the X job: read, write, queue (or send, in auto). returns what it did */
@@ -140,6 +172,11 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     if (!r.ok || why.length) { skipped++; reasons.push(`@${m.username}: ${r.ok ? why.join('; ') : r.reason}`); continue; }
     const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
       to: { id: m.id, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
+    // a picture to go with it: his character sheet, or a doodle he drew, rendered to an image (at most a few a day)
+    if (r.draw && Number((await redis(['GET', IMG.key(ctDay(now))])) || 0) < IMG.daily) {
+      const pic = await picture(r.draw, deps).catch(() => null);
+      if (pic) { const mid = await X.uploadImage(pic.buf, pic.type).catch(() => null); if (mid) { d.mediaIds = [mid]; d.picture = r.draw.kind; await redis(['INCR', IMG.key(ctDay(now))]); await redis(['EXPIRE', IMG.key(ctDay(now)), 3 * 86400]); } }
+    }
     await X.queue(d);
     queued++; per.set(m.author, (per.get(m.author) || 0) + 1); await redis(['INCR', uk]); await redis(['EXPIRE', uk, 2 * 86400]);
     // replies go out a few minutes after the comment, any hour (quiet hours are for his own posts)

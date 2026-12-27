@@ -92,5 +92,16 @@ t('two broken tries give no draft', !d2.ok);
   const r = await X.finishConnect('', '');
   t('a connect with nothing back fails gently', !r.ok);
 }
+{ // pictures in replies: a drawing request gets the drawing rules; his doodle renders to a png; nothing that can run survives
+  const R = await import('../api/_xreply.js'); let sys = '';
+  const svg = '<svg viewBox="0 0 600 600"><rect x="0" y="0" width="600" height="600" fill="#fff"/><circle cx="300" cy="300" r="120" fill="#5c3" stroke="#000" stroke-width="10"/><circle cx="260" cy="270" r="14" fill="#000"/><circle cx="340" cy="270" r="14" fill="#000"/><path d="M240 350 Q300 400 360 350" stroke="#000" stroke-width="10" fill="none"/><line x1="100" y1="520" x2="500" y2="520" stroke="#963" stroke-width="12"/></svg>';
+  const r = await R.writeReply({ text: 'can you draw me a dog?', username: 'q' }, { ask: async (o) => { sys = o.system; return JSON.stringify({ skip: false, technical: false, reply: 'behold, the finest dog ever drawn.', draw: { kind: 'doodle', svg } }); } });
+  t('a drawing request gets the drawing rules', /ms paint style/.test(sys) && /never draw real people/.test(sys) && r.draw?.kind === 'doodle');
+  const pic = await R.picture({ kind: 'doodle', svg });
+  t('his doodle renders to a png', pic && pic.type === 'image/png' && pic.buf.length > 1000 && pic.buf.slice(1, 4).toString() === 'PNG');
+  t('a drawing with a script never renders', (await R.picture({ kind: 'doodle', svg: svg.replace('</svg>', '<script>alert(1)</script></svg>') })) === null);
+  let sys2 = ''; await R.writeReply({ text: 'gm pode', username: 'q' }, { ask: async (o) => { sys2 = o.system; return '{"skip":true}'; } });
+  t('a plain comment gets no drawing rules', !/ms paint style/.test(sys2));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

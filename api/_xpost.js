@@ -346,6 +346,18 @@ export async function nextMedia() {
   for (const m of MEDIA_QUEUE) if (m.queued && !(await redis(['GET', `pode:x:media:used:${m.id}`]))) return m;
   return null;
 }
+/** a picture for a reply: one small upload, no processing wait */
+export async function uploadImage(buf, type = 'image/png', { fetchFn = fetch } = {}) {
+  const r0 = await xFetch('POST', 'https://api.x.com/2/media/upload/initialize', { body: { media_type: type, total_bytes: buf.length, media_category: 'tweet_image' }, fetchFn });
+  const j0 = await r0.json().catch(() => ({})); const id = j0?.data?.id || j0?.data?.media_id;
+  if (!r0.ok || !id) throw new Error(`x wouldn't start the picture upload (${r0.status})`);
+  const form = new FormData(); form.append('segment_index', '0'); form.append('media', new Blob([buf], { type }), type === 'image/png' ? 'pode.png' : 'pode.webp');
+  const ra = await xFetch('POST', `https://api.x.com/2/media/upload/${id}/append`, { form, fetchFn });
+  if (!ra.ok) throw new Error(`x stopped the picture upload (${ra.status})`);
+  const rf = await xFetch('POST', `https://api.x.com/2/media/upload/${id}/finalize`, { fetchFn });
+  if (!rf.ok) throw new Error(`x wouldn't finish the picture upload (${rf.status})`);
+  return String(id);
+}
 export async function uploadMedia(m, { fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const file = await fetchFn(m.url); if (!file.ok) throw new Error(`couldn't fetch the video (${file.status})`);
   const buf = Buffer.from(await file.arrayBuffer());
@@ -402,7 +414,7 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
     // a video waiting to go out rides with this post; if X won't take it, the post goes out on its own and the video waits
     let mediaIds = null, mq = null;
     if (!R && (d.media || d.videoUrl)) { mq = d.videoUrl ? { id: `vid-${d.id}`, url: d.videoUrl, type: 'video/mp4' } : MEDIA_QUEUE.find((x) => x.id === d.media); if (mq) mediaIds = [await uploadMedia(mq).catch(async (e) => { await redis(['SET', 'pode:x:error', JSON.stringify({ at: now, where: 'uploading a video', why: String(e.message).slice(0, 160) })]); return null; })].filter(Boolean); }
-    const tweet = await send(d.text, R ? { replyTo: d.to?.id } : mediaIds?.length ? { mediaIds } : {});
+    const tweet = await send(d.text, R ? { replyTo: d.to?.id, ...(d.mediaIds?.length ? { mediaIds: d.mediaIds } : {}) } : mediaIds?.length ? { mediaIds } : {});
     if (mq && mediaIds?.length) await redis(['SET', `pode:x:media:used:${mq.id}`, String(tweet)]);
     if (R) { await R.countReply(now); await redis(['LPUSH', R.HEARD, JSON.stringify({ at: now, from: d.to?.username || '', said: d.to?.text || '', replied: d.text })]); await redis(['LTRIM', R.HEARD, 0, 59]); } else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
     await update(id, () => ({ status: 'posted', postedAt: now, tweet, error: null }));

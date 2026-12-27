@@ -19,6 +19,7 @@
     "@meteora-ag/met-lock-sdk": "^1.0.1",
     "@mujoco/mujoco": "^4.2.0",
     "@pump-fun/pump-sdk": "^4.3.1",
+    "@resvg/resvg-js": "^2.6.2",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
     "@solflare-wallet/sdk": "^1.4.2",
