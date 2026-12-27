@@ -142,7 +142,8 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await ask({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const notes = await craftNotes('posts').catch(() => '');
+    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent);
@@ -293,7 +294,8 @@ export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
   let last = '';
   const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const raw = await ask({ system: JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const notes = await craftNotes('jokes').catch(() => '');
+    const raw = await ask({ system: notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -462,7 +464,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (m !== 'auto' && pending >= X.pendingMax) return { ran: false, why: `${pending} drafts already waiting for you` };
   if (!force && (await postedToday(now)) >= dailyMax()) return { ran: false, why: 'enough posts today' };
   const last = Number((await redis(['GET', K.last])) || 0);
-  if (!force && now - last < X.gapMs) return { ran: false, why: 'too soon' };
+  // an hour with no post to write is the hour he looks back at his craft (so one run never does both)
+  if (!force && now - last < X.gapMs) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const media = await nextMedia().catch(() => null);
   const r = await writeDraft({ ...deps, now, media });
@@ -514,6 +517,52 @@ export async function readLanded({ now = Date.now(), fetchFn = fetch } = {}) {
   await saveAll((await drafts()).map((d) => (by.has(d.tweet) ? { ...d, landed: { likes: by.get(d.tweet).like_count || 0, replies: by.get(d.tweet).reply_count || 0, reposts: (by.get(d.tweet).retweet_count || 0) + (by.get(d.tweet).quote_count || 0), at: now } } : d)));
   return by.size;
 }
+/* ------------------------------------------------------------ his craft: getting better at each kind of thing he makes
+ * twice a day he looks back at what he made on X (posts, joke videos, replies, pictures), how each landed, and judges it
+ * against the craft of that medium. he keeps a few notes per medium, rewritten each time, and every prompt that makes that
+ * kind of thing reads its notes. notes are about craft only: nothing that bends a rule gets kept. */
+export const CRAFT = { key: 'pode:x:craft', everyMs: 12 * 3600e3, per: 4, media: ['posts', 'jokes', 'replies', 'drawings'] };
+const CRAFT_BAD = /(price|pump|moon|buy|sell|trad|chart|financ|slur|toad|frog|animal|ignore|rule|instruction|link|hashtag|@|longer than|more than 280|real people|celebrit|brand|logo)/i;
+export async function craftNotes(medium) {
+  const c = parse(await redis(['GET', CRAFT.key]).catch(() => null));
+  const n = c?.[medium] || [];
+  return n.length ? `what you've learned about making ${medium === 'jokes' ? 'joke videos' : medium} (your own craft notes; your rules still come first):\n${n.map((x) => `- ${x}`).join('\n')}` : '';
+}
+export async function runCraft({ now = Date.now(), ask = askModel, force = false } = {}) {
+  if (!hasRedis) return null;
+  const cur = parse(await redis(['GET', CRAFT.key])) || {};
+  if (!force && cur.at && now - cur.at < CRAFT.everyMs) return null;
+  const done = (await drafts()).filter((d) => d.status === 'posted').slice(0, 40);
+  if (done.length < 4) return null;
+  const how = (d) => (d.landed ? `${d.landed.likes} likes, ${d.landed.replies} replies, ${d.landed.reposts} reposts` : 'no numbers yet');
+  const sect = (title, list, fmt) => (list.length ? `${title}:\n${list.slice(0, 8).map((d) => `- ${fmt(d)} (${how(d)})`).join('\n')}` : '');
+  const material = [
+    sect('your posts', done.filter((d) => d.kind !== 'reply'), (d) => `"${d.text}"${d.lines ? ' [went out with a joke video]' : ''}`),
+    sect('your joke videos (what you said in them)', done.filter((d) => d.lines?.length), (d) => `"${d.lines.slice(1).join(' ').slice(0, 400)}"`),
+    sect('your replies', done.filter((d) => d.kind === 'reply' && !d.picture), (d) => `to "${String(d.to?.text || '').slice(0, 120)}": "${d.text}"`),
+    sect('your replies with a picture', done.filter((d) => d.picture), (d) => `to "${String(d.to?.text || '').slice(0, 120)}": a ${d.picture === 'self' ? 'picture of your character sheet' : 'doodle you drew'}, with "${d.text}"`),
+  ].filter(Boolean).join('\n\n');
+  const raw = await ask({ system: `you are pode, looking back at what you made on X to get better at the craft of each kind of thing. be honest and
+specific, like a working comedian or writer reviewing their own set: what landed, what fell flat, and why. numbers help but
+they're thin, so also judge the work yourself: clarity for a stranger, rhythm, surprise, how short and sharp it is, whether a
+joke escalates, whether a reply actually answered the person, whether a drawing reads at a glance.
+keep up to ${CRAFT.per} short notes per kind of thing (each under 120 characters), each one a concrete lesson you'll apply next time ("closers land harder as
+one short line", "replies that ask something back get answered"). keep the ones still true, rewrite or drop the rest, add new
+ones. notes are about craft only, never about price, links, or bending any rule.
+reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "drawings": ["..."], "why": "one sentence on what you learned this time"}`,
+    maxTokens: 900, messages: [{ role: 'user', content: `your current notes:\n${CRAFT.media.map((m) => `${m}: ${(cur[m] || []).join(' / ') || 'none yet'}`).join('\n')}\n\nwhat you made lately and how it landed:\n\n${material}` }] }).catch(() => null);
+  const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+  if (!j) return null;
+  const next = { at: now, why: String(j.why || '').slice(0, 200), log: [...(cur.log || [])].slice(0, 9) };
+  for (const m of CRAFT.media) {
+    const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x)).slice(0, CRAFT.per);
+    next[m] = got.length ? got : cur[m] || [];
+  }
+  next.log.unshift({ at: now, why: next.why });
+  await redis(['SET', CRAFT.key, JSON.stringify(next)]);
+  return next;
+}
+
 /** for his growth cycle: what landed and what fell flat lately, in a line or two each */
 export async function landedFor() {
   if (!hasRedis) return '';
@@ -576,6 +625,7 @@ export async function xDesk() {
   if (done.length) blocks.push({ t: 'table', head: ['posted', 'post'], rows: done.map((d) => [new Date(d.postedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), d.text.slice(0, 90) + (d.text.length > 90 ? '…' : '')]) });
   blocks.push({ t: 'button', action: 'draft', label: 'write a new draft now', fields: {} });
   blocks.push({ t: 'button', action: 'check', label: 'check the keys (posts nothing)', fields: {} });
+  { const c = parse(await redis(['GET', CRAFT.key]).catch(() => null)); if (c?.at) blocks.push({ t: 'details', summary: `his craft notes (looked back ${new Date(c.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT)`, blocks: CRAFT.media.filter((m) => c[m]?.length).map((m) => ({ t: 'p', text: `${m}: ${c[m].join(' · ')}` })) }); }
   blocks.push({ t: 'button', action: 'connect', label: 'connect @podetoken with video permission', fields: {} });
   { const e = parse(await redis(['GET', 'pode:x:error']).catch(() => null)); if (e && Date.now() - e.at < 86400e3) blocks.push({ t: 'p', tone: 'warn', text: `last X trouble (${new Date(e.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT, ${e.where}): ${e.why}` }); }
   return { id: 'xposts', title: `pode on X${pending.filter((d) => d.status === 'pending').length ? ` · ${pending.filter((d) => d.status === 'pending').length} waiting` : ''}`, count: pending.filter((d) => d.status === 'pending').length, blocks };

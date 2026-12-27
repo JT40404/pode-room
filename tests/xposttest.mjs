@@ -103,5 +103,9 @@ t('two broken tries give no draft', !d2.ok);
   let sys2 = ''; await R.writeReply({ text: 'gm pode', username: 'q' }, { ask: async (o) => { sys2 = o.system; return '{"skip":true}'; } });
   t('a plain comment gets no drawing rules', !/ms paint style/.test(sys2));
 }
+{ // his craft notes: a prompt that makes a thing reads its notes; notes that bend a rule never stick
+  t('craft notes cover posts, joke videos, replies and drawings', X.CRAFT.media.join() === 'posts,jokes,replies,drawings');
+  t('the craft review runs only in an hour with no post to write', /an hour with no post to write is the hour he looks back/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
