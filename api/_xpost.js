@@ -142,14 +142,14 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   if (!text) return { ok: false, reason: 'no material' };
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
     const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent);
     if (!why.length) return { ok: true, text: post, about: String(j?.about || '').slice(0, 80) };
-    if (attempt) return { ok: false, reason: why.join('; '), text: post };
+    if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
     lastWhy = why.join('; ');
   }
 }
@@ -251,7 +251,7 @@ export const MEDIA_QUEUE = [];
  * the post job writes the joke ("listen to me." then something absurd about the post) and the post waits as 'video'. the
  * pode video workflow on GitHub renders it onto the podevids release; the quick job posts it with the video as soon as
  * it's there, or on its own if the video hasn't come within VID.waitMs, so nothing hangs. */
-export const VID = { every: 1, waitMs: 50 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
+export const VID = { every: 1, waitMs: 75 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
 export const JOKE_SYSTEM = `you write pode's joke videos. pode is the character behind the meme token $pode: he's designing a real robot body for
 himself, building a quiet little world called pode abode, making a game and growing his own beliefs every day.
 
@@ -314,6 +314,15 @@ export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
   }
   return { ok: false, reason: last };
 }
+/** start the pode video workflow right away (GitHub's own schedule can lag by an hour). needs GITHUB_DISPATCH_TOKEN: a
+ * fine-grained token for this one repo with Actions read and write, nothing else. without it, the schedule still picks it up */
+export async function kickRender({ fetchFn = fetch } = {}) {
+  const tok = (process.env.GITHUB_DISPATCH_TOKEN || '').trim();
+  if (!tok) return false;
+  const r = await fetchFn('https://api.github.com/repos/JT40404/pode-room/actions/workflows/pode-video.yml/dispatches', { method: 'POST', headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'pode' }, body: JSON.stringify({ ref: 'main' }) });
+  if (!r.ok) await redis(['SET', 'pode:x:error', JSON.stringify({ at: Date.now(), where: 'starting a video render', why: `github said ${r.status}` })]);
+  return r.ok;
+}
 /** the workflow asks: the oldest post waiting on its video, and what pode says in it */
 export async function videoJob() {
   // a test render the keeper's helper can ask for (never posted): the workflow makes vid-test.mp4
@@ -338,7 +347,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
   for (const d of (await drafts()).filter((x) => x.status === 'video')) {
     const url = `${VID.release}/vid-${d.id}.mp4`;
     const there = await fetchFn(url, { method: 'HEAD', redirect: 'follow' }).then((r) => r.ok).catch(() => false);
-    if (!there && now - d.at < VID.waitMs) continue;
+    if (!there && now - d.at < VID.waitMs) { if (now - d.at > 20 * 60000 && !d.kicked2) { await update(d.id, () => ({ kicked2: true })); await kickRender().catch(() => {}); } continue; }
     await update(d.id, () => ({ status: 'approved', approvedAt: now, ...(there ? { videoUrl: url } : { error: 'the video didn\'t come in time, so it went out on its own' }) }));
     const r = await publish(d.id, { now, ...deps });
     if (r.ok) { sent++; await redis(['INCR', 'pode:x:postn']); }
@@ -471,7 +480,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const media = await nextMedia().catch(() => null);
   const r = await writeDraft({ ...deps, now, media });
   await redis(['SET', K.last, String(now)]);
-  if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
+  if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
   const r2 = await writeDraft({ ...deps, now, media, also: [r.text] }).catch(() => null);
   const both = [r, r2?.ok ? r2 : null].filter(Boolean);
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
@@ -480,12 +489,12 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
-  if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 3600e3)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
+  if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines }, ...(await drafts())]); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length }; }
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
   }
   await saveAll([d, ...(await drafts())]);
   if (m === 'auto') {
