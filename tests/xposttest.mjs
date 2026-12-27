@@ -116,5 +116,13 @@ t('two broken tries give no draft', !d2.ok);
   const R = await import('../api/_xreply.js');
   t('the bot check waits for a few replies to one account', R.BOT.after === 3 && (await R.botCheck({ author: '1', text: 'hi', at: 1 }, 1, {})) === null);
 }
+{ // the body video: one known move per line, the opener leans in, labels only from the real facts
+  const X = await import('../api/_xpost.js');
+  const lines = ['listen to me.', 'a', 'b', 'c'], facts = ['looks like pode: 89%', '33 cm tall'];
+  const st = X.stageOf({ moves: ['bounce', 'xray', 'moonwalk', 'tip_over'], labels: [{ line: 1, fact: 0 }, { line: 2, fact: 9 }, { line: 0, fact: 1 }] }, lines, facts);
+  t('staging: opener leans in, unknown moves dropped', st.moves.join() === 'lean_in,xray,none,tip_over');
+  t('staging: labels only from real facts, never on the opener', st.labels.length === 1 && st.labels[0].text === 'looks like pode: 89%');
+  t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

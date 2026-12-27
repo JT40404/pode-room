@@ -10,10 +10,12 @@ out_path = sys.argv[2]
 d = os.path.expanduser('~/tts')
 k = Kokoro(os.path.join(d, 'kokoro-v1.0.onnx'), os.path.join(d, 'voices-v1.0.bin'))
 VOICE, SPEED = os.environ.get('PODE_VOICE', 'am_onyx'), float(os.environ.get('PODE_SPEED', '1.08'))
-parts, sr = [], 24000
+parts, sr, times, at = [], 24000, [], 0
 for i, line in enumerate(lines):
     s, sr = k.create(line, voice=VOICE, speed=SPEED, lang='en-us')
-    parts.append(s)
-    if i < len(lines) - 1: parts.append(np.zeros(int(sr * (0.6 if i == 0 else 0.32)), np.float32))  # a beat after "listen to me."
+    parts.append(s); times.append([round(at / sr, 3), round((at + len(s)) / sr, 3)]); at += len(s)
+    if i < len(lines) - 1: z = int(sr * (0.6 if i == 0 else 0.32)); parts.append(np.zeros(z, np.float32)); at += z  # a beat after "listen to me."
 sf.write(out_path, np.concatenate(parts), sr)
+# when each line starts and ends (seconds), for the body video's moves
+import json; json.dump(times, open(os.path.splitext(out_path)[0] + '.times.json', 'w'))
 print(f'{out_path}: {sum(len(p) for p in parts) / sr:.1f} s')

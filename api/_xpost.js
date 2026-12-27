@@ -291,12 +291,46 @@ talk. no slurs, no swearing past a mild word, no punching down at real groups of
 reply with only json: {"lines": ["listen to me.", "..."]}`;
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
 const STALE = /\b(su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?)\b/i;
-export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
+/* ------------------------------------------------------------ the video: his robot body acts it out
+ * every joke video is his current CAD body (from the body lab) in his room. for each line he picks one move, and he can put
+ * a label on screen, but only one of the real facts about his body right now (so the numbers are never made up). */
+export const MOVES = ['lean_in', 'lift_leg', 'arms_up', 'side_eye', 'tip_over', 'head_shake', 'xray', 'bounce', 'show_off', 'none'];
+const MOVE_HELP = `lean_in (leans into the camera), lift_leg (one leg up, wobbling), arms_up (arms flung up in triumph), side_eye (eyes slide
+sideways, suspicious), tip_over (falls flat on his face), head_shake (shakes his head no), xray (his shell goes see-through and
+his motors glow), bounce (hops in place), show_off (spins all the way round), none`;
+export async function bodyFacts() {
+  const C = await import('./_cad.js'), L = await import('./_cadlib.js');
+  const cad = await C.readCad().catch(() => null); if (!cad?.spec) return { facts: [], spec: null, tag: '' };
+  const sp = cad.spec, sm = cad.summary || {}, cm = Math.round((L.heightOf(sp) || 0) / 10), f = [];
+  if (sm.looks) f.push(`looks like pode: ${sm.looks}%`);
+  if (cm) f.push(`${cm} cm tall`);
+  if (sm.motors) f.push(`${sm.motors} motors`);
+  if (sm.mass_g) f.push(`${(sm.mass_g / 1000).toFixed(1)} kg`);
+  const tq = new Map(); for (const p of sp.parts) if (p.kind === 'actuator' && p.joint?.name && p.torque_kgcm) tq.set(p.joint.name.replace(/_/g, ' '), p.torque_kgcm);
+  for (const [n, t] of [...tq].slice(0, 6)) f.push(`${n} servos: ${t} kg·cm`);
+  for (const t of cad.gym?.tests || []) f.push(`${t.name}: ${t.level === 'fail' ? 'fails' : 'passes'}`);
+  f.push(`body version ${sp.v}`);
+  return { facts: f.map((x) => x.slice(0, 34)), spec: { v: sp.v, parts: sp.parts }, tag: `body v${sp.v}${cm ? ` · ${cm} cm` : ''}${sm.motors ? ` · ${sm.motors} motors` : ''}` };
+}
+/** check his staging: one known move per line (the opener always leans in), labels only from the facts list */
+export function stageOf(j, lines, facts) {
+  const mv = Array.isArray(j?.moves) ? j.moves.map((m) => String(m || '').toLowerCase().trim()) : [];
+  const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : MOVES.includes(mv[i]) ? mv[i] : i === lines.length - 1 ? 'arms_up' : 'none'));
+  const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
+  return { moves, labels };
+}
+export async function writeJoke(post, { ask = askModel, recent = null, facts = null } = {}) {
   let last = '';
   const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
+  const body = facts ?? (await bodyFacts().catch(() => ({ facts: [] }))).facts;
+  const stage = `\n\nthe video is his robot body (his current design) acting it out. for each line, pick one move: ${MOVE_HELP}. line 0 always leans in.
+moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over, bragging about his insides gets xray), and mix them up.
+you can also put up to 2 labels on screen, but only facts from this numbered list of what's true about his body right now:
+${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
+add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}]`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
-    const raw = await ask({ system: notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM, maxTokens: 700, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage, maxTokens: 900, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -309,7 +343,7 @@ export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
     const all = lines.join(' ');
     if (STALE.test(all)) why.push('reuses an old bit (lawsuits, weddings, ovations): find a fresh angle');
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
-    if (!why.length) return { ok: true, lines };
+    if (!why.length) return { ok: true, lines, ...stageOf(j, lines, body) };
     last = [...new Set(why)].join('; ');
   }
   return { ok: false, reason: last };
@@ -327,9 +361,12 @@ export async function kickRender({ fetchFn = fetch } = {}) {
 /** the workflow asks: the oldest post waiting on its video, and what pode says in it */
 export async function videoJob() {
   // a test render the keeper's helper can ask for (never posted): the workflow makes vid-test.mp4
-  const test = parse(await redis(['GET', 'pode:x:vidtest']).catch(() => null)); if (test?.lines) return { id: 'test', lines: test.lines };
-  const d = (await drafts()).filter((x) => x.status === 'video' && x.lines?.length).sort((a, b) => a.at - b.at)[0];
-  return d ? { id: d.id, lines: d.lines } : {};
+  const test = parse(await redis(['GET', 'pode:x:vidtest']).catch(() => null));
+  const d = test?.lines ? { id: 'test', ...test } : (await drafts()).filter((x) => x.status === 'video' && x.lines?.length).sort((a, b) => a.at - b.at)[0];
+  if (!d) return {};
+  // his body as it is right now, so the video shows whatever he has changed (the render falls back to his token art without it)
+  const b = await bodyFacts().catch(() => ({}));
+  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], spec: b.spec || null, tag: b.tag || '' };
 }
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
 // a one-off the keeper asked for: this post with this video, now
@@ -349,7 +386,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     // no joke yet: try again (a few times over the wait), then start its render
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
       const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-      await update(d.id, () => (jk.ok ? { lines: jk.lines, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
+      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
       if (jk.ok) await kickRender().catch(() => {});
       continue;
     }
@@ -502,7 +539,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
     // the joke didn't make it past the checks: the post still waits, and the quick job has another go at the joke
     await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 1, jokeWhy: jk.reason || '' }, ...(await drafts())]);
     return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };

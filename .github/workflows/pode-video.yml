@@ -1,5 +1,6 @@
 # pode's joke videos: every other X post, the post job writes a joke ("listen to me." then something absurd about the
-# post). this workflow picks it up, voices it, lip-syncs his token art to it (tools/pode-video), and puts the video on
+# post). this workflow picks it up, voices it, has his current robot body (from the body lab) act it out
+# (tools/pode-video/body; his token art is the fallback if that fails), and puts the video on
 # the "podevids" release, where his post job finds it and posts it with the post.
 name: pode video
 
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: is a video waiting?
         id: job
@@ -28,6 +29,7 @@ jobs:
           curl -sf "https://www.podechan.org/api/world?mod=xvideo" -o job.json || echo '{}' > job.json
           python3 -c "import json;j=json.load(open('job.json'));print('id='+(j.get('id') or ''))" >> "$GITHUB_OUTPUT"
           python3 -c "import json;j=json.load(open('job.json'));open('lines.txt','w').write('\n'.join(j.get('lines') or []))"
+          python3 -c "import json;j=json.load(open('job.json'));print('body='+('1' if j.get('spec') else ''))" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.job.outputs.id != ''
         with:
@@ -57,7 +59,15 @@ jobs:
           [ -s voices-v1.0.bin ] || curl -sLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
           cd "$GITHUB_WORKSPACE"
           PODE_SPEED=1.12 python3 repo/tools/pode-video/voice.py lines.txt voice.wav
-          python3 repo/tools/pode-video/animate.py voice.wav "vid-${{ steps.job.outputs.id }}.mp4"
+          OUT="vid-${{ steps.job.outputs.id }}.mp4"
+          if [ "${{ steps.job.outputs.body }}" = "1" ]; then
+            # his robot body acts it out: bundle the renderer, then film it in headless chrome
+            ( mkdir -p /tmp/rb && cd /tmp/rb && npm i --no-audit --no-fund three@0.170.0 esbuild@0.24 >/dev/null 2>&1 ) \
+              && ( cd repo && /tmp/rb/node_modules/.bin/esbuild tools/pode-video/body/render.js --bundle --format=iife --outfile=tools/pode-video/body/bundle.js --log-level=warning --alias:three=/tmp/rb/node_modules/three/build/three.module.js ) \
+              && pip -q install playwright \
+              && python3 repo/tools/pode-video/body/shoot.py job.json voice.wav "$OUT" || echo "body render failed, using his token art"
+          fi
+          [ -s "$OUT" ] || python3 repo/tools/pode-video/animate.py voice.wav "$OUT"
       - name: publish to the podevids release
         if: steps.job.outputs.id != '' && steps.have.outputs.done != '1'
         env: { GH_TOKEN: '${{ github.token }}' }
