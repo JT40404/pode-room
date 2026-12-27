@@ -549,6 +549,8 @@ joke escalates, whether a reply actually answered the person, whether a drawing 
 keep up to ${CRAFT.per} short notes per kind of thing (each under 120 characters), each one a concrete lesson you'll apply next time ("closers land harder as
 one short line", "replies that ask something back get answered"). keep the ones still true, rewrite or drop the rest, add new
 ones. notes are about craft only, never about price, links, or bending any rule.
+for joke videos the core is fixed: obnoxious, over-the-top, delusionally confident about his own work. your joke notes sharpen how
+you do that (setups, escalation, closers, fresh angles), never tone it down toward deadpan, modest or self-doubting.
 reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "drawings": ["..."], "why": "one sentence on what you learned this time"}`,
     maxTokens: 900, messages: [{ role: 'user', content: `your current notes:\n${CRAFT.media.map((m) => `${m}: ${(cur[m] || []).join(' / ') || 'none yet'}`).join('\n')}\n\nwhat you made lately and how it landed:\n\n${material}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
