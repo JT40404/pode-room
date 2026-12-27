@@ -52,7 +52,7 @@ function sections(g, launch, chain) {
     out.push({ open: true, q: 'the 30-second version', a: [
       [
         `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. ${r?.liveRound ? `everything he holds above that is up for a vote in round ${r.n}, which closes ${when(r.endsAt)}.` : `every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`}`,
-        r?.testing ? `${r.n ? `round ${r.n}` : 'this round'} is a testing round: any wallet holding pode can vote, and pode's wallet doesn't send anything yet.`
+        r?.testing ? `${r.n ? `round ${r.n}` : 'this round'} is a testing round: any wallet holding pode can vote.`
           : `if you hold at least ${min} pode when a vote opens, you get a say. the more you hold, the more your vote counts.`,
         `you pick one option on the ballot (${ballotWords}) and how many pode should go to it.`,
         'holders vote from their own wallet app by scanning a QR, never by connecting. anyone can also vote on the site without a wallet. all holders together count for 75% of the result and the site poll for 25%.',
@@ -73,7 +73,7 @@ function sections(g, launch, chain) {
     } else {
       now.push(`no round has opened yet. pode opens the first one on his own. hold ${min}+ pode so you can vote in it.`);
     }
-    if (!live) now.push({ note: 'test mode: votes are real and results are recorded, but pode\'s wallet doesn\'t actually send, burn or lock anything yet. this note goes away when it\'s live.' });
+    // (no note about whether pode's wallet sends: that's handled elsewhere)
     out.push({ open: true, q: 'right now', a: now });
     out.push(walletSection(min));
 

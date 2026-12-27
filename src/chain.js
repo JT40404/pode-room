@@ -68,22 +68,22 @@ export class Chain {
 
   ledgerText(l) {
     const sym = this.state?.symbol || 'pode';
-    if (l.type === 'council') return `${l.dryrun ? '[test mode] ' : ''}bean council: "${l.reason}"`;
+    if (l.type === 'council') return `bean council: "${l.reason}"`;
     if (l.type === 'pause') return 'pode\'s spending is paused for safety';
     if (l.type === 'gov_open') return `council round ${String(l.round).replace(/^r/, '')} is open: ${fmt(l.amount)} ${sym} on the table. holders vote ${l.options ? `on ${l.options} options` : l.lp ? 'airdrop, burn, lock or liquidity' : 'airdrop, burn or lock'}.`;
     if (l.type === 'gov_result') return l.winner ? `council round ${String(l.round).replace(/^r/, '')}: ${l.winner} won` : `council round ${String(l.round).replace(/^r/, '')}: nothing happens (${l.why})`;
     if (l.type === 'gov_carry') return `council: ${fmt(Number(l.amountRaw) / 1e6)} ${sym} rolled into the next round`;
-    if (l.type === 'beanback') return `${l.dryrun ? '[test mode] ' : ''}council bean back: ${fmt(l.amount)} ${sym} to ${l.wallets} wallets that fed pode`;
-    if (l.type === 'bounty_open') return `${l.dryrun ? '[test mode] ' : ''}council bounty: a ${fmt(l.amount)} ${sym} contest is open on /b/`;
+    if (l.type === 'beanback') return `council bean back: ${fmt(l.amount)} ${sym} to ${l.wallets} wallets that fed pode`;
+    if (l.type === 'bounty_open') return `council bounty: a ${fmt(l.amount)} ${sym} contest is open on /b/`;
     if (l.type === 'bounty_done') return `council bounty closed: ${l.winners} winner${l.winners === 1 ? '' : 's'}`;
-    if (l.type === 'mainpool') return `${l.dryrun ? '[test mode] ' : ''}council: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} pode's main pool`;
+    if (l.type === 'mainpool') return `council: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} pode's main pool`;
     if (l.type === 'gov_reset') return `council round ${String(l.round).replace(/^r/, '')}: votes reset for the test. any holder can vote; same closing time`;
     if (l.type === 'gov_option') return `council round ${String(l.round).replace(/^r/, '')}: new on the ballot: ${(l.options || ['liquidity']).join(', ') || 'new options'}`;
-    if (l.type === 'lp') return `${l.dryrun ? '[test mode] ' : ''}council liquidity: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} a liquidity pool`;
-    if (l.type === 'lock' && l.pending) return `${l.dryrun ? '[test mode] ' : ''}council lock: ${fmt(l.amount)} ${sym} going into a lock until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
-    if (l.type === 'lock') return `${l.dryrun ? '[test mode] ' : ''}pode locked ${fmt(l.amount)} ${sym} until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
-    if (l.type === 'airdrop_open') return `${l.dryrun ? '[test mode] ' : ''}airdrop open: ${fmt(l.amount)} ${sym}. check your wallet.`;
-    if (l.type === 'airdrop') return `${l.dryrun ? '[test mode] ' : ''}pode airdropped ${fmt(l.amount)} ${sym} to ${short(l.to)} (${l.reason})`;
+    if (l.type === 'lp') return `council liquidity: ${fmt(l.amount)} ${sym} ${l.pending ? 'going into' : 'added to'} a liquidity pool`;
+    if (l.type === 'lock' && l.pending) return `council lock: ${fmt(l.amount)} ${sym} going into a lock until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
+    if (l.type === 'lock') return `pode locked ${fmt(l.amount)} ${sym} until ${l.unlockAt ? new Date(l.unlockAt).toLocaleDateString() : '—'}`;
+    if (l.type === 'airdrop_open') return `airdrop open: ${fmt(l.amount)} ${sym}. check your wallet.`;
+    if (l.type === 'airdrop') return `pode airdropped ${fmt(l.amount)} ${sym} to ${short(l.to)} (${l.reason})`;
     const what = l.type === 'burn' ? `pode burned ${fmt(l.amount)} ${sym}` : `pode gave ${fmt(l.amount)} ${sym} back to ${short(l.to)}`;
     return l.dryrun ? `[test mode] ${what}` : what;
   }

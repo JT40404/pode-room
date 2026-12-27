@@ -179,7 +179,7 @@ export class Council {
     const r = s.round;
     const kids = [];
     if (!s.active) { this.body.replaceChildren(el('p', { className: 'pd-small', textContent: 'the council isn\'t running right now.' })); return; }
-    if (s.config?.spendMode !== 'live') kids.push(el('p', { className: 'cn-test', textContent: s.round?.liveRound ? 'this vote is live and every vote counts. paying out is still switched off for now: pode records what he would send, and sends nothing yet.' : 'test mode: votes count, but pode doesn\'t really send anything yet.' }));
+    // (no note about whether pode pays out: that's handled elsewhere)
 
     if (!r) {
       kids.push(el('p', { className: 'pd-small', textContent: 'no round has opened yet. pode opens one on his own; check back soon.' }));
@@ -231,7 +231,6 @@ export class Council {
       const pc = r.result?.poll?.counts || {};
       const pt = Object.entries(pc).sort((a, b) => b[1] - a[1]);
       if (pt.length) kids.push(el('p', { className: 'pd-small cn-poll', textContent: `site poll (25% of the result, ${n(r.result.poll.voters)} ${r.result.poll.voters === 1 ? 'vote' : 'votes'}): ${pt.map(([k, v]) => `${CHOICES[k]?.label || k} ${n(v)}`).join(' · ')}` }));
-      if (o.dryrun) kids.push(el('p', { className: 'pd-small', textContent: 'recorded, not sent (paying out is still switched off).' }));
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
       if (w === 'airdrop' && o.done) kids.push(el('button', { type: 'button', className: 'cn-btn', textContent: 'check my airdrop', on: { click: () => { this.close(); this.openAirdrop?.(); } } }));
       if (s.nextOpen) kids.push(el('p', { className: 'pd-small', textContent: `next round opens around ${utcTime(s.nextOpen)}.` }));
@@ -264,7 +263,7 @@ export class Council {
         el('li', { textContent: 'people who hold pode vote from their wallet app. the more pode you hold, the more your vote counts.' }),
         el('li', { textContent: 'anyone can also vote here without a wallet. those votes make up a quarter of the result.' }),
         el('li', { textContent: `the choice with the most support wins, as long as at least ${c.quorumPct}% of voting power voted.` }),
-        r?.testing ? el('li', { textContent: 'right now we\'re testing: any pode holder can vote, and pode doesn\'t really send anything yet.' }) : null),
+        r?.testing ? el('li', { textContent: 'right now we\'re testing: any pode holder can vote.' }) : null),
       el('a', { href: '#', textContent: 'read the full guide →', on: { click: (e) => { e.preventDefault(); this.openGuide(); } } }),
       ' · ',
       el('a', { href: '/proofs/PodeCouncil.lean', target: '_blank', rel: 'noopener', textContent: 'these rules are proven in Lean ↗' })));
