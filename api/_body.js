@@ -523,7 +523,7 @@ export const BODY_TALK = /\b(bod(y|ies)|robo\w*|animatronic\w*|servos?|plush\w*|
  * rule on them (take it, try it later, or turn it down). the ones that don't pass are kept with his reason. robopode shows both. */
 export const IDEAS = { key: 'pode:body:ideas', keep: 40 };
 export const BODY_IDEA = /\b(robot|body|feet|foot|legs?|ankles?|knees?|hips?|arms?|hands?|fingers?|toes?|head|eyes?|tail|wheels?|rollerblades?|roller ?skates?|skates?|treads?|tracks?|wings?|jetpack|propeller|motors?|servos?|battery|sensors?|camera|speaker|lights?|led|armor|shell|spots?|gold|glow)\b/i;
-export const SUGGESTS = /\b(you should|should (you|have|get|add)|can you|could you|why not|what about|how about|try|add|give (you|him|it)|put|make (your|the|it)|use|swap|replace|install|i think you|suggest|idea|consider|focus on|upgrade|need(s)? (a|an|some|to))\b/i;
+export const SUGGESTS = /\b(you should|should (you|have|get|add)|can you|could you|why not|what about|how about|try|add|give (you|him|it)|put|make (your|the|it)|use|swap|replace|install|i think you|suggest|idea|consider|focus on|upgrade|instead|i'?d say|i'?d go with|go with|need(s)? (a|an|some|to))\b/i;
 export const looksLikeIdea = (t) => BODY_IDEA.test(String(t || '')) && SUGGESTS.test(String(t || ''));
 /** before an idea goes anywhere near his design: is it reasonable, and is it good for him? { ok, why } */
 export async function weighIdea(text, { ask = null } = {}) {

@@ -346,6 +346,13 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
   if (quiet(now)) return 0;
   let sent = 0;
   for (const d of (await drafts()).filter((x) => x.status === 'video')) {
+    // no joke yet: try again (a few times over the wait), then start its render
+    if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
+      const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
+      await update(d.id, () => (jk.ok ? { lines: jk.lines, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
+      if (jk.ok) await kickRender().catch(() => {});
+      continue;
+    }
     const url = `${VID.release}/vid-${d.id}.mp4`;
     const there = await fetchFn(url, { method: 'HEAD', redirect: 'follow' }).then((r) => r.ok).catch(() => false);
     if (!there && now - d.at < VID.waitMs) { if (now - d.at > 20 * 60000 && !d.kicked2) { await update(d.id, () => ({ kicked2: true })); await kickRender().catch(() => {}); } continue; }
@@ -496,6 +503,9 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
     if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
+    // the joke didn't make it past the checks: the post still waits, and the quick job has another go at the joke
+    await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 1, jokeWhy: jk.reason || '' }, ...(await drafts())]);
+    return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };
   }
   await saveAll([d, ...(await drafts())]);
   if (m === 'auto') {

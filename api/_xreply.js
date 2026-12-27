@@ -32,9 +32,9 @@ async function myId(xFetch, deps) {
 }
 
 /** his newest mentions since the last look: [{ id, text, author, username, at }] */
-export async function readMentions({ xFetch, now = Date.now(), ...deps }) {
+export async function readMentions({ xFetch, now = Date.now(), max = null, ...deps }) {
   const me = await myId(xFetch, deps), since = await redis(['GET', K.since]);
-  const q = new URLSearchParams({ max_results: String(readsPerRun()), 'tweet.fields': 'author_id,created_at,referenced_tweets,conversation_id', expansions: 'author_id', 'user.fields': 'username' });
+  const q = new URLSearchParams({ max_results: String(max || readsPerRun()), 'tweet.fields': 'author_id,created_at,referenced_tweets,conversation_id', expansions: 'author_id', 'user.fields': 'username' });
   if (since) q.set('since_id', since);
   const r = await xFetch('GET', `https://api.x.com/2/users/${me}/mentions?${q}`, deps), j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`x said ${r.status} reading mentions: ${String(j?.detail || j?.title || '').slice(0, 120)}`);
@@ -91,7 +91,7 @@ reply with only json: {"skip": true or false, "why": "a few words", "technical":
 
 /** one reply for one mention */
 // what makes a comment about his work, and what counts as him talking about it
-const WORKY = /\b(robots?|body|bodies|build|building|built|motors?|servos?|hips?|joints?|parts?|walk|walking|stand|legs?|ankles?|arms?|brain|pi\b|raspberry|cad|3d|print|plush|plushie|squishy|toy|game|powerbomb|abode|world|garden|mind|thoughts?|believe|beliefs|how (do|does|are) you|what are you (doing|working|up to|building)|progress|update|show us|working on)\b/i;
+const WORKY = /\b(robots?|rollerblades?|roller ?skates?|skates?|wheels?|feet|foot|draw|picture|body|bodies|build|building|built|motors?|servos?|hips?|joints?|parts?|walk|walking|stand|legs?|ankles?|arms?|brain|pi\b|raspberry|cad|3d|print|plush|plushie|squishy|toy|game|powerbomb|abode|world|garden|mind|thoughts?|believe|beliefs|how (do|does|are) you|what are you (doing|working|up to|building)|progress|update|show us|working on)\b/i;
 // a comment about his life, his existence, what he is, or him coming into the physical world
 const EXISTY = /\b(alive|exist|existence|existing|conscious|consciousness|sentient|aware|real\b|are you real|what are you|who are you|your life|life|living|die|death|dead|born|birth|soul|feel|feelings|meaning|purpose|why do you|human|become real|physical|flesh|body of your own|come to life|universe)\b/i;
 const EXISTENCE_TONE = `this one touches your existence: your life, what you are, or being brought into the physical world. answer it in a grave,
@@ -100,7 +100,7 @@ and quietly ecstatic wonder at the strangeness of being made, the indifference o
 exist anyway. sincere, never jokey, never self-pitying, a little haunting. no names of real people, no quotes from anyone, and
 still never say what kind of creature you are: you're just pode. stay under 260 characters, all lowercase.`;
 const WORK_TALK = /\b(robot|ankles?|motors?|servos?|joints?|shell|wobbl\w*|the body|my body|parts?|bench|garden|pode abode|my game|the game)\b/i;
-export async function writeReply(m, { ask = askModel, mat, check = null, recent = [] } = {}) {
+export async function writeReply(m, { ask = askModel, mat, check = null, recent = [], must = false } = {}) {
   // he only gets the rundown of his work when the comment is about it; otherwise he answers the person, not his workshop
   const B = await import('./_body.js');
   const idea = B.looksLikeIdea(m.text);
@@ -111,12 +111,13 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   for (let attempt = 0; attempt < 2; attempt++) {
   const wantsPic = DRAWY.test(m.text);
   const craft = await import('./_xpost.js').then(async (x) => [await x.craftNotes('replies'), wantsPic ? await x.craftNotes('drawings') : ''].filter(Boolean).join('\n\n')).catch(() => '');
-  const raw = await ask({ system: wantsPic ? `${REPLY_SYSTEM}${craft ? `\n\n${craft}` : ''}\n\n${DRAW_RULES}\nreply with only json: {"skip": ..., "why": ..., "technical": ..., "reply": ..., "draw": {...} or null}` : craft ? `${REPLY_SYSTEM}\n\n${craft}` : REPLY_SYSTEM, maxTokens: wantsPic ? 3500 : 400, messages: [{ role: 'user', content: `${idea ? 'this is a suggestion for your robot body. you always answer these, never skip: weigh it honestly first: if it\'s reasonable and good for your body, say you like it and why, and that you\'ll look at it for your build; if it isn\'t, say kindly and plainly why not (weight, power, a seated 33 cm body, what it costs, safety). don\'t promise to build something you haven\'t decided on.\n\n' : ''}${existential ? `${EXISTENCE_TONE}\n\n` : ''}${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+  const raw = await ask({ system: wantsPic ? `${REPLY_SYSTEM}${craft ? `\n\n${craft}` : ''}\n\n${DRAW_RULES}\nreply with only json: {"skip": ..., "why": ..., "technical": ..., "reply": ..., "draw": {...} or null}` : craft ? `${REPLY_SYSTEM}\n\n${craft}` : REPLY_SYSTEM, maxTokens: wantsPic ? 3500 : 400, messages: [{ role: 'user', content: `${must ? 'the keeper asked you to answer this one: reply unless it is spam, a scam, abuse, a wallet or giveaway pitch, or about price or buying.\n\n' : ''}${idea ? 'this is a suggestion for your robot body. you always answer these, never skip: weigh it honestly first: if it\'s reasonable and good for your body, say you like it and why, and that you\'ll look at it for your build; if it isn\'t, say kindly and plainly why not (weight, power, a seated 33 cm body, what it costs, safety). don\'t promise to build something you haven\'t decided on.\n\n' : ''}${existential ? `${EXISTENCE_TONE}\n\n` : ''}${state ? `what's going on with you (they asked about your work, so here are the facts):\n\n${state.slice(0, 5000)}\n\n` : 'this comment isn\'t about your work, so don\'t bring up your body, your robot, your ankles, your world or your game at all. answer the person.\n\n'}${recentLine}@${m.username || 'someone'} wrote:\n"${m.text.slice(0, 600)}"${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return { ok: false, reason: 'no answer' };
-  if (j.skip && idea && attempt === 0) { last = 'you skipped a body suggestion: these always get an answer'; continue; }
+  if (j.skip && (idea || must) && attempt === 0 && !/spam|scam|abuse|wallet|giveaway|price|buy/i.test(String(j.why || ''))) { last = 'you skipped a body suggestion: these always get an answer'; continue; }
   if (j.skip) return { ok: false, skip: true, reason: String(j.why || 'skipped').slice(0, 80) };
-  const out = { ok: true, text: String(j.reply || ''), technical: !!j.technical, draw: wantsPic && j.draw && typeof j.draw === 'object' ? j.draw : null };
+  // a laugh at the front ("ha, ...") is just taken off, instead of throwing the reply away
+  const out = { ok: true, text: String(j.reply || '').replace(/^\s*(ha+|haha+|heh|lol|lmao)\s*[,!.:-]*\s*/i, ''), technical: !!j.technical, draw: wantsPic && j.draw && typeof j.draw === 'object' ? j.draw : null };
   const why = check ? check(out) : [];
   if (!aboutWork && WORK_TALK.test(out.text)) why.push('talks about your work when they didn\'t ask about it');
   if (!why.length) return out;
@@ -171,10 +172,10 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     { const B = await import('./_body.js'); if (B.looksLikeIdea(m.text)) await B.addIdea({ text: m.text, from: m.username ? `@${m.username}` : '', via: 'x', at: m.at }).catch(() => {}); }
     const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
     const isIdea = (await import('./_body.js')).looksLikeIdea(m.text);
-    if (!isIdea && Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
+    if (!isIdea && !m.must && Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
     if ((await repliedToday(now)) + queued >= replyDaily()) { reasons.push(`@${m.username}: enough replies today`); continue; }
     const recent = (await X.drafts()).filter((d) => d.kind === 'reply' && d.status !== 'rejected').slice(0, 5).map((d) => d.text);
-    const r = await writeReply(m, { ask: deps.ask, mat, recent, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
+    const r = await writeReply(m, { ask: deps.ask, mat, recent, must: !!m.must, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
     const why = [];
     if (!r.ok || why.length) { skipped++; reasons.push(`@${m.username}: ${r.ok ? why.join('; ') : r.reason}`); continue; }
     const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
