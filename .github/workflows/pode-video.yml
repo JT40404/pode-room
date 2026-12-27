@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+  push:
+    paths: ['tools/pode-video/**', '.github/workflows/pode-video.yml']
 
 permissions:
   contents: write
