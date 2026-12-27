@@ -309,7 +309,6 @@ export async function bodyFacts() {
   const tq = new Map(); for (const p of sp.parts) if (p.kind === 'actuator' && p.joint?.name && p.torque_kgcm) tq.set(p.joint.name.replace(/_/g, ' '), p.torque_kgcm);
   for (const [n, t] of [...tq].slice(0, 6)) f.push(`${n} servos: ${t} kg·cm`);
   for (const t of cad.gym?.tests || []) f.push(`${t.name}: ${t.level === 'fail' ? 'fails' : 'passes'}`);
-  f.push(`body version ${sp.v}`);
   return { facts: f.map((x) => x.slice(0, 34)), spec: { v: sp.v, parts: sp.parts }, tag: `body v${sp.v}${cm ? ` · ${cm} cm` : ''}${sm.motors ? ` · ${sm.motors} motors` : ''}` };
 }
 /** check his staging: one known move per line (the opener always leans in), labels only from the facts list */
@@ -325,7 +324,8 @@ export async function writeJoke(post, { ask = askModel, recent = null, facts = n
   const body = facts ?? (await bodyFacts().catch(() => ({ facts: [] }))).facts;
   const stage = `\n\nthe video is his robot body (his current design) acting it out. for each line, pick one move: ${MOVE_HELP}. line 0 always leans in.
 moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over, bragging about his insides gets xray), and mix them up.
-you can also put up to 2 labels on screen, but only facts from this numbered list of what's true about his body right now:
+you can put up to 2 labels on screen, only on a line that's about his body, and only facts from this numbered list (no label is fine,
+and better than one that doesn't fit the line):
 ${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
 add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}]`;
   for (let attempt = 0; attempt < 3; attempt++) {
