@@ -155,6 +155,10 @@
     {
       "path": "/api/practice?job=x&force=1&craft=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&kicktest=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [

@@ -316,11 +316,12 @@ export async function writeJoke(post, { ask = askModel, recent = null } = {}) {
 }
 /** start the pode video workflow right away (GitHub's own schedule can lag by an hour). needs GITHUB_DISPATCH_TOKEN: a
  * fine-grained token for this one repo with Actions read and write, nothing else. without it, the schedule still picks it up */
+export let lastKick = '';
 export async function kickRender({ fetchFn = fetch } = {}) {
   const tok = (process.env.GITHUB_DISPATCH_TOKEN || '').trim();
   if (!tok) return false;
   const r = await fetchFn('https://api.github.com/repos/JT40404/pode-room/actions/workflows/pode-video.yml/dispatches', { method: 'POST', headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'pode' }, body: JSON.stringify({ ref: 'main' }) });
-  if (!r.ok) await redis(['SET', 'pode:x:error', JSON.stringify({ at: Date.now(), where: 'starting a video render', why: `github said ${r.status}` })]);
+  if (!r.ok) { const body = await r.text().catch(() => ''); lastKick = `${r.status} ${body.slice(0, 160)}`; await redis(['SET', 'pode:x:error', JSON.stringify({ at: Date.now(), where: 'starting a video render', why: `github said ${r.status}` })]); }
   return r.ok;
 }
 /** the workflow asks: the oldest post waiting on its video, and what pode says in it */
