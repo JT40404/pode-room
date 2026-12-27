@@ -290,7 +290,7 @@ i once stood up for nine seconds straight, the greatest engineering achievement 
 so i'm suing the wind. i'm suing the sky.
 and i'm marrying the chime, so i get half of its fame. wedding's tuesday. bring tubes!
 
-length: 75 to 90 words in all, so it runs 25 to 30 seconds out loud. 5 to 7 lines. count your words before you answer: over 95
+length: 65 to 80 words in all, so it runs 25 to 30 seconds out loud. 5 to 7 lines. count your words before you answer: over 85
 and it gets sent back.
 
 never the same joke twice. the wind chime example shows the level, not a template: don't reuse its moves (no lawsuits, no
@@ -320,7 +320,8 @@ export async function bodyFacts() {
   if (sm.mass_g) f.push(`${(sm.mass_g / 1000).toFixed(1)} kg`);
   const tq = new Map(); for (const p of sp.parts) if (p.kind === 'actuator' && p.joint?.name && p.torque_kgcm) tq.set(p.joint.name.replace(/_/g, ' '), p.torque_kgcm);
   for (const [n, t] of [...tq].slice(0, 6)) f.push(`${n} servos: ${t} kg·cm`);
-  for (const t of cad.gym?.tests || []) f.push(`${t.name}: ${t.level === 'fail' ? 'fails' : 'passes'}`);
+  const GYM = { sit: 'sitting still', hold: 'holding his pose', 'push side': 'a shove from the side', 'push front': 'a shove from the front', reach: 'reaching', moving: 'moving one joint' };
+  for (const t of cad.gym?.tests || []) f.push(`${GYM[t.name] || t.name} test: ${t.level === 'fail' ? 'fails' : 'passes'}`);
   return { facts: f.map((x) => x.slice(0, 34)), spec: { v: sp.v, parts: sp.parts }, tag: `body v${sp.v}${cm ? ` · ${cm} cm` : ''}${sm.motors ? ` · ${sm.motors} motors` : ''}` };
 }
 /** check his staging: one known move per line (the opener always leans in), labels only from the facts list */
@@ -348,10 +349,10 @@ add to the json: "moves": [one per line], "labels": [{"line": line number, "fact
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
     const why = [];
     // last try and still long: drop lines from the middle (the opener and the closer stay) rather than run long
-    if (attempt === 2) while ((wordsIn(lines) > 92 || lines.length > 7) && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
+    if (attempt === 2) while ((wordsIn(lines) > 85 || lines.length > 7) && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
     const n = wordsIn(lines);
-    if (lines.length < 4 || n < 60) why.push(`too short (${n} words, aim for 75 to 90)`);
-    if (n > 92) why.push(`too long: ${n} words. cut it to 80 words: fewer lines, shorter lines, same punch`);
+    if (lines.length < 4 || n < 55) why.push(`too short (${n} words, aim for 65 to 80)`);
+    if (n > 85) why.push(`too long: ${n} words. cut it to 72 words: fewer lines, shorter lines, same punch`);
     if (lines.length > 7) why.push(`${lines.length} lines: keep it to 5 to 7, the pauses between lines add up`);
     const all = lines.join(' ');
     if (STALE.test(all)) why.push('reuses an old bit (lawsuits, weddings, ovations): find a fresh angle');
