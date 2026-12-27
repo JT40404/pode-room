@@ -16,7 +16,9 @@ const K = { todo: 'pode:x:mentions:todo', me: 'pode:x:me', since: 'pode:x:mentio
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const ctDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 export const replyMode = () => { const m = String(process.env.X_REPLY_MODE || '').toLowerCase(); return m === 'off' ? 'off' : m === 'auto' ? 'auto' : 'approve'; };
-export const replyDaily = () => Math.max(0, Math.min(50, Number(process.env.X_REPLY_DAILY || 20)));
+// no limit on replies unless the keeper sets one (X_REPLY_DAILY for a day, X_REPLY_PER_PERSON for one account a day)
+export const replyDaily = () => (process.env.X_REPLY_DAILY ? Math.max(0, Number(process.env.X_REPLY_DAILY)) : Infinity);
+const perPerson = () => (process.env.X_REPLY_PER_PERSON ? Math.max(0, Number(process.env.X_REPLY_PER_PERSON)) : Infinity);
 const readsPerRun = () => Math.max(5, Math.min(25, Number(process.env.X_REPLY_READS || 10)));
 export const repliedToday = async (now = Date.now()) => Number((await redis(['GET', K.rday(ctDay(now))])) || 0);
 export const countReply = async (now = Date.now()) => { await redis(['INCR', K.rday(ctDay(now))]); await redis(['EXPIRE', K.rday(ctDay(now)), 3 * 86400]); };
@@ -181,7 +183,7 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     { const B = await import('./_body.js'); if (B.looksLikeIdea(m.text)) await B.addIdea({ text: m.text, from: m.username ? `@${m.username}` : '', via: 'x', at: m.at }).catch(() => {}); }
     const uk = `pode:x:ruser:${ctDay(now)}:${m.author}`;
     const isIdea = (await import('./_body.js')).looksLikeIdea(m.text);
-    if (!isIdea && !m.must && !MODE_ASK.test(m.text) && Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= 2) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
+    if (!isIdea && !m.must && !MODE_ASK.test(m.text) && Number((await redis(['GET', uk])) || 0) + (per.get(m.author) || 0) >= perPerson()) { skipped++; reasons.push(`@${m.username}: 2 replies today already`); continue; }
     if ((await repliedToday(now)) + queued >= replyDaily()) { reasons.push(`@${m.username}: enough replies today`); continue; }
     const recent = (await X.drafts()).filter((d) => d.kind === 'reply' && d.status !== 'rejected').slice(0, 5).map((d) => d.text);
     const r = await writeReply(m, { ask: deps.ask, mat, recent, must: !!m.must, check: (o) => X.problems(o.text, [], { reply: true, technical: o.technical }) });
