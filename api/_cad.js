@@ -111,7 +111,7 @@ export function stalled(log) {
   for (let i = 0; i < E.length; i++) { const earlier = E.slice(i + 1).map(val); if (!earlier.length || val(E[i]) > Math.max(...earlier) + 0.5) break; n++; }
   return { n, looks: E[0] ? Math.round(E[0].progress?.looks ?? ((E[0].likeness?.after?.[0] + E[0].likeness?.after?.[1]) / 2 || 0)) : null };
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [] }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [], ideas = [] }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -200,7 +200,13 @@ as you can. look at the sheet view by view: the pear of your body, how your head
 bulge up on top, your wide mouth line, your nostrils, your arms resting on your belly, your back legs folded at the sides
 with long toes, your spots. use the outline picture to see exactly where the shape is off.
 
-this session, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first; then put most of
+${ideas.length ? `ideas people sent you for your body (you rule on every one of these this session, in "ideas": take it and start
+working it in, try it later, or turn it down. a reason for each, honest and specific: what it would do for you, what it costs in
+weight, power, parts or looks, whether it fits a seated 33 cm body that's meant to walk one day. turn down only what really
+doesn't work. a good idea gets taken even if it changes your plans):
+${ideas.map((i) => `- [${i.id}] ${i.status === 'later' ? '(you said later) ' : ''}"${i.text}"${i.from ? ` from ${i.from}` : ''}`).join('\n')}
+
+` : ''}this session, make up to ${LIMITS.opsPerDay - 4} changes that do the most good. fix failing checks first; then put most of
 your changes into looking like you (the outer shape is the master for everything); then work toward your NEXT ability,
 keeping the insides inside the shell, and designing them in your own language. use real servos strong enough for the
 job; if the numbers say a servo is too weak, pick a stronger real one rather than fudging. careful steps; don't redo what
@@ -221,6 +227,7 @@ reply with only a json object (plain json, no comments):
     {"op": "coin", "id": "short_id", "name": "a name you give it", "rule": "the principle, one or two sentences", "why": "...", "wild": true if it's uncommon or never done},
     {"op": "refine", "id": "...", "rule": "...", "why": "..."}, {"op": "keep", "id": "...", "why": "..."}, {"op": "retire", "id": "...", "why": "..."}
   ],
+  "ideas": [ {"id": "<idea id>", "verdict": "take | later | no", "why": "one honest sentence"} ],  (one for every idea listed above)
   "note": "two or three sentences in your voice: what you worked on today and why",
   "next": "one sentence: what you want to work on next time"
 }`;
@@ -236,6 +243,7 @@ export const SUBMIT_TOOL = {
       look: { type: 'string', description: 'two sentences: how the model compares with your token image and model sheet today' },
       ops: { type: 'array', description: 'the changes: set / add / remove ops as described (each may carry "lang": the id of the principle it follows)', items: { type: 'object' } },
       language: { type: 'array', description: 'changes to your own design language: coin / refine / keep / retire ops as described (can be empty)', items: { type: 'object' } },
+      ideas: { type: 'array', description: 'your verdict on every idea people sent for your body: {id, verdict: take|later|no, why}', items: { type: 'object' } },
       note: { type: 'string', description: 'two or three sentences in your voice: what you worked on and why' },
       next: { type: 'string', description: 'one sentence: what you want to work on next time' },
     },
@@ -252,7 +260,7 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   if (!out) throw new Error(`cad: no changes handed in (${j.stop_reason || 'no stop reason'}): ${textOf(j).slice(0, 120)}`);
   const r = applyOps(spec, out.ops);
   const clip = (v, n) => notHim(String(v || '')).slice(0, n);
-  return { ...r, ops: Array.isArray(out.ops) ? out.ops : [], language: Array.isArray(out.language) ? out.language : [], look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
+  return { ...r, ideas: Array.isArray(out.ideas) ? out.ideas : [], ops: Array.isArray(out.ops) ? out.ops : [], language: Array.isArray(out.language) ? out.language : [], look: clip(out.look, 500), note: clip(out.note, 700), next: clip(out.next, 300) };
 }
 
 // the approved outside: what his room and the game draw. a new design replaces it only if it looks at least as much like him
@@ -360,7 +368,10 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   let r;
   const moves = realScale(aggNow, summary(spec).size[1] || 320);
   const gymBefore = await gymOf(spec, deps);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall, tidied }, deps); }
+  const B = await import('./_body.js');
+  await B.weighWaiting().catch(() => {});
+  const openIdeas = (await B.ideas().catch(() => [])).filter((i) => i.status === 'new' || (i.status === 'later' && now - (i.ruledAt || 0) > 3 * 86400e3)).slice(0, 6);
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall, tidied, ideas: openIdeas }, deps); await B.ruleOnIdeas(r.ideas, now).catch(() => {}); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);

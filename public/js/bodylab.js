@@ -117,6 +117,13 @@
       var z = (d.sizes || {})[t] || [];
       return '<div class="bl-small"><b>' + what + ' sizes he wants</b> (his robot body is 33 cm): ' + (z.length ? z.map(function (x) { return esc(x.name) + ' ' + esc(String(x.cm)) + ' cm' + (x.why ? ' <span class="bl-dim">(' + esc(x.why) + ')</span>' : ''); }).join(' · ') : 'not picked yet: he works them out in his next ' + what + ' session') + '</div>';
     }
+    // ideas people sent for his body, and what he made of them
+    if ((d.ideas || []).length) {
+      var VW = { weigh: 'being weighed', new: 'passed his first look, going to his design session', take: 'taken into the build', later: 'later', no: 'turned down' };
+      h += '<div class="bl-small"><b>ideas people sent for his body</b></div><ul class="bl-small">' + d.ideas.map(function (i) {
+        return '<li>"' + esc(i.text) + '"' + (i.from ? ' <span class="bl-dim">' + esc(i.from) + '</span>' : '') + ' → <b>' + esc(VW[i.status] || i.status) + '</b>' + (i.why ? ': ' + esc(i.why) : '') + '</li>';
+      }).join('') + '</ul>';
+    }
     h += sizesLine('plush', 'plushie');
     // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
     var oem = d.oem;

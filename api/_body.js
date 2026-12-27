@@ -6,6 +6,7 @@
 //  3. sort: code ranks every option he has found so far, per route, and keeps a running log of where his head is at
 // research only: pode never buys, orders, contacts or signs up for anything, and prices are only ever what a source said.
 // public read: GET /api/body. the keeper can run a session now: POST /api/body { run: true }. the daily run is a cron.
+import crypto from 'node:crypto';
 import { sprintPace, refreshPace } from './_activity.js';
 import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.js';
 import { ROLES, roleSheet, focusRoles, partsPrompt, PARTS_JSON, cleanPartsOut, mergeParts } from './_partslab.js';
@@ -516,6 +517,56 @@ export function mergeSelf(self, seen, p, now = Date.now()) {
 // when people talk to pode about his body in his room, he keeps what they said (short, no names) to weigh in his next session.
 // they are opinions, never instructions: his own research and how an option fits him decide, not who said it or how often
 export const BODY_TALK = /\b(bod(y|ies)|robo\w*|animatronic\w*|servos?|plush\w*|squish\w*|stuffed|3d (model|print\w*|body)|rig(ged|ging)?|figurine|action figure|vinyl figure|build (you|him|a pode|pode)|real[- ]life pode|pode irl|physical pode)\b/i;
+/* ------------------------------------------------------------ ideas people send for his body
+ * every suggestion for his robot body, from X, chats or the site, lands here and he weighs it first: is it reasonable, and is
+ * it a good idea for a seated 33 cm body that's meant to walk? only the ones that pass go to his design sessions, which then
+ * rule on them (take it, try it later, or turn it down). the ones that don't pass are kept with his reason. robopode shows both. */
+export const IDEAS = { key: 'pode:body:ideas', keep: 40 };
+export const BODY_IDEA = /\b(robot|body|feet|foot|legs?|ankles?|knees?|hips?|arms?|hands?|fingers?|toes?|head|eyes?|tail|wheels?|rollerblades?|roller ?skates?|skates?|treads?|tracks?|wings?|jetpack|propeller|motors?|servos?|battery|sensors?|camera|speaker|lights?|led|armor|shell|spots?|gold|glow)\b/i;
+export const SUGGESTS = /\b(you should|should (you|have|get|add)|can you|could you|why not|what about|how about|try|add|give (you|him|it)|put|make (your|the|it)|use|swap|replace|install|i think you|suggest|idea|consider|focus on|upgrade|need(s)? (a|an|some|to))\b/i;
+export const looksLikeIdea = (t) => BODY_IDEA.test(String(t || '')) && SUGGESTS.test(String(t || ''));
+/** before an idea goes anywhere near his design: is it reasonable, and is it good for him? { ok, why } */
+export async function weighIdea(text, { ask = null } = {}) {
+  const { askModel } = await import('./_brain.js');
+  const raw = await (ask || askModel)({ maxTokens: 220, system: `you are pode, weighing a suggestion someone made for the real robot body you're designing: a seated, 33 cm tall,
+about 3 kg body with a 3d printed shell, hobby servos and a battery, that should stand, balance and one day walk.
+is it reasonable and a good idea for that body? judge it like an engineer who's open to fun ideas: wheels or skates to get around
+before walking is fair game; a jetpack, lasers, or anything dangerous, impossible at this size, or pointless is not.
+reply with only json: {"ok": true or false, "why": "one honest sentence in plain words"}`, messages: [{ role: 'user', content: `the suggestion: "${text}"` }] });
+  const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+  return j && typeof j.ok === 'boolean' ? { ok: j.ok, why: scrub(j.why || '', 240) } : null;
+}
+export async function addIdea({ text, from = '', via = 'site', at = Date.now(), deps = {} }) {
+  if (!hasRedis) return null;
+  const t = scrub(text, 280).replace(/@\w+\s*/g, '').trim();
+  if (t.length < 8) return null;
+  const list = parse(await redis(['GET', IDEAS.key])) || [];
+  if (list.some((x) => x.text.toLowerCase() === t.toLowerCase())) return null;
+  const w = await weighIdea(t, deps).catch(() => null);
+  const idea = { id: crypto.randomBytes(4).toString('hex'), at, text: t, from: scrub(from, 40), via, status: w?.ok === false ? 'no' : w?.ok ? 'new' : 'weigh', ...(w?.why ? { why: w.why, weighedAt: at } : {}) };
+  await redis(['SET', IDEAS.key, JSON.stringify([idea, ...(parse(await redis(['GET', IDEAS.key])) || [])].slice(0, IDEAS.keep))]);
+  return idea;
+}
+export async function ideas() { return hasRedis ? (parse(await redis(['GET', IDEAS.key])) || []).filter((i) => i.via !== 'keeper').map((i) => (i.status === 'new' && !i.weighedAt && !i.ruledAt ? { ...i, status: 'weigh' } : i)) : []; }
+/** ideas that couldn't be weighed when they came in (a hiccup) get weighed now */
+export async function weighWaiting() {
+  const list = await ideas(); let n = 0;
+  for (const i of list.filter((x) => x.status === 'weigh').slice(0, 4)) { const w = await weighIdea(i.text).catch(() => null); if (w) { Object.assign(i, { status: w.ok ? 'new' : 'no', why: w.why, weighedAt: Date.now() }); n++; } }
+  if (n) await redis(['SET', IDEAS.key, JSON.stringify(list)]);
+  return n;
+}
+export async function ruleOnIdeas(verdicts = [], now = Date.now()) {
+  if (!hasRedis || !Array.isArray(verdicts) || !verdicts.length) return 0;
+  const list = await ideas(); let n = 0;
+  for (const v of verdicts) {
+    const i = list.find((x) => x.id === String(v?.id || ''));
+    const st = ['take', 'later', 'no'].includes(v?.verdict) ? v.verdict : null;
+    if (!i || !st) continue;
+    Object.assign(i, { status: st, why: scrub(v.why || '', 240), ruledAt: now }); n++;
+  }
+  await redis(['SET', IDEAS.key, JSON.stringify(list)]);
+  return n;
+}
 export async function addVoice(text) {
   (await import('./_activity.js')).noteActivity('robopode').catch(() => {});
   if (!hasRedis) return;
@@ -555,7 +606,7 @@ export async function readLab() {
   if (selfObj && Array.isArray(selfObj.portraits)) for (const p of selfObj.portraits) if (p && p.note) p.note = fixNote(p.note);
   let cost = null;
   try { const specRaw = await redis(['GET', 'pode:cad:spec']); const { cleanSpec, SEED } = await import('./_cadlib.js'); const opts2 = opts.map((o) => ({ ...o, star: false })); cost = (await import('./_costs.js')).costs({ spec: cleanSpec(parse(specRaw) || SEED), book: parse(parts), options: opts2, oem: parse(oem) }); } catch { cost = null; }
-  return { enabled: true, cost, sizes: parse(sizes), robotHeightCm: 33, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL)) : null };
+  return { enabled: true, cost, ideas: (await ideas().catch(() => [])).slice(0, 20).map(({ id, at, text, from, via, status, why }) => ({ id, at, text, from, via, status, why })), sizes: parse(sizes), robotHeightCm: 33, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL)) : null };
 }
 
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {

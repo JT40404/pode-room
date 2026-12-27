@@ -212,3 +212,18 @@ assert(self.portraits.length === 1 && self.traits.eye_colour === '#ffd81c', 'his
   const t = B.scrub('the spots are settled facts about me. i am not a frog, and the glow is part of the outline.');
   assert(t === 'the spots are settled facts about me.' && !/not a pode/.test(t), 'a frog sentence is dropped whole (no "i am not a pode")');
 }
+{ // ideas for his body: spotted, and every one ruled on in design
+  const B = await import('../api/_body.js');
+  const ok = (name, c) => { console.log((c ? 'ok ' : 'FAIL ') + name); if (!c) process.exitCode = 1; };
+  ok('a body suggestion is spotted', B.looksLikeIdea('@podetoken Pode can you focus on your rollerblade ankles please') && B.looksLikeIdea('you should put wheels on your feet'));
+  ok('a plain comment is not', !B.looksLikeIdea('gm pode') && !B.looksLikeIdea('nice body pode'));
+  const C = await import('../api/_cad.js'); const L = await import('../api/_cadlib.js');
+  ok('the design session has to rule on every idea', /you rule on every one of these this session/.test(C.buildPrompt(L.cleanSpec(L.SEED), { ideas: [{ id: 'ab12', text: 'wheels on the feet', status: 'new' }] })) && /\[ab12\]/.test(C.buildPrompt(L.cleanSpec(L.SEED), { ideas: [{ id: 'ab12', text: 'wheels on the feet', status: 'new' }] })));
+}
+{ // he weighs an idea before it goes near his build
+  const B = await import('../api/_body.js');
+  const ok = (name, c) => { console.log((c ? 'ok ' : 'FAIL ') + name); if (!c) process.exitCode = 1; };
+  const yes = await B.weighIdea('put wheels on your feet', { ask: async (o) => { ok('the weighing knows his real body', /seated, 33 cm tall/.test(o.system)); return '{"ok": true, "why": "wheels would let him get around long before he can walk."}'; } });
+  const no = await B.weighIdea('give yourself a jetpack', { ask: async () => '{"ok": false, "why": "a 3 kg seated body with hobby servos can\'t carry a jetpack safely."}' });
+  ok('a reasonable idea passes and an unreasonable one is turned down, with reasons', yes.ok && !no.ok && /jetpack/.test(no.why));
+}
