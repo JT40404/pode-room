@@ -247,11 +247,11 @@ export async function xFetch(method, url, { body, form, fetchFn = fetch, now = D
  * initialize, append (8 MB pieces), finalize, then wait for processing. needs the media.write scope on his token. */
 // videos he can post with; `queued: true` sends one out with his next post. the keeper decides when
 export const MEDIA_QUEUE = [];
-/* ------------------------------------------------------------ joke videos, every other post
+/* ------------------------------------------------------------ joke videos, with every post (VID.every: 1 = every post, 2 = every other)
  * the post job writes the joke ("listen to me." then something absurd about the post) and the post waits as 'video'. the
  * pode video workflow on GitHub renders it onto the podevids release; the quick job posts it with the video as soon as
  * it's there, or on its own if the video hasn't come within VID.waitMs, so nothing hangs. */
-export const VID = { every: 2, waitMs: 50 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
+export const VID = { every: 1, waitMs: 50 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
 export const JOKE_SYSTEM = `you write pode's joke videos. pode is the character behind the meme token $pode: he's designing a real robot body for
 himself, building a quiet little world called pode abode, making a game and growing his own beliefs every day.
 
