@@ -379,6 +379,19 @@ export async function postOneOff({ now = Date.now() } = {}) {
   if (r.ok) { await redis(['SET', 'pode:x:oneoff:done', String(r.tweet)]); await redis(['INCR', 'pode:x:postn']); await redis(['SET', K.last, String(now)]); }
   return r;
 }
+/* ------------------------------------------------------------ review hold
+ * while the keeper wants to see videos first (pode:x:vidreview = how many more to hold), a video post waits, however long,
+ * until its video is looked at and released (pode:x:vidok:<id>). nothing goes out without the video while it's held. */
+const RV = { count: 'pode:x:vidreview', ok: (id) => `pode:x:vidok:${id}` };
+export async function setReview(n) { if (n > 0) await redis(['SET', RV.count, String(n)]); else await redis(['DEL', RV.count]); return n; }
+export async function releaseVideo() {
+  const d = (await drafts()).filter((x) => x.status === 'video').sort((a, b) => a.at - b.at)[0];
+  if (!d) return { ok: false, reason: 'nothing is waiting' };
+  await redis(['SET', RV.ok(d.id), '1', 'EX', 7 * 86400]);
+  const left = Math.max(0, Number((await redis(['GET', RV.count])) || 0) - 1); await setReview(left);
+  return { ok: true, id: d.id, stillHolding: left };
+}
+async function held(d) { return Number((await redis(['GET', RV.count]).catch(() => 0)) || 0) > 0 && !(await redis(['GET', RV.ok(d.id)]).catch(() => null)); }
 export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {
   if (quiet(now)) return 0;
   let sent = 0;
@@ -393,6 +406,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     const url = `${VID.release}/vid-${d.id}.mp4`;
     const there = await fetchFn(url, { method: 'HEAD', redirect: 'follow' }).then((r) => r.ok).catch(() => false);
     if (!there && now - d.at < VID.waitMs) { if (now - d.at > 20 * 60000 && !d.kicked2) { await update(d.id, () => ({ kicked2: true })); await kickRender().catch(() => {}); } continue; }
+    if (await held(d)) { if (!there && now - d.at > 20 * 60000 && !d.kicked2) { await update(d.id, () => ({ kicked2: true })); await kickRender().catch(() => {}); } continue; }  // the keeper looks first
     await update(d.id, () => ({ status: 'approved', approvedAt: now, ...(there ? { videoUrl: url } : { error: 'the video didn\'t come in time, so it went out on its own' }) }));
     const r = await publish(d.id, { now, ...deps });
     if (r.ok) { sent++; await redis(['INCR', 'pode:x:postn']); }

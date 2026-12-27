@@ -167,6 +167,14 @@
     {
       "path": "/api/practice?job=x&force=1&resetreplies=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&review=3",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&release=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
