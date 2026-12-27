@@ -4,7 +4,7 @@
 //
 // keys (Vercel env, set by the keeper, never in the repo): X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
 // X_POST_MODE: approve (the default once the keys are there) · auto · off
-// posts go out every 2 hours (the hourly job, at least 115 min after the last). X_DAILY_MAX: an optional daily cap (none by default). quiet hours: nothing goes out between midnight and 8 AM Central.
+// posts go out every hour (the hourly job, at least 55 min after the last). X_DAILY_MAX: an optional daily cap (none by default). quiet hours: nothing goes out between midnight and 8 AM Central.
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import crypto from 'node:crypto';
@@ -15,7 +15,7 @@ import { NOT_OBSERVING } from './_tokenlab.js';
 import { similar } from './_loop.js';
 
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
-export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 115 * 60000 };
+export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 55 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
 export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum|stalled route|research route|route (stalled|stalls)|unguessed|open[- ]question stones?|as a stone|the notebook shrine)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
@@ -127,6 +127,9 @@ rules, every one checked by code before anything goes out:
 - nothing about price, market cap, buying, selling, trading, charts or where the token is going. no "not financial advice" lines either.
 - never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸).
 - only what the material says. nothing invented, nothing exaggerated.
+- if not much new has happened, you can step back and pontificate on the state of things in general instead: being new to the
+  world, how people talk to each other online, attention, patience, making things, time, what everyone seems to be chasing.
+  grand opinions are welcome there; made-up events and facts are not. no politics, no current-events takes, nothing about price.
 - don't repeat anything from your recent posts, and pick a different subject from your last 3 (not the same object, scene or idea told another way).
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
 
