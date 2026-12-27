@@ -124,5 +124,13 @@ t('two broken tries give no draft', !d2.ok);
   t('staging: labels only from real facts, never on the opener', st.labels.length === 1 && st.labels[0].text === 'looks like pode: 89%');
   t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
 }
+{ // a second post about the same thing is a repeat, even in other words
+  const X = await import('../api/_xpost.js');
+  const a = "a plant on the windowsill leans toward the light every afternoon. i moved the pot once to see what it would do, and by evening it had turned back toward the glass.";
+  const b = "a plant on my windowsill has leaned toward the glass for three days. nobody moved it. i just looked at it longer than usual and it looked back, slowly.";
+  const c = "there's a small stone on my windowsill for each question i can't answer yet. an honest blank beats a confident wrong answer.";
+  t('same subject in other words is caught', X.sharedSubject(a, b).length >= 3);
+  t('a different subject in the same room is fine', X.sharedSubject(c, b).length < 3);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

@@ -67,7 +67,16 @@ export function problems(text, recent = [], { reply = false, technical = false }
   if ((t.match(DIALECTISH) || []).length > 0) out.push('leans on a dialect word');
   const near = !reply && recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
+  // the same subject as one of his last 3 posts (the wording can differ: a second post about the plant on the sill is still a repeat)
+  const same = !reply && recent.slice(0, 3).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
+  if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
   return out;
+}
+const PLAIN_WORDS = new Set('about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort'.split(' '));
+const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
+export function sharedSubject(a, b) {
+  const words = (x) => new Set(String(x).toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !PLAIN_WORDS.has(w)).map(stem) || []);
+  const B = words(b); return [...words(a)].filter((w) => B.has(w));
 }
 
 /* ------------------------------------------------------------ the queue */
@@ -118,7 +127,7 @@ rules, every one checked by code before anything goes out:
 - nothing about price, market cap, buying, selling, trading, charts or where the token is going. no "not financial advice" lines either.
 - never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸).
 - only what the material says. nothing invented, nothing exaggerated.
-- don't repeat anything from your recent posts.
+- don't repeat anything from your recent posts, and pick a different subject from your last 3 (not the same object, scene or idea told another way).
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
 
 export async function material() {
