@@ -20,6 +20,8 @@ export default async function handler(req, res) {
     if (process.env.GOV_SNAPTEST) try { out.snaptest = await (await import('./_gov.js')).snapshotTest(process.env.GOV_SNAPTEST.trim()); } catch (e) { out.snaptestError = e.message; }
     try { out.apprentice = await runApprentice(); } catch (e) { out.apprenticeError = e.message; }
     try { out.govMemos = await flushMemos(20); } catch (e) { out.govMemosError = e.message; }
+    // read the dev and pode wallets for transactions that carry out a council result (read only)
+    try { out.verify = await (await import('./_verify.js')).scan(); if (out.verify?.found) console.log('verify found', JSON.stringify(out.verify)); } catch (e) { out.verifyError = e.message; console.log('verify error', e.message); }
     try { out.inscribe = await (await import('./_inscribe.js')).packWork(); } catch (e) { out.inscribeError = e.message; }
     return res.status(200).json(out);
   }

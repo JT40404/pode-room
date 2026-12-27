@@ -765,6 +765,13 @@ export class Council {
     const parts = [tx(r.memos?.open, 'round opened ↗'), tx(r.memos?.close, 'result ↗'), el('a', { href: `/api/gov?record=${r.id}`, target: '_blank', rel: 'noopener', textContent: 'full vote record ↗' })].filter(Boolean);
     const p = el('p', { className: 'pd-small' }, 'on solana, signed by pode: ');
     parts.forEach((a, i) => { if (i) p.append(' · '); p.append(a); });
+    // the transactions that carried the result out, read straight off the chain from the dev and pode wallets
+    if (r.verified?.length) {
+      const WHAT = { burn: 'burned', lock: 'locked', airdrop: 'shared out', buyback: 'bought back', transfer: 'moved', liquidity: 'added to liquidity' };
+      const v = el('p', { className: 'pd-small' }, '✓ carried out, verified on solana: ');
+      r.verified.forEach((e, i) => { if (i) v.append(' · '); v.append(el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: `${Number(e.amount || 0).toLocaleString('en-US')} pode ${WHAT[e.kind] || e.kind}${e.recipients > 1 ? ` to ${e.recipients} wallets` : ''}${e.sol ? ` for ${e.sol} sol` : ''} ↗` })); });
+      const box = el('div'); box.append(p, v); return box;
+    }
     return p;
   }
 

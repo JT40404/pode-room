@@ -1464,11 +1464,14 @@ export async function publicGov() {
   const [openMemo, closeMemo] = await Promise.all([redis(['GET', `pode:gov:memo:${round.id}:open`]), redis(['GET', `pode:gov:memo:${round.id}:close`])]);
   const held = !!(await getHold());
   const openDoor = round.status === 'voting' ? await anyHolder(round) : !!(await redis(['GET', ANY(round.id)]));
+  // each closed round carries the on-chain transactions that carried its result out (read from the dev and pode wallets)
+  const hist5 = (await history(5)).map(({ budgetRaw: _b, totalWeightRaw: _t, ...h }) => h);
+  const ver = await (await import('./_verify.js')).verifiedFor([round, ...hist5]).catch(() => ({}));
   return {
-    active: govActive(), config: publicConfig(), voteTo: podeAddress()?.toBase58() || null, txVoteLamports: TXVOTE_LAMPORTS, round: { ...pub, live, ...(isLiveRound(round) ? { liveRound: true } : {}), quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
+    active: govActive(), config: publicConfig(), voteTo: podeAddress()?.toBase58() || null, txVoteLamports: TXVOTE_LAMPORTS, round: { ...pub, live, ...(ver[round.id] ? { verified: ver[round.id] } : {}), ...(isLiveRound(round) ? { liveRound: true } : {}), quorumWeight: round.totalWeight * (round.quorumPct / 100), memos: { open: openMemo, close: closeMemo } },
     held, openDoor,
     nextOpen: round.status === 'closed' && !held && !(GOV.liveEnds && Date.now() >= GOV.liveEnds) ? round.openedAt + everyMs() : null,
-    history: (await history(5)).map(({ budgetRaw: _b, totalWeightRaw: _t, ...h }) => h),
+    history: hist5.map((h) => (ver[h.id] ? { ...h, verified: ver[h.id] } : h)),
   };
 }
 
