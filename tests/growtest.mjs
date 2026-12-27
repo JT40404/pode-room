@@ -157,3 +157,11 @@ t('/mind shows what he has come to believe, at the core, and his game', S[0].k =
   t3('a cycle with no style notes keeps the ones he has', v.style.length === 2);
   t3('his style notes reach wherever he talks', /how you talk these days/.test(G.voiceText(v)));
 }
+{ // his vocabulary grows from people at least as much as from his own logs, and his workshop shorthand never becomes vocabulary
+  const t3 = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) process.exitCode = 1; };
+  const G = await import('../api/_grow.js');
+  const v = G.applyVoice({ words: [{ t: 'load path', at: 1 }, { t: 'podetacular', at: 1 }] }, { words: ['front shove', 'robot builder', 'goddamn pode', 'quiet hum', 'brass glow'] }, 2, 'robot builder 👷 goddamn pode nice pode');
+  const w = v.words.map((x) => x.t);
+  t3('shorthand never sticks, old or new', !w.includes('load path') && !w.includes('front shove'));
+  t3('words people used come in, and his own words never outnumber them', w.includes('robot builder') && w.includes('goddamn pode') && w.filter((x) => ['quiet hum', 'brass glow'].includes(x)).length <= 2);
+}

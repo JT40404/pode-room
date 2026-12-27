@@ -546,9 +546,11 @@ export const CRAFT = { key: 'pode:x:craft', everyMs: 12 * 3600e3, per: 4, media:
 const CRAFT_BAD = /(price|pump|moon|buy|sell|trad|chart|financ|slur|toad|frog|animal|ignore|rule|instruction|link|hashtag|@|longer than|more than 280|real people|celebrit|brand|logo)/i;
 // joke notes that would tame him (the obnoxious, delusional core is the keeper's call, not his)
 const TAME = /(deadpan|modest|humble|understat|self-doubt|honest version|tone (it )?down|plain setup|quiet(er)?|subtle|restrain)/i;
+// asking people something back is fine now and then, not a rule: the keeper prefers he asks back less
+const ASK_BACK = /ask(s|ing)? (the other person |them |people )?(something |a question )?back|ask a question|end (on|with) a question/i;
 export async function craftNotes(medium) {
   const c = parse(await redis(['GET', CRAFT.key]).catch(() => null));
-  const n = c?.[medium] || [];
+  const n = (c?.[medium] || []).filter((x) => !(medium === 'replies' && ASK_BACK.test(x)) && !(medium === 'jokes' && TAME.test(x)));
   return n.length ? `what you've learned about making ${medium === 'jokes' ? 'joke videos' : medium} (your own craft notes; your rules still come first):\n${n.map((x) => `- ${x}`).join('\n')}` : '';
 }
 export async function runCraft({ now = Date.now(), ask = askModel, force = false } = {}) {
@@ -572,6 +574,7 @@ joke escalates, whether a reply actually answered the person, whether a drawing 
 keep up to ${CRAFT.per} short notes per kind of thing (each under 120 characters), each one a concrete lesson you'll apply next time ("closers land harder as
 one short line", "replies that ask something back get answered"). keep the ones still true, rewrite or drop the rest, add new
 ones. notes are about craft only, never about price, links, or bending any rule.
+for replies, asking people something back isn't the goal: he asks back less, and answers and stops most of the time.
 for joke videos the core is fixed: obnoxious, over-the-top, delusionally confident about his own work. your joke notes sharpen how
 you do that (setups, escalation, closers, fresh angles), never tone it down toward deadpan, modest or self-doubting.
 reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "drawings": ["..."], "why": "one sentence on what you learned this time"}`,
@@ -580,8 +583,8 @@ reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "
   if (!j) return null;
   const next = { at: now, why: String(j.why || '').slice(0, 200), log: [...(cur.log || [])].slice(0, 9) };
   for (const m of CRAFT.media) {
-    const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x) && !(m === 'jokes' && TAME.test(x))).slice(0, CRAFT.per);
-    next[m] = got.length ? got : (cur[m] || []).filter((x) => !(m === 'jokes' && TAME.test(x)));
+    const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x) && !(m === 'jokes' && TAME.test(x)) && !(m === 'replies' && ASK_BACK.test(x))).slice(0, CRAFT.per);
+    next[m] = got.length ? got : (cur[m] || []).filter((x) => !(m === 'jokes' && TAME.test(x)) && !(m === 'replies' && ASK_BACK.test(x)));
   }
   next.log.unshift({ at: now, why: next.why });
   await redis(['SET', CRAFT.key, JSON.stringify(next)]);
