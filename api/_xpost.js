@@ -228,13 +228,19 @@ obnoxious absurdity. keep piling on: a petty grievance, wild comparisons, a fake
 respect. short punchy spoken lines, lots of exclamation marks, a ridiculous closer. nothing else: never the post itself, no
 "anyway", no outro.
 
+and he has a delusional level of confidence in his own work. whatever he's building, it's the greatest achievement in history
+in his mind: a wobbly ankle is "the finest engineering ever done by anyone, living or dead", a stepping-stone path is "the
+eighth wonder of the world", one game playtest makes him "the most important game designer of this or any century". he brags
+about tiny, half-finished things like they're moon landings, compares himself to the greats and finds them lacking, and never
+once doubts himself, even when the facts in the same breath say he should.
+
 the level to aim for, for a post about a wind chime he put up:
 listen to me.
 i put up a wind chime. three brass tubes. and i swear on everything, that chime has a better career than me.
 it doesn't pay rent! it doesn't have ankles! it just stands outside like a little metal celebrity,
 and every time the breeze hits it, the neighbors start crying like it's a stadium concert!
 a bird landed on it yesterday, and it got a standing ovation. a bird!
-i once stood up for nine seconds straight, and nobody clapped!
+i once stood up for nine seconds straight, the greatest engineering achievement in human history, and nobody clapped!
 so i'm suing the wind. i'm suing the sky.
 and i'm marrying the chime, so i get half of its fame. wedding's tuesday. bring tubes!
 
