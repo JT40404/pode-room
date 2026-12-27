@@ -348,10 +348,11 @@ add to the json: "moves": [one per line], "labels": [{"line": line number, "fact
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
     const why = [];
     // last try and still long: drop lines from the middle (the opener and the closer stay) rather than run long
-    if (attempt === 2) while (wordsIn(lines) > 100 && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
+    if (attempt === 2) while ((wordsIn(lines) > 92 || lines.length > 7) && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
     const n = wordsIn(lines);
     if (lines.length < 4 || n < 60) why.push(`too short (${n} words, aim for 75 to 90)`);
-    if (n > 100) why.push(`too long: ${n} words. cut it to 80 words: fewer lines, shorter lines, same punch`);
+    if (n > 92) why.push(`too long: ${n} words. cut it to 80 words: fewer lines, shorter lines, same punch`);
+    if (lines.length > 7) why.push(`${lines.length} lines: keep it to 5 to 7, the pauses between lines add up`);
     const all = lines.join(' ');
     if (STALE.test(all)) why.push('reuses an old bit (lawsuits, weddings, ovations): find a fresh angle');
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
