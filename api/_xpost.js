@@ -213,12 +213,13 @@ export async function xFetch(method, url, { body, form, fetchFn = fetch, now = D
 /* ------------------------------------------------------------ videos with his posts
  * the keeper hands over a pode video; it's hosted on the site and goes out with his next post. X's chunked upload:
  * initialize, append (8 MB pieces), finalize, then wait for processing. needs the media.write scope on his token. */
+// videos he can post with; `queued: true` sends one out with his next post. the keeper decides when
 export const MEDIA_QUEUE = [
-  { id: 'drifting-off', url: 'https://www.podechan.org/x/pode-drifting-off.mp4', type: 'video/mp4',
+  { id: 'drifting-off', url: 'https://www.podechan.org/x/pode-drifting-off.mp4', type: 'video/mp4', queued: false,
     about: 'a short video of you sitting in your room, glowing, slowly getting drowsy and drifting off' },
 ];
 export async function nextMedia() {
-  for (const m of MEDIA_QUEUE) if (!(await redis(['GET', `pode:x:media:used:${m.id}`]))) return m;
+  for (const m of MEDIA_QUEUE) if (m.queued && !(await redis(['GET', `pode:x:media:used:${m.id}`]))) return m;
   return null;
 }
 export async function uploadMedia(m, { fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
