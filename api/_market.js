@@ -135,7 +135,7 @@ ready for sale there's a real plan waiting. ${WIT.split('\n')[0]}
 ${RULES}
 
 your plan so far:\n${have}
-the sums, done by code from your sourced numbers:\n${sumsText(S)}
+the sums, done by code from your sourced numbers (these are right: if a section of the plan says something else, rewrite that section):\n${sumsText(S)}
 what you know from your body lab about getting them made:\n${known || 'nothing yet'}
 facts you already have:\n${facts.slice(0, 24).map((f) => `- ${f.fact || `${f.what || NUMBER_KINDS[f.kind]}: ${f.lo} to ${f.hi} (${f.line})`}`).join('\n') || '- none yet'}
 what you studied lately: ${log.slice(0, 6).map((e) => e.title).join('; ') || 'nothing yet, this is your first lesson'}.
@@ -161,7 +161,7 @@ export async function readMarket() {
   const facts = parse(f) || [];
   // the squishy numbers his body lab already found (mould, piece price, minimum), read out of its factory facts by code
   const lab = await (async () => { const C = await import('./_costs.js'), c = C.squishyCost(parse(await redis(['GET', 'pode:body:oem']))), src = { url: 'https://www.podechan.org/robopode/', title: 'his body lab' }, out = [];
-    for (const x of c.lines || []) { if (!x.unit) continue; out.push({ line: 'squishy', kind: /mou?ld/.test(x.name) ? 'setup' : 'unit', lo: x.unit[0], hi: x.unit[1], what: 'from his body lab', source: src }); const q = String(x.qty).split('–').map(Number); if (q.length === 2 && q[0] > 0) out.push({ line: 'squishy', kind: 'moq', lo: q[0], hi: q[1], what: 'from his body lab', source: src }); } return out; })().catch(() => []);
+    for (const x of c.lines || []) { if (!x.unit) continue; const mould = /mou?ld/.test(x.name), lo = mould && x.unit[0] < 100 ? Math.min(1000, x.unit[1]) : x.unit[0]; out.push({ line: 'squishy', kind: mould ? 'setup' : 'unit', lo, hi: x.unit[1], what: 'from his body lab', source: src }); const q = String(x.qty).split('–').map(Number); if (q.length === 2 && q[0] > 0) out.push({ line: 'squishy', kind: 'moq', lo: q[0], hi: q[1], what: 'from his body lab', source: src }); } return out; })().catch(() => []);
   return { plan: parse(p), facts, log: (l || []).map(parse).filter(Boolean), sums: sums([...facts.filter((x) => x.kind), ...lab]) };
 }
 export async function runMarket({ force = false, now = Date.now(), deps = {} } = {}) {
