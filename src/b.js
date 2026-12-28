@@ -120,7 +120,7 @@ function renderForm() {
   box.replaceChildren();
   pendingImage = null;
   const isReply = !!TID;
-  const title = el('p', { className: 'gate', textContent: isReply ? `返信 · reply to No.${TID}` : 'new thread' });
+  const title = el('p', { className: 'gate', textContent: isReply ? `reply to No.${TID}` : 'new thread' });
   if (!me?.ok) {
     box.append(el('div', { className: 'pf' }, title, el('p', { className: 'gate', textContent: me?.reason || 'checking…' })));
     return;
@@ -139,7 +139,7 @@ function renderForm() {
     if (!f) return;
     try { pendingImage = await shrink(f); prev.src = pendingImage.url; prev.hidden = false; } catch (e) { file.value = ''; toast(e.message); }
   });
-  const btn = el('button', { type: 'submit', textContent: isReply ? '返信する · post reply' : 'スレッドを立てる · start thread' });
+  const btn = el('button', { type: 'submit', textContent: isReply ? 'post reply' : 'start thread' });
   const prize = el('input', { type: 'text', maxLength: 44, placeholder: 'your solana wallet address (optional)', autocomplete: 'off', spellcheck: false });
   const inContest = () => contest && !contest.settled && !contest.pending && Date.now() < contest.endsAt;
   const prizeNote = el('p', { className: 'note', id: 'prizenote' });
@@ -153,9 +153,9 @@ function renderForm() {
   // pode's question pops up when they press post, like a captcha. remembered in this browser once it's right
   const ask = !!me?.question;
   const form = el('form', { className: 'pf' }, title,
-    isReply ? null : el('div', { className: 'row' }, el('label', { textContent: '題名' }), subject),
-    el('div', { className: 'row' }, el('label', { textContent: 'コメント' }), el('div', {}, text, preview)),
-    el('div', { className: 'row' }, el('label', { textContent: '添付File' }), el('div', {}, file, el('small', { className: 'ftypes', textContent: '(png, jpg, webp or gif · up to 12MB)' }), prev, fileNote)),
+    isReply ? null : el('div', { className: 'row' }, el('label', { textContent: 'Subject' }), subject),
+    el('div', { className: 'row' }, el('label', { textContent: 'Comment' }), el('div', {}, text, preview)),
+    el('div', { className: 'row' }, el('label', { textContent: 'File' }), el('div', {}, file, el('small', { className: 'ftypes', textContent: '(png, jpg, webp or gif · up to 12MB)' }), prev, fileNote)),
     prizeRow,
     el('div', { className: 'row' }, el('label', { textContent: 'solana' }), el('div', {}, onchain, el('p', { className: 'note', textContent: 'ask for your post to be put on solana for good. the keeper approves each one. a fingerprint proves the post was never changed; a thumbnail puts a tiny copy of your image on chain 3 days after you post, if nobody reported it.' }))),
     me?.admin ? getPicker() : null,
@@ -175,7 +175,7 @@ function renderForm() {
       text.value = ''; file.value = ''; onchain.value = ''; prize.value = ''; pendingImage = null; prev.hidden = true; preview.hidden = true;
       await load();
       document.getElementById(`p${j.no}`)?.scrollIntoView({ block: 'center' });
-    } catch (e) { toast(e.message); } finally { btn.disabled = false; btn.textContent = isReply ? '返信する · post reply' : 'スレッドを立てる · start thread'; }
+    } catch (e) { toast(e.message); } finally { btn.disabled = false; btn.textContent = isReply ? 'post reply' : 'start thread'; }
   };
   const challenge = (wrong = false) => {
     document.getElementById('bask')?.remove();
@@ -205,7 +205,7 @@ function renderForm() {
 
 /* ------------------------------------------------------------ posts */
 
-const DAYS = ['日', '月', '火', '水', '木', '金', '土'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function futabaDate(ms) {
   const d = new Date(ms);
   const p = (x) => String(x).padStart(2, '0');
@@ -280,7 +280,7 @@ function actions(p, arch = false) {
 function postNode(p, { inIndex = false, replies = 0, arch = false } = {}) {
   const meta = el('div', { className: 'meta' },
     p.subject ? el('span', { className: 'subj', textContent: `${p.subject} ` }) : null,
-    el('span', { className: 'nm', textContent: p.system ? 'pode ♪' : p.name || 'としあき' }), ` ${futabaDate(p.at)} `,
+    el('span', { className: 'nm', textContent: p.system ? 'pode ♪' : p.name || 'Anonymous' }), ` ${futabaDate(p.at)} `,
     el('span', { className: 'pid', textContent: `ID:${p.id}` }), ' ',
     el('a', { className: 'no', href: inIndex ? `/?t=${p.tid}#p${p.no}` : `#p${p.no}`, textContent: `No.${p.no}` }),
     p.op && inIndex ? el('span', {}, ' [', el('a', { href: `/?t=${p.tid}`, textContent: 'reply' }), ']') : null,
@@ -297,7 +297,7 @@ function postNode(p, { inIndex = false, replies = 0, arch = false } = {}) {
       const hat = p.op && new Date().getMonth() === 11 ? el('img', { className: 'xmas-hat', src: '/xmashat.svg', alt: '', draggable: false }) : null;
       const btn = el('button', { type: 'button', className: 'thumb', title: 'click to expand' }, hat, img);
       btn.addEventListener('click', () => { const full = btn.classList.toggle('full'); img.src = full ? p.img.url : p.img.thumb; img.removeAttribute('width'); img.removeAttribute('height'); });
-      const file = el('div', { className: 'fileinfo' }, '画像ファイル名：', el('a', { href: p.img.url, target: '_blank', rel: 'noopener', textContent: `${p.no}.webp` }), `-(${p.img.w}x${p.img.h}, ${p.img.kb}KB)`);
+      const file = el('div', { className: 'fileinfo' }, 'File: ', el('a', { href: p.img.url, target: '_blank', rel: 'noopener', textContent: `${p.no}.webp` }), `-(${p.img.w}x${p.img.h}, ${p.img.kb}KB)`);
       // opening posts: file line, then the name/time/No. row. replies: that row first, across the top, so it never squeezes beside the image
       if (p.op) parts.push(file, meta, btn); else parts.push(meta, file, btn);
     } else parts.push(meta);
@@ -341,9 +341,9 @@ async function loadArchive(main) {
   if (TID) {
     let t;
     try { t = await api(`/api/board?view=archived&t=${TID}`); } catch (e) { t = { error: e.message }; }
-    if (!t || t.error) { main.replaceChildren(el('p', { textContent: t?.error || 'that thread isn\'t in the archive' }), el('p', {}, el('a', { href: '/archive/', textContent: '[戻る · back to the archive]' }))); return; }
+    if (!t || t.error) { main.replaceChildren(el('p', { textContent: t?.error || 'that thread isn\'t in the archive' }), el('p', {}, el('a', { href: '/archive/', textContent: '[back to the archive]' }))); return; }
     main.replaceChildren(
-      el('p', { className: 'hint' }, el('a', { href: '/archive/', textContent: '[戻る · back to the archive]' }), ` · archived ${when(t.archivedAt)} · read-only${t.imgs === 'thumbs' ? ' · older than 90 days, so only thumbnails are kept' : ''}`),
+      el('p', { className: 'hint' }, el('a', { href: '/archive/', textContent: '[back to the archive]' }), ` · archived ${when(t.archivedAt)} · read-only${t.imgs === 'thumbs' ? ' · older than 90 days, so only thumbnails are kept' : ''}`),
       me?.admin ? archInscribe(t.tid) : null,
       el('div', { className: 'thread' }, ...t.posts.map((p) => postNode(p, { arch: true }))));
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
@@ -377,7 +377,7 @@ async function load() {
     if (ARCHIVE) return await loadArchive(main);
     if (TID) {
       const t = await api(`/api/board?view=thread&t=${TID}`);
-      if (t.error) { main.replaceChildren(el('p', { textContent: t.error }), el('p', {}, el('a', { href: '/', textContent: '[戻る · back]' }))); return; }
+      if (t.error) { main.replaceChildren(el('p', { textContent: t.error }), el('p', {}, el('a', { href: '/', textContent: '[back]' }))); return; }
       contest = t.contest || null;
       const banner = contest ? el('div', { className: 'contest' },
         el('b', { textContent: `council bounty · ${Math.floor(contest.pot || 0).toLocaleString('en-US')} pode` }),
@@ -392,7 +392,7 @@ async function load() {
         el('b', { textContent: contest.pending || Date.now() >= contest.endsAt ? 'final ranking (the keeper approves the places from this)' : 'standings right now' }),
         el('ol', {}, ...contest.standings.slice(0, 10).map((e) => el('li', {}, el('a', { href: `#p${e.no}`, textContent: `No.${e.no}` }), ` · ▲ ${e.worthy} worthy · ${e.holder} holder vote${e.holder === 1 ? '' : 's'}`))),
         el('p', { className: 'hint', textContent: 'ranked by worthy votes, then holder votes, then the earlier entry.' })) : null;
-      main.replaceChildren(el('p', { className: 'hint' }, el('a', { href: '/', textContent: '[戻る · back to /b/]' }), t.locked ? ' · this thread is locked' : ''),
+      main.replaceChildren(el('p', { className: 'hint' }, el('a', { href: '/', textContent: '[back to /b/]' }), t.locked ? ' · this thread is locked' : ''),
         banner || '', standings || '', el('div', { className: 'thread' }, ...t.posts.map((p) => postNode(p))));
       if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
       return;
@@ -403,7 +403,7 @@ async function load() {
     for (const t of ix.threads) {
       if (!t.op) continue;
       nodes.push(el('div', { className: 'thread' }, t.pinned ? el('p', { className: 'pin', textContent: '📌 pinned' }) : null, t.contest?.open ? el('p', { className: 'contest', textContent: `★ council bounty contest · open until ${new Date(t.contest.until).toLocaleString()} · enter by replying` }) : null, postNode(t.op, { inIndex: true }),
-        t.omitted ? el('p', { className: 'omit', textContent: `レス${t.omitted}件省略。全て読むには返信ボタンを押してください。 (${t.omitted} replies hidden, open the thread to read them)` }) : null,
+        t.omitted ? el('p', { className: 'omit', textContent: `${t.omitted} replies omitted. open the thread to read them all.` }) : null,
         ...t.last.map((p) => postNode(p, { inIndex: true }))), el('hr'));
     }
     const pager = el('div', { className: 'pager' });
