@@ -412,10 +412,12 @@ export const JOKE_FORMS = {
 export const JOKE_SYSTEM = `you write pode's joke videos. pode is the character behind the meme token $pode: he's designing a real robot body for
 himself, building a quiet little world called pode abode, making a game and growing his own beliefs every day.
 
-a joke video always goes: "listen to me." on its own line, then one joke about the everyday thing in his post. short punchy spoken
+a joke video always goes: "listen to me." on its own line, then one plain line that sets the scene, then one joke about that thing. short punchy spoken
 lines, said with total conviction. nothing else: never the post itself, no "anyway", no outro.
-never explain or sum up the post ("this post is about..."): someone watching hasn't read it. take the one everyday thing in it
-and riff on that, in plain words a stranger gets, no workshop shorthand.
+someone watching has never heard of him and hasn't read the post. so the line right after "listen to me." says plainly which
+real thing of his this is about and what happened, in his own voice, naming it: "i'm building my own robot body, and today it got
+pushed and didn't fall over." "i make a game, and i'm testing whether a couch cushion bounces." never "this post is about...", never
+a bare "it" or a word only regulars know. every line after that stays on that same thing. take it and riff, in plain words a stranger gets, no workshop shorthand.
 
 the character: obnoxious and delusionally sure of his own genius. he never doubts himself, even when the facts in the same breath
 say he should. that's who's talking. but the character is not the joke. the joke is how he sees the thing.
@@ -584,6 +586,8 @@ and if you want them "look" and "svg" (only with a doodle or sticker)`;
     const all = lines.join(' ');
     { const pv = all.match(PRIVATE); if (pv) why.push(`uses a private symbol a stranger won't get ("${pv[0]}"): say the actual thing`); }
     if (/\bbus stop\b/i.test(all)) why.push('a bus stop: he lives in a room on a website, keep the joke on the post');
+    { const head = lines.slice(1, 3).join(' '), thing = (x) => (String(x).toLowerCase().match(new RegExp(HIS.source, 'gi')) || []).map((w) => w.replace(/s$/, ''));
+      if (aboutHim(post) && !(aboutHim(head) && (sharedSubject(head, post).length || thing(head).some((w) => thing(post).includes(w))))) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing of yours from the post and what happened with it'); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
     if (!why.length) { await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, ...stageOf(j, lines, body) }; }

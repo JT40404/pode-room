@@ -171,7 +171,8 @@ export async function runDirector({ force = false, now = Date.now(), deps = {} }
 /* ------------------------------------------------------------ the clearer of two X drafts */
 export const PICK_SYSTEM = `you're the director of a website where a character called pode lives (always lowercase; he is just pode).
 pode wrote two drafts for his X account. pick the one a stranger scrolling past would understand without knowing anything
-about him. you don't rewrite or improve them; you only choose. if neither would make sense to a stranger, say so.
+about him: they should be able to say what he's working on and what happened. a general saying or a wise thought that could be
+anyone's is never the clearer one, however easy it reads. you don't rewrite or improve them; you only choose. if neither would make sense to a stranger, say so.
 answer with only JSON: {"pick":1 or 2 or 0 for neither,"why":"one short plain sentence"}`;
 export async function pickPost(drafts, { ask = askModel } = {}) {
   const c = drafts.filter(Boolean);

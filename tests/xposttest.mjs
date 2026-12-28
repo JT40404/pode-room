@@ -95,6 +95,9 @@ t('two broken tries give no draft', !d2.ok);
   }
   const bad = await X.writeJoke('x', { recent: [], ask: async () => '{"lines":["listen to me.","buy now before the price moons!","wow!","ok!"]}' });
   const stale = await X.writeJoke('x', { recent: [], ask: async () => '{"lines":["listen to me.","' + 'i am the greatest builder of all time, and everyone knows it, and i will prove it again and again '.repeat(4) + '","so i am suing the sky.","wedding is tuesday!"]}' });
+  { const P = 'update on the robot body: a push from the front used to knock me over and now it does not', tail = ',"' + 'nobody clapped, so i pushed it again, harder, and it looked at me with respect and a little fear'.concat('","').repeat(4) + 'we are both very proud."]}';
+    const lost = await X.writeJoke(P, { recent: [], facts: [], long: false, ask: async () => '{"lines":["listen to me.","one day is a mood, not a trend."' + tail }), set = await X.writeJoke(P, { recent: [], facts: [], long: false, ask: async () => '{"lines":["listen to me.","i am building my own robot body, and today it got pushed and stayed up."' + tail });
+    t('a video that never says what it is about goes back', !lost.ok && /what it is about/.test(lost.reason)); t('one that sets the scene goes through', set.ok || !/what it is about/.test(set.reason)); }
   t('an old bit (lawsuits, weddings) sends it back for a fresh angle', !stale.ok && /stock bit/.test(stale.reason));
   t('a joke about price never makes it', !bad.ok);
 }
