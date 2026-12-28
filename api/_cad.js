@@ -9,7 +9,7 @@ import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT }
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
-import { withShape, outerParts, rebase, SHAPE_BASE } from './_podeshape.js';
+import { withShape, outerParts, rebase, SHAPE_BASE, SHAPE_PARTS } from './_podeshape.js';
 import { printChecks, PRINT } from './_skin.js';
 import { notHim } from './_body.js';
 import { sprintPace, refreshPace } from './_activity.js';
@@ -112,7 +112,7 @@ export function stalled(log) {
   for (let i = 0; i < E.length; i++) { const earlier = E.slice(i + 1).map(val); if (!earlier.length || val(E[i]) > Math.max(...earlier) + 0.5) break; n++; }
   return { n, looks: E[0] ? Math.round(E[0].progress?.looks ?? ((E[0].likeness?.after?.[0] + E[0].likeness?.after?.[1]) / 2 || 0)) : null };
 }
-export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [], ideas = [] }) {
+export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [], ideas = [], unseen = null }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
   return `${VOICE}
 
@@ -144,6 +144,8 @@ and leg as its own hollow piece, the eyes as yellow balls that push into sockets
 as shallow dimples and grooves to paint. keep every piece on the bed, nothing on an arm or leg under ${PRINT.minLimb} mm thick, every part touching
 its piece, and no part of the body leaning out over the cut by more than 45 degrees. the print checks on your outside now:
 ${printChecks(spec).map((x) => `- ${x.level}: ${x.text}`).join('\n')}
+${unseen ? `important: the outside you're working on is NOT the one people see in your room, your game and your videos. they still see an older version, because of this: ${unseen}. fix that first, before anything else.\n` : ''}you have no workbench and can't measure a real load: the physics test is your bench, and what it says is the result. never put off
+work until a "bench load" is pulled.
 the joints, motors, frame and everything inside are for the robot body only. the plushie and the squishy have no joints at
 all: each is one solid piece made from your outer shape, sitting the way you sit (arms resting on your belly, legs folded).
 so where you split the shell to make a limb move, keep the resting pose a smooth, continuous outside: the plushie and
@@ -293,24 +295,21 @@ export async function readShape() {
   if (!hasRedis) return null;
   return parse(await redis(['GET', K.shape]));
 }
-export function approve(shape, spec, now = Date.now()) {
-  const looks = likeness(spec).score;
-  // the approved shape is scored again with today's measure (the measure got stricter: it now counts what sticks out past
-  // the sheet's frame), so a new design is compared like for like
-  const was = shape?.parts?.length ? likeness({ parts: shape.parts }).score : null;
-  const smoother = shape?.parts?.length && rippleOf(spec) < rippleOf({ parts: shape.parts }) && looks >= (was ?? shape.looks) - 3;
-  if (shape && looks < (was ?? shape.looks) && !smoother) return null;
+export const approve = (shape, spec, now = Date.now()) => (approveWhy(shape, spec) ? null : { v: spec.v, looks: likeness(spec).score, parts: outerParts(spec), at: now, base: spec.base || shape?.base || 1 });
+/** why a design's outside can't become the one people see yet (null: it can). he's told, so he can fix it */
+export function approveWhy(shape, spec) {
+  const looks = likeness(spec).score, old = shape?.parts?.length ? { parts: shape.parts } : null;
+  // the approved shape is scored again with today's measure, so a new design is compared like for like
+  const was = old ? likeness(old).score : shape?.looks, smoother = old && rippleOf(spec) < rippleOf(old) && looks >= was - 3;
+  if (shape && looks < was && !smoother) return `it looks less like the sheet than the one people see (${looks}% against ${was}%)`;
   // it has to stay him, the token image and the model sheet: pupils that show, no new rings, and his spots kept
-  if (pupilTrouble(spec).some((t) => !t.small)) return null;
-  if (shape?.parts?.length) {
-    const old = { parts: shape.parts };
-    if (rippleOf(spec) > rippleOf(old) + 5) return null;
-    if (old.parts.some((p) => p.spots) && !spec.parts.some((p) => p.kind === 'shell' && p.spots)) return null;
-  }
+  if (pupilTrouble(spec).some((t) => !t.small)) return "his pupils don't show";
+  if (old && rippleOf(spec) > rippleOf(old) + 5) return 'it adds rings round his body';
+  if (old && old.parts.some((p) => p.spots) && !spec.parts.some((p) => p.kind === 'shell' && p.spots)) return 'his spots are gone';
   // and it has to be something a 3D printer can make: no new print failure
-  const pf = (q) => printChecks(q).filter((c) => c.level === 'fail').length;
-  if (shape?.parts?.length && pf(spec) > pf({ parts: shape.parts })) return null;
-  return { v: spec.v, looks, parts: outerParts(spec), at: now, base: spec.base || shape?.base || 1 };
+  const pf = (q) => printChecks(q).filter((c) => c.level === 'fail').map((c) => c.text), now = pf(spec);
+  if (old && now.length > pf(old).length) return `it can't be 3D printed: ${now.join('; ')}`;
+  return null;
 }
 /** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
 export function normalize(spec) {
@@ -338,9 +337,32 @@ import crypto from 'node:crypto';
 /** a fingerprint of everything a session works from: if it hasn't changed, a new session would only repeat the last */
 export const inputsKey = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; clean.base = raw ? raw.base || 1 : SHAPE_BASE; return clean; };
+/** put right what the outline fitter bent: legs and arms back together, the body back inside the printer bed, a seat wide enough
+ *  behind him that a shove from the front doesn't tip him. dry unless go; nothing his body can do may be lost */
+export function mend(spec) {
+  const base = new Map(SHAPE_PARTS.map((p) => [p.id, p])), s = structuredClone(spec), seat = base.get('belly').sections.filter((x) => x[0] <= 12);
+  for (const p of s.parts) {
+    const b = base.get(p.id);
+    if (b && /^(leg|toe|foot|ankle|arm|fore|hand|finger)_/.test(p.id)) { p.at = [...b.at]; p.size = [...b.size]; p.rot = [...(b.rot || [0, 0, 0])]; if (b.path) p.path = structuredClone(b.path); }
+    if (p.kind === 'shell' && p.shape === 'loft') { const k = Math.min(1, 250 / Math.max(...p.sections.map((x) => x[1]))); p.sections = p.sections.map((x) => [x[0], +(x[1] * k).toFixed(1), x[2], x[3] || 0]); }
+    if (p.id === 'belly') p.sections = [...structuredClone(seat), ...p.sections.filter((x) => x[0] > 16)];
+  }
+  const out = cleanSpec({ ...s, v: spec.v + 1 }); out.shape = 1; out.base = spec.base; return out;
+}
+async function runMend(raw, { go, now, deps }) {
+  const spec = keepShape(cleanSpec(raw), raw), next = mend(spec), shape = await readShape(), moves = realScale(await readAgg().catch(() => null), summary(next).size[1] || 320);
+  const can = (s) => abilities(s, moves).filter((a) => a.done).map((a) => a.id), was = can(spec), is = can(next), g0 = await gymOf(spec, deps), g1 = await gymOf(next, deps), fails = checks(next).filter((c) => c.level === 'fail').map((c) => c.text), why = approveWhy(shape, next), looks = likeness(next).score;
+  const out = { ok: true, mend: true, v: next.v, looks: [likeness(spec).score, looks], gym: [g0?.score, g1?.score], lost: was.filter((a) => !is.includes(a)), can: is.length, fails, refused: why };
+  if (!go || why || out.lost.length || fails.length) return { ...out, saved: false };
+  g1.v = next.v; g1.at = now;
+  await pipeline([['SET', K.spec, JSON.stringify(next)], ['LPUSH', K.specs, JSON.stringify({ ...next, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1], ['SET', K.gym, JSON.stringify(g1)], ['SET', K.shape, JSON.stringify(approve(shape, next, now))],
+    ['LPUSH', K.log, JSON.stringify({ at: now, v: next.v, from: spec.v, note: 'the outline fitter had lifted my toes off my feet and made me too wide for the printer, so the dev put my legs and arms back together and gave me a wider seat behind. a shove from the front no longer knocks me over.', look: '', next: 'keep refining the outside against the sheet. the physics test passes now: keep it that way.', changes: [{ op: 'set', id: 'belly', text: 'legs, feet and arms back together; wider seat; back inside the printer bed' }], progress: { looks, can: is.length, gym: Math.round(g1.score * 100), fails: 0 }, likeness: null })]]);
+  return { ...out, saved: true };
+}
 /** his design on the newly measured outside. dry: only say what would change. nothing his body can already do may be lost */
 export async function runRebase({ go = false, now = Date.now(), deps = {} } = {}) {
   const raw = parse(await redis(['GET', K.spec])); if (!raw) return { ok: false, why: 'no design yet' };
+  if ((raw.base || 1) >= SHAPE_BASE && printChecks(raw).some((c) => c.level === 'fail')) return runMend(raw, { go, now, deps });
   const spec = keepShape(cleanSpec(raw), raw); if ((raw.base || 1) >= SHAPE_BASE) {
     // the switch counts as progress, so he doesn't think he's stalled and rest for hours
     const e = parse(await redis(['LINDEX', K.log, 0])); if (go && e && e.v === spec.v && !e.progress) { const moves = realScale(await readAgg().catch(() => null), summary(spec).size[1] || 320); await redis(['LSET', K.log, 0, JSON.stringify({ ...e, progress: { looks: likeness(spec).score, can: abilities(spec, moves).filter((a) => a.done).length, gym: null, fails: checks(spec).filter((c) => c.level === 'fail').length } })]); return { ok: true, why: 'counted as progress' }; }
@@ -402,7 +424,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   // the arithmetic tidy-up (twin motors, leftover copies, parts a few mm outside the shell), kept only if it costs him nothing
   let tidied = [];
   { const t = tidy(spec); const had = abilities(spec).filter((a) => a.done).length;
-    if (t.notes.length && abilities(t.spec).filter((a) => a.done).length >= had && likeness(t.spec).score >= likeness(spec).score) { spec = keepShape(cleanSpec(t.spec), { shape: 1 }); tidied = t.notes.slice(0, 8); } }
+    if (t.notes.length && abilities(t.spec).filter((a) => a.done).length >= had && likeness(t.spec).score >= likeness(spec).score) { spec = keepShape(cleanSpec(t.spec), { shape: 1, base: spec.base }); tidied = t.notes.slice(0, 8); } }
   const self = parse(selfRaw), opts = parse(optRaw) || [];
   const traits = self?.traits ? Object.entries(self.traits).slice(0, 16).map(([k, v]) => `${k}: ${v}`).join('; ') : '';
   const parts = opts.filter((o) => o.track === 'robot').slice(0, 6).map((o) => `${o.name}${(o.parts || []).length ? ` (${o.parts.join(', ')})` : ''}`).join('; ');
@@ -426,7 +448,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const B = await import('./_body.js');
   await B.weighWaiting().catch(() => {});
   const openIdeas = (await B.ideas().catch(() => [])).filter((i) => i.status === 'new' || (i.status === 'later' && now - (i.ruledAt || 0) > 3 * 86400e3)).slice(0, 6);
-  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall, tidied, ideas: openIdeas }, deps); await B.ruleOnIdeas(r.ideas, now).catch(() => {}); }
+  try { r = await refine(spec, { traits, parts, history, notes3d, moves, lang: lang0, brain: parse(brainRaw), lessons, book, gym: gymBefore, stall, tidied, ideas: openIdeas, unseen: await readShape().then((sh) => (sh ? approveWhy(sh, spec) : null)).catch(() => null) }, deps); await B.ruleOnIdeas(r.ideas, now).catch(() => {}); }
   catch (e) {
     console.error('cad', e);
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);

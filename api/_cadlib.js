@@ -755,11 +755,13 @@ export function fitOutline(spec, { passes = 10 } = {}) {
   // first the whole body: each loft's width and depth scaled as one, so his pear shape stays a pear
   const score2 = (sp) => { const l = likeness(sp); return l.front.score + l.side.score; };
   let bestFine0 = score2(best);
+  // the body still has to fit the printer bed (unless it was already over: then it may only shrink)
+  const girth = (sp) => Math.max(0, ...sp.parts.filter((p) => p.shape === 'loft' && p.kind === 'shell').flatMap((p) => p.sections.flatMap((x) => [x[1], x[2]]))), most = Math.max(BED_MM - 4, girth(spec)), tooBig = (sp) => girth(sp) > most;
   const scaleLoft = (id, ax, f) => { const t = structuredClone(best), p = t.parts.find((q) => q.id === id); p.sections = p.sections.map((x) => { const y = [x[0], x[1], x[2], x[3] || 0]; if (y[1] >= 10) y[ax] = +(y[ax] * f).toFixed(1); return y; }); return cleanSpec(t); };
   for (let sweep = 0; sweep < 12; sweep++) {
     let moved = false;
     for (const id of lofts().map((p) => p.id)) for (const ax of [1, 2]) for (const f of [0.94, 1.06]) {
-      const c = scaleLoft(id, ax, f), sc = score2(c);
+      const c = scaleLoft(id, ax, f); if (tooBig(c)) continue; const sc = score2(c);
       if (sc > bestFine0) { best = c; bestFine0 = sc; moved = true; }
     }
     if (!moved) break;
@@ -780,7 +782,7 @@ export function fitOutline(spec, { passes = 10 } = {}) {
         return [dy, +lim(nw, o[1]).toFixed(1), +lim(nd, o[2]).toFixed(1), +Math.max(o[3] - 20, Math.min(o[3] + 20, ndz)).toFixed(1)];
       });
     }
-    const c = cleanSpec(trial), sc = likeness(c).score;
+    const c = cleanSpec(trial), sc = tooBig(c) ? -1 : likeness(c).score;
     if (sc > bestScore) { best = c; bestScore = sc; } else step /= 2;
   }
   // then the paired parts that set his outline too, each pair kept mirrored: legs (toes ride along), arms (fingers ride
@@ -788,7 +790,7 @@ export function fitOutline(spec, { passes = 10 } = {}) {
   const fine = () => { const sc = likeness(best); return sc.front.score + sc.side.score; };
   let bestFine = fine();
   // his face (eye bumps, eyes, mouth) is never moved by the fitter: it's his look, not a silhouette detail
-  const GROUPS = [{ main: /^leg_[lr]$/, ride: /^toe_[lr]\d$/ }, { main: /^arm_[lr]$/, ride: /^finger_[lr]\d$/ }];
+  const GROUPS = [{ main: /^leg_[lr]$/, ride: /^(toe|foot|ankle|touch_foot)_[lr]\d?$/, floor: true }, { main: /^arm_[lr]$/, ride: /^(finger|fore|hand)_[lr]\d?$/ }];
   const side = (id) => (/_l\d?$/.test(id) ? -1 : 1);
   const tryMove = (g, fn) => {
     const t = structuredClone(best);
@@ -797,6 +799,8 @@ export function fitOutline(spec, { passes = 10 } = {}) {
     const c = cleanSpec(t); c.shape = best.shape;
     // nothing he sits on goes through the floor
     if (c.parts.some((p) => (g.main.test(p.id) || g.ride.test(p.id)) && p.kind === 'shell' && p.at[1] - p.size[1] / 2 < -1)) return false;
+    // his feet stay on the floor: lifting them isn't a better outline
+    if (g.floor) { const low = c.parts.filter((p) => /^(foot|toe)_/.test(p.id)).map((p) => bounds(p).lo[1]); if (low.length && Math.min(...low) > 1.5) return false; }
     const prev = best; best = c; const f = fine();
     if (f > bestFine) { bestFine = f; return true; }
     best = prev; return false;

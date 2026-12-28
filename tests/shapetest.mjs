@@ -104,4 +104,14 @@ assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the eng
   const old = C.cleanSpec({ v: 5, parts: [{ id: 'belly', kind: 'shell', shape: 'sphere', size: [200, 200, 200], at: [0, 100, 0], color: '#57943d' }, { id: 'shin_l', name: 'left shin', kind: 'shell', shape: 'capsule', size: [30, 60, 30], at: [-90, 40, 0], color: '#57943d', parent: 'knee_m', joint: { type: 'revolute', name: 'knee', pivot: [-90, 70, 0], axis: [1, 0, 0], range: [0, 60], actuator: 'knee_m' } }, { id: 'knee_m', kind: 'actuator', shape: 'box', size: [20, 20, 20], at: [-90, 70, 0], parent: 'belly', torque_kgcm: 30 }, { id: 'imu', kind: 'sensor', shape: 'box', size: [10, 5, 10], at: [-90, 40, 0], parent: 'shin_l' }] });
   const nb = C.cleanSpec(S.rebase(old)); assert(nb.base === S.SHAPE_BASE && nb.parts.find((p) => p.id === 'ankle_l').joint?.name === 'knee' && nb.parts.find((p) => p.id === 'imu').parent === 'ankle_l' && nb.parts.some((p) => p.id === 'knee_m'), 'moving onto the new outside keeps his motors, joints and what was mounted where');
 }
+{
+  const K = await import(root + '/api/_skin.js'), P = S.SHAPE_PARTS, base = { v: 1, parts: P, looks: 0 };
+  const f = C.fitOutline(C.cleanSpec({ v: 2, parts: P })).spec, at = (q, id) => q.parts.find((p) => p.id === id).at, d = (id) => at(f, id).map((v, i) => +(v - at({ parts: P }, id)[i]).toFixed(1)).join();
+  assert(d('foot_l') === d('toe_l1') && d('foot_l') === d('leg_l') && d('fore_l') === d('arm_l') && d('hand_l') === d('finger_l1'), 'the outline fitter moves a whole leg or arm, never just some of it');
+  assert(K.printChecks(f).every((c) => c.level !== 'fail'), 'and never makes him too big for the printer or lifts his feet');
+  const wide = C.cleanSpec({ v: 3, parts: P.map((p) => (p.id === 'belly' ? { ...p, sections: p.sections.map((x) => [x[0], x[1] * 1.08, x[2], x[3]]) } : p)) }), toes = C.cleanSpec({ v: 3, parts: P.map((p) => (/^toe_/.test(p.id) ? { ...p, at: [p.at[0], p.at[1] + 16, p.at[2]] } : p)) });
+  assert(/printer bed/.test(D.approveWhy({ ...base, looks: 0 }, wide) || '') || /less like/.test(D.approveWhy(base, wide) || ''), 'a refused outside says why'); assert(K.printChecks(toes).some((c) => c.level === 'fail' && /off the floor/.test(c.text)), 'floating toes are caught');
+  const m = D.mend(toes); assert(K.printChecks(m).every((c) => c.level !== 'fail') && m.v === 4, 'and put right');
+  const { gym } = await import(root + '/api/_gym.js'); const g = await gym(D.mend(C.cleanSpec(S.withShape(C.SEED)))); assert(g.tests.find((t) => t.name === 'push front').level === 'ok', 'his seat keeps him up when shoved from the front');
+}
 process.exitCode = fail ? 1 : 0;

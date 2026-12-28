@@ -313,6 +313,8 @@ export function printChecks(spec) {
   const pc = Math.round((100 * hang) / all); add(pc > 6 ? 'fail' : pc > 2 ? 'warn' : 'ok', `${pc}% of the body shell hangs over at more than 45° when printed on its cut (under 2% is clean)`);
   const thin = GROUPS.slice(1).flatMap((g) => S.G[g]).filter((p) => (p.shape === 'tube' ? p.size[0] : Math.min(...p.size)) < PRINT.minLimb);
   if (thin.length) add('fail', `${thin.map((p) => p.name).slice(0, 4).join(', ')} ${thin.length > 1 ? 'are' : 'is'} under ${PRINT.minLimb} mm thick and would snap off`); else add('ok', `fingers and toes are at least ${PRINT.minLimb} mm thick`);
+  const up = ['leg_l', 'leg_r'].flatMap((g) => S.G[g]).filter((p) => /toe|foot/.test(names(p))).map((p) => { const b = boxOf([p]); return [p, b.lo[1] + 8]; }).filter(([, y]) => y > 5);
+  if (up.length) add('fail', `${up.map(([p]) => p.name).slice(0, 4).join(', ')} ${up.length > 1 ? 'float' : 'floats'} ${Math.round(Math.max(...up.map(([, y]) => y)))} mm off the floor: a leg, its lower leg, foot and toes move together`);
   const loose = GROUPS.flatMap((g) => S.G[g].filter((p) => S.G[g].length > 1 && !S.G[g].some((q) => q !== p && touches(p, q))));
   if (loose.length) add('fail', `${loose.map((p) => p.name).slice(0, 4).join(', ')} ${loose.length > 1 ? "don't" : "doesn't"} touch the piece ${loose.length > 1 ? 'they belong' : 'it belongs'} to, so ${loose.length > 1 ? 'they' : 'it'} would print as loose bits`);
   for (const g of GROUPS.slice(1)) { const m = K.groups[g]?.skin; if (!m) continue; let hit = false; for (let i = 0; i < m.pos.length && !hit; i += 3) hit = S.F.torso.f(m.pos[i], m.pos[i + 1], m.pos[i + 2]) < 1; if (!hit) add('fail', `the ${g.replace('_l', ' on his left').replace('_r', ' on his right')} doesn't touch his body`); }

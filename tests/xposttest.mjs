@@ -228,6 +228,8 @@ t('two broken tries give no draft', !d2.ok);
     let k = 0; const posts = ['the left ankle took the whole load and held, the hip is next', 'next i load the left ankle and write the number down, nothing measured yet'];
     const r = await X.writeDraft({ angle: 'work', ask: async () => JSON.stringify({ post: posts[Math.min(k++, 1)], about: 'ankle' }), mat: async () => 'your lab notes:\n- the left ankle load test is still to be run, then the number gets written down', check: async (p) => (/held/.test(p) ? { ok: false, why: 'the ankle was tested' } : { ok: true }) });
     t('a post that tells a planned test as done is sent back', r.ok && k === 2 && /next i load/.test(r.text));
+    t('a post nobody new would follow is sent back as vague', await X.factCheck('x', 'y', { ask: async () => '{"ok": true, "clear": false, "vague": "why a bird bath"}' }).then((r) => r.ok === false && r.vague && /bird bath/.test(r.why)));
+    t('a view count he already posted is old news', X.retold('the front joint label got 223 views and 3 likes', ['today i learned the front joint label post got 223 views']).join() === '223 views' && !X.retold('198 views and 5 likes', ['it got 223 views']).length && !X.retold('five landings', ['223 views']).length);
     t('the fact check reads its answer, and lets a post by when it gets none', (await X.factCheck('x', 'y', { ask: async () => '{"ok": false, "why": "made up"}' })).ok === false && (await X.factCheck('x', 'y', { ask: async () => { throw new Error('down'); } })).ok === true);
   }
   t('an hour that missed its post at :11 tries again at :41', vj.crons.some((c) => c.path === '/api/practice?job=x&again=1' && c.schedule === '41 * * * *'));

@@ -50,7 +50,7 @@ export async function gym(spec, { mj: given } = {}) {
     const r = run(2.5, (t) => { d.xfrc_applied[6 + ix] = t < 0.25 ? 0.3 * weight : 0; });
     for (let i = 0; i < 6; i++) d.xfrc_applied[6 + i] = 0;
     const end = Math.round(tilt(d.qpos.slice(3, 7)));
-    T('push ' + dir, end > 45 ? 'fail' : r.maxTilt > 25 ? 'warn' : 'ok', end > 45 ? `a shove from the ${dir} knocks him over` : `takes a shove from the ${dir}: rocks to ${Math.round(r.maxTilt)}°, settles at ${end}°`, { rock: Math.round(r.maxTilt), end });
+    T('push ' + dir, end > 45 ? 'fail' : r.maxTilt > 25 ? 'warn' : 'ok', end > 45 ? dir === 'front' ? 'a shove from the front tips him over backward: what touches the floor has to reach further behind his weight (widen or move back the lowest sections of his lower body, the part he sits on)' : `a shove from the ${dir} knocks him over: what touches the floor has to reach wider than his weight on that side` : `takes a shove from the ${dir}: rocks to ${Math.round(r.maxTilt)}°, settles at ${end}°`, { rock: Math.round(r.maxTilt), end });
   }
 
   // 3. each joint to 80% of each end of its range in 0.8 s, held 0.4 s: does it get there, and does he stay up
