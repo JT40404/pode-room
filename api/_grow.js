@@ -16,6 +16,7 @@ import { readingFor } from './_reading.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { askModel, WIT } from './_brain.js';
+import { mastery } from './_skills.js';
 import { NOT_OBSERVING } from './_tokenlab.js';
 // he can observe his own coin's numbers as they are; what stays out is calling where it goes, telling people what to do,
 // trading-desk talk and disclaimers
@@ -439,7 +440,7 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent, voice, outside) }], maxTokens: 3200 });
+    const text = await (deps.ask || askModel)({ system: `${SYSTEM}\n\n${mastery('mind', 'listening')}`, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent, voice, outside) }], maxTokens: 3200 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return failed(now, String(e.message || e).slice(0, 200)); }
   if (!out) return failed(now, 'no json in his reply');

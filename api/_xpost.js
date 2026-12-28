@@ -8,6 +8,7 @@
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import crypto from 'node:crypto';
+import { mastery } from './_skills.js';
 import { hasRedis, redis } from './_lib.js';
 import { askModel, WIT, PLAIN } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
@@ -227,7 +228,7 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   let lastWhy = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
-    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: `${notes ? `${SYSTEM}\n\n${notes}` : SYSTEM}\n\n${mastery('writing', 'content')}`, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
@@ -441,7 +442,7 @@ text are yours to write: 2 to 5 words, deadpan or unhinged, never a repeat of th
 add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for caption, freeze or zoom_punch"}]`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
-    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];

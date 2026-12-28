@@ -158,7 +158,10 @@ export async function lessonsFor(use, n = 6) {
   const grown = G ? await G.beliefsFor(use).catch(() => '') : '';
   // how his way of talking has grown (words and subjects he picked up), wherever he speaks in his own voice
   const voice = G && use !== 'deep' ? await G.voiceFor().catch(() => '') : '';
-  return [lines, grown, voice].filter(Boolean).join('\n');
+  // the master playbook for this kind of work (body design, the game, conversation), under his own lessons
+  const S = await import('./_skills.js').catch(() => null);
+  const craft = S ? S.mastery(...(S.FOR[use] || [])) : '';
+  return [lines, grown, voice, craft].filter(Boolean).join('\n');
 }
 export const lessonsKey = async (use) => hash((await lessonsFor(use).catch(() => '')));
 

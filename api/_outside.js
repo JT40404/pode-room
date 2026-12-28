@@ -5,6 +5,7 @@
 // chats stay private: only how many there were is used, never what was said. the keeper's own posts and the X account that
 // runs him are left out, and so is anyone his bot check marked as a bot.
 import { hasRedis, redis, pipeline } from './_lib.js';
+import { mastery } from './_skills.js';
 
 export const OUT = { every: 3 * 3600_000, keepIn: 120, keepLog: 14, minNew: 3 };
 const K = { in: 'pode:outside:in', log: 'pode:outside:log', last: 'pode:outside:last' };
@@ -70,7 +71,7 @@ export async function runOutside({ now = Date.now(), ask = null, force = false }
   const list = items.map((i) => `- [${i.src}] ${i.text}`).join('\n');
   const tally = Object.entries(counts).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nothing counted';
   const askFn = ask || (await import('./_brain.js')).askModel;
-  const raw = await askFn({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what people did in the last day: ${tally}\n\nwhat came in:\n${list || '(nothing said, only the counts)'}` }] }).catch(() => null);
+  const raw = await askFn({ system: `${SYSTEM}\n\n${mastery('listening')}`, maxTokens: 500, messages: [{ role: 'user', content: `what people did in the last day: ${tally}\n\nwhat came in:\n${list || '(nothing said, only the counts)'}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   const thoughts = (Array.isArray(j?.thoughts) ? j.thoughts : []).map((t) => clean(t, 220).toLowerCase())
     .filter((t) => t.length > 12 && !SECRET.test(t) && !WRITEOFF.test(t) && !/\b(price|pump|dump|market ?cap|buy|sell|moon|chart)\b/.test(t) && !/\btoad|frog\b/.test(t)).slice(0, 5);

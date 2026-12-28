@@ -4,6 +4,7 @@
 // body in CAD. a workshop for his designs, a garden, a tower, a whole town: his call. code checks every change (in
 // bounds, not on the room, not in the way of the view, not too big), keeps every version, and the room page draws it.
 import { hasRedis, redis, pipeline } from './_lib.js';
+import { mastery } from './_skills.js';
 import { askModel, WIT } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 
@@ -360,7 +361,7 @@ export async function runWorld({ force = false, now = Date.now(), deps = {} } = 
   }).catch(() => '');
   let out;
   try {
-    const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body, self }) }], maxTokens: 7000 });
+    const text = await (deps.ask || askModel)({ system: `${SYSTEM}\n\n${mastery('world')}`, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body, self }) }], maxTokens: 7000 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };

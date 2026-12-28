@@ -5,6 +5,7 @@
 // that's how he learns his own coin over time. he observes, he doesn't forecast: no guessing where it goes next, no telling
 // anyone what to do with it, and no disclaimers either (he just doesn't do the thing a disclaimer would be for).
 import crypto from 'node:crypto';
+import { mastery } from './_skills.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { similar } from './_loop.js';
@@ -138,7 +139,7 @@ export async function runTokenLab({ force = false, now = Date.now(), deps = {} }
   const council = (rounds || []).filter((r) => r?.closedAt).map((r) => `round ${r.n}: ${r.result?.winner || 'no outcome'}, ${r.result?.voters ?? 0} voters`).join(' / ');
   const prompt = buildPrompt({ snaps, notes, past, beliefs, council, now });
   let res;
-  try { res = await (deps.look || look)(SYSTEM, prompt); } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
+  try { res = await (deps.look || look)(`${SYSTEM}\n\n${mastery('community', 'mind')}`, prompt); } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   const mm = String(res.text || '').match(/\{[\s\S]*\}/), out = mm ? parse(mm[0]) : null;
   if (!out) return { ran: true, error: res.stop === 'max_tokens' ? 'reply cut off' : 'no json' };
   const { notes: next, entry } = applySession(notes, out, now);

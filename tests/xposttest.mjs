@@ -178,5 +178,15 @@ t('two broken tries give no draft', !d2.ok);
   const X = await import('../api/_xpost.js');
   t('about one post in four is a body update', X.ROTATION.filter((a) => a === 'update').length * 4 >= X.ROTATION.length);
 }
+{ // the master skill set: every craft has a playbook, and the parts of him that do that work read it
+  const S = await import('../api/_skills.js');
+  const keys = ['robotics', 'writing', 'content', 'comedy', 'editing', 'conversation', 'art', 'game', 'world', 'community', 'mind', 'research', 'listening'];
+  t('every part of him has a master playbook', keys.every((k) => S.SKILLS[k]?.craft?.length > 120));
+  t('a playbook says his rules come first', /rules still come first/.test(S.mastery('comedy')));
+  const fs = await import('node:fs');
+  const uses = { '_xpost.js': ["mastery('writing'", "mastery('comedy'"], '_xreply.js': ["mastery('conversation'"], '_worldlab.js': ["mastery('world')"], '_grow.js': ["mastery('mind'"], '_tokenlab.js': ["mastery('community'"], '_body.js': ["mastery('research'"], '_outside.js': ["mastery('listening')"], '_content.js': ["mastery('content'"] };
+  t('each part reads its own playbook', Object.entries(uses).every(([f, ws]) => ws.every((w) => fs.readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8').includes(w))));
+  t('body design, the game and chat get theirs through his lessons', S.FOR.cad.includes('robotics') && S.FOR.game.includes('game') && S.FOR.room.includes('conversation'));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
