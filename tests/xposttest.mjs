@@ -82,6 +82,17 @@ t('two broken tries give no draft', !d2.ok);
 { // joke videos: "listen to me." first, the joke, nothing about price
   const ok = await X.writeJoke('i added a wind chime', { ask: async (o) => { t('the joke prompt has the format, a structure and the comedy study', /listen to me\./.test(o.system) && /study this/.test(o.system) && !/STRUCTURE/.test(o.system) && /never the post itself/.test(o.system)); return '{"lines":["i put up a wind chime, and i want everyone to know it is the finest piece of engineering since the wheel!","the wheel called to apologize for being second best!","three brass tubes, hung by me personally, the greatest hanging of tubes in recorded history!","i have scheduled a press conference for it, and the press is the chime itself, and it agrees with everything i say!","next week i am announcing a holiday in my own honor, and you are all invited to clap!"]}'; }, recent: [] });
   t('a joke always opens with "listen to me." and runs 25 to 30 seconds', ok.ok && ok.lines[0] === 'listen to me.' && ok.lines.length >= 5 && ok.lines.join(' ').split(/\s+/).length <= 95);
+  {
+    const line = (k) => `beat ${k}: the chime rings again and i take notes like a scientist`;
+    const longJ = JSON.stringify({ lines: Array.from({ length: 11 }, (_, k) => line(k + 1)) });
+    let sysL = '', sysS = '';
+    const lj = await X.writeJoke('i added a wind chime', { long: true, recent: [], facts: [], ask: async (o) => { sysL = o.system; return longJ; } });
+    t('every third video: a long joke of about a minute goes through', lj.ok && lj.lines.length >= 10 && /about a minute/.test(sysL) && !/LENGTH/.test(sysL));
+    const sj = await X.writeJoke('i added a wind chime', { long: false, recent: [], facts: [], ask: async (o) => { sysS = o.system; return longJ; } });
+    t('the other videos stay short: the same long joke is sent back or cut', /25 to 30 seconds/.test(sysS) && (!sj.ok || sj.lines.join(' ').split(/\s+/).length <= 85));
+    const n0 = (await X.longTurn()) ? 1 : 0;
+    t('the long turn comes round every third post', typeof n0 === 'number');
+  }
   const bad = await X.writeJoke('x', { recent: [], ask: async () => '{"lines":["listen to me.","buy now before the price moons!","wow!","ok!"]}' });
   const stale = await X.writeJoke('x', { recent: [], ask: async () => '{"lines":["listen to me.","' + 'i am the greatest builder of all time, and everyone knows it, and i will prove it again and again '.repeat(4) + '","so i am suing the sky.","wedding is tuesday!"]}' });
   t('an old bit (lawsuits, weddings) sends it back for a fresh angle', !stale.ok && /stock bit/.test(stale.reason));

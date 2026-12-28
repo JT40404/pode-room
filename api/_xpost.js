@@ -385,8 +385,7 @@ what makes it funny (study this):
 - stock bits are dead: no "greatest in history", "living or dead", "eighth wonder", "nobel prize", "press conference", "fan club",
   "sovereign nation", "national holiday", "statue", "lawsuit", "wedding", "standing ovation". find the joke only this thing has.
 
-length: 65 to 80 words in all, so it runs 25 to 30 seconds out loud. 5 to 7 lines. count your words before you answer: over 85
-and it gets sent back.
+LENGTH
 
 never the same joke twice: don't reuse any bit, angle or punchline from his recent jokes (listed below).
 
@@ -489,7 +488,16 @@ async function pickJokeForm() {
   const free = Object.keys(JOKE_FORMS).filter((k) => !used.includes(k));
   return (free.length ? free : Object.keys(JOKE_FORMS))[Math.floor(Math.random() * (free.length || Object.keys(JOKE_FORMS).length))];
 }
-export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null } = {}) {
+/* every third video runs about a minute: a longer bit with more beats. the rest stay at 25 to 30 seconds */
+export const JOKE_LEN = {
+  short: { min: 55, lo: 65, hi: 80, max: 85, cut: 72, lines: [5, 7], floor: 4, say: '25 to 30 seconds' },
+  long: { min: 135, lo: 150, hi: 175, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
+};
+export async function longTurn() { const n = Number((await redis(['GET', 'pode:x:postn']).catch(() => 0)) || 0); return (n + 1) % 3 === 0; }
+const lengthRule = (L) => `length: ${L.lo} to ${L.hi} words in all, so it runs ${L.say} out loud. ${L.lines[0]} to ${L.lines[1]} lines. count your words before you answer: over ${L.max}
+and it gets sent back.${L === JOKE_LEN.long ? ' this one is a long one: give it room to build, with more beats, a turn or two in the middle and a bigger payoff, not the same joke stretched out.' : ''}`;
+export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null, long = null } = {}) {
+  const L = (long ?? (await longTurn().catch(() => false))) ? JOKE_LEN.long : JOKE_LEN.short;
   const jf = form || (await pickJokeForm().catch(() => 'logic'));
   let last = '';
   const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
@@ -511,18 +519,18 @@ add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the 
 and if you want them "look" and "svg" (only with a doodle or sticker)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
-    const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic);
+    const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
     const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 2800, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
-    let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
+    let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 16);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
     const why = [];
     // last try and still long: drop lines from the middle (the opener and the closer stay) rather than run long
-    if (attempt === 2) while ((wordsIn(lines) > 85 || lines.length > 7) && lines.length > 4) lines.splice(Math.max(1, lines.length - 2), 1);
+    if (attempt === 2) while ((wordsIn(lines) > L.max || lines.length > L.lines[1]) && lines.length > L.floor) lines.splice(Math.max(1, lines.length - 2), 1);
     const n = wordsIn(lines);
-    if (lines.length < 4 || n < 55) why.push(`too short (${n} words, aim for 65 to 80)`);
-    if (n > 85) why.push(`too long: ${n} words. cut it to 72 words: fewer lines, shorter lines, same punch`);
-    if (lines.length > 7) why.push(`${lines.length} lines: keep it to 5 to 7, the pauses between lines add up`);
+    if (lines.length < L.floor || n < L.min) why.push(`too short (${n} words, aim for ${L.lo} to ${L.hi})`);
+    if (n > L.max) why.push(`too long: ${n} words. cut it to ${L.cut} words: fewer lines, shorter lines, same punch`);
+    if (lines.length > L.lines[1]) why.push(`${lines.length} lines: keep it to ${L.lines[0]} to ${L.lines[1]}, the pauses between lines add up`);
     const all = lines.join(' ');
     { const pv = all.match(PRIVATE); if (pv) why.push(`uses a private symbol a stranger won't get ("${pv[0]}"): say the actual thing`); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
