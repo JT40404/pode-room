@@ -247,6 +247,10 @@
     {
       "path": "/api/practice?job=market&show=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=market&force=1&review=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
