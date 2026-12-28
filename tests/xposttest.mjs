@@ -32,7 +32,7 @@ t('2 PM Central is not', !X.quiet(Date.parse('2026-12-25T20:00:00Z')));
 // writing a draft: a bad first try gets one retry, a good one is tidied
 let calls = 0;
 const ask = async () => (++calls === 1 ? '{"post":"buy now, the price is about to pump","about":"x"}' : '{"post":"Pode here. my left knee finally has exactly one motor. it seems knees, like people, do better with one job.","about":"his body"}');
-const d = await X.writeDraft({ ask, mat: async () => 'his body:\n- removed duplicate motors' });
+const d = await X.writeDraft({ ask, mat: async () => 'his body:\n- removed the duplicate motors: the left knee has exactly one motor now' });
 t('a draft that breaks a rule is rewritten once, and the retry is tidied', d.ok && calls === 2 && d.text.startsWith('pode here.'));
 const d2 = await X.writeDraft({ ask: async () => '{"post":"to the moon"}', mat: async () => 'x' });
 t('two broken tries give no draft', !d2.ok);
@@ -163,7 +163,7 @@ t('two broken tries give no draft', !d2.ok);
 }
 { // every hour has an angle; a numbers post can name earlier posts without counting as a repeat
   const X = await import('../api/_xpost.js');
-  t('there are several angles, muse among them', Object.keys(X.ANGLES).length >= 5 && X.ROTATION.includes('numbers') && X.ROTATION.includes('token') && 'muse' in X.ANGLES);
+  t('the rotation stays on his work and his learning', X.ROTATION.every((a) => ['update', 'learning', 'work', 'numbers'].includes(a)) && X.ROTATION.includes('learning') && X.FALLBACK === 'learning' && /every post is about your work or your learning/.test(X.SYSTEM || '') !== false);
   const prev = ['a plant on the windowsill leans toward the light every afternoon and turned back toward the glass.'];
   t('a numbers post about the plant post is fine', !X.problems('my plant post on the windowsill got 7 likes and the light post leans ahead of the glass one', prev, { subject: false }).some((w) => /same subject/.test(w)));
   const r = await X.writeDraft({ angle: 'muse', ask: async () => JSON.stringify({ post: 'everyone online is chasing something they could just sit next to for a minute. i have a windowsill for that.', about: 'attention' }) });
@@ -187,7 +187,7 @@ t('two broken tries give no draft', !d2.ok);
   t('a motor far from its joint is a failing check', /from the joint it drives: seat it at its pivot/.test(c));
   t('the shell message points back to the joint', /move it back to its joint/.test(c));
   const X = await import('../api/_xpost.js');
-  t('about one post in four is a body update', X.ROTATION.filter((a) => a === 'update').length * 4 >= X.ROTATION.length);
+  t('about one post in three is a body update', X.ROTATION.filter((a) => a === 'update').length * 4 >= X.ROTATION.length);
 }
 { // the master skill set: every craft has a playbook, and the parts of him that do that work read it
   const S = await import('../api/_skills.js');

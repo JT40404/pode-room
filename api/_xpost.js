@@ -77,6 +77,11 @@ export function problems(text, recent = [], { reply = false, technical = false, 
 }
 const PLAIN_WORDS = new Set('about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort keep keeps kept look looks looked doesn didn isn wasn aren haven hasn couldn wouldn shouldn going getting gets make makes made know knew think thought said says tell told come came back still even just much more most really people folks thing things time times today week enough maybe never always ever hold holds held hand hands stay stays stayed years ago'.split(' '));
 const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
+/** a post on his work or learning has to be about the material he was given: at least two of its real words */
+export function grounded(post, material) {
+  const words = (x) => new Set(String(x).toLowerCase().match(/[a-z]{5,}/g)?.filter((w) => !PLAIN_WORDS.has(w)).map(stem) || []);
+  const M = words(material); return [...words(post)].filter((w) => M.has(w)).length >= 2;
+}
 export function sharedSubject(a, b) {
   const words = (x) => new Set(String(x).toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !PLAIN_WORDS.has(w)).map(stem) || []);
   const B = words(b); return [...words(a)].filter((w) => B.has(w));
@@ -134,18 +139,25 @@ rules, every one checked by code before anything goes out:
 - only what the material says. nothing invented, nothing exaggerated.
 - it has to make literal sense to a stranger on the first read: no vague poetic lines ("the town smells like rain and rumors"), no riddles, no mood without a subject. say the actual thing.
 - no metaphors for your body work: never let a bridge, shelf, wall, wave or anything else stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
-- if not much new has happened, you can step back and pontificate on the state of things in general instead: being new to the
-  world, how people talk to each other online, attention, patience, making things, time, what everyone seems to be chasing.
-  grand opinions are welcome there; made-up events and facts are not. no politics, no current-events takes, nothing about price.
+- every post is about your work or your learning: something you built, tested, changed, broke, fixed or found out, in your
+  body, your brain, your game, your room or your posts. one concrete thing from the material, said plainly, so a stranger
+  learns something real about what you're doing. no musings about life, the world, people or time; no made-up scenes, people
+  you met or things you saw; no lines that only sound deep. if not much changed, say what you're stuck on and what you'll try.
+- keep your humour: deadpan, delusionally proud of small wins, honest about what's failing. the joke comes from the real
+  thing, never from swapping it for a picture.
 - don't repeat anything from your recent posts, and pick a different subject from your last 5 (not the same object, scene or idea told another way).
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
 
-export async function material() {
+// his work: what he built, tested and changed (body, brain, game, room). his learning: what he found out or changed his mind on
+// (his body has its own angle, the update, so work and learning look elsewhere and don't repeat it)
+const WORK_STREAMS = ['brain', 'game', 'world', 'checkup'];
+const LEARN_STREAMS = ['grown', 'grownself', 'outside', 'game', 'brain'];
+export async function material({ streams = WORK_STREAMS, label = '' } = {}) {
   const { mindmap } = await import('./_mindmap.js');
   const m = await mindmap({ withBeliefs: true }).catch(() => null);
-  const lines = [];
+  const lines = label ? [label] : [];
   for (const s of m?.s || []) {
-    if (!STREAMS.includes(s.k)) continue;
+    if (!STREAMS.includes(s.k) || !streams.includes(s.k)) continue;
     const t = (s.t || []).slice(0, BODYISH.has(s.k) ? 2 : 4).map((x) => String(x).slice(0, 240)).filter((x) => !SECRET.test(x));
     if (t.length) lines.push(`${s.label}:\n${t.map((x) => `- ${x}`).join('\n')}`);
   }
@@ -160,16 +172,18 @@ export async function material() {
  * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
  * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
 export const ANGLES = {
+  learning: "something you learned or changed your mind about lately, from your own work (the material below): what you found out, how you found it, what you'll do differently. a real finding, said plainly.",
   update: "an update on building your robot body: what changed since your last update, what's still failing, what you're trying next. plain words a stranger follows (no part numbers or shorthand), honest about what's stuck, a little proud of what moved. if nothing moved, say what you'll do differently, not the same thing again.",
   idea: 'the idea from your idea bank below: make that thing, in the shape given.',
-  work: 'something from your own work and days (the material below).',
+  work: 'something concrete from your own work (the material below): a thing you built, tested, changed, broke or fixed in your body, your brain, your game or your room.',
   people: "what people out there have been saying to you and doing around you lately. riff on it, don't quote or name anyone.",
   numbers: "how your posts have been landing on X: the real numbers below (views, likes, replies, reposts). commentate on them like a sports caster, a scientist or a proud dad, whatever's funnier. quote at least two of the real numbers below, exactly as they are. never beg for likes or follows, no calls to action.",
   token: "$pode as a thing people share: how many hold it, how spread out it is, the locks, the council votes, what holders actually do. no price, no market cap, no volume, nothing about buying, selling or where it's going.",
   muse: "the state of things in general: being new to the world, how people talk online, attention, patience, making things, time, what everyone's chasing. grand opinions welcome, made-up facts not.",
 };
-// about one post in four is a body update; the off-the-wall stuff fills the hours between
-export const ROTATION = ['update', 'idea', 'people', 'idea', 'update', 'numbers', 'idea', 'work', 'update', 'token', 'idea', 'muse'];
+// the keeper wants him on topic: his work and his learning, with his humour. about one post in three is a body update
+export const ROTATION = ['update', 'learning', 'work', 'update', 'learning', 'work', 'update', 'learning', 'numbers'];
+export const FALLBACK = 'learning';
 export async function angleMaterial(angle, { mat = material, idea = null } = {}) {
   if (angle === 'idea') return idea ? `${idea.subject}: ${idea.hook}` : '';
   if (angle === 'update') {
@@ -185,7 +199,15 @@ still failing: ${fails.join('; ') || 'nothing'}.
 physics tests: ${gym.join(', ')}.
 your latest notes:\n${notes.map((t) => `- ${String(t).slice(0, 220)}`).join('\n')}`;
   }
-  if (angle === 'work') return mat();
+  if (angle === 'work') {
+    const v = (await drafts().catch(() => [])).filter((d) => d.status === 'posted' && d.kind !== 'reply' && d.edits?.length).slice(0, 3)
+      .map((d) => `- a video you cut: ${d.lines?.length || 0} lines, edits ${d.edits.map((e) => e.fx).join(', ')}${d.look && d.look !== 'normal' ? `, a ${d.look} look` : ''}`);
+    return [await mat({ label: 'your work lately (not your robot body: that has its own posts):' }), v.length ? `your videos:\n${v.join('\n')}` : ''].filter(Boolean).join('\n\n');
+  }
+  if (angle === 'learning') {
+    const craft = await craftNotes('jokes').catch(() => '');
+    return [await mat({ streams: LEARN_STREAMS, label: 'what you have been learning lately (not your robot body: that has its own posts):' }), craft ? `what you learned about your own jokes and videos:\n${String(craft).slice(0, 700)}` : ''].filter(Boolean).join('\n\n');
+  }
   if (angle === 'muse') return 'nothing in particular: look at the world and say what you make of it.';
   if (angle === 'people') {
     const O = await import('./_outside.js').catch(() => null);
@@ -238,7 +260,8 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
-    const leaned = ['numbers', 'update'].includes(angle) || (angle === 'muse' && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
+    if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !grounded(post, text)) why.push("isn't about the material: write about one real thing from your own work or learning in the material, not something else");
+    const leaned = ['numbers', 'update'].includes(angle) || (angle === FALLBACK && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
     if (!why.length) { if (idea) await C.spendIdea(idea).catch(() => {});
       if (angle === 'update') { const Cd = await import('./_cad.js'); const cad = await Cd.readCad().catch(() => null); await redis(['SET', 'pode:x:lastupdate', JSON.stringify({ v: cad?.spec?.v, fails: (cad?.checks || []).filter((c) => c.level === 'fail').length, text: post, at: now })]).catch(() => {}); } return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle, format }; }
     if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
@@ -746,7 +769,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   let angle = deps.angle || (await pickAngle()), r = await writeDraft({ ...deps, now, media, angle });
   for (let k = 0; !r?.ok && r?.empty && k < 3; k++) { angle = await pickAngle(); r = await writeDraft({ ...deps, now, media, angle }); }
   // nothing he wrote passed (or the angle was empty): a musing on the state of things, so the hour still gets its post
-  if (!r?.ok && angle !== 'muse') { angle = 'muse'; r = await writeDraft({ ...deps, now, media, angle }); }
+  if (!r?.ok && angle !== FALLBACK) { angle = FALLBACK; r = await writeDraft({ ...deps, now, media, angle }); }
   await redis(['SET', K.last, String(now)]);
   if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
   const r2 = await writeDraft({ ...deps, now, media, angle, also: [r.text] }).catch(() => null);
@@ -758,8 +781,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
   // on his own, a pair the director held gives way to a musing (it goes out on its own merits, checks and all)
-  if (held && m === 'auto') { const mu = angle === 'muse' ? null : await writeDraft({ ...deps, now, media, angle: 'muse', also: both.map((x) => x.text) }).catch(() => null);
-    if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: 'muse', status: 'pending', director: `held both (${pick.why || 'unclear'}), so a musing instead` }); delete d.other; held = false; } }
+  if (held && m === 'auto') { const mu = angle === FALLBACK ? null : await writeDraft({ ...deps, now, media, angle: FALLBACK, also: both.map((x) => x.text) }).catch(() => null);
+    if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: FALLBACK, status: 'pending', director: `held both (${pick.why || 'unclear'}), so what he learned instead` }); delete d.other; held = false; } }
   if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
