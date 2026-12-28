@@ -73,4 +73,21 @@ assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the eng
   assert(!D.approve(shape, ringed), 'a design with a new ring round his body is not handed on');
   assert(/withShape\(cad\.spec, shape\.parts\)/.test((await import('node:fs')).readFileSync(root + '/api/_xpost.js', 'utf8')), 'his videos draw the same approved shape as his room and the game');
 }
+{
+  // the shape he approved himself (scattered spots on two shells, body and head lofts that overlap) has to look right in the
+  // room and the game, not only the built-in one
+  const own = structuredClone(C.cleanSpec(S.withShape(C.SEED))), b = own.parts.find((p) => p.id === 'belly'), h = own.parts.find((p) => p.id === 'head');
+  b.sections = [[0, 60, 40, 15], [23, 153, 197, 30], [67, 220, 241, 17], [108, 257, 253, 11], [157, 253, 240, 11], [175, 245, 225, 11], [205, 235, 194, 11], [225, 202, 215, 27]];
+  h.sections = [[-15, 268, 188, 1], [5, 247, 189, 13], [34, 219, 190, 30], [48, 200, 186, 37], [62, 171, 168, 44], [78, 122, 125, 54], [100, 2, 2, 0]];
+  b.spots = { n: 45, color: '#5a3d1e', size: [7, 12], from: 0.2, to: 0.9, seed: 17 }; h.spots = { n: 12, color: '#5a3d1e', size: [6, 10], from: 0.3, to: 0.9, seed: 4 };
+  const k = S.lookOf({ parts: S.outerParts(own) });
+  assert(k.spots?.list.length === 57 && k.spots.list.every((q) => q.length === 7 && q.every(Number.isFinite)), 'the room and the game draw his scattered spots, body and head');
+  assert(!C.ripples({ sections: k.body }).some((r) => r.y > 170 && r.y < 235 && Math.abs(r.dev) > 14), 'his body and head join smoothly at the neck in the room and the game');
+}
+{
+  const { streamsFrom } = await import(root + '/api/_mindmap.js');
+  const T = (log) => streamsFrom({ token: { log, notes: { kept: [], open: [] } } }).find((x) => x.k === 'token')?.t || [];
+  assert(T([{ thought: 'market cap sits at $19k. holders went from 150 to 155.' }])[0] === 'holders went from 150 to 155.', 'a token thought that names the price keeps its other sentences on his mind page');
+  assert(T([{ thought: 'market cap is $19k', seen: [] }, { thought: 'market cap climbed to $21k', seen: ['the locks have not moved in a week'] }])[0] === 'the locks have not moved in a week', 'his token ring keeps moving when every thought names the price, and the price itself never shows');
+}
 process.exitCode = fail ? 1 : 0;

@@ -21,8 +21,10 @@ const sprinting = (now) => sprintEnv(now) && sprintPace().factor < 6;
 /** every job's last run, kept for the checkup: when it ran, whether it did anything, whether it worked, and why not */
 export function runOf(out, now = Date.now()) {
   const why = out?.error || (out?.fallback ? 'wrote a fallback because the model reply failed' : '') || '';
-  return { at: now, ran: out?.ran !== false, ok: !why, why: String(why || out?.why || '').slice(0, 160) };
+  return { at: now, ran: out?.ran !== false, ok: !why, why: String(why || out?.why || '').replace(/(https?|wss?):\/\/\S+/g, '(address)').slice(0, 160) };
 }
+/** a heartbeat does many steps and keeps going when one fails: every step's error, in one line ('' when all of them worked) */
+export const stepErrors = (out) => Object.entries(out || {}).filter(([k, v]) => /Error$/.test(k) && v).map(([k, v]) => `${k.replace(/Error$/, '')}: ${v}`).join('; ');
 export async function recordRun(job, out, now = Date.now()) {
   if (!hasRedis || !job) return;
   const r = runOf(out, now), prev = parse(await redis(['HGET', K.runs, job]).catch(() => null)) || {};
@@ -33,7 +35,7 @@ export async function recordRun(job, out, now = Date.now()) {
 export async function readRuns() { if (!hasRedis) return {}; const h = await redis(['HGETALL', K.runs]).catch(() => null); const o = {}; if (Array.isArray(h)) for (let i = 0; i < h.length; i += 2) o[h[i]] = parse(h[i + 1]); else if (h) for (const [k, v] of Object.entries(h)) o[k] = parse(v); return o; }
 
 // how often each job is meant to run: past this, it's late (minutes)
-export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60 }[job] ?? null);
+export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60, xr: 20, gov: 30, tick: 26 * 60, practice: 26 * 60, eco: 26 * 60, scout: 260 }[job] ?? null);
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
 const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 72, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
@@ -111,6 +113,29 @@ async function pagesOk(fetcher = fetch) {
       return { path, ok: true, status: r.status };
     } catch (e) { return { path, ok: false, why: String(e.message || e).slice(0, 60) }; }
   }));
+}
+
+/** everything at once, read only: for the keeper's own look over the systems (logged, never on a page) */
+export async function systemStatus({ now = Date.now() } = {}) {
+  const [runs, growth, pages, rings, x, paused, review, eco, scout, prac, diary, gov, dr] = await Promise.all([
+    readRuns(), import('./_grow.js').then((m) => m.readGrowth()).catch((e) => ({ error: { at: now, why: e.message } })), pagesOk(),
+    redis(['GET', K.rings]).then(parse), redis(['GET', 'pode:x:error']).then(parse), redis(['GET', 'pode:paused']), redis(['GET', 'pode:x:vidreview']),
+    ...['pode:eco:log', 'pode:scout:log', 'pode:practice:log', 'pode:journal'].map((k) => redis(['LINDEX', k, 0]).then(parse).catch(() => null)),
+    import('./_gov.js').then((m) => m.current?.()).catch(() => null), import('./_xpost.js').then((m) => m.drafts()),
+  ]);
+  const since = Object.fromEntries(Object.entries(rings || {}).map(([k, r]) => [k, r.since]));
+  const h = (t) => (t ? `${((now - (typeof t === 'number' ? t : Date.parse(t))) / H).toFixed(1)}h ago` : 'never');
+  const when = (e) => (e ? h(e.at || e.ts || e.t || e.day || e.date) : 'nothing');
+  const by = {}; for (const d of dr) { const k = `${d.kind || 'post'}:${d.status}`; by[k] = (by[k] || 0) + 1; }
+  return {
+    findings: measure({ runs, rings: since, growth, pages, now }).map((f) => `[${f.level}] ${f.what}`),
+    runs: Object.fromEntries(Object.entries(runs).map(([k, r]) => [k, `${h(r.at)} ok=${r.ok} work=${h(r.lastWork)} fails=${r.fails} ${r.why || ''}`.trim()])),
+    pages: pages.map((p) => `${p.path} ${p.status || p.why}`), xError: x ? `${h(x.at)} ${x.where}: ${x.why}` : 'none', paused: paused || 'no', review: review || '0',
+    desks: { eco: when(eco), scout: when(scout), practice: when(prac), diary: when(diary) }, council: gov ? { id: gov.id, status: gov.status } : null,
+    token: ((await redis(['LRANGE', 'pode:token:log', 0, 5]).catch(() => [])) || []).map(parse).filter(Boolean).map((e) => `${h(e.at)}: ${String(e.thought || '').slice(0, 90)}`),
+    drafts: by, stuck: dr.filter((d) => ['video', 'approved', 'pending', 'held'].includes(d.status)).map((d) => `${d.kind || 'post'} ${d.status} ${h(d.at)} ${d.error || ''}`),
+    failedPosts: dr.filter((d) => d.error && d.status !== 'rejected').slice(0, 6).map((d) => `${d.kind || 'post'} ${d.status} ${h(d.at)}: ${d.error}`),
+  };
 }
 
 export async function readCheckup() {

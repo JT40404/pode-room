@@ -215,6 +215,14 @@
     {
       "path": "/api/practice?job=x&again=1",
       "schedule": "41 * * * *"
+    },
+    {
+      "path": "/api/practice?job=checkup&force=1&status=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/tick?job=daily",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [

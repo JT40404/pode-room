@@ -84,7 +84,10 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   const gl = game?.log?.[0];
   add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
   if (world) add('world', "pode abode", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
-  if (token?.log?.length) { const t0 = token.log[0]; add('token', 'his token', [line(t0.thought, 240), ...(token.notes?.kept || []).slice(0, 4).map((o) => line(o.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
+  if (token?.log?.length) { // price talk never shows here, so a thought that mentions it keeps its other sentences; if nothing's left, the newest
+    // things he noticed that aren't about price stand in (the whole stream used to freeze when every thought named the market cap)
+    const now = token.log.slice(0, 6).flatMap((e) => [String(e.thought || '').split(/(?<=[.!?;])\s+/).map((x) => line(x, 240)).filter(Boolean).join(' '), ...(e.seen || []).map((x) => line(x, 240))]).filter(Boolean);
+    add('token', 'his token', [...now.slice(0, 2), ...(token.notes?.kept || []).slice(0, 4).map((o) => line(o.text, 200)), ...(token.notes?.open || []).slice(0, 1).map((o) => line(o.text, 180))]); }
   const ck = checkup?.log?.[0];
   if (ck) add('checkup', 'his checkup', [line(ck.summary, 240), ...(ck.issues || []).slice(0, 3).map((i) => line(`${i.where ? `${i.where}: ` : ''}${i.what}${i.fix ? ` fix: ${i.fix}` : ''}`, 240)), ...(!ck.summary ? (ck.findings || []).slice(0, 3).map((f) => line(f.what, 200)) : []), line(ck.fine, 200)]);
   // thoughts that started with other people: what's coming in from the world (X, the board, robopode, votes, games)

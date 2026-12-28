@@ -222,6 +222,14 @@ t('two broken tries give no draft', !d2.ok);
   const src = (await import('node:fs')).readFileSync(new URL('../api/_xpost.js', import.meta.url), 'utf8');
   const vj = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   t('one post every clock hour: a late post or a redraft never makes the next hour skip', /Math\.floor\(last \/ 3600000\) === Math\.floor\(now \/ 3600000\)/.test(src) && !/X\.gapMs/.test(src));
+  t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \[FALLBACK, 'work', 'update', 'numbers'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 4);
+  t('a made-up encounter is caught, his real work is not', ['yesterday i told a stranger i was boring. they said no', 'a girl at the bus stop gave her umbrella to a man', "my neighbor asked to borrow it"].every((x) => X.ENCOUNTER.test(x)) && !["the recliner boss tilts before it swivels, so the guys under the footrest come out on the tilt", "my robot body still tips forward on every front push", '155 people hold $pode'].some((x) => X.ENCOUNTER.test(x)));
+  {
+    let k = 0; const posts = ['the left ankle took the whole load and held, the hip is next', 'next i load the left ankle and write the number down, nothing measured yet'];
+    const r = await X.writeDraft({ angle: 'work', ask: async () => JSON.stringify({ post: posts[Math.min(k++, 1)], about: 'ankle' }), mat: async () => 'your lab notes:\n- the left ankle load test is still to be run, then the number gets written down', check: async (p) => (/held/.test(p) ? { ok: false, why: 'the ankle was tested' } : { ok: true }) });
+    t('a post that tells a planned test as done is sent back', r.ok && k === 2 && /next i load/.test(r.text));
+    t('the fact check reads its answer, and lets a post by when it gets none', (await X.factCheck('x', 'y', { ask: async () => '{"ok": false, "why": "made up"}' })).ok === false && (await X.factCheck('x', 'y', { ask: async () => { throw new Error('down'); } })).ok === true);
+  }
   t('an hour that missed its post at :11 tries again at :41', vj.crons.some((c) => c.path === '/api/practice?job=x&again=1' && c.schedule === '41 * * * *'));
 }
 console.log(`${n - bad} passed, ${bad} failed`);

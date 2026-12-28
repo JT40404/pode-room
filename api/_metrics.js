@@ -94,7 +94,8 @@ export async function marketMetrics({ fresh = false } = {}) {
 }
 
 /** daily: hold-time stats from a sample of 1M+ holders, and keep today's numbers for tomorrow's "since yesterday" */
-export async function dailyMetrics({ sample = num('PODE_HOLD_SAMPLE', 30) } = {}) {
+export async function dailyMetrics({ sample = num('PODE_HOLD_SAMPLE', 30), budgetMs = 35000 } = {}) {
+  const t0 = Date.now();
   if (!hasRedis) return { skipped: 'no redis' };
   const h = await holderStats();
   const m = await getMarket({ fresh: true }).catch(() => null);
@@ -102,11 +103,13 @@ export async function dailyMetrics({ sample = num('PODE_HOLD_SAMPLE', 30) } = {}
   const { decimals } = await mintInfo();
   const pick = [...h.bigList].sort(() => Math.random() - 0.5).slice(0, sample);
   const days = [];
-  for (let i = 0; i < pick.length; i += 5) {
-    const batch = await Promise.all(pick.slice(i, i + 5).map((w) => scanHolding(w, toRaw(MIN_BIG, decimals)).catch(() => null)));
+  // three wallets at a time, and no new ones once the time is up: a busy chain gives a smaller sample, not a run that never ends
+  const slow = (w) => { let t; return Promise.race([scanHolding(w, toRaw(MIN_BIG, decimals)).catch(() => null), new Promise((ok) => { t = setTimeout(() => ok(null), 9000); })]).finally(() => clearTimeout(t)); };
+  for (let i = 0; i < pick.length && Date.now() - t0 < budgetMs - 9000; i += 3) {
+    const batch = await Promise.all(pick.slice(i, i + 3).map(slow));
     for (const s of batch) if (s?.holdingSince) days.push((Date.now() - s.holdingSince) / DAY);
   }
-  if (!days.length) return { holders: h.holders, hold: null };
+  if (days.length < Math.min(5, pick.length)) return { holders: h.holders, hold: null };
   days.sort((a, b) => a - b);
   const hold = {
     medianDays: Math.round(days[Math.floor(days.length / 2)] * 10) / 10,
