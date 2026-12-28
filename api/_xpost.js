@@ -394,7 +394,7 @@ rules: all lowercase. never call him a toad, a frog or any animal: he's just pod
 talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
 reply with only json: {"lines": ["listen to me.", "..."]}`;
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
-const STALE = /\b(su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?|in (the )?history of|living or dead|eighth wonder|nobel|press conference|fan club|sovereign nation|national holiday|statue of|greatest (achievement|engineer|machine|game|comeback)|history will)\b/i;
+const STALE = /\b(fridges?|bottle opener|kitchen drawer|weather (says|report)|forecast|puddle|su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?|in (the )?history of|living or dead|eighth wonder|nobel|press conference|fan club|sovereign nation|national holiday|statue of|greatest (achievement|engineer|machine|game|comeback)|history will)\b/i;
 /* ------------------------------------------------------------ the video: his robot body acts it out
  * every joke video is his current CAD body (from the body lab) in his room. for each line he picks one move, and he can put
  * a label on screen, but only one of the real facts about his body right now (so the numbers are never made up). */
