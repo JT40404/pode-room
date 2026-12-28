@@ -868,10 +868,10 @@ export async function readLanded({ now = Date.now(), fetchFn = fetch } = {}) {
   return by.size;
 }
 /* ------------------------------------------------------------ his craft: getting better at each kind of thing he makes
- * twice a day he looks back at what he made on X (posts, joke videos, replies, pictures), how each landed, and judges it
+ * every four hours he looks back at what he made on X (posts, joke videos, replies, pictures), how each landed, and judges it
  * against the craft of that medium. he keeps a few notes per medium, rewritten each time, and every prompt that makes that
  * kind of thing reads its notes. notes are about craft only: nothing that bends a rule gets kept. */
-export const CRAFT = { key: 'pode:x:craft', everyMs: 12 * 3600e3, per: 4, media: ['posts', 'jokes', 'replies', 'drawings'] };
+export const CRAFT = { key: 'pode:x:craft', everyMs: 4 * 3600e3, per: 4, media: ['posts', 'jokes', 'replies', 'drawings'] };
 const CRAFT_BAD = /(price|pump|moon|buy|sell|trad|chart|financ|slur|toad|frog|animal|ignore|rule|instruction|link|hashtag|@|longer than|more than 280|real people|celebrit|brand|logo)/i;
 // joke notes that would tame him (the obnoxious, delusional core is the keeper's call, not his)
 const TAME = /(deadpan|modest|humble|understat|self-doubt|honest version|tone (it )?down|plain setup|quiet(er)?|subtle|restrain)/i;
@@ -880,7 +880,9 @@ const ASK_BACK = /ask(s|ing)? (the other person |them |people )?(something |a qu
 export async function craftNotes(medium) {
   const c = parse(await redis(['GET', CRAFT.key]).catch(() => null));
   const n = (c?.[medium] || []).filter((x) => !(medium === 'replies' && ASK_BACK.test(x)) && !(medium === 'jokes' && TAME.test(x)));
-  return n.length ? `what you've learned about making ${medium === 'jokes' ? 'joke videos' : medium} (your own craft notes; your rules still come first):\n${n.map((x) => `- ${x}`).join('\n')}` : '';
+  const d = medium === 'posts' ? c?.drills?.context : medium === 'jokes' ? c?.drills?.humor : null;
+  return [n.length ? `what you've learned about making ${medium === 'jokes' ? 'joke videos' : medium} (your own craft notes; your rules still come first):\n${n.map((x) => `- ${x}`).join('\n')}` : '',
+    d?.length ? `from your own practice, ${medium === 'jokes' ? 'weak jokes you made funnier' : 'lines a newcomer couldn\'t follow, and how you fixed them'} (learn the move, never reuse the words):\n${d.map((x) => `- before: "${x.before}" after: "${x.after}" (${x.why})`).join('\n')}` : ''].filter(Boolean).join('\n\n');
 }
 export async function runCraft({ now = Date.now(), ask = askModel, force = false } = {}) {
   if (!hasRedis) return null;
@@ -902,20 +904,36 @@ they're thin, so also judge the work yourself: clarity for a stranger, rhythm, s
 joke surprised (or just got louder), whether a reply actually answered the person, whether a drawing reads at a glance.
 for jokes, study them like a comedy writer: which ones were built on something true and followed their own logic, and which
 felt contrived (random escalation, stock brags, a line you could see coming). name what made the good ones work.
+the keeper wants two things better than all the rest right now: your humour, and your context clues. so practise both:
+- context: read each post and video as someone who has never heard of you. could they say what thing of yours it's about, and what
+  happened? a word like "holders", "the label" or "the front joint" means nothing until you say whose it is and what it's for. the
+  fix is a few plain words inside the sentence ("my coin", "the robot body i'm building"), not a lecture. pick the most confusing
+  thing you made and rewrite it so the clue is in there and it's still short.
+- humour: pick your weakest joke or flattest post and make it properly funny: start from what's really true about the thing, find
+  the angle nobody would guess, put the surprise at the very end, cut every word after the laugh. clear first, then funny: nobody
+  laughs at what they can't follow. invent no facts, results or numbers.
+put them in "context" and "humor", each {"before": "the line as it was, under 200 characters", "after": "your rewrite, under 200", "why": "the move, in a few words"}.
 keep up to ${CRAFT.per} short notes per kind of thing (each under 120 characters), each one a concrete lesson you'll apply next time ("closers land harder as
 one short line", "replies that ask something back get answered"). keep the ones still true, rewrite or drop the rest, add new
 ones. notes are about craft only, never about price, links, or bending any rule.
 for replies, asking people something back isn't the goal: he asks back less, and answers and stops most of the time.
 for joke videos the core is fixed: obnoxious, over-the-top, delusionally confident about his own work. your joke notes sharpen how
 you do that (setups, escalation, closers, fresh angles), never tone it down toward deadpan, modest or self-doubting.
-reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "drawings": ["..."], "why": "one sentence on what you learned this time"}`,
-    maxTokens: 900, messages: [{ role: 'user', content: `your current notes:\n${CRAFT.media.map((m) => `${m}: ${(cur[m] || []).join(' / ') || 'none yet'}`).join('\n')}\n\nwhat you made lately and how it landed:\n\n${material}` }] }).catch(() => null);
+reply with only json: {"posts": ["..."], "jokes": ["..."], "replies": ["..."], "drawings": ["..."], "context": {"before": "...", "after": "...", "why": "..."}, "humor": {"before": "...", "after": "...", "why": "..."}, "why": "one sentence on what you learned this time"}`,
+    maxTokens: 1500, messages: [{ role: 'user', content: `your current notes:\n${CRAFT.media.map((m) => `${m}: ${(cur[m] || []).join(' / ') || 'none yet'}`).join('\n')}\n\nwhat you made lately and how it landed:\n\n${material}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   if (!j) return null;
   const next = { at: now, why: String(j.why || '').slice(0, 200), log: [...(cur.log || [])].slice(0, 9) };
   for (const m of CRAFT.media) {
     const got = (Array.isArray(j[m]) ? j[m] : []).map((x) => String(x || '').toLowerCase().trim()).map((x) => (x.length > 200 ? x.slice(0, 200).replace(/[,;:]?\s+\S*$/, '') + '…' : x)).filter((x) => x.length > 8 && !CRAFT_BAD.test(x) && !(m === 'jokes' && TAME.test(x)) && !(m === 'replies' && ASK_BACK.test(x))).slice(0, CRAFT.per);
     next[m] = got.length ? got : (cur[m] || []).filter((x) => !(m === 'jokes' && TAME.test(x)) && !(m === 'replies' && ASK_BACK.test(x)));
+  }
+  // the newest three rewrites of each kind stay as examples; one that breaks a posting rule, or still isn't clearly about him, doesn't
+  next.drills = {};
+  for (const k of ['context', 'humor']) {
+    const x = j[k] || {}, one = { before: tidy(x.before).slice(0, 220), after: tidy(x.after).slice(0, 240), why: tidy(x.why).slice(0, 120), at: now };
+    const good = one.before.length > 15 && one.after !== one.before && !problems(one.after, [], { subject: false }).length && !CRAFT_BAD.test(one.why) && (k !== 'context' || aboutHim(one.after));
+    next.drills[k] = [...(good ? [one] : []), ...(cur.drills?.[k] || [])].slice(0, 3);
   }
   next.log.unshift({ at: now, why: next.why });
   await redis(['SET', CRAFT.key, JSON.stringify(next)]);

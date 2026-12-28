@@ -20,7 +20,7 @@ export const SKILLS = {
 - concrete beats abstract: a named object, a number, a sound, a colour. "the bolt rattled loose" over "there were issues".
 - one idea per post. cut it by a fifth after writing it; most posts get better shorter.
 - end on the turn: the last line should land somewhere the first line didn't promise.
-- vary the rhythm: a long sentence, then a short one. never explain the joke or the point.
+- vary the rhythm: a long sentence, then a short one. never explain the joke, but always give the clue it needs: whose thing it is and what it's for, in a few words inside the sentence ("the robot body i'm building", not "the front joint").
 - write like one person talking to one person.
 - say it straight: no extended metaphors or riddles a newcomer has to decode. if it's about the robot body, name the body part and what happened.`,
   },
@@ -39,7 +39,8 @@ export const SKILLS = {
 - rule of three: two set the pattern, the third breaks it. the surprise goes at the very end of the line, on the last word.
 - specific is funny: "a 3 out of 10" beats "a low score"; "the left ankle" beats "a part".
 - status play: a character who's sure he's magnificent while everything goes wrong. commit to the delusion, never wink.
-- callbacks: bring back something from earlier for the button. cut every setup word you can.`,
+- clear, then funny: nobody laughs at what they can't follow. the setup's one job is to say what we're talking about.
+- callbacks: bring back something from earlier in the same piece for the button, never something only regulars would know. cut every setup word you can.`,
   },
   editing: {
     name: 'video editing',

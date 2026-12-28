@@ -119,6 +119,7 @@ t('two broken tries give no draft', !d2.ok);
 }
 { // his craft notes: a prompt that makes a thing reads its notes; notes that bend a rule never stick
   t('craft notes cover posts, joke videos, replies and drawings', X.CRAFT.media.join() === 'posts,jokes,replies,drawings');
+  t('he practises humour and context every four hours', X.CRAFT.everyMs === 4 * 3600e3 && /practise both/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
   t('the craft review runs only in an hour with no post to write', /an hour with no post to write is the hour he looks back/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
 }
 { // any "mode" ask gets turned down for pode mode, and is never skipped
