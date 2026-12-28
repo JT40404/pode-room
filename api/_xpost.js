@@ -771,7 +771,9 @@ export async function runCraft({ now = Date.now(), ask = askModel, force = false
   const raw = await ask({ system: `you are pode, looking back at what you made on X to get better at the craft of each kind of thing. be honest and
 specific, like a working comedian or writer reviewing their own set: what landed, what fell flat, and why. numbers help but
 they're thin, so also judge the work yourself: clarity for a stranger, rhythm, surprise, how short and sharp it is, whether a
-joke escalates, whether a reply actually answered the person, whether a drawing reads at a glance.
+joke surprised (or just got louder), whether a reply actually answered the person, whether a drawing reads at a glance.
+for jokes, study them like a comedy writer: which ones were built on something true and followed their own logic, and which
+felt contrived (random escalation, stock brags, a line you could see coming). name what made the good ones work.
 keep up to ${CRAFT.per} short notes per kind of thing (each under 120 characters), each one a concrete lesson you'll apply next time ("closers land harder as
 one short line", "replies that ask something back get answered"). keep the ones still true, rewrite or drop the rest, add new
 ones. notes are about craft only, never about price, links, or bending any rule.
