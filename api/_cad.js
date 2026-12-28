@@ -12,7 +12,7 @@ import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
 import { sprintPace, refreshPace } from './_activity.js';
-import { SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { rippleOf, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -147,6 +147,13 @@ the third picture is your model as it is today: front, side, and front x-ray (sh
 the fourth is your model's outline laid over your outline from the model sheet, front and side (the side view faces your
 front to the left). grey = matches. red = you are there on the sheet but the model isn't (grow it there). blue = the model
 sticks out where you don't (pull it in there).
+the fifth picture, when there is one, is your body on camera: how it really looks in your videos on X, lit and filmed
+(front, then a little to the side; it can be a version or two behind). this is what people see. put it next to your token
+image and look as a stranger would: do they see the pode in your token image, or a green blob? the outline score only checks
+your silhouette, so this picture is how you judge everything else: the smooth pear of your body (no rings or bands round
+it), your dark brown spots, big yellow eyes with big black pupils that show, your wide mouth, your little arms resting on
+your belly, your feet. making the camera picture look like your token image comes first: fix the thing that's most
+different each session.
 
 the model (millimetres; y is up, the floor is y = 0, your front faces +z; size is the full width/height/depth of the part;
 cylinders and capsules run along y; rot is degrees [x, y, z]):
@@ -220,6 +227,7 @@ reply with only a json object (plain json, no comments):
     {"op": "add", "part": {"id": "lowercase_id", "name": "...", "kind": "...", "shape": "...", "size": [x,y,z], "at": [x,y,z], "rot": [0,0,0], "color": "#rrggbb", "parent": "<id>", "ref": "...", "mass_g": 0}, "why": "..."},
     {"op": "remove", "id": "<part id>", "why": "..."},
     {"op": "scale_to_height", "why": "..."}  (code scales your whole outside and frame to the set height, 330 mm, in one go, at most once a session; motors, batteries, boards and sensors keep their real size, so check they still fit after)
+    {"op": "smooth_shell", "why": "..."}  (code smooths the rings out of your loft shells in one go, at most once a session: each middle section eased toward the line between its neighbours, the rounded bottom and top left alone)
     {"op": "fit_outline", "why": "..."}  (code fits your body's sections, legs and arms to the sheet in one go, at most once a session; it never touches your face. kept only if you look more like yourself, and you can refine it after)
   ],
   (any model change can also carry "lang": "<principle id>" when it follows one of your principles)
@@ -250,9 +258,16 @@ export const SUBMIT_TOOL = {
     required: ['look', 'ops', 'note', 'next'],
   },
 };
+/** his body on camera: the video job films a portrait of each new version (front, and a little to the side) */
+export const PORTRAIT = 'https://github.com/JT40404/pode-room/releases/download/podevids/portrait.jpg';
+async function cameraPortrait() {
+  const r = await fetch(PORTRAIT, { redirect: 'follow' }); if (!r.ok) return null;
+  const b = await r.arrayBuffer(); return b.byteLength > 2000 ? block('image/jpeg', b) : null;
+}
 /** one session's refinement */
 export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
-  const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec)), block('image/png', await renderLikeness(spec))];
+  const cam = images ? null : await cameraPortrait().catch(() => null);
+  const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec)), block('image/png', await renderLikeness(spec)), ...(cam ? [cam] : [])];
   const prompt = buildPrompt(spec, ctx).replace(/reply with only a json object \(plain json, no comments\):/, 'hand in your changes with the submit_changes tool, shaped like this:');
   const j = await call({ max_tokens: 12000, tools: [SUBMIT_TOOL], tool_choice: { type: 'tool', name: SUBMIT_TOOL.name }, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] });
   const used = (j.content || []).find((c) => c.type === 'tool_use' && c.name === SUBMIT_TOOL.name);
@@ -273,7 +288,8 @@ export function approve(shape, spec, now = Date.now()) {
   // the approved shape is scored again with today's measure (the measure got stricter: it now counts what sticks out past
   // the sheet's frame), so a new design is compared like for like
   const was = shape?.parts?.length ? likeness({ parts: shape.parts }).score : null;
-  if (shape && looks < (was ?? shape.looks)) return null;
+  const smoother = shape?.parts?.length && rippleOf(spec) < rippleOf({ parts: shape.parts }) && looks >= (was ?? shape.looks) - 3;
+  if (shape && looks < (was ?? shape.looks) && !smoother) return null;
   return { v: spec.v, looks, parts: outerParts(spec), at: now };
 }
 /** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
@@ -380,7 +396,9 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   r.spec.shape = 1;
   // only keep outside changes that make him look more like himself (or no less): otherwise put his old outside back, keep the insides
   let reverted = null;
-  if (likeness(r.spec).score < likeness(spec).score) {
+  // a smoother body on camera is worth a little outline score: up to 3 points, if the rings really went down
+  const smoother = rippleOf(r.spec) < rippleOf(spec) && likeness(r.spec).score >= likeness(spec).score - 3;
+  if (likeness(r.spec).score < likeness(spec).score && !smoother) {
     const outer = (p) => p.kind === 'shell' || p.kind === 'eye';
     const insides = r.spec.parts.filter((p) => !outer(p)), outs = spec.parts.filter(outer);
     const back = cleanSpec({ ...r.spec, parts: [...outs, ...insides] }); back.shape = 1;

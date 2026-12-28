@@ -142,6 +142,12 @@ export function applyOps(spec, ops) {
       const before = JSON.stringify(p[op.field]);
       Object.keys(p).forEach((k) => delete p[k]); Object.assign(p, c);
       applied.push({ op: 'set', id: p.id, text: `${p.name}: ${op.field} ${before ?? '-'} → ${JSON.stringify(p[op.field]) ?? '-'}`, why });
+    } else if (op?.op === 'smooth_shell') {
+      if (applied.some((a) => a.op === 'smooth_shell')) { rejected.push('smooth_shell: once a session'); continue; }
+      const before = rippleOf(s); let n = 0;
+      s.parts = s.parts.map((q) => (q.kind === 'shell' && q.shape === 'loft' && ripples(q).length ? (n++, smoothLoft(q)) : q));
+      if (!n) { rejected.push('smooth_shell: no rings to smooth'); continue; }
+      applied.push({ op: 'smooth_shell', id: 'shell', text: `smoothed the rings out of his shell by code (${before} → ${rippleOf(s)} mm of bumps)`, why });
     } else if (op?.op === 'fit_outline') {
       // code fits his body sections, legs and arms to the sheet in one go (his face is never touched). once a session
       if (applied.some((a) => a.op === 'fit_outline')) { rejected.push('fit_outline: once a session'); continue; }
@@ -267,11 +273,58 @@ export function centerOfMass(spec) {
   return { mass_g: Math.round(m), at: m ? c.map((x) => Math.round(x / m)) : [0, 0, 0] };
 }
 /** every check: { level: 'ok' | 'warn' | 'fail', text } */
+
+/** rings in a loft shell: a section that bulges out of (or dips into) the line between its neighbours shows on camera as a
+ * band around his body. only the middle of the shell counts (the rounded bottom and top are meant to turn sharply). */
+export function ripples(p, mm = 10) {
+  const sec = p?.sections; if (!Array.isArray(sec) || sec.length < 5) return [];
+  const y0 = sec[0][0], y1 = sec[sec.length - 1][0], H = y1 - y0, out = [];
+  for (let i = 1; i < sec.length - 1; i++) {
+    const [y] = sec[i]; if (y < y0 + H * 0.15 || y > y0 + H * 0.9) continue;
+    const a = sec[i - 1], b = sec[i + 1], u = (y - a[0]) / Math.max(1e-6, b[0] - a[0]);
+    for (const [k, what] of [[1, 'wide'], [2, 'deep'], [3, 'far forward']]) {
+      const dev = sec[i][k] - (a[k] + (b[k] - a[k]) * u);
+      if (Math.abs(dev) >= mm) out.push({ y: Math.round(y), what, dev: Math.round(dev) });
+    }
+  }
+  return out;
+}
+export const rippleOf = (spec) => (spec?.parts || []).filter((p) => p.kind === 'shell' && p.shape === 'loft').reduce((s, p) => s + ripples(p).reduce((t, r) => t + Math.abs(r.dev), 0), 0);
+/** smooth a loft's middle: each section eased toward the line between its neighbours (the bottom and top stay as they are) */
+export function smoothLoft(p, passes = 2) {
+  const sec = p.sections.map((x) => x.slice()); if (sec.length < 5) return p;
+  const y0 = sec[0][0], H = sec[sec.length - 1][0] - y0;
+  for (let n = 0; n < passes; n++) {
+    const was = sec.map((x) => x.slice());
+    for (let i = 1; i < sec.length - 1; i++) {
+      const y = sec[i][0]; if (y < y0 + H * 0.15 || y > y0 + H * 0.9) continue;
+      const a = was[i - 1], b = was[i + 1], u = (y - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      for (const k of [1, 2, 3]) sec[i][k] = Math.round((was[i][k] * 0.4 + (a[k] + (b[k] - a[k]) * u) * 0.6) * 10) / 10;
+    }
+  }
+  return { ...p, sections: sec };
+}
+/** a pupil has to show: its front has to come out past the front of the eye it sits on */
+export function pupilTrouble(spec) {
+  const P = spec.parts, by = new Map(P.map((p) => [p.id, p])), out = [];
+  for (const pu of P.filter((p) => p.kind === 'eye' && /pupil/.test(`${p.id} ${p.name || ''}`))) {
+    const eye = by.get(pu.parent) || P.find((p) => p.kind === 'eye' && !/pupil/.test(p.id) && Math.sign(p.at[0]) === Math.sign(pu.at[0]));
+    if (!eye) continue;
+    const r = eye.size[0] / 2, d = Math.hypot(pu.at[0] - eye.at[0], pu.at[1] - eye.at[1], pu.at[2] - eye.at[2]), front = d + pu.size[2] / 2;
+    if (front < r + 0.5) out.push({ pu, eye, text: `${pu.name || pu.id} is buried ${Math.max(1, Math.round(r - front + 0.5))} mm inside ${eye.name || eye.id}, so on camera his eye is blank yellow: move it out to the eye's surface (about ${Math.round(r)} mm from the eye's centre, toward the front)` });
+    else if (pu.size[0] < eye.size[0] * 0.32) out.push({ pu, eye, small: true, text: `${pu.name || pu.id} is ${Math.round(pu.size[0])} mm across on a ${Math.round(eye.size[0])} mm eye: in your token image the pupils are big black ovals, about 40% of the eye` });
+  }
+  return out;
+}
 export function checks(spec) {
   const out = [], P = spec.parts, by = new Map(P.map((p) => [p.id, p]));
   const shells = P.filter((p) => p.kind === 'shell');
   const add = (level, text) => out.push({ level, text });
   if (!shells.length) add('fail', 'there is no outer shell at all');
+  // how he looks on camera: no rings around his body, pupils that show
+  for (const s of shells.filter((q) => q.shape === 'loft')) { const rp = ripples(s); if (rp.length) add('fail', `${s.name} has rings: on camera it looks banded, not like your smooth token image (${rp.slice(0, 3).map((r) => `${r.dev > 0 ? '+' : ''}${r.dev} mm too ${r.what} at ${r.y} mm up`).join(', ')}). smooth it: each section should sit close to the line between its neighbours, or use the smooth_shell op`); }
+  for (const t of pupilTrouble(spec)) add(t.small ? 'warn' : 'fail', t.text);
+  if (shells.length && !shells.some((q) => q.spots)) add('warn', 'your token image has dark brown spots all over your back and sides, and your shell has none: paint them on with spots on your body shells');
   // a motor has to sit at the joint it drives (a servo 200 mm from its pivot can't turn it)
   for (const p of P.filter((q) => q.kind === 'actuator' && q.joint?.pivot)) {
     const pv = p.joint.pivot, far = Math.hypot(p.at[0] - pv[0], p.at[1] - pv[1], p.at[2] - pv[2]);

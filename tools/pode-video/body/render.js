@@ -1,6 +1,6 @@
 // pode's CAD body, talking: one frame at a time for a joke video. window.frame(t) draws time t (seconds) and returns a jpeg.
 import * as THREE from 'three';
-import { loftRings } from '../../../api/_cadlib.js';
+import { loftRings, spotPoints } from '../../../api/_cadlib.js';
 
 const W = 1080, H = 1080;
 const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
@@ -92,7 +92,7 @@ function setupRig(spec) {
   for (const k of ['eye_l', 'eye_r']) { const g = new THREE.Group(); const p = pivots[k], h = pivots.head; g.position.set(p[0] - h[0], p[1] - h[1], p[2] - h[2]); rig.head.add(g); rig[k] = g; }
   return by;
 }
-const shellMats = [], glowParts = [];
+const shellMats = [], glowParts = [], inkMeshes = [];
 let mouthOpen = null, HT = 330, FRONT = 150;
 function rigFor(p, by) {
   const headId = by.has('head') ? 'head' : null;
@@ -104,9 +104,22 @@ function rigFor(p, by) {
   return null;
 }
 const worldPivot = (k) => (k ? pivots[k] : [0, 0, 0]);
+// his ink line: a thin dark outline around his shell, like the line art in his token image (the back faces of a copy,
+// pushed out along the normals)
+const inkMat = new THREE.MeshBasicMaterial({ color: '#1a1208', side: THREE.BackSide });
+inkMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(objectNormal) * 2.6;'); };
+// a pupil sits on the front of its eye, so it always shows (code keeps a buried one at the surface, at least a third of the eye)
+function pupilPlace(p, by) {
+  const eye = by.get(p.parent) || [...by.values()].find((q) => q.kind === 'eye' && !/pupil/.test(q.id) && Math.sign(q.at[0]) === Math.sign(p.at[0]));
+  if (!eye) return p;
+  const r = eye.size[0] / 2, v = [p.at[0] - eye.at[0], p.at[1] - eye.at[1], p.at[2] - eye.at[2]], l = Math.hypot(...v) || 1, dir = l > 1 ? v.map((x) => x / l) : [0, 0, 1];
+  const w = Math.max(p.size[0], eye.size[0] * 0.38), h = Math.max(p.size[1], eye.size[0] * 0.44), dd = Math.max(4, p.size[2]);
+  return { ...p, size: [w, h, dd], at: eye.at.map((c, i) => c + dir[i] * (r - dd * 0.25)) };
+}
 export function build(spec) {
   const by = setupRig(spec);
-  for (const p of spec.parts) {
+  for (const p0 of spec.parts) {
+    const p = p0.kind === 'eye' && /pupil/.test(`${p0.id} ${p0.name || ''}`) ? pupilPlace(p0, by) : p0;
     const k = rigFor(p, by), g = k ? rig[k] : root, off = worldPivot(k);
     const shell = p.kind === 'shell';
     const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: shell ? 0.72 : 0.4, metalness: p.kind === 'frame' ? 0.6 : 0.05, transparent: shell, opacity: 1 });
@@ -117,6 +130,16 @@ export function build(spec) {
     m.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180), 'XYZ');
     if (!shell && p.kind !== 'eye') { m.visible = false; glowParts.push({ m, mat, p }); }
     g.add(m);
+    // the ink line round his shell and eyes
+    if ((shell || (p.kind === 'eye' && !/pupil/.test(p.id))) && p.shape !== 'tube' && m.geometry) { const ink = new THREE.Mesh(m.geometry, inkMat); ink.position.copy(m.position); ink.rotation.copy(m.rotation); g.add(ink); inkMeshes.push(ink); }
+    // his spots, painted on (the same spots his body lab draws)
+    if (shell && p.spots) {
+      const sm = new THREE.MeshStandardMaterial({ color: p.spots.color || '#5a4521', roughness: 0.8, transparent: true }); shellMats.push(sm);
+      for (const sp of spotPoints(p)) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), sm); const n = new THREE.Vector3(...sp.normal).normalize();
+        d.position.set(sp.at[0] - off[0] + n.x * 0.6, sp.at[1] - off[1] + n.y * 0.6, sp.at[2] - off[2] + n.z * 0.6); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); d.scale.set(sp.d / 2, sp.d / 2, 1.2); g.add(d);
+      }
+    }
   }
   // his mouth opening: a dark lens under the mouth line that opens with his voice
   const mp = spec.parts.find((p) => /mouth/.test(p.id)), h = pivots.head, ma = mp ? mp.at : [0, h[1] + 10, 130];
@@ -270,6 +293,7 @@ window.frame = (t0) => {
   root.rotation.z += D(leg * (6 + Math.sin(t * 9) * 2.5));
   // x-ray: shell goes see-through, the motors light up
   for (const m of shellMats) { m.opacity = 1 - xr * 0.84; m.depthWrite = xr < 0.5; }
+  for (const k of inkMeshes) k.visible = xr < 0.3;
   for (const g of glowParts) { g.m.visible = xr > 0.02; if (g.p.kind === 'actuator') { g.mat.emissive = new THREE.Color('#ffcc00'); g.mat.emissiveIntensity = xr * (0.12 + 0.12 * Math.sin(t * 8 + g.p.at[0] * 0.05)); } }
   glint.intensity = tp * 3 * Math.max(0, Math.sin(t * 30));
   // camera: slow drift, pushes in on lean, swings round for the x-ray, backs off at the end

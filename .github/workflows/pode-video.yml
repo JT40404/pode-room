@@ -74,3 +74,27 @@ jobs:
         run: |
           gh release view podevids -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create podevids -R "$GITHUB_REPOSITORY" --title "pode videos" --notes "joke videos that go out with pode's posts on X"
           gh release upload podevids "vid-${{ steps.job.outputs.id }}.mp4" -R "$GITHUB_REPOSITORY" --clobber
+
+      # his body on camera: a portrait of each new version (front, and a little to the side) for his next design session,
+      # so he sees what people see in his videos, not just his outline
+      - name: portrait of his body
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          curl -sf "https://www.podechan.org/api/world?mod=xportrait" -o pjob.json || exit 0
+          V=$(python3 -c "import json;print(json.load(open('pjob.json')).get('v') or '')")
+          [ -n "$V" ] || exit 0
+          HAVE=$(curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/podevids/portrait.txt" || true)
+          [ "$HAVE" = "$V" ] && { echo "portrait of v$V already made"; exit 0; }
+          [ -d repo ] || git clone -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" repo
+          which ffmpeg >/dev/null || (sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null)
+          pip -q install soundfile numpy opencv-python-headless playwright
+          ( mkdir -p /tmp/rb && cd /tmp/rb && [ -x node_modules/.bin/esbuild ] || npm i --no-audit --no-fund three@0.170.0 esbuild@0.24 >/dev/null 2>&1 )
+          ( cd repo && /tmp/rb/node_modules/.bin/esbuild tools/pode-video/body/render.js --bundle --format=iife --outfile=tools/pode-video/body/bundle.js --log-level=warning --alias:three=/tmp/rb/node_modules/three/build/three.module.js )
+          python3 -c "import numpy as np,soundfile as sf;sf.write('quiet.wav',np.zeros(24000*8,dtype=np.float32),24000)"
+          python3 repo/tools/pode-video/body/shoot.py pjob.json quiet.wav portrait.mp4 --stills 1.2,6.5
+          python3 -c "
+          import cv2,numpy as np
+          a=cv2.imread('portrait_001.2.jpg');b=cv2.imread('portrait_006.5.jpg');cv2.imwrite('portrait.jpg',np.hstack([a,b]),[cv2.IMWRITE_JPEG_QUALITY,88])"
+          echo -n "$V" > portrait.txt
+          gh release view podevids -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create podevids -R "$GITHUB_REPOSITORY" --title "pode videos" --notes "joke videos that go out with pode's posts on X"
+          gh release upload podevids portrait.jpg portrait.txt -R "$GITHUB_REPOSITORY" --clobber
