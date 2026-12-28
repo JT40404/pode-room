@@ -107,7 +107,7 @@ const worldPivot = (k) => (k ? pivots[k] : [0, 0, 0]);
 // his ink line: a thin dark outline around his shell, like the line art in his token image (the back faces of a copy,
 // pushed out along the normals)
 const inkMat = new THREE.MeshBasicMaterial({ color: '#1a1208', side: THREE.BackSide });
-inkMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(objectNormal) * 2.6;'); };
+inkMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 2.6;'); };
 // a pupil sits on the front of its eye, so it always shows (code keeps a buried one at the surface, at least a third of the eye)
 function pupilPlace(p, by) {
   const eye = by.get(p.parent) || [...by.values()].find((q) => q.kind === 'eye' && !/pupil/.test(q.id) && Math.sign(q.at[0]) === Math.sign(p.at[0]));
