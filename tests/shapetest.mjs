@@ -59,6 +59,18 @@ assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the eng
   assert(/fetchLook\(\)\.then/.test(main) && /fetchLook\(\)\.then/.test(g2), 'both pick up his approved design when it loads');
   const body = fs.readFileSync(path.join(root, 'api/_body.js'), 'utf8');
   assert(/req\.query\?\.shape/.test(body) && /readShape\(\)/.test(body), 'the approved shape is served on its own, light, for them');
-  assert(/your outside is also the pode people see in your room and in powerbomb/.test(D.buildPrompt(C.cleanSpec(S.withShape(C.SEED)), {})), 'pode knows his CAD outside is the pode in his room and the game');
+  assert(/your outside is also the pode people see in your room and in powerbomb \(and in your videos on X\)/.test(D.buildPrompt(C.cleanSpec(S.withShape(C.SEED)), {})), 'pode knows his CAD outside is the pode in his room and the game');
+}
+{
+  // one form everywhere, and it has to stay him: the approved shape only moves to a design that keeps his pupils showing,
+  // adds no rings and keeps his spots
+  const base = C.cleanSpec(S.withShape(C.SEED)), shape = D.approve(null, base);
+  const buried = structuredClone(base); for (const p of buried.parts) if (/pupil/.test(p.id)) p.at[2] -= 12;
+  assert(!D.approve(shape, buried), 'a design with buried pupils is not handed to the room, game and videos');
+  const bare = structuredClone(base); for (const p of bare.parts) delete p.spots;
+  assert(!D.approve(shape, bare), 'a design that loses his spots is not handed on');
+  const ringed = structuredClone(base); const b = ringed.parts.find((p) => p.id === 'belly'); const mid = Math.floor(b.sections.length / 2); b.sections[mid][1] += 60;
+  assert(!D.approve(shape, ringed), 'a design with a new ring round his body is not handed on');
+  assert(/withShape\(cad\.spec, shape\.parts\)/.test((await import('node:fs')).readFileSync(root + '/api/_xpost.js', 'utf8')), 'his videos draw the same approved shape as his room and the game');
 }
 process.exitCode = fail ? 1 : 0;

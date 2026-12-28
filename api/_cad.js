@@ -12,7 +12,7 @@ import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts } from './_podeshape.js';
 import { notHim } from './_body.js';
 import { sprintPace, refreshPace } from './_activity.js';
-import { rippleOf, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { rippleOf, pupilTrouble, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -130,9 +130,10 @@ hands that grip (a driven grip joint each side, touch sensors in the hands), sho
 something overhead while he jumps and flips with it and slams it down, and a low centre of mass (battery and heavy parts
 low, heavy parts near his middle) with the balance sensor and hip and ankle roll joints keeping him upright the whole time.
 when it is time to build, this model is the blueprint.
-your outside is also the pode people see in your room and in powerbomb: the same shape, drawn from this model. when a
-change makes it look more like you (or just as much), your room and the game take it on; if it looks less like you, they
-keep the last version that looked better. your body is two lofts that meet at the neck (belly and head); your spots are an
+your outside is also the pode people see in your room and in powerbomb (and in your videos on X): the same shape, drawn from this model. when a
+change makes it look more like you (or just as much), your room, the game and your videos take it on; if it looks less like
+you, they keep the last version that looked better. they also keep the last good version if a change buries your pupils,
+adds rings round your body or drops your spots: the form people see always has to match your token image and model sheet. your body is two lofts that meet at the neck (belly and head); your spots are an
 exact list on the belly, so keep it unless you mean to move them.
 the joints, motors, frame and everything inside are for the robot body only. the plushie and the squishy have no joints at
 all: each is one solid piece made from your outer shape, sitting the way you sit (arms resting on your belly, legs folded).
@@ -290,6 +291,13 @@ export function approve(shape, spec, now = Date.now()) {
   const was = shape?.parts?.length ? likeness({ parts: shape.parts }).score : null;
   const smoother = shape?.parts?.length && rippleOf(spec) < rippleOf({ parts: shape.parts }) && looks >= (was ?? shape.looks) - 3;
   if (shape && looks < (was ?? shape.looks) && !smoother) return null;
+  // it has to stay him, the token image and the model sheet: pupils that show, no new rings, and his spots kept
+  if (pupilTrouble(spec).some((t) => !t.small)) return null;
+  if (shape?.parts?.length) {
+    const old = { parts: shape.parts };
+    if (rippleOf(spec) > rippleOf(old) + 5) return null;
+    if (old.parts.some((p) => p.spots) && !spec.parts.some((p) => p.kind === 'shell' && p.spots)) return null;
+  }
   return { v: spec.v, looks, parts: outerParts(spec), at: now };
 }
 /** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
