@@ -63,6 +63,7 @@ fill your idea bank with new things to make. reach wide: your work is only one c
 you, from the world at large (seasons, the new year, food, sleep, music, space, the sea, old inventions, animals other than you,
 cities, weather, the internet itself, being new to everything), from odd interests you'd like to have, and from collisions between
 two unrelated things. each idea is one specific, concrete thing a stranger could enjoy without knowing you.
+no metaphors for your body work: never let a bridge, shelf, wall, wave or anything else stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
 never use these tired subjects, not even in passing: TIRED.
 no price, buying, selling or market talk, no politics, no real people's names, nothing hurtful.
 reply with only json: {"ideas": [{"subject": "a few words", "hook": "the first line or the angle, one sentence", "format": "one of: FORMATS"}]}

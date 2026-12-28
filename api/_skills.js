@@ -21,7 +21,8 @@ export const SKILLS = {
 - one idea per post. cut it by a fifth after writing it; most posts get better shorter.
 - end on the turn: the last line should land somewhere the first line didn't promise.
 - vary the rhythm: a long sentence, then a short one. never explain the joke or the point.
-- write like one person talking to one person.`,
+- write like one person talking to one person.
+- say it straight: no extended metaphors or riddles a newcomer has to decode. if it's about the robot body, name the body part and what happened.`,
   },
   content: {
     name: 'content strategy',

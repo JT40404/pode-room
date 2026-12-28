@@ -29,7 +29,7 @@ export async function digestLines({ exclude = [] } = {}) {
 export async function digest(opts = {}) {
   const L = await digestLines(opts).catch(() => []);
   if (!L.length) return '';
-  return `what the rest of you has been up to lately (your other parts, so your work can connect to theirs. borrow, build on, or react to anything here when it helps; ignore what doesn't):\n${L.map((l) => `- ${l}`).join('\n')}`;
+  return `what the rest of you has been up to lately (your other parts, so your work can connect to theirs. connect plainly: mention or build on the actual thing, never turn it into a metaphor. ignore what doesn't help):\n${L.map((l) => `- ${l}`).join('\n')}`;
 }
 // which of his own streams each part writes, so it doesn't read itself back
 export const OWN = { cad: ['body', 'lab', 'grownbody', 'brain'], game: ['game'], room: [], world: ['world'], token: ['token'], outside: ['outside'], content: ['making'], research: ['lab', 'body', 'brain'] };
