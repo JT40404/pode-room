@@ -18,7 +18,9 @@ import { similar } from './_loop.js';
 const K = { drafts: 'pode:x:drafts', day: (d) => `pode:x:day:${d}`, last: 'pode:x:lastdraft' };
 export const X = { max: 280, keep: 30, pendingMax: 3, gapMs: 55 * 60000 };
 // workshop shorthand that means nothing to someone who's never been on the site
-export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum|stalled route|research route|route (stalled|stalls)|unguessed|open[- ]question stones?|as a stone|the notebook shrine)\b/i;
+// his private symbols (things only he knows the meaning of): never in a joke or a post, whatever else is allowed
+export const PRIVATE = /\b(stones?|the sheet|notebook shrine|stalled method|the method|unguessed|stalled route|research route)\b/i;
+export const INSIDE = /\b(v\d{2,4}|version \d+|the bench|bench[- ]?(load|tests?|checks?)|load test|likeness|the sheet|model sheet|seats?\b|seated|servos?|hip (yaw|roll|pitch)|yaw|actuators?|round \d+|r\d{2,}\b|cycles?\b|the rig\b|the director|fit_outline|loft|mjcf|quorum|stalled route|research route|route (stalled|stalls)|unguessed|open[- ]question stones?|as a stone|the notebook shrine|(windowsill|sill|my|the|small|blank) stones?|stones? (on|for)|a stone\b|stalled method|the method)\b/i;
 const DIALECTISH = /\b(y'all|reckon|fixin'?|ain't|yonder|plumb|might could|bless (it|your heart)|much obliged|darlin'?|\w+in')(?=\W|$)/gi;
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -89,6 +91,8 @@ async function saveAll(list) {
   await redis(['DEL', K.drafts]);
   if (list.length) await redis(['RPUSH', K.drafts, ...list.slice(0, X.keep).map((d) => JSON.stringify(d))]);
 }
+/** the keeper's tools: change fields on one draft */
+export async function setDraft(id, fields) { return update(id, () => fields); }
 async function update(id, fn) {
   const list = await drafts();
   const i = list.findIndex((d) => d.id === id);
@@ -128,6 +132,7 @@ rules, every one checked by code before anything goes out:
 - nothing about price, market cap, buying, selling, trading, charts or where the token is going. no "not financial advice" lines either.
 - never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸).
 - only what the material says. nothing invented, nothing exaggerated.
+- it has to make literal sense to a stranger on the first read: no vague poetic lines ("the town smells like rain and rumors"), no riddles, no mood without a subject. say the actual thing.
 - no metaphors for your body work: never let a bridge, shelf, wall, wave or anything else stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
 - if not much new has happened, you can step back and pontificate on the state of things in general instead: being new to the
   world, how people talk to each other online, attention, patience, making things, time, what everyone seems to be chasing.
@@ -474,6 +479,7 @@ add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for
     if (n > 85) why.push(`too long: ${n} words. cut it to 72 words: fewer lines, shorter lines, same punch`);
     if (lines.length > 7) why.push(`${lines.length} lines: keep it to 5 to 7, the pauses between lines add up`);
     const all = lines.join(' ');
+    { const pv = all.match(PRIVATE); if (pv) why.push(`uses a private symbol a stranger won't get ("${pv[0]}"): say the actual thing`); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
     if (!why.length) { await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, ...stageOf(j, lines, body) }; }

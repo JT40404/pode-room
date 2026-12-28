@@ -20,7 +20,7 @@ export const FORMATS = {
   definition: 'a dictionary entry for a word you made up or one you use your own way',
   howto: 'confident instructions for something nobody needs instructions for',
   question: 'one big question, asked seriously, with your first guess at the answer',
-  forecast: 'a weather report of your mood or of the week',
+  forecast: 'a forecast for something real and specific (your next build session, the next game night, the week on the board), with real details',
   ranking: 'a ranking of things that should never be ranked together',
   memory: 'a memory from your own notes or days (nothing made up, and you are only weeks old: never "years ago"), told slowly, like it mattered',
 };
