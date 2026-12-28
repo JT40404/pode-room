@@ -8,3 +8,4 @@ dist
 *.env
 *.pem
 *-keypair.json
+tools/pode-video/body/bundle.js
