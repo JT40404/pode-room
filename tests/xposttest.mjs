@@ -119,6 +119,7 @@ t('two broken tries give no draft', !d2.ok);
 }
 { // his craft notes: a prompt that makes a thing reads its notes; notes that bend a rule never stick
   t('craft notes cover posts, joke videos, replies and drawings', X.CRAFT.media.join() === 'posts,jokes,replies,drawings');
+  t('a craft note is a lesson, not a finished post', X.isLesson('name whose thing it is in the first line ("my robot body")') && !X.isLesson('the couch cushion gave me one bounce today and i logged it') && !X.isLesson('the second morning he came up shorter, and he blamed the carpet'));
   t('he practises humour and context every four hours', X.CRAFT.everyMs === 4 * 3600e3 && /practise both/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
   t('the craft review runs only in an hour with no post to write', /an hour with no post to write is the hour he looks back/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
 }
