@@ -272,10 +272,18 @@ export function checks(spec) {
   const shells = P.filter((p) => p.kind === 'shell');
   const add = (level, text) => out.push({ level, text });
   if (!shells.length) add('fail', 'there is no outer shell at all');
+  // a motor has to sit at the joint it drives (a servo 200 mm from its pivot can't turn it)
+  for (const p of P.filter((q) => q.kind === 'actuator' && q.joint?.pivot)) {
+    const pv = p.joint.pivot, far = Math.hypot(p.at[0] - pv[0], p.at[1] - pv[1], p.at[2] - pv[2]);
+    if (far > 70) add('fail', `${p.name} sits ${Math.round(far)} mm from the joint it drives: seat it at its pivot [${pv.map(Math.round).join(', ')}]`);
+  }
   // insides stay inside
   let poke = 0;
   for (const p of P.filter((q) => INTERNAL.has(q.kind))) {
-    if (!shells.some((s) => inside(s, p.at))) { add('fail', `${p.name} sits outside his shell`); poke++; continue; }
+    if (!shells.some((s) => inside(s, p.at))) {
+      // say where the part it should be near is, so the fix is to bring it back, not push it further out
+      const pv = p.joint?.pivot; const far = pv ? Math.hypot(p.at[0] - pv[0], p.at[1] - pv[1], p.at[2] - pv[2]) : 0;
+      add('fail', `${p.name} sits outside his shell${pv && far > 40 ? ` (it's at [${p.at.map(Math.round).join(', ')}], ${Math.round(far)} mm from the joint it drives at [${pv.map(Math.round).join(', ')}]: move it back to its joint, inside the shell, don't push it further)` : ''}`); poke++; continue; }
     const b = bounds(p), corners = [];
     for (const x of [b.lo[0], b.hi[0]]) for (const y of [b.lo[1], b.hi[1]]) for (const z of [b.lo[2], b.hi[2]]) corners.push([x, y, z]);
     const out_ = corners.filter((c) => !shells.some((s) => inside(s, c))).length;

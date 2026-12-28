@@ -168,5 +168,15 @@ t('two broken tries give no draft', !d2.ok);
   const M = await import('../api/_mindmap.js');
   t('what he wants to make shows on /mind', M.streamsFrom({ making: [{ subject: 'the sea', hook: 'a field report on waves' }] }).some((x) => x.k === 'making'));
 }
+{ // a motor far from the joint it drives is caught, and the shell message says where the joint is
+  const L = await import('../api/_cadlib.js');
+  const spec = { v: 1, parts: [{ id: 'belly', kind: 'shell', shape: 'sphere', size: [300, 300, 300], at: [0, 150, 0], rot: [0, 0, 0] },
+    { id: 'ank', name: 'ankle servo', kind: 'actuator', shape: 'box', size: [40, 37, 20], at: [0, 900, 0], rot: [0, 0, 0], joint: { type: 'revolute', pivot: [0, 90, 0], axis: [1, 0, 0], range: [-30, 30], name: 'ankle' } }] };
+  const c = L.checks(spec).filter((x) => x.level === 'fail').map((x) => x.text).join(' | ');
+  t('a motor far from its joint is a failing check', /from the joint it drives: seat it at its pivot/.test(c));
+  t('the shell message points back to the joint', /move it back to its joint/.test(c));
+  const X = await import('../api/_xpost.js');
+  t('about one post in four is a body update', X.ROTATION.filter((a) => a === 'update').length * 4 >= X.ROTATION.length);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

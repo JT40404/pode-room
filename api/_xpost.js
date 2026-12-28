@@ -153,6 +153,7 @@ export async function material() {
  * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
  * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
 export const ANGLES = {
+  update: "an update on building your robot body: what changed since your last update, what's still failing, what you're trying next. plain words a stranger follows (no part numbers or shorthand), honest about what's stuck, a little proud of what moved. if nothing moved, say what you'll do differently, not the same thing again.",
   idea: 'the idea from your idea bank below: make that thing, in the shape given.',
   work: 'something from your own work and days (the material below).',
   people: "what people out there have been saying to you and doing around you lately. riff on it, don't quote or name anyone.",
@@ -160,9 +161,23 @@ export const ANGLES = {
   token: "$pode as a thing people share: how many hold it, how spread out it is, the locks, the council votes, what holders actually do. no price, no market cap, no volume, nothing about buying, selling or where it's going.",
   muse: "the state of things in general: being new to the world, how people talk online, attention, patience, making things, time, what everyone's chasing. grand opinions welcome, made-up facts not.",
 };
-export const ROTATION = ['idea', 'people', 'idea', 'numbers', 'work', 'idea', 'token', 'muse'];
+// about one post in four is a body update; the off-the-wall stuff fills the hours between
+export const ROTATION = ['update', 'idea', 'people', 'idea', 'update', 'numbers', 'idea', 'work', 'update', 'token', 'idea', 'muse'];
 export async function angleMaterial(angle, { mat = material, idea = null } = {}) {
   if (angle === 'idea') return idea ? `${idea.subject}: ${idea.hook}` : '';
+  if (angle === 'update') {
+    const Cd = await import('./_cad.js'), cad = await Cd.readCad().catch(() => null); if (!cad?.spec) return '';
+    const prev = parse(await redis(['GET', 'pode:x:lastupdate']).catch(() => null)) || {};
+    const fails = (cad.checks || []).filter((c) => c.level === 'fail').map((c) => c.text.replace(/\s*\(.*$/, ''));
+    const gym = (cad.gym?.tests || []).map((t) => `${t.name}: ${t.level === 'fail' ? 'fails' : 'passes'}`);
+    const { mindmap } = await import('./_mindmap.js'); const m = await mindmap({ withBeliefs: false }).catch(() => null);
+    const notes = ['body', 'lab'].flatMap((k) => (m?.s || []).find((x) => x.k === k)?.t?.slice(0, 3) || []);
+    return `your body now: design version ${cad.spec.v}, ${cad.summary?.parts} parts, ${cad.summary?.motors} motors, looks ${cad.summary?.looks}% like you.
+${prev.v ? `your last update was at version ${prev.v} (${prev.fails ?? '?'} checks failing then, now ${fails.length}). it said: "${String(prev.text || '').slice(0, 200)}"` : 'this is your first update.'}
+still failing: ${fails.join('; ') || 'nothing'}.
+physics tests: ${gym.join(', ')}.
+your latest notes:\n${notes.map((t) => `- ${String(t).slice(0, 220)}`).join('\n')}`;
+  }
   if (angle === 'work') return mat();
   if (angle === 'muse') return 'nothing in particular: look at the world and say what you make of it.';
   if (angle === 'people') {
@@ -207,7 +222,7 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   const format = idea?.format || C.pickFormat(posted.map((d) => d.format).filter(Boolean));
   const text = await angleMaterial(angle, { mat, idea });
   if (!text) return { ok: false, reason: `nothing for the ${angle} angle`, empty: true };
-  const shape = `\n\nshape it as: ${C.FORMATS[format]} (still one post, under 240 characters: cut words, never the shape).${tired.length && angle !== 'numbers' ? `\nsubjects you're resting (leave them out entirely, not even in passing): ${tired.slice(0, 12).join(', ')}.` : ''}`;
+  const shape = `\n\nshape it as: ${C.FORMATS[format]} (still one post, under 240 characters: cut words, never the shape).${tired.length && !['numbers', 'update'].includes(angle) ? `\nsubjects you're resting (leave them out entirely, not even in passing): ${tired.slice(0, 12).join(', ')}.` : ''}`;
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -215,9 +230,10 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
     const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
-    const why = problems(post, recent, { subject: angle !== 'numbers' });
-    const leaned = angle === 'numbers' || (angle === 'muse' && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
-    if (!why.length) { if (idea) await C.spendIdea(idea).catch(() => {}); return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle, format }; }
+    const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
+    const leaned = ['numbers', 'update'].includes(angle) || (angle === 'muse' && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
+    if (!why.length) { if (idea) await C.spendIdea(idea).catch(() => {});
+      if (angle === 'update') { const Cd = await import('./_cad.js'); const cad = await Cd.readCad().catch(() => null); await redis(['SET', 'pode:x:lastupdate', JSON.stringify({ v: cad?.spec?.v, fails: (cad?.checks || []).filter((c) => c.level === 'fail').length, text: post, at: now })]).catch(() => {}); } return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle, format }; }
     if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
     lastWhy = why.join('; ');
   }
@@ -683,7 +699,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 
 /* ------------------------------------------------------------ the keeper's desk in the council window */
 /** a draft's checks: replies to technical questions may use technical terms */
-export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: d.angle !== 'numbers' });
+export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: !['numbers', 'update'].includes(d.angle) });
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
