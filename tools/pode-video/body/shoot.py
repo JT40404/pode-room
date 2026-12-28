@@ -62,7 +62,7 @@ for E in J.get('edits') or []:
     t0, t1 = {'zoom_punch': (b - 0.85, b + 0.35), 'flash': (a - 0.05, a + 0.4), 'freeze': (b - 0.1, b + 1.1), 'airhorn': (a - 0.05, a + 1.1), 'spin': (a, min(b, a + 1.6))}.get(fx, (a - 0.1, b + 0.25))
     edits.append({'fx': fx, 't0': round(max(0, t0), 3), 't1': round(min(DUR, t1), 3), 'text': str(E.get('text') or '')[:44], 'dir': str(E.get('dir') or 'up')})
 LOOK = J.get('look') if J.get('look') in ('vhs', 'black_and_white', 'film', 'night_vision', 'deep_fry', 'blueprint') else 'normal'
-MUSIC = J.get('music') if J.get('music') in ('lofi', 'epic', 'elevator', 'tension', 'chiptune') else 'none'
+MUSIC = 'none'  # the keeper turned music off; music() stays for later
 
 # his sound effects, made here from nothing (no samples): a deep boom, a ding, a record scratch, static, a drone, a rumble
 def sfx(kind):

@@ -427,8 +427,8 @@ with your text, like "three hours later"), chart (cuts to a chart: add "dir": "u
 never about price, money or the token's value), doodle (cuts to a picture you draw yourself: add "svg", see below; your text
 optional), sticker (your doodle bounces in the corner as a sticker while the line plays), token_art (cuts to his token art,
 your text optional), sheet (cuts to his character sheet, the look he's building toward; your text optional)`;
-const MEDIA_HELP = `you can also set the whole video's look and its music, if you want (both optional, and normal or none is fine):
-"look": one of ${LOOKS.join(', ')}; "music": one of ${MUSIC.join(', ')} (made fresh each time, quiet under your voice).
+const MEDIA_HELP = `you can also set the whole video's look, if you want (optional, normal is fine): "look": one of ${LOOKS.join(', ')}.
+no music: the keeper wants none in the videos.
 for doodle or sticker you draw the picture: "svg": a 600 by 600 svg (viewBox="0 0 600 600") in a clumsy ms paint style, a flat pale
 background rect, thick wobbly strokes (stroke-width 8 to 14, round caps), flat bright fills, lopsided shapes. only path, circle,
 ellipse, rect, line, polyline, polygon and g; no text, no images, no gradients; 10 to 40 shapes. one drawing per video (a doodle and
@@ -458,7 +458,8 @@ export function stageOf(j, lines, facts) {
   for (const x of Array.isArray(j?.edits) ? j.edits : []) {
     const line = Number(x?.line), fx = String(x?.fx || '').toLowerCase().trim();
     if (!Number.isInteger(line) || line < 1 || line >= lines.length || !EDITS.includes(fx) || seen.has(`${line}:${fx}`)) continue;
-    let text = TEXT_FX.includes(fx) ? String(x?.text || '').replace(/[@#$]\S*|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, fx === 'news' ? 44 : 30) : '';
+    let text = TEXT_FX.includes(fx) ? String(x?.text || '').replace(/[@#$]\S*|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim() : '';
+    { const max = fx === 'news' ? 44 : 30; if (text.length > max) { const cut = text.slice(0, max + 1).replace(/\s+\S*$/, ''); text = cut.length >= 6 ? cut.replace(/[,.;:]+$/, '') : ''; } }
     if (text && (problems(text.toLowerCase(), [], { reply: true }).some((w) => !/too long|too short|lowercase/.test(w)) || PRIVATE.test(text))) text = '';
     if (fx === 'chart' && /\b(price|pric|money|usd|dollars?|market ?cap|mcap|pump|moon|buy|sell|token|\$)/i.test(text)) continue;
     if (NEED_TEXT.includes(fx) && !text) continue;
@@ -468,7 +469,7 @@ export function stageOf(j, lines, facts) {
     seen.add(`${line}:${fx}`); edits.push({ line, fx, ...(text ? { text } : {}), ...extra });
     if (edits.length >= 7) break;
   }
-  const look = LOOKS.includes(String(j?.look)) ? String(j.look) : 'normal', music = MUSIC.includes(String(j?.music)) ? String(j.music) : 'none';
+  const look = LOOKS.includes(String(j?.look)) ? String(j.look) : 'normal', music = 'none'; // the keeper turned music off
   return { moves, labels, edits, look, music, ...(svg && edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker') ? { svg } : {}) };
 }
 /** his own drawing for a video: the same clumsy-paint rules as his reply doodles (no text, no images, no gradients, enough shapes) */
@@ -504,7 +505,7 @@ ones land. escalate toward the end. 2 to 7 edits, never two of the same on one l
 write: 2 to 6 words, deadpan or unhinged, never a repeat of the line you're saying, no names or @s.
 ${MEDIA_HELP}
 add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the ones that take text", "dir": "only for chart"}],
-and if you want them "look", "music", and "svg" (only with a doodle or sticker)`;
+and if you want them "look" and "svg" (only with a doodle or sticker)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic);
