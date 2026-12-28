@@ -141,5 +141,10 @@ t('two broken tries give no draft', !d2.ok);
   const O = await import('../api/_outside.js');
   t('the outside loop runs every few hours, not every post', O.OUT.every >= 2 * 3600_000);
 }
+{ // his edits: only known ones, not on the opener, captions checked, at most one of a kind per line
+  const X = await import('../api/_xpost.js');
+  const st = X.stageOf({ edits: [{ line: 0, fx: 'zoom_punch' }, { line: 1, fx: 'laser_eyes' }, { line: 1, fx: 'laser_eyes' }, { line: 2, fx: 'caption', text: 'floor on trial' }, { line: 2, fx: 'caption', text: 'frog mode' }, { line: 3, fx: 'moonwalk' }, { line: 3, fx: 'caption' }] }, ['listen to me.', 'a', 'b', 'c'], []);
+  t('edits: opener clean, no doubles, no unknowns', st.edits.length === 2 && st.edits[0].fx === 'laser_eyes' && st.edits[1].text === 'floor on trial');
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

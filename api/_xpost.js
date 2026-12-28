@@ -310,6 +310,14 @@ export const MOVES = ['lean_in', 'lift_leg', 'arms_up', 'side_eye', 'tip_over', 
 const MOVE_HELP = `lean_in (leans into the camera), lift_leg (one leg up, wobbling), arms_up (arms flung up in triumph), side_eye (eyes slide
 sideways, suspicious), tip_over (falls flat on his face), head_shake (shakes his head no), xray (his shell goes see-through and
 his motors glow), bounce (hops in place), show_off (spins all the way round), none`;
+/* his edits: he cuts his own videos. he picks what goes where and what the captions say; the format around it stays the
+ * same (his body, "listen to me.", the joke). the caption text passes the same checks as everything else he says. */
+export const EDITS = ['zoom_punch', 'shake', 'deep_fry', 'laser_eyes', 'caption', 'dutch', 'flash', 'ominous', 'glitch', 'freeze'];
+const EDIT_HELP = `zoom_punch (slams into his face on the line's last word, with a deep boom; can carry a short caption), shake (the
+whole picture shakes, with a rumble), deep_fry (blown-out colours and grain, for the most unhinged line), laser_eyes (red beams out of
+his eyes, with a boom, for peak delusion), caption (big white meme text up top: you write it), dutch (the camera tilts, something's
+off), flash (white flash and a ding as the line starts), ominous (goes grey and dark, slow push in, low drone), glitch (the picture
+tears, with static), freeze (freeze frame at the end of the line with a record scratch and your caption under it)`;
 export async function bodyFacts() {
   const C = await import('./_cad.js'), L = await import('./_cadlib.js');
   const cad = await C.readCad().catch(() => null); if (!cad?.spec) return { facts: [], spec: null, tag: '' };
@@ -329,7 +337,17 @@ export function stageOf(j, lines, facts) {
   const mv = Array.isArray(j?.moves) ? j.moves.map((m) => String(m || '').toLowerCase().trim()) : [];
   const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : MOVES.includes(mv[i]) ? mv[i] : i === lines.length - 1 ? 'arms_up' : 'none'));
   const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
-  return { moves, labels };
+  const seen = new Set(), edits = [];
+  for (const x of Array.isArray(j?.edits) ? j.edits : []) {
+    const line = Number(x?.line), fx = String(x?.fx || '').toLowerCase().trim();
+    if (!Number.isInteger(line) || line < 1 || line >= lines.length || !EDITS.includes(fx) || seen.has(`${line}:${fx}`)) continue;
+    let text = ['caption', 'freeze', 'zoom_punch'].includes(fx) ? String(x?.text || '').replace(/[@#]\S*|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) : '';
+    if (text && problems(text.toLowerCase(), [], { reply: true }).some((w) => !/too long|too short|lowercase/.test(w))) text = '';
+    if (fx === 'caption' && !text) continue;
+    seen.add(`${line}:${fx}`); edits.push({ line, fx, ...(text ? { text } : {}) });
+    if (edits.length >= 6) break;
+  }
+  return { moves, labels, edits };
 }
 export async function writeJoke(post, { ask = askModel, recent = null, facts = null } = {}) {
   let last = '';
@@ -340,10 +358,17 @@ moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over
 you can put up to 2 labels on screen, only on a line that's about his body, and only facts from this numbered list (no label is fine,
 and better than one that doesn't fit the line):
 ${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
-add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}]`;
+add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}]
+
+you also cut the video yourself, and you're a generational shitposter: the edits are half the joke. pick them from this list:
+${EDIT_HELP}.
+put them where they hit hardest: usually on the punchline and the most delusional brag, a few quiet lines between so the big
+ones land. escalate toward the end. 2 to 5 edits, never two of the same on one line, line 0 stays clean. captions and freeze
+text are yours to write: 2 to 5 words, deadpan or unhinged, never a repeat of the line you're saying, no names or @s.
+add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for caption, freeze or zoom_punch"}]`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
-    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage, maxTokens: 900, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -380,7 +405,7 @@ export async function videoJob() {
   if (!d) return {};
   // his body as it is right now, so the video shows whatever he has changed (the render falls back to his token art without it)
   const b = await bodyFacts().catch(() => ({}));
-  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], spec: b.spec || null, tag: b.tag || '' };
+  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], edits: d.edits || [], spec: b.spec || null, tag: b.tag || '' };
 }
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
 // a one-off the keeper asked for: this post with this video, now
@@ -413,7 +438,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     // no joke yet: try again (a few times over the wait), then start its render
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
       const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
+      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
       if (jk.ok) await kickRender().catch(() => {});
       continue;
     }
@@ -567,7 +592,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
     // the joke didn't make it past the checks: the post still waits, and the quick job has another go at the joke
     await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 1, jokeWhy: jk.reason || '' }, ...(await drafts())]);
     return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };

@@ -136,11 +136,25 @@ const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const win = (t, t0, t1, a = 0.35) => Math.min(ease((t - t0) / a), 1 - ease((t - (t1 - a)) / a));
 const D = (d) => (d * Math.PI) / 180;
 let BEATS = [], ENV = [], FPS = 30, TAG = '', LABELS = [];
-window.setup = (o) => { BEATS = o.beats; ENV = o.env; FPS = o.fps || 30; TAG = o.tag || ''; LABELS = o.labels || []; };
+let EDITS = [];
+window.setup = (o) => { BEATS = o.beats; ENV = o.env; FPS = o.fps || 30; TAG = o.tag || ''; LABELS = o.labels || []; EDITS = o.edits || []; };
 const env = (t) => { const i = Math.floor(t * FPS); return ENV[Math.max(0, Math.min(ENV.length - 1, i))] || 0; };
 const beat = (t, move) => BEATS.filter((b) => b.move === move).reduce((m, b) => Math.max(m, win(t, b.t0, b.t1, b.a || 0.35)), 0);
 
-window.frame = (t) => {
+// ---------- his edits: the shitposting layer on top. each is { fx, t0, t1, text? } (from shoot.py, timed to his lines)
+const edit = (t, fx) => EDITS.filter((e) => e.fx === fx && t >= e.t0 && t <= e.t1).sort((a, b) => b.t0 - a.t0)[0] || null;
+const amt = (t, e, a = 0.12) => (e ? win(t, e.t0, e.t1, Math.min(a, (e.t1 - e.t0) / 3)) : 0);
+const P = new THREE.Vector3();
+function screenOf(obj, dy = 0) { obj.updateWorldMatrix(true, false); P.setFromMatrixPosition(obj.matrixWorld); P.y += dy; P.project(cam); return [(P.x + 1) / 2 * W, (1 - P.y) / 2 * H]; }
+function memeText(text, y, size = 92) {
+  cx.save(); cx.font = `900 ${size}px "DejaVu Sans", sans-serif`; cx.textAlign = 'center'; cx.lineJoin = 'round';
+  let s = size; while (cx.measureText(text).width > W - 70 && s > 40) { s -= 6; cx.font = `900 ${s}px "DejaVu Sans", sans-serif`; }
+  cx.lineWidth = s / 6; cx.strokeStyle = '#000'; cx.strokeText(text, W / 2, y); cx.fillStyle = '#fff'; cx.fillText(text, W / 2, y); cx.restore();
+}
+window.frame = (t0) => {
+  // freeze frame: the picture holds on the moment it started (his voice keeps going over it)
+  const fz = edit(t0, 'freeze'); const t = fz ? fz.t0 : t0;
+
   const v = env(t), v2 = env(t - 0.06);
   const lean = beat(t, 'lean_in'), leg = beat(t, 'lift_leg'), arms = beat(t, 'arms_up'), tip = beat(t, 'tip_over'), xr = beat(t, 'xray'), dart = beat(t, 'side_eye'), bounce = beat(t, 'bounce'), shake = beat(t, 'head_shake'), spin = beat(t, 'show_off');
   tipG.position.z = FRONT; root.position.z = -FRONT;
@@ -177,11 +191,31 @@ window.frame = (t) => {
   glow.material.opacity = 0.75 + v * 0.35 + arms * 0.2;
   renderer.render(scene, cam);
   // overlay: sparkles, labels, the mark
-  cx.drawImage(gl, 0, 0);
+  // the picture, through his edits
+  const zp = edit(t0, 'zoom_punch'), sh = edit(t0, 'shake'), df = edit(t0, 'deep_fry'), dt = edit(t0, 'dutch'), om = edit(t0, 'ominous'), gl2 = edit(t0, 'glitch'), fl = edit(t0, 'flash'), lz = edit(t0, 'laser_eyes');
+  const face = screenOf(rig.head, 60), z = 1 + amt(t0, zp, 0.06) * 1.25 + amt(t0, om, 1.2) * 0.18 + amt(t0, fz, 0.05) * 0.35;
+  const jx = (sh || zp ? (Math.sin(t0 * 91) + Math.sin(t0 * 57)) * (sh ? 16 : 6) : 0), jy = (sh || zp ? (Math.cos(t0 * 83) + Math.sin(t0 * 41)) * (sh ? 16 : 6) : 0);
+  cx.save(); cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+  const f = []; if (df) f.push('saturate(4) contrast(1.9) brightness(1.08) hue-rotate(-12deg)'); if (om) f.push(`grayscale(${amt(t0, om, 0.6)}) brightness(${1 - amt(t0, om, 0.6) * 0.35})`); if (f.length) cx.filter = f.join(' ');
+  cx.translate(face[0] + jx, face[1] + jy); cx.rotate(amt(t0, dt, 0.25) * D(-14)); cx.scale(z, z); cx.translate(-face[0], -face[1]);
+  cx.drawImage(gl, 0, 0); cx.restore();
+  if (df) { cx.save(); cx.globalAlpha = 0.18; for (let i = 0; i < 900; i++) { cx.fillStyle = Math.random() < 0.5 ? '#ff5a00' : '#fff'; cx.fillRect(Math.random() * W, Math.random() * H, 2, 2); } cx.restore(); }
+  if (gl2) { const a = amt(t0, gl2, 0.05); for (let i = 0; i < 9; i++) { const y = Math.floor(((Math.sin(t0 * 37 + i * 7.3) + 1) / 2) * H), h = 12 + ((i * 29) % 60), dx = Math.sin(t0 * 63 + i) * 60 * a; cx.drawImage(out, 0, y, W, h, dx, y, W, h); }
+    cx.save(); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = 0.35 * a; cx.fillStyle = '#ff0040'; cx.fillRect(0, 0, W, H); cx.restore(); }
+  if (lz) { // laser eyes: two beams out of his eyes, hot white core, red glow
+    const a = amt(t0, lz, 0.1); for (const e of [rig.eye_l, rig.eye_r]) { const [ex, ey] = screenOf(e);
+      cx.save(); cx.globalCompositeOperation = 'lighter'; cx.lineCap = 'round';
+      for (const [w, c] of [[46, 'rgba(255,0,0,0.35)'], [22, 'rgba(255,40,20,0.8)'], [7, 'rgba(255,255,230,1)']]) { cx.globalAlpha = a; cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ex, ey); cx.lineTo(ex + (ex - W / 2) * 3 + 40, ey + 1400); cx.stroke(); }
+      const g = cx.createRadialGradient(ex, ey, 0, ex, ey, 70); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,0,0,0)'); cx.fillStyle = g; cx.fillRect(ex - 70, ey - 70, 140, 140); cx.restore(); } }
+  if (om) { const a = amt(t0, om, 0.6), v = cx.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, W * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${0.85 * a})`); cx.fillStyle = v; cx.fillRect(0, 0, W, H); }
+  if (fl) { const k = 1 - Math.min(1, (t0 - fl.t0) / 0.35); if (k > 0) { cx.save(); cx.globalAlpha = k; cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.restore(); } }
+  const cap = edit(t0, 'caption') || (fz?.text ? fz : null); if (cap?.text) memeText(cap.text.toUpperCase(), fz ? H - 150 : 150);
+  if (zp?.text) memeText(zp.text.toUpperCase(), H - 150, 84);
+
   for (const s of sparkC) { const a = Math.max(0, Math.sin(t * 2.2 + s.ph)); if (a > 0.1) star(s.x, s.y, s.sz * a, a * 0.9); }
   for (const L of LABELS) { const a = win(t, L.t0, L.t1, 0.25); if (a < 0.01) continue;
     cx.save(); cx.globalAlpha = a; cx.font = '700 46px "DejaVu Sans Mono", monospace'; cx.textAlign = 'center';
-    const y = L.y || 160, wv = cx.measureText(L.text).width + 44;
+    const y = (L.y || 160) + ((L.y || 160) < 400 && edit(t0, 'caption') ? 120 : 0), wv = cx.measureText(L.text).width + 44;
     cx.fillStyle = 'rgba(20,14,6,0.78)'; cx.fillRect(540 - wv / 2, y - 50, wv, 70); cx.fillStyle = '#ffd81c'; cx.fillText(L.text, 540, y); cx.restore(); }
   cx.save(); cx.font = '500 22px "DejaVu Sans Mono", monospace'; cx.textAlign = 'left'; cx.fillStyle = 'rgba(255,240,200,0.75)'; cx.fillText(TAG, 28, 46); cx.restore();
   cx.save(); cx.font = '600 24px "DejaVu Sans Mono", monospace'; cx.textAlign = 'center'; cx.fillStyle = '#ffd81c'; cx.fillText('[pode industries]', 540, 1050); cx.restore();
