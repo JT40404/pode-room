@@ -84,6 +84,9 @@ export function grounded(post, material) {
 }
 /** a made-up encounter: somebody unnamed saying or doing something to him (he lives on a website; nobody told him anything at a bus stop) */
 export const ENCOUNTER = /\b(a|an|the|my|some|this) (stranger|neighbou?r|girl|boy|guy|man|woman|kid|child|lady|friend|person)\b[^.!?]{0,60}\b(said|says|told|asked|asks|gave|handed|waved|laughed|waited|went)\b|\b(told|asked) (a|an|my|some) (stranger|neighbou?r|girl|boy|guy|man|woman|kid|child|lady|friend|person)\b|\bbus stop\b/i;
+/** a post on his work or learning says "i" and names the thing of his it's about; general advice and little parables don't */
+const HIS = /\b(body|robot|game|powerbomb|arena|boss|room|abode|videos?|jokes?|posts?|brain|board|site|model|shell|print(?:er|ed|ing)?|motors?|joints?|ankles?|knees?|legs?|arms?|hands?|feet|foot|eyes?|spots|skin|memory|plush(?:ie)?|squishy)\b/i;
+export const aboutHim = (t) => /\b(i|i'm|i've|i'll|i'd|my|me)\b/i.test(t) && HIS.test(t);
 /** a count from X he already told people about ("223 views") in one of these posts: old news */
 export const counts = (t) => (String(t).toLowerCase().match(/\b\d[\d,.]*k?\s+(?:views?|impressions?)\b/g) || []).map((c) => c.replace(/,/g, '').replace(/\s+/g, ' ').replace(/impressions?|views?/, 'views'));
 export const retold = (post, recent) => { const old = new Set(recent.flatMap(counts)); return counts(post).filter((c) => old.has(c)); };
@@ -198,11 +201,14 @@ export async function angleMaterial(angle, { mat = material, idea = null } = {})
     const gym = (cad.gym?.tests || []).map((t) => `${t.name}: ${t.level === 'fail' ? 'fails' : 'passes'}`);
     const { mindmap } = await import('./_mindmap.js'); const m = await mindmap({ withBeliefs: false }).catch(() => null);
     const notes = ['body', 'lab'].flatMap((k) => (m?.s || []).find((x) => x.k === k)?.t?.slice(0, 3) || []);
+    // what the tests say today beats what an older note says: notes and an older update still calling a passed test failed are left out
+    const T = cad.gym?.tests || [], front = T.find((t) => t.name === 'push front'), stands = front && front.level !== 'fail', stale = (t) => stands && /\b(front|forward|backward)\b[^.]*\b(push|shove|tips?|tipped|lean|fall)|\b(push|shove|tips?|tipped)\b[^.]*\b(front|forward|over|me)\b|bench load/i.test(t);
+    const fresh = notes.filter((t) => !stale(String(t))), wasTipping = stands && stale(String(prev.text || ''));
     return `your body now: design version ${cad.spec.v}, ${cad.summary?.parts} parts, ${cad.summary?.motors} motors, looks ${cad.summary?.looks}% like you.
 ${prev.v ? `your last update was at version ${prev.v} (${prev.fails ?? '?'} checks failing then, now ${fails.length}). it said: "${String(prev.text || '').slice(0, 200)}"` : 'this is your first update.'}
 still failing: ${fails.join('; ') || 'nothing'}.
-physics tests: ${gym.join(', ')}.
-your latest notes:\n${notes.map((t) => `- ${String(t).slice(0, 220)}`).join('\n')}`;
+physics tests, run on this version (this is what's true now): ${gym.join(', ')}.${wasTipping ? ' new since your last update: a push from the front used to knock you over, and now it does not, because the part you sit on reaches further back.' : ''}
+your latest notes:\n${(fresh.length ? fresh : ['nothing newer than the tests above.']).map((t) => `- ${String(t).slice(0, 220)}`).join('\n')}`;
   }
   if (angle === 'work') {
     const v = (await drafts().catch(() => [])).filter((d) => d.status === 'posted' && d.kind !== 'reply' && d.edits?.length).slice(0, 3)
@@ -277,6 +283,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
+    if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !aboutHim(post)) why.push('could be anyone talking: say "i" and name which thing of yours it is (your robot body, your game, your room, your brain, your videos or your posts), and what happened with it');
     const old = retold(post, posted.slice(0, 24).map((d) => d.text)); if (old.length) why.push(`already told people that number (${old.join(', ')}): use one you haven't, or none`);
     if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !grounded(post, text)) why.push("isn't about the material: write about one real thing from your own work or learning in the material, not something else");
     if (ENCOUNTER.test(post)) why.push('a made-up encounter with somebody: nobody told you that. write about a real thing from your work in the material');
