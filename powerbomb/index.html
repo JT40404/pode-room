@@ -62,6 +62,7 @@
           <button type="button" class="pbt-item" data-act="scores">HIGH SCORES</button>
           <button type="button" class="pbt-item" data-act="how">HOW TO PLAY</button>
           <button type="button" class="pbt-item" data-act="sound" id="pbtSound">SOUND: ON</button>
+          <button type="button" class="pbt-item" data-act="tilt" data-tilt>TILT TO MOVE: OFF</button>
         </nav>
         <div class="pbt-best" id="pbtBest"></div>
         <div class="pbt-hint pb-enter">↑ ↓ pick · enter or Ⓐ go</div>
@@ -73,6 +74,7 @@
     <div class="pb-card" id="pbPaused" hidden>
       <h2>PAUSED</h2>
       <button type="button" id="pbResume" class="pb-go">resume</button>
+      <p class="pb-small"><button type="button" id="pbPausedTilt" class="pb-link" data-tilt>tilt to move: off</button></p>
       <p class="pb-small"><button type="button" id="pbQuit" class="pb-link">quit to the title screen</button></p>
       <p class="pb-small pb-enter">P, esc or start to resume</p>
     </div>
@@ -85,7 +87,7 @@
       <p class="pb-small pb-enter">or press enter</p>
     </div>
     <div class="pb-touch" aria-hidden="true">
-      <div class="pb-pad"><button data-key="left" aria-label="left">◀</button><button data-key="right" aria-label="right">▶</button><button data-key="down" aria-label="down" hidden>▼</button></div>
+      <div class="pb-pad"><div class="pb-lean" id="pbLean"><i></i></div><button data-key="left" aria-label="left">◀</button><button data-key="right" aria-label="right">▶</button><button data-key="down" aria-label="down" hidden>▼</button></div>
       <div class="pb-pad"><button data-key="jump" class="wide">JUMP</button><button data-key="action" class="wide big">GRAB</button><button data-key="trick" class="wide">TRICK</button></div>
     </div>
   </div>
@@ -102,6 +104,7 @@
       <tr><td><kbd>E</kbd> <span class="pb-or">or</span> <kbd>J</kbd></td><td><b>grab.</b> grabs the guy in front and puts him up over pode's head. tap it again to <b>throw</b> him at the table (hold ← or → away from the table to throw him at another guy). <b>hold</b> it to heave him up and over, and let go once he's past the top for the big powerbomb.</td></tr>
       <tr><td><kbd>K</kbd> <span class="pb-or">or</span> <kbd>L</kbd></td><td><b>trick</b>, in the air: spins and grabs. hold it with ← → ↓ ↑ for different grabs. tricks raise your multiplier.</td></tr>
       <tr><td>phone</td><td>◀ ▶ walk, JUMP, GRAB (it turns into THROW while you're carrying someone) and TRICK. in space they fly, FLING and SLING (hold it for super sling mode).</td></tr>
+      <tr><td>tilt</td><td>on a phone, turn on <b>TILT TO MOVE</b> in the menu (or while paused) and lean the phone left or right instead of using ◀ ▶. it walks, flips him in the air and flies in space. however you're holding the phone when you press play counts as straight. if the screen turns over when you lean, lock its rotation.</td></tr>
       <tr><td><kbd>P</kbd> <span class="pb-or">or</span> <kbd>esc</kbd></td><td><b>pause.</b> or the ❚❚ button up by the hearts, or <b>start</b> on a controller.</td></tr>
       <tr><td>controller</td><td>stick or d-pad walks and flips, <b>A</b> jumps, <b>X</b> grabs and throws, <b>B</b> or any shoulder button does tricks, <b>start</b> picks on the title screen. (on PlayStation: cross, square, circle.)</td></tr>
     </table>

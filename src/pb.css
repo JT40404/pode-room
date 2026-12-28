@@ -200,3 +200,10 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pl-tag.star { background: #ffe9a8; }
 .pl-btns { margin-top: 6px; display: flex; gap: 6px; }
 .pl-btns button, .pl-run { font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; }
+
+/* tilt to move: the ◀ ▶ buttons give way to a little level that shows how far the phone is leaning */
+.pb-lean { display: none; position: relative; width: 112px; height: 14px; align-self: flex-end; margin-bottom: 6px; border: 2px solid rgba(255,255,255,.6); border-radius: 8px; background: linear-gradient(90deg, transparent 32%, rgba(255,255,255,.22) 32% 68%, transparent 68%), rgba(0,0,0,.45); pointer-events: none; }
+.pb-lean i { position: absolute; left: 50%; top: 1px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; }
+.pb-lean.go i { background: #ffe14d; box-shadow: 0 0 6px #ffe14d; }
+.pb-stage.tilting .pb-lean { display: block; }
+.pb-stage.tilting .pb-pad [data-key="left"], .pb-stage.tilting .pb-pad [data-key="right"] { display: none; }

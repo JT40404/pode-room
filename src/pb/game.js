@@ -5,6 +5,7 @@ import { fetchLook, CANON_LOOK } from '../podelook.js';
 import * as THREE from 'three';
 import { createGame, ARENA, JUMP_CHARGE, PACE, tableLevel, techniqueName } from './physics.js';
 import { createSpace } from './space.js';
+import { createTilt } from './tilt.js';
 import { createControls } from './controls.js';
 import { makeSfx } from './sfx.js';
 import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildUranusLook, buildWarp } from './look.js';
@@ -347,12 +348,30 @@ window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code];
   if (k) { keys[k] = 0; if (inView()) e.preventDefault(); }
 });
+// tilt to move, on phones: leaning the phone does what ◀ ▶ do (see tilt.js). off until it's switched on, then remembered
+const tilt = createTilt({
+  onChange: () => showTilt(),
+  onFail: (why) => { showTilt(); // said on the button too: the menu covers the pop-ups
+    for (const b of tiltBtns) b.textContent = why === 'denied' ? 'MOTION BLOCKED BY THE PHONE' : 'NO TILT SENSOR FOUND';
+    setTimeout(showTilt, 3500); if (running && !paused) pop(why === 'denied' ? 'motion is blocked: using the arrows' : 'no tilt sensor found: using the arrows', 'bad', 3000); },
+});
+const leanDot = document.querySelector('#pbLean i');
+const tiltBtns = [...document.querySelectorAll('[data-tilt]')];
+if (!tilt.supported) for (const b of tiltBtns) b.remove();
+function showTilt() {
+  for (const b of tiltBtns) b.textContent = `${b.classList.contains('pbt-item') ? 'TILT TO MOVE' : 'tilt to move'}: ${tilt.wanted ? (b.classList.contains('pbt-item') ? 'ON' : 'on') : (b.classList.contains('pbt-item') ? 'OFF' : 'off')}`;
+  stage.classList.toggle('tilting', tilt.on);
+}
+/** from a tap: wake the sensor if tilt is on, and take how the phone is held now as straight */
+const wakeTilt = () => { if (tilt.wanted) tilt.start().then(() => tilt.level()); };
+$('pbPausedTilt')?.addEventListener('click', (e) => { e.currentTarget.blur(); tilt.toggle(); });
+showTilt();
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 function inView() { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
-$('pbPlay').addEventListener('click', () => { audio(); newGame(); });
-$('pbAgain').addEventListener('click', () => { audio(); newGame(); });
+$('pbPlay').addEventListener('click', () => { audio(); wakeTilt(); newGame(); });
+$('pbAgain').addEventListener('click', () => { audio(); wakeTilt(); newGame(); });
 $('pbPauseBtn')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(!paused); });
-$('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(false); });
+$('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); wakeTilt(); setPaused(false); });
 $('pbQuit')?.addEventListener('click', () => {
   setPaused(false); running = false; stage.classList.remove('playing');
   moves.send(moves.finish({ score: (game?.state?.score || 0) + (space ? space.state.score : 0), cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: 'quit', paused: pausedTotal / 1000 }));
@@ -644,6 +663,7 @@ const title = (() => {
     if (a === 'play') { newGame(); return; }
     if (a === 'how') { document.querySelector('.pb-how')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'sound') hud.mute.click();
+    if (a === 'tilt') tilt.toggle();
     if (a === 'scores') { scores.show().then(() => { select(sel); showBest(); }); }
   };
   o.key = (e) => {
@@ -718,8 +738,9 @@ const pad = (() => {
   return o;
 })();
 // keyboard and controller together
-function inputNow() {
+function inputNow(withTilt = true) {
   const k = { ...keys };
+  if (withTilt && tilt.on) { const t = tilt.keys(); if (!k.left && !k.right) { k.left = t.left; k.right = t.right; } }
   for (const n in latch) if (latch[n]) k[n] = 1;
   for (const n in pad.keys) k[n] = k[n] || pad.keys[n];
   return k;
@@ -797,7 +818,7 @@ function stepWarp(dt) {
       // the prompts: four of them, never the same twice in a row
       const ks = Object.keys(QTE_KEYS), list = [];
       for (let i = 0; i < QTE.n; i++) { let k; do { k = ks[Math.floor(Math.random() * ks.length)]; } while (k === list[i - 1]); list.push(k); }
-      const now = inputNow();
+      const now = inputNow(false);
       w.qte = { list, i: 0, hits: 0, miss: 0, off: 0, dir: Math.random() < 0.5 ? -1 : 1, prev: { left: now.left, right: now.right, jump: now.jump, action: now.action }, out: 0, outDone: false };
       w.len = QTE.lead + QTE.n * QTE.gap + 0.5;
       warpPenalty = 0;
@@ -806,10 +827,12 @@ function stepWarp(dt) {
     const t = w.t, O = WARP_ORIGIN, q = w.qte;
     warpLook.step(dt, t, 1 + t * 0.6);
     // which keys were just pressed this frame
-    const inp = inputNow(), pressed = [];
+    const inp = inputNow(false), pressed = [];
     for (const k of Object.keys(QTE_KEYS)) { if (inp[k] && !q.prev[k]) pressed.push(k); q.prev[k] = inp[k]; }
     if (q.i < QTE.n) {
       const start = QTE.lead + q.i * QTE.gap, want = q.list[q.i];
+      // leaning the right way counts; leaning the wrong way is only how the phone is held, never a wrong press
+      if (tilt.on && t >= start + 0.12 && tilt.keys()[want] && !pressed.length) pressed.push(want);
       if (t >= start) {
         const left = 1 - (t - start) / TUNE.qteWindow;
         qteShow(QTE_KEYS[want], left < 0.35 ? 'late' : '', left);
@@ -887,6 +910,7 @@ function frame(now) {
       if (launchAt && now >= launchAt && !game.state.over) startSpace();
     }
     syncPadLabels();
+    if (tilt.on && leanDot) { leanDot.style.left = `${50 + Math.max(-1, Math.min(1, tilt.deg / 22)) * 44}%`; leanDot.parentNode.classList.toggle('go', !!tilt.dir); }
     for (const n in latch) latch[n] = 0;
   }
   const titling = !hud.start.hidden;
