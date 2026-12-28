@@ -488,6 +488,8 @@ async function held(d) { return Number((await redis(['GET', RV.count]).catch(() 
 export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {
   if (quiet(now)) return 0;
   let sent = 0;
+  // a video post that was released but didn't go out (X hiccup, a check) goes out on the next quick run
+  for (const d of (await drafts()).filter((x) => x.status === 'approved' && x.videoUrl && x.kind !== 'reply' && now - (x.approvedAt || x.at) > 3 * 60000)) { const r = await publish(d.id, { now, ...deps }); if (r.ok) { sent++; await redis(['INCR', 'pode:x:postn']); } else await update(d.id, () => ({ error: r.reason })); }
   for (const d of (await drafts()).filter((x) => x.status === 'video')) {
     // no joke yet: try again (a few times over the wait), then start its render
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
@@ -569,7 +571,8 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   if (!d) return { ok: false, reason: 'that draft isn\'t there anymore' };
   if (d.status === 'posted') return { ok: false, reason: 'already posted' };
   if (!keysSet()) return { ok: false, reason: 'the X keys aren\'t set in Vercel yet' };
-  const why = checkDraft(d, list.filter((x) => x.status === 'posted' && x.id !== id && x.kind !== 'reply').map((x) => x.text));
+  // the subject repeat check runs when he writes (when a fresh draft can still be made); here it would only strand a post
+  const why = checkDraft(d, list.filter((x) => x.status === 'posted' && x.id !== id && x.kind !== 'reply').map((x) => x.text)).filter((w) => !/same subject/.test(w));
   if (why.length) return { ok: false, reason: `can't post it: ${why.join('; ')}` };
   const R = d.kind === 'reply' ? await import('./_xreply.js') : null;
   if (R && (await R.repliedToday(now)) >= R.replyDaily()) return { ok: false, reason: `already ${R.replyDaily()} replies today` };
