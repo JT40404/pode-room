@@ -404,12 +404,37 @@ sideways, suspicious), tip_over (falls flat on his face), head_shake (shakes his
 his motors glow), bounce (hops in place), show_off (spins all the way round), none`;
 /* his edits: he cuts his own videos. he picks what goes where and what the captions say; the format around it stays the
  * same (his body, "listen to me.", the joke). the caption text passes the same checks as everything else he says. */
-export const EDITS = ['zoom_punch', 'shake', 'deep_fry', 'laser_eyes', 'caption', 'dutch', 'flash', 'ominous', 'glitch', 'freeze'];
+export const EDITS = ['zoom_punch', 'shake', 'deep_fry', 'laser_eyes', 'caption', 'dutch', 'flash', 'ominous', 'glitch', 'freeze',
+  'slowmo', 'rewind', 'vhs', 'mirror', 'clones', 'pixelate', 'spin', 'thermal', 'spotlight', 'letterbox', 'news', 'bass_boost', 'echo',
+  'airhorn', 'blueprint', 'card', 'chart', 'doodle', 'sticker', 'token_art', 'sheet'];
+// edits that carry his words, and the ones that cut away to other media (his own: a doodle he draws, his token art, his character sheet)
+export const TEXT_FX = ['caption', 'freeze', 'zoom_punch', 'letterbox', 'news', 'card', 'chart', 'doodle', 'token_art', 'sheet'];
+const NEED_TEXT = ['caption', 'news', 'card', 'chart'];
+export const LOOKS = ['normal', 'vhs', 'black_and_white', 'film', 'night_vision', 'deep_fry', 'blueprint'];
+export const MUSIC = ['none', 'lofi', 'epic', 'elevator', 'tension', 'chiptune'];
 const EDIT_HELP = `zoom_punch (slams into his face on the line's last word, with a deep boom; can carry a short caption), shake (the
 whole picture shakes, with a rumble), deep_fry (blown-out colours and grain, for the most unhinged line), laser_eyes (red beams out of
 his eyes, with a boom, for peak delusion), caption (big white meme text up top: you write it), dutch (the camera tilts, something's
 off), flash (white flash and a ding as the line starts), ominous (goes grey and dark, slow push in, low drone), glitch (the picture
-tears, with static), freeze (freeze frame at the end of the line with a record scratch and your caption under it)`;
+tears, with static), freeze (freeze frame at the end of the line with a record scratch and your caption under it), slowmo (the picture goes slow
+motion, a whoosh), rewind (the picture runs backwards like a tape, with the squeal), vhs (tracking lines, colour bleed, PLAY in the
+corner), mirror (he's mirrored down the middle), clones (four of him at once), pixelate (he goes chunky low-res), spin (the whole
+picture spins round once), thermal (heat-camera colours), spotlight (everything goes dark but a spotlight on him, a dramatic stab),
+letterbox (cinema bars, a film grade, your text as a subtitle), news (a "pode news / breaking" banner with your text as the
+headline, a jingle), bass_boost (his voice blown out and distorted, the picture throbs), echo (his voice echoes, ghost copies of
+him), airhorn (airhorns), blueprint (the picture turns into a blueprint of him with a grid), card (cuts to a black title card
+with your text, like "three hours later"), chart (cuts to a chart: add "dir": "up", "down" or "zigzag", your text is its title;
+never about price, money or the token's value), doodle (cuts to a picture you draw yourself: add "svg", see below; your text
+optional), sticker (your doodle bounces in the corner as a sticker while the line plays), token_art (cuts to his token art,
+your text optional), sheet (cuts to his character sheet, the look he's building toward; your text optional)`;
+const MEDIA_HELP = `you can also set the whole video's look and its music, if you want (both optional, and normal or none is fine):
+"look": one of ${LOOKS.join(', ')}; "music": one of ${MUSIC.join(', ')} (made fresh each time, quiet under your voice).
+for doodle or sticker you draw the picture: "svg": a 600 by 600 svg (viewBox="0 0 600 600") in a clumsy ms paint style, a flat pale
+background rect, thick wobbly strokes (stroke-width 8 to 14, round caps), flat bright fills, lopsided shapes. only path, circle,
+ellipse, rect, line, polyline, polygon and g; no text, no images, no gradients; 10 to 40 shapes. one drawing per video (a doodle and
+a sticker share it). draw something about the joke, never real people, famous characters, logos, brands, anything sexual or violent.
+mix it up from video to video: different looks, different edits, cutaways or none. surprise people, but every choice has to make
+the joke land harder for a stranger, never random noise.`;
 export async function bodyFacts() {
   const C = await import('./_cad.js'), L = await import('./_cadlib.js');
   const cad = await C.readCad().catch(() => null); if (!cad?.spec) return { facts: [], spec: null, tag: '' };
@@ -429,17 +454,31 @@ export function stageOf(j, lines, facts) {
   const mv = Array.isArray(j?.moves) ? j.moves.map((m) => String(m || '').toLowerCase().trim()) : [];
   const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : MOVES.includes(mv[i]) ? mv[i] : i === lines.length - 1 ? 'arms_up' : 'none'));
   const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
-  const seen = new Set(), edits = [];
+  const seen = new Set(), edits = []; let svg = doodleSvg(j?.svg);
   for (const x of Array.isArray(j?.edits) ? j.edits : []) {
     const line = Number(x?.line), fx = String(x?.fx || '').toLowerCase().trim();
     if (!Number.isInteger(line) || line < 1 || line >= lines.length || !EDITS.includes(fx) || seen.has(`${line}:${fx}`)) continue;
-    let text = ['caption', 'freeze', 'zoom_punch'].includes(fx) ? String(x?.text || '').replace(/[@#]\S*|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) : '';
-    if (text && problems(text.toLowerCase(), [], { reply: true }).some((w) => !/too long|too short|lowercase/.test(w))) text = '';
-    if (fx === 'caption' && !text) continue;
-    seen.add(`${line}:${fx}`); edits.push({ line, fx, ...(text ? { text } : {}) });
-    if (edits.length >= 6) break;
+    let text = TEXT_FX.includes(fx) ? String(x?.text || '').replace(/[@#$]\S*|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, fx === 'news' ? 44 : 30) : '';
+    if (text && (problems(text.toLowerCase(), [], { reply: true }).some((w) => !/too long|too short|lowercase/.test(w)) || PRIVATE.test(text))) text = '';
+    if (fx === 'chart' && /\b(price|pric|money|usd|dollars?|market ?cap|mcap|pump|moon|buy|sell|token|\$)/i.test(text)) continue;
+    if (NEED_TEXT.includes(fx) && !text) continue;
+    const extra = {};
+    if (fx === 'chart') extra.dir = ['up', 'down', 'zigzag'].includes(String(x?.dir)) ? String(x.dir) : 'up';
+    if (fx === 'doodle' || fx === 'sticker') { if (!svg) svg = doodleSvg(x?.svg); if (!svg) continue; }
+    seen.add(`${line}:${fx}`); edits.push({ line, fx, ...(text ? { text } : {}), ...extra });
+    if (edits.length >= 7) break;
   }
-  return { moves, labels, edits };
+  const look = LOOKS.includes(String(j?.look)) ? String(j.look) : 'normal', music = MUSIC.includes(String(j?.music)) ? String(j.music) : 'none';
+  return { moves, labels, edits, look, music, ...(svg && edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker') ? { svg } : {}) };
+}
+/** his own drawing for a video: the same clumsy-paint rules as his reply doodles (no text, no images, no gradients, enough shapes) */
+export function doodleSvg(raw) {
+  let s = String(raw || ''); if (!s || s.length > 12000) return null;
+  s = s.replace(/<(script|foreignObject|image|text|tspan|style)\b[\s\S]*?(<\/\1>|\/>)/gi, '').replace(/\son\w+="[^"]*"/gi, '').replace(/(href|xlink:href)="[^"]*"/gi, '');
+  if (!/^\s*<svg[\s>]/i.test(s) || !/<\/svg>\s*$/i.test(s) || /<(linearGradient|radialGradient|pattern|filter|use)\b|url\(|javascript:/i.test(s)) return null;
+  if ((s.match(/<(path|circle|ellipse|rect|line|polyline|polygon)\b/gi) || []).length < 6) return null;
+  if (!/xmlns=/.test(s)) s = s.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return s.trim();
 }
 async function pickJokeForm() {
   const used = ((await redis(['LRANGE', 'pode:x:jokeforms', 0, 3]).catch(() => [])) || []);
@@ -461,13 +500,15 @@ add to the json: "moves": [one per line], "labels": [{"line": line number, "fact
 you also cut the video yourself, and you're a generational shitposter: the edits are half the joke. pick them from this list:
 ${EDIT_HELP}.
 put them where they hit hardest: usually on the punchline and the most delusional brag, a few quiet lines between so the big
-ones land. escalate toward the end. 2 to 5 edits, never two of the same on one line, line 0 stays clean. captions and freeze
-text are yours to write: 2 to 5 words, deadpan or unhinged, never a repeat of the line you're saying, no names or @s.
-add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for caption, freeze or zoom_punch"}]`;
+ones land. escalate toward the end. 2 to 7 edits, never two of the same on one line, line 0 stays clean. any text on screen is yours to
+write: 2 to 6 words, deadpan or unhinged, never a repeat of the line you're saying, no names or @s.
+${MEDIA_HELP}
+add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the ones that take text", "dir": "only for chart"}],
+and if you want them "look", "music", and "svg" (only with a doodle or sticker)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic);
-    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 2800, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -505,7 +546,7 @@ export async function videoJob() {
   if (!d) return {};
   // his body as it is right now, so the video shows whatever he has changed (the render falls back to his token art without it)
   const b = await bodyFacts().catch(() => ({}));
-  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], edits: d.edits || [], spec: b.spec || null, tag: b.tag || '' };
+  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], edits: d.edits || [], look: d.look || 'normal', music: d.music || 'none', svg: d.svg || '', spec: b.spec || null, tag: b.tag || '' };
 }
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
 // a one-off the keeper asked for: this post with this video, now
@@ -547,7 +588,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     // no joke yet: try again (a few times over the wait), then start its render
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
       const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
+      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, look: jk.look, music: jk.music, svg: jk.svg, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
       if (jk.ok) await kickRender().catch(() => {});
       continue;
     }
@@ -710,7 +751,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, look: jk.look, music: jk.music, svg: jk.svg }, ...(await drafts())]); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
     // the joke didn't make it past the checks: the post still waits, and the quick job has another go at the joke
     await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 1, jokeWhy: jk.reason || '' }, ...(await drafts())]);
     return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };

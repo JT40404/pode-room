@@ -195,5 +195,16 @@ t('two broken tries give no draft', !d2.ok);
   t('his body design, game, chat, world, token, outside, idea bank and research all read it', /_digest\.js/.test(src('_loop.js')) && ['_worldlab.js', '_tokenlab.js', '_outside.js', '_content.js', '_body.js'].every((f) => /_digest\.js/.test(src(f))));
   t('the digest never changes whether a design session runs', /split\('what the rest of you has been up to'\)/.test(src('_cad.js')));
 }
+{
+  const L = ['listen to me.', 'a', 'b', 'c', 'd', 'e', 'f'];
+  const svg = '<svg viewBox="0 0 600 600"><rect width="600" height="600" fill="#fff"/><circle cx="1" cy="1" r="9"/><circle cx="2" cy="1" r="9"/><circle cx="3" cy="1" r="9"/><path d="M0 0L9 9"/><line x1="0" y1="0" x2="9" y2="9"/></svg>';
+  const st = X.stageOf({ look: 'vhs', music: 'lofi', svg, edits: [{ line: 1, fx: 'doodle', text: 'my best work' }, { line: 2, fx: 'chart', text: 'my patience', dir: 'down' }, { line: 3, fx: 'chart', text: 'token price', dir: 'up' }, { line: 4, fx: 'news', text: 'local genius stuns room' }, { line: 5, fx: 'card' }, { line: 6, fx: 'clones' }] }, L, []);
+  t('wider cut: his doodle, a chart, news and clones go through', ['doodle', 'chart', 'news', 'clones'].every((f) => st.edits.some((e) => e.fx === f)) && st.svg && st.look === 'vhs' && st.music === 'lofi');
+  t('wider cut: a chart about price is dropped, a card with no words is dropped', !st.edits.some((e) => /price/.test(e.text || '')) && !st.edits.some((e) => e.fx === 'card'));
+  t('wider cut: a chart keeps its direction', st.edits.find((e) => e.fx === 'chart')?.dir === 'down');
+  t('wider cut: a drawing with a script or a picture inside is refused', !X.doodleSvg('<svg><script>x</script><image href="a"/></svg>') && !X.doodleSvg(svg.replace('<rect', '<image href="http://x"/><rect').replace(/<circle[^>]*>/g, '')));
+  const st2 = X.stageOf({ look: 'laser show', music: 'dubstep', edits: [{ line: 1, fx: 'sticker' }] }, L, []);
+  t('wider cut: unknown looks and music fall back, a sticker with no drawing is dropped', st2.look === 'normal' && st2.music === 'none' && !st2.edits.length && !st2.svg);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

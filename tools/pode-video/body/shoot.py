@@ -12,6 +12,13 @@ here = os.path.dirname(os.path.abspath(__file__))
 J = json.load(open(job))
 work = tempfile.mkdtemp()
 for f in ('page.html', 'bundle.js'): shutil.copy(os.path.join(here, f), work)
+# his own media for cutaways: his token art and his character sheet
+for src, dst in ((os.path.join(here, '..', 'pode-art.png'), 'art.png'), (os.path.join(here, '..', '..', '..', 'public', 'pode-sheet.webp'), 'sheet.webp')):
+    if os.path.exists(src): shutil.copy(src, os.path.join(work, dst))
+if J.get('svg'):
+    sv = J['svg'] if 'xmlns=' in J['svg'] else J['svg'].replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    if 'width=' not in sv.split('>')[0]: sv = sv.replace('<svg', '<svg width="600" height="600"', 1)
+    open(os.path.join(work, 'doodle.svg'), 'w').write(sv)
 json.dump({'spec': J['spec']}, open(os.path.join(work, 'spec.json'), 'w'))
 
 LEAD, FPS = 0.6, 30
@@ -46,14 +53,16 @@ for L in J.get('labels') or []:
     if isinstance(i, int) and 0 < i < len(times) and L.get('text'):
         labels.append({'text': str(L['text'])[:34], 't0': LEAD + times[i][0] + 0.2, 't1': LEAD + times[i][1] + 0.5, 'y': 160 if moves[i:i + 1] != ['xray'] else 920})
 # his edits: what he picked for each line, timed to it. most cover the line; a zoom punch or flash hits its end or start
-FX = {'zoom_punch', 'shake', 'deep_fry', 'laser_eyes', 'caption', 'dutch', 'flash', 'ominous', 'glitch', 'freeze'}
+FX = {'zoom_punch', 'shake', 'deep_fry', 'laser_eyes', 'caption', 'dutch', 'flash', 'ominous', 'glitch', 'freeze', 'slowmo', 'rewind', 'vhs', 'mirror', 'clones', 'pixelate', 'spin', 'thermal', 'spotlight', 'letterbox', 'news', 'bass_boost', 'echo', 'airhorn', 'blueprint', 'card', 'chart', 'doodle', 'sticker', 'token_art', 'sheet'}
 edits = []
 for E in J.get('edits') or []:
     i, fx = E.get('line'), E.get('fx')
     if not (isinstance(i, int) and 0 <= i < len(times) and fx in FX): continue
     a, b = LEAD + times[i][0], LEAD + times[i][1]
-    t0, t1 = {'zoom_punch': (b - 0.85, b + 0.35), 'flash': (a - 0.05, a + 0.4), 'freeze': (b - 0.1, b + 1.1)}.get(fx, (a - 0.1, b + 0.25))
-    edits.append({'fx': fx, 't0': round(max(0, t0), 3), 't1': round(min(DUR, t1), 3), 'text': str(E.get('text') or '')[:30]})
+    t0, t1 = {'zoom_punch': (b - 0.85, b + 0.35), 'flash': (a - 0.05, a + 0.4), 'freeze': (b - 0.1, b + 1.1), 'airhorn': (a - 0.05, a + 1.1), 'spin': (a, min(b, a + 1.6))}.get(fx, (a - 0.1, b + 0.25))
+    edits.append({'fx': fx, 't0': round(max(0, t0), 3), 't1': round(min(DUR, t1), 3), 'text': str(E.get('text') or '')[:44], 'dir': str(E.get('dir') or 'up')})
+LOOK = J.get('look') if J.get('look') in ('vhs', 'black_and_white', 'film', 'night_vision', 'deep_fry', 'blueprint') else 'normal'
+MUSIC = J.get('music') if J.get('music') in ('lofi', 'epic', 'elevator', 'tension', 'chiptune') else 'none'
 
 # his sound effects, made here from nothing (no samples): a deep boom, a ding, a record scratch, static, a drone, a rumble
 def sfx(kind):
@@ -71,18 +80,77 @@ def sfx(kind):
         x = t(2.6); return (np.sin(2 * np.pi * 55 * x) + 0.6 * np.sin(2 * np.pi * 58.3 * x)) * np.minimum(1, x * 2) * np.exp(-np.maximum(0, x - 1.8) * 3) * 0.28
     if kind == 'rumble':
         x = t(1.0); return np.convolve(np.random.default_rng(3).normal(0, 1, len(x)), np.ones(60) / 60, 'same') * 2.2 * np.exp(-x * 2.5)
+    if kind == 'whoosh':
+        x = t(0.9); n = np.random.default_rng(4).normal(0, 1, len(x)); n = np.convolve(n, np.ones(25) / 25, 'same')
+        return n * np.sin(np.pi * np.minimum(1, x / 0.9)) * 1.6 * np.exp(-x * 0.5)
+    if kind == 'squeal':
+        x = t(0.8); f = 900 + 1500 * x; return (np.sign(np.sin(2 * np.pi * np.cumsum(f) / sr)) * 0.12 + np.random.default_rng(5).normal(0, 0.08, len(x))) * np.exp(-x * 1.5)
+    if kind == 'airhorn':
+        out = np.zeros(int(sr * 1.1))
+        for k, (st, ln) in enumerate(((0, 0.16), (0.2, 0.16), (0.42, 0.6))):
+            x = t(ln); y = sum(2 * ((f * x) % 1) - 1 for f in (466, 554, 698)) / 3 * np.minimum(1, x * 60) * np.minimum(1, (ln - x) * 30)
+            a = int(sr * st); out[a:a + len(y)] += np.tanh(y * 2.5) * 0.4
+        return out
+    if kind == 'stab':
+        x = t(1.6); return sum(np.sin(2 * np.pi * f * x) for f in (110, 130.8, 164.8, 220)) / 4 * np.exp(-x * 2.2) * 0.6
+    if kind == 'jingle':
+        out = np.zeros(int(sr * 1.2))
+        for st, f in ((0, 784), (0.18, 988), (0.36, 1175)):
+            x = t(0.5); y = (np.sin(2 * np.pi * f * x) + 0.3 * np.sin(4 * np.pi * f * x)) * np.exp(-x * 6) * 0.3; a = int(sr * st); out[a:a + len(y)] += y
+        return out
+    if kind == 'rise' or kind == 'fall':
+        x = t(1.0); f = 300 + (900 * x if kind == 'rise' else 900 * (1 - x)); return np.sin(2 * np.pi * np.cumsum(f) / sr) * 0.18 * np.exp(-x * 0.8)
+    if kind == 'hiss':
+        x = t(1.5); return np.random.default_rng(6).normal(0, 0.05, len(x))
+    if kind == 'pop':
+        x = t(0.15); return np.sin(2 * np.pi * (600 - 3000 * x) * x) * np.exp(-x * 30) * 0.5
     return np.zeros(1)
-SOUND = {'zoom_punch': 'boom', 'laser_eyes': 'boom', 'flash': 'ding', 'freeze': 'scratch', 'glitch': 'static', 'ominous': 'drone', 'shake': 'rumble'}
+SOUND = {'zoom_punch': 'boom', 'laser_eyes': 'boom', 'flash': 'ding', 'freeze': 'scratch', 'glitch': 'static', 'ominous': 'drone', 'shake': 'rumble',
+         'slowmo': 'whoosh', 'rewind': 'squeal', 'airhorn': 'airhorn', 'spotlight': 'stab', 'news': 'jingle', 'vhs': 'hiss', 'card': 'pop', 'doodle': 'pop',
+         'sticker': 'pop', 'token_art': 'ding', 'sheet': 'ding', 'clones': 'pop', 'spin': 'whoosh'}
 mix = np.concatenate([np.zeros(int(sr * LEAD)), d.astype(np.float64), np.zeros(int(sr * 1.5))])
+# his voice, bent where he asked: blown out (bass boost) or echoing
 for E in edits:
-    k = SOUND.get(E['fx'])
+    a, b = int(sr * E['t0']), min(len(mix), int(sr * E['t1']))
+    if b <= a: continue
+    if E['fx'] == 'bass_boost':
+        seg = mix[a:b].copy(); low = np.convolve(seg, np.ones(40) / 40, 'same'); mix[a:b] = np.tanh((seg + low * 4) * 3) * 0.85
+    if E['fx'] == 'echo':
+        seg = mix[a:b].copy()
+        for k, g in ((0.22, 0.45), (0.44, 0.25), (0.66, 0.12)):
+            o = a + int(sr * k); n = min(len(seg), len(mix) - o)
+            if n > 0: mix[o:o + n] += seg[:n] * g
+# music under him, made fresh from nothing: quiet, and ducked while he talks
+def music(kind, n):
+    x = np.arange(n) / sr; bpm = {'lofi': 78, 'epic': 92, 'elevator': 104, 'tension': 70, 'chiptune': 140}[kind]; beat = 60 / bpm
+    prog = {'lofi': [(220, 261.6, 329.6), (196, 246.9, 293.7), (174.6, 220, 261.6), (196, 246.9, 311.1)],
+            'epic': [(110, 164.8, 220), (87.3, 130.8, 174.6), (130.8, 196, 261.6), (98, 146.8, 196)],
+            'elevator': [(261.6, 329.6, 392, 493.9), (220, 261.6, 329.6, 392), (293.7, 349.2, 440, 523.3), (196, 246.9, 293.7, 349.2)],
+            'tension': [(110, 130.8), (110, 116.5), (103.8, 123.5), (110, 130.8)],
+            'chiptune': [(261.6, 329.6, 392), (220, 261.6, 329.6), (174.6, 220, 261.6), (196, 246.9, 293.7)]}[kind]
+    bar = beat * 4; ci = (x // bar).astype(int) % len(prog); y = np.zeros(n)
+    for k in range(len(prog[0])):
+        f = np.array([c[k] for c in prog])[ci]; ph = 2 * np.pi * np.cumsum(f) / sr
+        y += (np.sign(np.sin(ph)) * 0.5 if kind == 'chiptune' else np.sin(ph) + (0.3 * np.sin(2 * ph) if kind == 'elevator' else 0)) / len(prog[0])
+    if kind == 'chiptune': y *= 0.5 + 0.5 * (((x / (beat / 2)) % 1) < 0.5)
+    if kind == 'lofi': y = np.convolve(y, np.ones(30) / 30, 'same') + np.random.default_rng(7).normal(0, 0.03, n)
+    if kind in ('lofi', 'epic', 'chiptune'):
+        ph = (x % beat) / beat; kick = np.sin(2 * np.pi * (55 + 80 * np.exp(-ph * 25)) * ph * beat) * np.exp(-ph * 9); y += kick * (0.9 if kind == 'epic' else 0.5)
+    if kind == 'tension': y *= 0.6 + 0.4 * np.sin(2 * np.pi * x / (beat * 2))
+    return y / max(1e-6, np.abs(y).max())
+if MUSIC != 'none':
+    m = music(MUSIC, len(mix)); duck = np.repeat(np.concatenate([e, [0] * 60]), int(sr / FPS) + 1)[: len(mix)]
+    duck = np.convolve(duck, np.ones(4000) / 4000, 'same'); mix += m * (0.16 - 0.09 * np.clip(duck, 0, 1)) * np.minimum(1, np.arange(len(mix)) / sr) * np.minimum(1, (len(mix) - np.arange(len(mix))) / sr / 1.5)
+if LOOK == 'vhs': mix += np.random.default_rng(8).normal(0, 0.012, len(mix))
+for E in edits:
+    k = SOUND.get(E['fx']) if E['fx'] != 'chart' else ('fall' if E['dir'] == 'down' else 'rise')
     if not k: continue
     at = int(sr * (E['t1'] - 0.35 if E['fx'] == 'zoom_punch' else E['t0'])); y = sfx(k)[: max(0, len(mix) - at)]
     if at >= 0: mix[at:at + len(y)] += y
 mix = mix / max(1.0, np.abs(mix).max() / 0.98)
 mixed = os.path.join(work, 'mixed.wav'); sf.write(mixed, mix.astype(np.float32), sr)
 
-S = {'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
+S = {'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
 
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=work))
 srv.RequestHandlerClass.log_message = lambda *a: None
@@ -94,7 +162,7 @@ async def main():
         b = await p.chromium.launch(executable_path=chrome, args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         pg = await b.new_page(viewport={'width': 1080, 'height': 1080})
         errs = []; pg.on('pageerror', lambda x: errs.append(str(x)[:300]))
-        await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/page.html'); await pg.evaluate('window.ready'); await pg.evaluate('(o) => window.setup(o)', S)
+        await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/page.html'); await pg.evaluate('window.ready'); await pg.evaluate('(o) => window.setup(o)', S); await pg.wait_for_timeout(300)
         if errs: raise SystemExit('page error: ' + errs[0])
         if stills:
             for t in stills:
