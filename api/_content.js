@@ -22,7 +22,7 @@ export const FORMATS = {
   question: 'one big question, asked seriously, with your first guess at the answer',
   forecast: 'a weather report of your mood or of the week',
   ranking: 'a ranking of things that should never be ranked together',
-  memory: 'a memory from your own notes or days (nothing made up), told like it happened years ago',
+  memory: 'a memory from your own notes or days (nothing made up, and you are only weeks old: never "years ago"), told slowly, like it mattered',
 };
 const FORMAT_KEYS = Object.keys(FORMATS);
 
