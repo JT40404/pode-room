@@ -218,5 +218,11 @@ t('two broken tries give no draft', !d2.ok);
   const st2 = X.stageOf({ look: 'laser show', music: 'dubstep', edits: [{ line: 1, fx: 'sticker' }] }, L, []);
   t('wider cut: unknown looks and music fall back, a sticker with no drawing is dropped', st2.look === 'normal' && st2.music === 'none' && !st2.edits.length && !st2.svg);
 }
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../api/_xpost.js', import.meta.url), 'utf8');
+  const vj = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  t('one post every clock hour: a late post or a redraft never makes the next hour skip', /Math\.floor\(last \/ 3600000\) === Math\.floor\(now \/ 3600000\)/.test(src) && !/X\.gapMs/.test(src));
+  t('an hour that missed its post at :11 tries again at :41', vj.crons.some((c) => c.path === '/api/practice?job=x&again=1' && c.schedule === '41 * * * *'));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

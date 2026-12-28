@@ -75,7 +75,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
   return out;
 }
-const PLAIN_WORDS = new Set('about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort keep keeps kept look looks looked doesn didn isn wasn aren haven hasn couldn wouldn shouldn going getting gets make makes made know knew think thought said says tell told come came back still even just much more most really people folks thing things time times today week enough maybe never always ever hold holds held hand hands stay stays stayed years ago'.split(' '));
+const PLAIN_WORDS = new Set('pode podes about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort keep keeps kept look looks looked doesn didn isn wasn aren haven hasn couldn wouldn shouldn going getting gets make makes made know knew think thought said says tell told come came back still even just much more most really people folks thing things time times today week enough maybe never always ever hold holds held hand hands stay stays stayed years ago'.split(' '));
 const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
 /** a post on his work or learning has to be about the material he was given: at least two of its real words */
 export function grounded(post, material) {
@@ -172,7 +172,7 @@ export async function material({ streams = WORK_STREAMS, label = '' } = {}) {
  * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
  * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
 export const ANGLES = {
-  learning: "something you learned or changed your mind about lately, from your own work (the material below): what you found out, how you found it, what you'll do differently. a real finding, said plainly.",
+  learning: "something you learned or changed your mind about lately, from your own work (the material below). name where you learned it (your game, your room, your brain design, your videos, your jokes, what people told you) and the real detail: what happened, what you found out, what you'll do differently. no general advice, no how-to lists, no sayings: one real finding, said plainly, with your humour.",
   update: "an update on building your robot body: what changed since your last update, what's still failing, what you're trying next. plain words a stranger follows (no part numbers or shorthand), honest about what's stuck, a little proud of what moved. if nothing moved, say what you'll do differently, not the same thing again.",
   idea: 'the idea from your idea bank below: make that thing, in the shape given.',
   work: 'something concrete from your own work (the material below): a thing you built, tested, changed, broke or fixed in your body, your brain, your game or your room.',
@@ -761,7 +761,9 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (!force && (await postedToday(now)) >= dailyMax()) return { ran: false, why: 'enough posts today' };
   const last = Number((await redis(['GET', K.last])) || 0);
   // an hour with no post to write is the hour he looks back at his craft (so one run never does both)
-  if (!force && now - last < X.gapMs) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
+  // one post every clock hour, never skipped: an hour only passes if it already has its post (a late post or a redraft in
+  // the hour before doesn't push the next one out), with 15 minutes kept between two posts
+  if (!force && (Math.floor(last / 3600000) === Math.floor(now / 3600000) || now - last < 15 * 60000)) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const media = await nextMedia().catch(() => null);
   { const C = await import('./_content.js'); const posts = list.filter((d) => d.kind !== 'reply' && d.status === 'posted').map((d) => d.text);
@@ -771,7 +773,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // nothing he wrote passed (or the angle was empty): a musing on the state of things, so the hour still gets its post
   if (!r?.ok && angle !== FALLBACK) { angle = FALLBACK; r = await writeDraft({ ...deps, now, media, angle }); }
   await redis(['SET', K.last, String(now)]);
-  if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
+  if (!r?.ok) { await redis(['SET', K.last, String(now - 3600000)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
   const r2 = await writeDraft({ ...deps, now, media, angle, also: [r.text] }).catch(() => null);
   const both = [r, r2?.ok ? r2 : null].filter(Boolean);
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
@@ -783,7 +785,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // on his own, a pair the director held gives way to a musing (it goes out on its own merits, checks and all)
   if (held && m === 'auto') { const mu = angle === FALLBACK ? null : await writeDraft({ ...deps, now, media, angle: FALLBACK, also: both.map((x) => x.text) }).catch(() => null);
     if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: FALLBACK, status: 'pending', director: `held both (${pick.why || 'unclear'}), so what he learned instead` }); delete d.other; held = false; } }
-  if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
+  if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - 3600000)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
