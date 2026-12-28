@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { toon, addOutline, starTexture, glowTexture } from './materials.js';
+import { toon, starTexture, glowTexture } from './materials.js';
 import { mulberry32, damp, clamp, angleDiff, lerp } from './util.js';
-import { bodyGeometry, partObject, spotDiscs, CANON_LOOK } from './podelook.js';
+import { piece, podeMats, eyeObject, partObject, CANON_LOOK } from './podelook.js';
 import { MM_PER_UNIT } from '../api/_podeshape.js';
 
-const PALETTE_HEX = { green: '#57943d' };
 export const PALETTE = {
   green: 0x57943d,
   spot: 0x5b3d1e,
@@ -17,25 +16,14 @@ export const PALETTE = {
 
 // eye index 0 = viewer's left when pode faces the camera
 const EXPRESSIONS = {
-  neutral: { lidU: [0.6, 0.6], lidL: [0.92, 0.92], mouth: 0, scratch: 0, aura: 1, hover: 0 }, // heavy-lidded: calm, unimpressed
-  happy: { lidU: [0.6, 0.6], lidL: [0.62, 0.62], mouth: 1, scratch: 0, aura: 1.3, hover: 0 },
+  neutral: { lidU: [0.86, 0.86], lidL: [1, 1], mouth: 0, scratch: 0, aura: 1, hover: 0 }, // eyes open and round, as on his sheet
+  happy: { lidU: [0.8, 0.8], lidL: [0.72, 0.72], mouth: 1, scratch: 0, aura: 1.3, hover: 0 },
   confused: { lidU: [0.52, 1], lidL: [0.82, 1], mouth: 0, scratch: 1, aura: 1, hover: 0 },
   sleepy: { lidU: [0.4, 0.4], lidL: [1, 1], mouth: 0, scratch: 0, aura: 0.75, hover: 0 },
   asleep: { lidU: [0.06, 0.06], lidL: [1, 1], mouth: 0, scratch: 0, aura: 0.6, hover: 0 },
   surprised: { lidU: [1, 1], lidL: [1, 1], mouth: 0.45, scratch: 0, aura: 1.4, hover: 0 },
   powered_up: { lidU: [1, 1], lidL: [1, 1], mouth: 0, scratch: 0, aura: 2.8, hover: 1 },
 };
-
-const UP = new THREE.Vector3(0, 1, 0);
-
-function limb(a, b, r, mat) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = dir.length();
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len), 6, 12), mat);
-  m.position.copy(a).addScaledVector(dir, 0.5);
-  m.quaternion.setFromUnitVectors(UP, dir.normalize());
-  return m;
-}
 
 export class Pode {
   constructor(look = CANON_LOOK) {
@@ -45,17 +33,6 @@ export class Pode {
     this.pivot = new THREE.Group(); // squash / stretch / hover
     this.root.add(this.pivot);
     this.ray = new THREE.Raycaster();
-    this.mat = {
-      green: toon(PALETTE.green),
-      lid: toon(PALETTE.green, { side: THREE.DoubleSide }),
-      spot: toon(PALETTE.spot, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }), // a little forward, so low-precision phone depth buffers still draw them
-      eye: toon(PALETTE.eye),
-      pupil: new THREE.MeshBasicMaterial({ color: PALETTE.pupil }),
-      line: new THREE.MeshBasicMaterial({ color: 0x15110c }),
-      mouth: toon(PALETTE.mouth),
-      tongue: toon(PALETTE.tongue),
-    };
-
     // animation state
     this.s = {
       lidU: [1, 1], lidL: [1, 1], mouth: 0, scratch: 0, aura: 1, hover: 0,
@@ -108,78 +85,27 @@ export class Pode {
   }
 
   _build() {
-    const P = this.pivot;
-    const M = this.mat;
-
-    // his shape comes from the shared model (api/_podeshape.js): the same pode as the game and the robopode CAD model
-    const L = this.look, k = 1 / MM_PER_UNIT;
+    const P = this.pivot, L = this.look, k = 1 / MM_PER_UNIT;
+    // the same sculpted pode as the game, his videos and the body lab (src/podelook.js draws him, api/_skin.js sculpts him)
+    const M = this.mat = { ...podeMats(L, k, 0.93), mouth: toon(PALETTE.mouth), tongue: toon(PALETTE.tongue) };
     const V = (a) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k);
-    const matFor = (hex) => (hex && hex.toLowerCase() !== PALETTE_HEX.green ? toon(new THREE.Color(hex)) : M.green);
-
-    // the body (head and belly are one blob)
-    this.body = new THREE.Mesh(bodyGeometry(L.body, k), M.green);
-    this.body.castShadow = true;
-    P.add(this.body);
-    addOutline(this.body, 0.024);
-
-    // legs: big haunches + splayed toes
-    this.thighs = [];
-    for (const { part } of L.legs) {
-      const thigh = partObject(part, k, M.green);
-      thigh.castShadow = true;
-      P.add(thigh);
-      addOutline(thigh, 0.02);
-      this.thighs.push(thigh);
-    }
-    for (const { part } of L.toes) {
-      const toe = partObject(part, k, M.green);
-      toe.castShadow = true;
-      P.add(toe);
-      addOutline(toe, 0.014);
-    }
+    const torso = piece(L, 'torso', k, M);
+    this.body = torso.userData.skin;
+    P.add(torso);
+    this.thighs = ['leg_l', 'leg_r'].map((n) => { const g = piece(L, n, k, M); P.add(g); return g; });
     this.root.updateMatrixWorld(true);
 
-    // eyes on bumps on top of the head
-    for (const b of L.bumps) {
-      const bump = new THREE.Mesh(new THREE.SphereGeometry(b.r * k, 28, 18), M.green);
-      bump.position.copy(V(b.at));
-      bump.castShadow = true;
-      P.add(bump);
-      addOutline(bump, 0.02);
-    }
+    // his eyes, with lids that close over them
     this.eyes = [];
     for (const e of [...L.eyes].sort((a, b) => a.at[0] - b.at[0])) {
-      const r = e.r * k, fwd = new THREE.Vector3(...e.fwd).normalize();
-      const base = new THREE.Group();
-      base.position.copy(V(e.at));
-      base.lookAt(base.position.clone().add(fwd));
+      const { base, gaze, r } = eyeObject(e, k, M);
       P.add(base);
-      const gaze = new THREE.Group();
-      base.add(gaze);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), M.eye);
-      gaze.add(ball);
-      addOutline(ball, 0.016);
-      const pr = e.pupil ? (e.pupil.size[0] / 2) * k : r * 0.336;
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(pr, 16, 12), M.pupil);
-      pupil.scale.z = 0.3;
-      pupil.position.z = r * 0.928;
-      gaze.add(pupil);
-      const lidU = new THREE.Mesh(new THREE.SphereGeometry(r * 1.088, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lid);
-      const lidL = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.lid);
-      gaze.add(lidU, lidL);
+      const lidU = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lid);
+      const lidL = new THREE.Mesh(new THREE.SphereGeometry(r * 1.045, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.lid);
+      const lids = new THREE.Group(); lids.add(lidU, lidL); base.add(lids); // the lids stay put while his eyes move under them
       this.eyes.push({ base, gaze, lidU, lidL });
     }
 
-    // face: smile, chin crease, nostrils
-    for (const ln of L.lines) {
-      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ln.path.map(V)), ln.path.length * 4, ln.r * k, 6), M.line);
-      P.add(m);
-    }
-    for (const n of L.nostrils) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(n.r * k, 8, 6), M.line);
-      m.position.copy(V(n.at));
-      P.add(m);
-    }
     // open mouth (happy / surprised), where the smile is
     {
       const sm = L.lines.find((l) => l.mouth) || L.lines[0];
@@ -197,60 +123,19 @@ export class Pode {
     this.arms = [];
     for (const A of [...L.arms].sort((a, b) => a.shoulder[0] - b.shoulder[0])) {
       const s = A.shoulder[0] < 0 ? -1 : 1;
-      const shoulder = V(A.shoulder), hand = V(A.hand);
-      const g = new THREE.Group();
-      g.position.copy(shoulder);
+      const g = piece(L, s < 0 ? 'arm_l' : 'arm_r', k, M, { from: A.shoulder });
+      g.position.copy(V(A.shoulder));
       P.add(g);
-      const local = hand.clone().sub(shoulder);
-      const upper = limb(new THREE.Vector3(), local, A.r * k, M.green);
-      upper.castShadow = true;
-      g.add(upper);
-      addOutline(upper, 0.016);
       const handG = new THREE.Group();
-      handG.position.copy(local);
+      handG.position.copy(V(A.hand).sub(V(A.shoulder)));
       g.add(handG);
-      for (const f of L.fingers.filter((q) => (q.from[0] < 0 ? -1 : 1) === s)) {
-        const fl = limb(new THREE.Vector3(), V(f.to).sub(V(f.from)), f.r * k, M.green);
-        fl.position.add(V(f.from).sub(hand));
-        handG.add(fl);
-        addOutline(fl, 0.012);
-      }
       const grip = new THREE.Group(); // where held things go
       handG.add(grip);
       this.arms.push({ group: g, hand: handG, grip, side: s });
     }
 
     // anything else pode has added to his design, drawn as it is
-    for (const part of L.extras) {
-      const o = partObject(part, k, matFor(part.color));
-      o.traverse((m) => { if (m.isMesh) { m.castShadow = true; addOutline(m, 0.012); } });
-      P.add(o);
-    }
-
-    // spots: the same spots as the game and the CAD model
-    // each spot is laid onto the skin you actually see: a ray from just outside finds the surface. a spot whose
-    // ray meets something else first (the head over a belly spot, an eye bump, an arm) is covered, so it's left out,
-    // instead of being pushed through and floating in front of his face
-    const rnd = mulberry32(1190777);
-    P.updateMatrixWorld(true);
-    const skin = [];
-    P.traverse((m) => { if (m.isMesh && m.material && m.material.side !== THREE.BackSide && m.material !== M.spot) skin.push(m); });
-    const pq = P.getWorldQuaternion(new THREE.Quaternion()), pqi = pq.clone().invert();
-    for (const d of spotDiscs(L, k)) {
-      const nW = d.normal.clone().applyQuaternion(pq).normalize();
-      const from = P.localToWorld(d.position.clone()).addScaledVector(nW, 0.35);
-      this.ray.far = 0.7;
-      const h = this._hit(from, nW.clone().negate(), skin);
-      this.ray.far = Infinity;
-      if (!h || h.object !== this.body) continue;
-      const at = P.worldToLocal(h.point.clone()), n = h.normal.clone().applyQuaternion(pqi).normalize();
-      if (at.distanceTo(d.position) > 0.12) continue;
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(d.radius, 14), M.spot);
-      disc.position.copy(at).addScaledVector(n, 0.006);
-      disc.lookAt(disc.position.clone().add(n));
-      disc.scale.set(1, 0.8 + rnd() * 0.35, 1);
-      P.add(disc);
-    }
+    for (const part of this.look.skin?.extras || []) P.add(partObject(part, k, toon(new THREE.Color(part.color))));
 
     // tongue (child of root so lookAt is clean)
     this.tongue = new THREE.Group();

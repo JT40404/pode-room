@@ -22,11 +22,11 @@ const D = await import(root + '/api/_cad.js');
 const fs = await import('node:fs'), path = await import('node:path');
 
 const L = S.lookOf({ parts: S.SHAPE_PARTS });
-assert(L.body.length > 10 && L.eyes.length === 2 && L.bumps.length === 2 && L.legs.length === 2 && L.toes.length === 6 && L.arms.length === 2 && L.fingers.length === 6 && L.lines.length === 2 && L.nostrils.length === 2 && L.extras.length === 0, 'the shared shape has his body, eyes, bumps, haunches, toes, arms, fingers, smile, chin, nostrils');
-assert(L.spots && L.spots.list.length === 95 && L.height > 300 && L.height < 340, 'his 95 spots, exactly placed, and about 325 mm tall');
+assert(L.body.length > 10 && L.eyes.length === 2 && L.bumps.length === 2 && L.legs.length === 2 && L.toes.length === 12 && L.arms.length === 2 && L.arms.every((a) => a.elbow) && L.fingers.length === 8 && L.lines.some((l) => l.mouth) && L.lines.some((l) => l.id === 'chin') && L.lines.filter((l) => /nostril/.test(l.id)).length === 2 && L.extras.length === 0, 'the shared shape has his body, eyes, bumps, haunches, toes, arms, fingers, smile, chin, nostrils');
+assert(L.spots && L.spots.list.length >= 60 && Math.abs(C.heightOf({ parts: S.SHAPE_PARTS }) - 330) <= 4 && C.likeness({ parts: S.SHAPE_PARTS }).score >= 90, 'his spots read off the sheet, 330 mm tall, and a close match to the sheet')
 assert(S.SHAPE_PARTS.every((p) => C.cleanPart(p)), 'every part of it is a valid CAD part');
 const merged = C.cleanSpec(S.withShape(C.SEED));
-assert(merged.parts.some((p) => p.id === 'battery') && merged.parts.some((p) => p.id === 'mouth') && !merged.parts.some((p) => p.id === 'foot_l') && merged.parts.every((p) => !p.parent || merged.parts.some((q) => q.id === p.parent)), 'putting the shared shape on a model keeps its insides and every part still has a real parent');
+assert(merged.parts.some((p) => p.id === 'battery') && merged.parts.some((p) => p.id === 'mouth') && merged.parts.filter((p) => p.id === 'foot_l').length === 1 && merged.parts.every((p) => !p.parent || merged.parts.some((q) => q.id === p.parent)), 'putting the shared shape on a model keeps its insides and every part still has a real parent');
 assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the engineering checks (nothing below the floor, nothing outside)');
 
 // normalizing a model from before: once, as its own version; the approved shape only moves if it doesn't look less like him
@@ -89,5 +89,19 @@ assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the eng
   const T = (log) => streamsFrom({ token: { log, notes: { kept: [], open: [] } } }).find((x) => x.k === 'token')?.t || [];
   assert(T([{ thought: 'market cap sits at $19k. holders went from 150 to 155.' }])[0] === 'holders went from 150 to 155.', 'a token thought that names the price keeps its other sentences on his mind page');
   assert(T([{ thought: 'market cap is $19k', seen: [] }, { thought: 'market cap climbed to $21k', seen: ['the locks have not moved in a week'] }])[0] === 'the locks have not moved in a week', 'his token ring keeps moving when every thought names the price, and the price itself never shows');
+}
+{
+  // one sculpted skin, the same surface everywhere, and shells a printer can make
+  const K = await import(root + '/api/_skin.js'), parts = S.SHAPE_PARTS, sk = K.skinOf({ parts });
+  assert(K.GROUPS.every((g) => sk.groups[g]?.skin.idx.length > 3000) && sk.groups.torso.spots.idx.length && sk.groups.torso.lines.idx.length, 'his skin has all five pieces, with spots and face lines on it');
+  const T = K.sort({ parts }).F.torso.f, m = sk.groups.torso.skin; let off = 0; for (let i = 0; i < m.pos.length; i += 3) off = Math.max(off, Math.abs(T(m.pos[i], m.pos[i + 1], m.pos[i + 2]))); assert(off < 1.5, `every point sits on the surface (furthest ${off.toFixed(2)} mm off)`);
+  assert(K.printChecks({ parts }).every((c) => c.level === 'ok'), 'his outside passes every print check');
+  const pcs = K.printPieces({ parts }); assert(pcs.length === 7 && pcs.map((p) => p.id).join() === 'body-lower,body-upper,arm-left,arm-right,leg-left,leg-right,eye', 'it is cut into seven printable pieces');
+  const ms = pcs.map((p) => K.pieceMesh(p, 3)); assert(ms.every((q) => q.open === 0 && q.size.every((v) => v <= 256)), 'each piece is a sealed solid that fits the printer bed'); assert(K.stl(ms[6]).length === 84 + (ms[6].idx.length / 3) * 50, 'and saves as a valid STL');
+  const thin = parts.map((p) => (/^finger_l1$/.test(p.id) ? { ...p, size: [4, 4, 4] } : p)); assert(K.printChecks({ parts: thin }).some((c) => c.level === 'fail' && /snap off/.test(c.text)), 'a finger too thin to print is caught');
+  assert(D.approve({ parts, looks: 0 }, C.cleanSpec({ v: 9, parts: thin })) === null, 'and a shape that can\'t be printed is never the one people see');
+  // the new outside keeps what was inside
+  const old = C.cleanSpec({ v: 5, parts: [{ id: 'belly', kind: 'shell', shape: 'sphere', size: [200, 200, 200], at: [0, 100, 0], color: '#57943d' }, { id: 'shin_l', name: 'left shin', kind: 'shell', shape: 'capsule', size: [30, 60, 30], at: [-90, 40, 0], color: '#57943d', parent: 'knee_m', joint: { type: 'revolute', name: 'knee', pivot: [-90, 70, 0], axis: [1, 0, 0], range: [0, 60], actuator: 'knee_m' } }, { id: 'knee_m', kind: 'actuator', shape: 'box', size: [20, 20, 20], at: [-90, 70, 0], parent: 'belly', torque_kgcm: 30 }, { id: 'imu', kind: 'sensor', shape: 'box', size: [10, 5, 10], at: [-90, 40, 0], parent: 'shin_l' }] });
+  const nb = C.cleanSpec(S.rebase(old)); assert(nb.base === S.SHAPE_BASE && nb.parts.find((p) => p.id === 'ankle_l').joint?.name === 'knee' && nb.parts.find((p) => p.id === 'imu').parent === 'ankle_l' && nb.parts.some((p) => p.id === 'knee_m'), 'moving onto the new outside keeps his motors, joints and what was mounted where');
 }
 process.exitCode = fail ? 1 : 0;

@@ -601,7 +601,7 @@ function stepSpace(dt) {
   const blink = Sp.inv > 0 && Math.floor(Sp.t * 14) % 2 === 0;
   placeRig(podeRig, px, py, -Sp.pode.vx * 0.04 + Math.sin(Sp.t * 3) * 0.05 + Sp.pode.spin);
   placeRig(guyRig, gx, gy, Sp.guy.spin);
-  if (podeMesh?.torso) podeMesh.torso.visible = !blink;
+  podeMesh?.setVisible?.(!blink);
   spaceLook.sync(Sp, tableLevel(game.state.cycle).tint, Sp.t);
 }
 

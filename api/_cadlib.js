@@ -81,7 +81,7 @@ export function cleanSpec(s) {
   for (const p of (s && Array.isArray(s.parts) ? s.parts : [])) { const c = cleanPart(p); if (c && !seen.has(c.id) && parts.length < LIMITS.parts) { seen.add(c.id); parts.push(c); } }
   for (const p of parts) if (p.parent && (!seen.has(p.parent) || p.parent === p.id)) delete p.parent;
   breakCycles(parts);
-  return { v: Math.max(1, Math.floor(Number(s?.v) || 1)), units: 'mm', ...(s?.shape ? { shape: 1 } : {}), parts, notes: (Array.isArray(s?.notes) ? s.notes : []).slice(0, 12).map((n) => str(n, 200)).filter(Boolean) };
+  return { v: Math.max(1, Math.floor(Number(s?.v) || 1)), units: 'mm', ...(s?.shape ? { shape: 1 } : {}), ...(Number(s?.base) > 1 ? { base: Math.floor(Number(s.base)) } : {}), parts, notes: (Array.isArray(s?.notes) ? s.notes : []).slice(0, 12).map((n) => str(n, 200)).filter(Boolean) };
 }
 function breakCycles(parts) {
   const by = new Map(parts.map((p) => [p.id, p]));

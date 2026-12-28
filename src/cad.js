@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
-import { withShape } from '../api/_podeshape.js';
-import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, spotPoints, project, toScad, toMjcf } from '../api/_cadlib.js';
+import { withShape, lookOf } from '../api/_podeshape.js';
+import { GROUPS, sort as sortParts, partField, printPieces, pieceMesh, printChecks, stl } from '../api/_skin.js';
+import { piece, bindPiece, podeMats, eyeObject } from './podelook.js';
+import { SEED, cleanSpec, checks, summary, abilities, likeness, likenessSvg, loftRings, project, toScad, toMjcf } from '../api/_cadlib.js';
 
 const host = document.getElementById('podecad');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,11 +67,11 @@ function makeViewer(canvas) {
   scene.add(new THREE.HemisphereLight('#fff8e6', '#6b5a40', 1.6));
   const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(300, 600, 500); scene.add(sun);
   const grid = new THREE.GridHelper(600, 24, '#c9b28a', '#e6d8b8'); scene.add(grid);
-  let root = null, joints = [], xray = false, moving = false, t = 0, alive = true;
-  const shellMats = [];
+  let spec = null, root = null, joints = [], xray = false, moving = false, t = 0, alive = true;
+  const shellMats = [], inks = [];
   function build(s) {
     if (root) { scene.remove(root); root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
-    root = new THREE.Group(); joints = []; shellMats.length = 0;
+    root = new THREE.Group(); joints = []; shellMats.length = 0; inks.length = 0; spec = s;
     const by = new Map(s.parts.map((p) => [p.id, p]));
     const jointOf = (p) => { for (let q = p; q; q = q.parent ? by.get(q.parent) : null) if (q.joint) return q; return null; };
     // a group per joint, nested like the parts are, so moving a joint carries everything attached to it
@@ -83,7 +85,18 @@ function makeViewer(canvas) {
       pg.add(g); groups.set(jp.id, { g, p: jp }); joints.push({ g, p: jp, home: g.position.clone() });
       return g;
     };
+    // his outside, the same sculpted skin as everywhere else: every point follows the parts it's nearest, so it bends at his joints
+    const L = lookOf(s), M = podeMats(L, 1, 0.95); shellMats.push(M.skin, M.spot, M.line);
+    const S0 = sortParts(s), bind = [];
+    for (const name of GROUPS) {
+      const own = S0.G[name]; if (!own.length) continue;
+      const bones = own.map((p) => groupFor(jointOf(p))), F = own.map((p) => partField(p));
+      const g = piece(L, name, 1, M, { rig: { weights: (x, y, z) => { const d = F.map((f, i) => [i, f(x, y, z)]).sort((a, b) => a[1] - b[1]).slice(0, 3), w = d.map((q) => Math.exp((d[0][1] - q[1]) / 7)), t = w.reduce((a, b) => a + b, 0); return d.map((q, i) => [q[0], w[i] / t]); } } });
+      g.traverse((o) => { o.userData.kind = 'skin'; }); inks.push(g.userData.ink); root.add(g); bind.push([g, bones]);
+    }
+    for (const e of L.eyes) { const src = s.parts.find((p) => p.kind === 'eye' && !/pupil/.test(p.id) && Math.sign(p.at[0]) === Math.sign(e.at[0])), jp = jointOf(src), g = groupFor(jp), o = eyeObject(e, 1, M); if (jp) o.base.position.sub(new THREE.Vector3(...jp.joint.pivot)); o.base.traverse((q) => { q.userData.kind = 'skin'; }); g.add(o.base); }
     for (const p of s.parts) {
+      if (p.kind === 'eye' || (p.kind === 'shell' && !L.skin.extras.some((q) => q.id === p.id))) continue;
       const jp = jointOf(p), g = groupFor(jp), off = jp ? jp.joint.pivot : [0, 0, 0];
       const shell = p.kind === 'shell';
       const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: shell ? 0.75 : 0.45, metalness: p.kind === 'frame' ? 0.6 : 0.05, transparent: shell, opacity: 1 });
@@ -92,22 +105,9 @@ function makeViewer(canvas) {
       m.position.set(p.at[0] - off[0], p.at[1] - off[1], p.at[2] - off[2]);
       m.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180), 'XYZ');
       m.name = p.id; m.userData.kind = p.kind; m.traverse((o) => { o.userData.kind = p.kind; }); g.add(m);
-      // his spots: thin painted discs on the shell's surface
-      if (p.spots) {
-        const smat = new THREE.MeshStandardMaterial({ color: p.spots.color, roughness: 0.8, transparent: true });
-        shellMats.push(smat);
-        for (const sp of spotPoints(p)) {
-          const n = new THREE.Vector3(...sp.normal).normalize();
-          const d = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), smat);
-          d.scale.set(sp.d / 2, sp.d / 2, Math.max(0.6, sp.d * 0.06));
-          d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
-          d.position.set(sp.at[0] - off[0] + n.x * 0.4, sp.at[1] - off[1] + n.y * 0.4, sp.at[2] - off[2] + n.z * 0.4);
-          d.userData.kind = 'paint';
-          g.add(d);
-        }
-      }
     }
     scene.add(root);
+    for (const [g, bones] of bind) bindPiece(g, bones);
     setXray(xray);
     const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length();
     controls.target.copy(c);
@@ -115,7 +115,8 @@ function makeViewer(canvas) {
   }
   function setXray(on) {
     xray = on;
-    for (const m of shellMats) { m.opacity = on ? 0.16 : 1; m.depthWrite = !on; m.needsUpdate = true; }
+    for (const k of inks) k.visible = !on;
+    for (const m of shellMats) { m.transparent = on; m.opacity = on ? 0.16 : 1; m.depthWrite = !on; m.needsUpdate = true; }
   }
   function aim(where) {
     const c = controls.target, d = cam.position.distanceTo(c);
@@ -146,18 +147,18 @@ function makeViewer(canvas) {
     build, setXray, aim, setMoving: (on) => { moving = on; },
     dispose: () => { alive = false; controls.dispose(); renderer.dispose(); },
     // the mesh is exported at rest, turned z-up the way slicers and CAD programs expect, as binary STL
-    // outer: just his outside (shell and eyes, no mechanism, no paint): the master shape for the plushie and the squishy
+    // outer: just his outside as one solid (no mechanism, no paint): the master shape for the plushie and the squishy
     stl: (outer = false) => {
+      if (outer) { const S0 = sortParts(spec), fs = GROUPS.map((g) => S0.F[g]).filter(Boolean), eyes = S0.P.filter((p) => p.kind === 'eye').map(partField), all = [...fs.map((q) => q.f), ...eyes], lo = [0, 1, 2].map((i) => Math.min(...fs.map((q) => q.box.lo[i]))), hi = [0, 1, 2].map((i) => Math.max(...fs.map((q) => q.box.hi[i]))); return stl(pieceMesh({ f: (x, y, z) => { let d = 1e9; for (const f of all) d = Math.min(d, f(x, y, z)); return d; }, box: { lo, hi } }, 2)); }
       for (const j of joints) { j.g.quaternion.identity(); j.g.position.copy(j.home); }
-      const pulled = [];
-      if (outer) root.traverse((o) => { if (o.isMesh && !['shell', 'eye'].includes(o.userData.kind)) pulled.push([o, o.parent]); });
-      for (const [o, par] of pulled) par.remove(o);
+      for (const k of inks) k.parent?.remove(k);
       root.rotation.x = Math.PI / 2; root.updateMatrixWorld(true);
       const out = new STLExporter().parse(root, { binary: true });
-      root.rotation.x = 0; root.updateMatrixWorld(true);
-      for (const [o, par] of pulled) par.add(o);
+      root.rotation.x = 0; build(spec);
       return out;
     },
+    // one printed shell piece, standing the way it goes on the bed
+    print: (id) => { const p = printPieces(spec).find((q) => q.id === id); return p && stl(pieceMesh(p, id.startsWith('body') ? 1.5 : 1.3)); },
   };
 }
 
@@ -173,7 +174,9 @@ function render() {
     '<label><input type="checkbox" id="cadXray"> see inside</label><label><input type="checkbox" id="cadMove"> move joints</label></div></div>' +
     '<div class="cad-stats">' + [['version', s.v], ['looks like him', lk.score + '%'], ['can do', sm.can + ' of ' + ab.length], ['parts', sm.parts], ['motors', sm.motors], ['joints', sm.joints], ['weight', (sm.mass_g / 1000).toFixed(2) + ' kg'], ['size (mm)', sm.size.join(' × ')]].map(([k, v]) => '<div><b>' + esc(v) + '</b><span>' + k + '</span></div>').join('') + '</div>' +
     '<div class="cad-files">files: <button data-dl="outer">outer shape (.stl)</button> <button data-dl="scad">OpenSCAD (.scad)</button> <button data-dl="mjcf">MuJoCo physics (.xml)</button> <button data-dl="stl">everything (.stl)</button> <button data-dl="json">parts list (.json)</button>' +
-    '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from, in his resting pose with no joints (the joints and everything inside are the robot\'s only). the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>';
+    '<span class="bl-small">the outer shape is the master: what a squishy factory makes its mould from and what a plushie pattern is cut from, in his resting pose with no joints (the joints and everything inside are the robot\'s only). the .scad opens in OpenSCAD or FreeCAD, which can export STEP for other CAD programs.</span></div>' +
+    '<div class="cad-files">3D print his shell: ' + [['body-lower', 'body, lower half'], ['body-upper', 'body, upper half and head'], ['arm-left', 'left arm'], ['arm-right', 'right arm'], ['leg-left', 'left leg'], ['leg-right', 'right leg'], ['eye', 'eye (print two)']].map(([id, n]) => '<button data-print="' + id + '">' + n + '</button>').join(' ') +
+    '<span class="bl-small">real size, hollow with 3 mm walls, each one already standing the way it goes on the printer. the two body halves join at his widest point with six 3 mm pins, the eyes push into their sockets, and his mouth and spots are pressed in so there is an edge to paint up to. the bottom half and the limbs need support material. an arm or leg here is the resting pose, for a display shell: the joints and motor openings of the robot are still being designed.</span></div>';
   if (shown !== 0) h += '<p class="cad-old">you\'re looking at an older version. <button data-ver="0">back to the newest</button></p>';
   // how close he is to his model sheet, view by view, and how that has gone version to version
   const trend = vers.map((v) => ({ v: v.v, score: likeness(cleanSpec(v)).score }));
@@ -210,6 +213,7 @@ function render() {
     if (R.length) h += '<h3 class="bl-h">what he\'s read</h3><p class="bl-small">papers the dev gave him. he keeps only the lessons that apply to building his body, and his CAD sessions design with them.</p>' +
       R.map((r) => '<details class="bl-sub"><summary><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + ' ↗</a> <span class="bl-small">' + esc(r.who) + '</span></summary><p class="bl-small">' + esc(r.about) + '</p><ul class="bl-list">' + r.lessons.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>').join('');
   }
+  h += '<h3 class="bl-h">print checks</h3><ul class="cad-checks">' + printChecks(s).map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
   h += '<h3 class="bl-h">engineering checks</h3><ul class="cad-checks">' + cs.map((c) => '<li class="' + c.level + '"><b>' + mark[c.level] + '</b> ' + esc(c.text) + '</li>').join('') + '</ul>';
   if (latest) {
     h += '<h3 class="bl-h">latest work · ' + day(latest.at) + ' · v' + latest.from + ' → v' + latest.v + '</h3>';
@@ -258,6 +262,10 @@ function render() {
     if (b.dataset.dl === 'json') save(name + '.json', JSON.stringify(s, null, 2), 'application/json');
     if (b.dataset.dl === 'stl' && v) save(name + '.stl', v.stl(), 'application/octet-stream');
     if (b.dataset.dl === 'outer' && v) save(name + '-outer-shape.stl', v.stl(true), 'application/octet-stream');
+  }));
+  host.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => {
+    if (!viewer) return; const t = b.textContent; b.textContent = 'cutting it out…'; b.disabled = true;
+    setTimeout(() => { try { const f = viewer.print(b.dataset.print); if (f) save('pode-shell-v' + (spec.v || 1) + '-' + b.dataset.print + '.stl', f, 'application/octet-stream'); } finally { b.textContent = t; b.disabled = false; } }, 30);
   }));
 }
 

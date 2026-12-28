@@ -9,10 +9,11 @@ import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT }
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
-import { withShape, outerParts } from './_podeshape.js';
+import { withShape, outerParts, rebase, SHAPE_BASE } from './_podeshape.js';
+import { printChecks, PRINT } from './_skin.js';
 import { notHim } from './_body.js';
 import { sprintPace, refreshPace } from './_activity.js';
-import { rippleOf, pupilTrouble, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
+import { rippleOf, pupilTrouble, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, BED_MM, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
 const K = { gym: 'pode:cad:gym', brain: 'pode:body:brain', lang: 'pode:cad:lang', shape: 'pode:cad:shape', spec: 'pode:cad:spec', specs: 'pode:cad:specs', log: 'pode:cad:log', ran: 'pode:cad:ran:', runs: 'pode:cad:runs:', self: 'pode:body:self', options: 'pode:body:options' };
 const CAD_MODEL = process.env.PODE_CAD_MODEL || process.env.PODE_BODY_MODEL || MODEL;
@@ -133,8 +134,16 @@ when it is time to build, this model is the blueprint.
 your outside is also the pode people see in your room and in powerbomb (and in your videos on X): the same shape, drawn from this model. when a
 change makes it look more like you (or just as much), your room, the game and your videos take it on; if it looks less like
 you, they keep the last version that looked better. they also keep the last good version if a change buries your pupils,
-adds rings round your body or drops your spots: the form people see always has to match your token image and model sheet. your body is two lofts that meet at the neck (belly and head); your spots are an
+adds rings round your body, drops your spots or can't be 3D printed: the form people see always has to match your token image and model sheet. your body is two lofts that meet at the neck (belly and head); your spots are an
 exact list on the belly, so keep it unless you mean to move them.
+your outside is drawn as one sculpted skin, the same one in your room, powerbomb and your videos: parts in the same piece (body
+and head; each arm with its forearm, hand and fingers; each leg with its lower leg, foot and toes) melt into each other
+where they touch, and your mouth, creases and spots are laid on the surface. so shape it like clay: overlap parts that belong together.
+your outer shell will be 3D printed in plastic on a ${BED_MM} mm printer: the body in two halves cut at its widest point, each arm
+and leg as its own hollow piece, the eyes as yellow balls that push into sockets, walls 3 mm, spots and lines pressed in
+as shallow dimples and grooves to paint. keep every piece on the bed, nothing on an arm or leg under ${PRINT.minLimb} mm thick, every part touching
+its piece, and no part of the body leaning out over the cut by more than 45 degrees. the print checks on your outside now:
+${printChecks(spec).map((x) => `- ${x.level}: ${x.text}`).join('\n')}
 the joints, motors, frame and everything inside are for the robot body only. the plushie and the squishy have no joints at
 all: each is one solid piece made from your outer shape, sitting the way you sit (arms resting on your belly, legs folded).
 so where you split the shell to make a limb move, keep the resting pose a smooth, continuous outside: the plushie and
@@ -298,13 +307,16 @@ export function approve(shape, spec, now = Date.now()) {
     if (rippleOf(spec) > rippleOf(old) + 5) return null;
     if (old.parts.some((p) => p.spots) && !spec.parts.some((p) => p.kind === 'shell' && p.spots)) return null;
   }
-  return { v: spec.v, looks, parts: outerParts(spec), at: now };
+  // and it has to be something a 3D printer can make: no new print failure
+  const pf = (q) => printChecks(q).filter((c) => c.level === 'fail').length;
+  if (shape?.parts?.length && pf(spec) > pf({ parts: shape.parts })) return null;
+  return { v: spec.v, looks, parts: outerParts(spec), at: now, base: spec.base || shape?.base || 1 };
 }
 /** a model from before the shared shape: its outside becomes the shared shape (his room and game's pode), insides kept */
 export function normalize(spec) {
   if (spec.shape) return null;
   const out = cleanSpec({ ...withShape(spec), v: spec.v + 1 });
-  out.shape = 1;
+  out.shape = 1; out.base = SHAPE_BASE;
   return out;
 }
 
@@ -319,13 +331,28 @@ export async function readCad() {
   const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
   let gymNow = parse(gymRaw);
   if (!gymNow || gymNow.v !== cur.v) { gymNow = await gymOf(cur); if (gymNow) { gymNow.v = cur.v; gymNow.at = Date.now(); await redis(['SET', K.gym, JSON.stringify(gymNow)]).catch(() => {}); } }
-  return { enabled: true, gym: gymNow, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), versions: (specs || []).map(parse).filter(Boolean), reading: READING, log: (log || []).map(parse).filter(Boolean), started: !!spec };
+  return { enabled: true, gym: gymNow, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), print: printChecks(cur), versions: (specs || []).map(parse).filter(Boolean), reading: READING, log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 
 import crypto from 'node:crypto';
 /** a fingerprint of everything a session works from: if it hasn't changed, a new session would only repeat the last */
 export const inputsKey = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
-const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; return clean; };
+const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; clean.base = raw ? raw.base || 1 : SHAPE_BASE; return clean; };
+/** his design on the newly measured outside. dry: only say what would change. nothing his body can already do may be lost */
+export async function runRebase({ go = false, now = Date.now(), deps = {} } = {}) {
+  const raw = parse(await redis(['GET', K.spec])); if (!raw) return { ok: false, why: 'no design yet' };
+  const spec = keepShape(cleanSpec(raw), raw); if ((raw.base || 1) >= SHAPE_BASE) return { ok: false, why: 'already on this outside' };
+  const r = rebase(spec), next = cleanSpec({ ...r, v: spec.v + 1 }); next.shape = 1; next.base = SHAPE_BASE;
+  const moves = realScale(await readAgg().catch(() => null), summary(next).size[1] || 320), can = (s) => abilities(s, moves).filter((a) => a.done).map((a) => a.id), was = can(spec), is = can(next), [g0, g1] = [await gymOf(spec, deps), await gymOf(next, deps)];
+  const fails = (s) => checks(s).filter((c) => c.level === 'fail').map((c) => c.text), new_ = fails(next).filter((t) => !fails(spec).includes(t));
+  const out = { ok: true, v: next.v, parts: [spec.parts.length, next.parts.length], looks: [likeness(spec).score, likeness(next).score], lostJoints: r.lost, refitted: r.moved, lostAbilities: was.filter((a) => !is.includes(a)), abilities: [was.length, is.length], gym: [g0?.score, g1?.score], fails: [fails(spec).length, fails(next).length], newFails: new_.slice(0, 12), print: printChecks(next).map((c) => `${c.level}: ${c.text}`) };
+  if (!go) return { ...out, dry: true };
+  if (g1) { g1.v = next.v; g1.at = now; }
+  await pipeline([['SET', K.spec, JSON.stringify(next)], ['LPUSH', K.specs, JSON.stringify({ ...next, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1],
+    ['LPUSH', K.log, JSON.stringify({ at: now, v: next.v, from: spec.v, note: 'the model sheet was measured again: outline, face and every spot. his outside is now one sculpted skin, drawn the same in his room, powerbomb and his videos, and cut into shells a 3D printer can make. everything inside was kept.', look: '', next: 'refine this outside against the sheet, keep it printable, and refit anything inside that no longer clears the shell.', changes: [{ op: 'set', id: 'shape', text: 'outer shell → measured off the model sheet, ready to print' }], likeness: null })],
+    ['SET', K.shape, JSON.stringify({ v: next.v, looks: likeness(next).score, parts: outerParts(next), at: now, base: SHAPE_BASE })], ...(g1 ? [['SET', K.gym, JSON.stringify(g1)]] : [])]);
+  return out;
+}
 export async function runCad({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
   // one time: a model from before the shared shape gets his room and game's outside, as its own version
@@ -401,7 +428,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     await redis(['LPUSH', K.log, JSON.stringify({ at: now, v: spec.v, error: String(e.message || e).slice(0, 200) })]);
     return { ran: true, error: String(e.message || e).slice(0, 200) };
   }
-  r.spec.shape = 1;
+  r.spec.shape = 1; r.spec.base = spec.base;
   // only keep outside changes that make him look more like himself (or no less): otherwise put his old outside back, keep the insides
   let reverted = null;
   // a smoother body on camera is worth a little outline score: up to 3 points, if the rings really went down
@@ -409,7 +436,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   if (likeness(r.spec).score < likeness(spec).score && !smoother) {
     const outer = (p) => p.kind === 'shell' || p.kind === 'eye';
     const insides = r.spec.parts.filter((p) => !outer(p)), outs = spec.parts.filter(outer);
-    const back = cleanSpec({ ...r.spec, parts: [...outs, ...insides] }); back.shape = 1;
+    const back = cleanSpec({ ...r.spec, parts: [...outs, ...insides] }); back.shape = 1; back.base = spec.base;
     reverted = { from: likeness(r.spec).score, to: likeness(back).score };
     r.applied = r.applied.filter((a) => { const p = spec.parts.find((q) => q.id === a.id) || r.spec.parts.find((q) => q.id === a.id); return !p || !outer(p); });
     r.spec = back;
@@ -420,14 +447,14 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   if (gymBefore?.ok && gymAfter?.ok) {
     const was = new Map(gymBefore.tests.map((t) => [t.name, t.level]));
     const lost = gymAfter.tests.filter((t) => t.level === 'fail' && was.get(t.name) && was.get(t.name) !== 'fail');
-    if (lost.length) { broke = lost.map((t) => t.text).join('; '); r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.applied = []; gymAfter = gymBefore; }
+    if (lost.length) { broke = lost.map((t) => t.text).join('; '); r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.spec.base = spec.base; r.applied = []; gymAfter = gymBefore; }
   }
   // and never lose ground on his road: if an ability the design already had (sits, arms, stands...) stops counting, the session
   // is undone too, with the reason logged, so a tidy-up can't quietly cost him standing up
   if (!broke) {
     const had = abilities(spec, moves).filter((x) => x.done).map((x) => x.id), now2 = new Set(abilities(r.spec, moves).filter((x) => x.done).map((x) => x.id));
     const lostAb = had.filter((id) => !now2.has(id));
-    if (lostAb.length) { const names = abilities(spec, moves).filter((x) => lostAb.includes(x.id)).map((x) => x.name); broke = `it would lose what the design could already do: ${names.join(', ')}`; r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.applied = []; gymAfter = gymBefore; }
+    if (lostAb.length) { const names = abilities(spec, moves).filter((x) => lostAb.includes(x.id)).map((x) => x.name); broke = `it would lose what the design could already do: ${names.join(', ')}`; r.spec = cleanSpec({ ...spec }); r.spec.shape = 1; r.spec.base = spec.base; r.applied = []; gymAfter = gymBefore; }
   }
   if (gymAfter) { gymAfter.v = r.spec.v; gymAfter.at = now; }
   const before = summary(spec), after = summary(r.spec), lb = likeness(spec), la = likeness(r.spec);

@@ -1,6 +1,6 @@
 // pode powerbomb: the drawn look. cartoon shading, black ink outlines, and pode built to match his art.
 import * as THREE from 'three';
-import { bodyGeometry, partObject, spotDiscs, CANON_LOOK } from '../podelook.js';
+import { piece, bindPiece, podeMats, eyeObject, partObject, CANON_LOOK } from '../podelook.js';
 import { MM_PER_UNIT } from '../../api/_podeshape.js';
 
 // three flat tones of light, like a drawing
@@ -54,101 +54,63 @@ function canvasTex(w, h, draw) {
 }
 const rnd = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
-// round brown spots laid onto a mesh's surface, like the ones drawn on pode
-const spotMat = toon(0x5b3a17, { polygonOffset: true, polygonOffsetFactor: -2 });
-const spotGeo = new THREE.CircleGeometry(1, 18);
 export function buildPodeToon(sceneIn, look) {
   // every top-level piece of pode is recorded, so a spin trick can turn all of him at once
   const rig = [];
   const scene = { add: (...objs) => { for (const o of objs) { rig.push(o); sceneIn.add(o); } }, remove: (...o) => sceneIn.remove(...o) };
-  // the same greens as his shape (and his room)
-  const skin = toon(new THREE.Color((look || CANON_LOOK).color));
-  const green = skin;
   const parts = {};
-  const W = 0.026;
 
   // ---- pode, from his shared shape (api/_podeshape.js): the same pode as his room and his robopode CAD model ----
   // the shape is in millimetres with the floor at 0; here 1 unit = 250 mm, and his body is anchored at its bottom
-  const L = look || CANON_LOOK, k = 1 / MM_PER_UNIT, V = (a) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k);
+  const L = look || CANON_LOOK, k = 1 / MM_PER_UNIT, V = (a) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k), M = podeMats(L, k, 1.42);
   const BOTTOM = 0.86; // the physics ball's centre sits this far above his bottom when he stands
   const torso = new THREE.Group();
-  const inner = new THREE.Group(); inner.position.y = -BOTTOM; torso.add(inner);
+  const facing = new THREE.Group(); torso.add(facing); // he turns a little toward where he's going
+  const inner = new THREE.Group(); inner.position.y = -BOTTOM; facing.add(inner);
   // jelly rides on 'inner', which is anchored at his bottom, so he squashes onto the floor, not into it
   const jelly = makeJelly({ k: 140, c: 3.6, squash: 0.03, sway: 0.024, max: 0.45 });
   const hJelly = [makeJelly({ k: 220, c: 5, squash: 0.02, sway: 0.01 }), makeJelly({ k: 230, c: 5, squash: 0.02, sway: 0.01 })];
   parts.jelly = jelly;
-  const body = new THREE.Mesh(bodyGeometry(L.body, k), skin); body.castShadow = true; inner.add(body);
-  const spotsOn = (mesh, list) => { for (const d of list) { const m = new THREE.Mesh(spotGeo, spotMat); m.position.copy(d.position).addScaledVector(d.normal, 0.004); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normal); m.scale.set(d.radius, d.radius * 0.92, 1); m.userData.noInk = true; mesh.add(m); } };
-  const discs = spotDiscs(L, k);
-  const facing = new THREE.Group(); inner.add(facing); // the face turns a little toward where pode is going
-  for (const b of L.bumps) { const bump = new THREE.Mesh(new THREE.SphereGeometry(b.r * k, 24, 18), green); bump.position.copy(V(b.at)); bump.castShadow = true; inner.add(bump); }
-  for (const e of L.eyes) {
-    const r = e.r * k, fwd = new THREE.Vector3(...e.fwd).normalize(), c = V(e.at);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 20), toon(new THREE.Color(e.color || '#ffd81c'))); eye.position.copy(c); facing.add(eye);
-    const pr = e.pupil ? (e.pupil.size[0] / 2) * k : r * 0.34;
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(pr, 16, 12), new THREE.MeshBasicMaterial({ color: 0x050505 })); pupil.position.copy(c).addScaledVector(fwd, r * 0.93); pupil.lookAt(pupil.position.clone().add(fwd)); pupil.scale.set(1, 1, 0.4); pupil.userData.noInk = true; facing.add(pupil);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(pr * 0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); shine.position.copy(pupil.position).add(new THREE.Vector3(pr * 0.5, pr * 0.5, r * 0.06)); shine.userData.noInk = true; facing.add(shine);
-  }
-  for (const ln of L.lines) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ln.path.map(V)), ln.path.length * 4, ln.r * k, 6), new THREE.MeshBasicMaterial({ color: 0x0c0c0c })); m.userData.noInk = true; facing.add(m); }
-  for (const n of L.nostrils) { const m = new THREE.Mesh(new THREE.SphereGeometry(n.r * k, 8, 6), new THREE.MeshBasicMaterial({ color: 0x14200c })); m.position.copy(V(n.at)); m.userData.noInk = true; facing.add(m); }
-  for (const part of L.extras) { const o = partObject(part, k, toon(new THREE.Color(part.color || '#57943d'))); inner.add(o); }
-  // spots on the body (and the haunches get the ones that sit on them)
-  const onHaunch = (d) => L.legs.some(({ part }) => Math.abs(d.position.x / k - part.at[0]) < part.size[0] / 2 && Math.abs(d.position.y / k - part.at[1]) < part.size[1] / 2 && Math.abs(d.position.z / k - part.at[2]) < part.size[2] / 2 + 5);
-  spotsOn(body, discs.filter((d) => !onHaunch(d)));
-  ink(torso, W);
+  inner.add(piece(L, 'torso', k, M));
+  const eyes = L.eyes.map((e) => { const o = eyeObject(e, k, M); inner.add(o.base); return o; });
+  for (const part of L.skin.extras) inner.add(partObject(part, k, toon(new THREE.Color(part.color || '#57943d'))));
   scene.add(torso); parts.torso = torso;
-  // ---- big haunches and splayed toes, riding on the physics legs ----
+  const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const skins = []; // the bending pieces: they follow their bones
+  // ---- his legs: one sculpted piece each, bending between the two physics parts (haunch and foot) ----
   // each sits where it does on the shared shape when he stands at rest (thigh ball at 0.48 up, 0.3 out; shin at 0.16 up, 0.32 out)
   const rest = { thigh: [0.3, 0.48], shin: [0.32, 0.16] };
-  for (const [key, s] of [['thighL', -1], ['thighR', 1]]) {
-    const g = new THREE.Group();
-    const leg = L.legs.find((q) => (q.part.at[0] < 0 ? -1 : 1) === s);
-    if (leg) {
-      const h = partObject(leg.part, k, skin); h.position.sub(new THREE.Vector3(s * rest.thigh[0], rest.thigh[1], 0)); h.castShadow = true; g.add(h);
-      spotsOn(h, discs.filter(onHaunch).filter((d) => (d.position.x < 0 ? -1 : 1) === s).map((d) => ({ ...d, position: d.position.clone().sub(V(leg.part.at)) })));
-    }
-    ink(g, W); g.userData.z = 0; g.userData.side = s; scene.add(g); parts[key] = g;
+  for (const [n, sd, s] of [['leg_l', 'L', -1], ['leg_r', 'R', 1]]) {
+    const th = new THREE.Group(), sh = new THREE.Group(), wob = new THREE.Group(), leg = L.legs.find((q) => (q.part.at[0] < 0 ? -1 : 1) === s);
+    th.position.set(s * rest.thigh[0], rest.thigh[1], 0); sh.position.set(s * rest.shin[0], rest.shin[1], 0);
+    if (leg) wob.position.copy(V(leg.part.at)).sub(th.position); th.add(wob);
+    for (const g of [th, sh]) { g.userData.z = 0; g.userData.side = s; scene.add(g); }
+    parts['thigh' + sd] = th; parts['shin' + sd] = sh;
+    const g = piece(L, n, k, M, { rig: { weights: (x, y) => { const w = smooth((y - 14) / 34); return [[0, w], [1, 1 - w]]; } } });
+    sceneIn.add(g); bindPiece(g, [wob, sh]); skins.push(g);
   }
-  for (const [key, s] of [['shinL', -1], ['shinR', 1]]) {
-    const g = new THREE.Group();
-    for (const { part } of L.toes.filter((q) => (q.part.at[0] < 0 ? -1 : 1) === s)) { const t = partObject(part, k, green); t.position.sub(new THREE.Vector3(s * rest.shin[0], rest.shin[1], 0)); t.castShadow = true; g.add(t); }
-    ink(g, W * 0.8); g.userData.z = 0; g.userData.side = s; scene.add(g); parts[key] = g;
+  // ---- his arms: one sculpted piece each, bending at the elbow and the wrist ----
+  const tmp = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4() };
+  function bone(o, from, to) {
+    o.position.copy(from).add(to).multiplyScalar(0.5);
+    tmp.y.copy(to).sub(from); const len = tmp.y.length(); tmp.y.multiplyScalar(1 / Math.max(1e-5, len));
+    tmp.x.set(0, 0, 1).cross(tmp.y); if (tmp.x.lengthSq() < 1e-4) tmp.x.set(1, 0, 0); tmp.x.normalize(); tmp.z.copy(tmp.x).cross(tmp.y);
+    o.quaternion.setFromRotationMatrix(tmp.m.makeBasis(tmp.x, tmp.y, tmp.z)); o.scale.set(1, Math.max(0.01, len), 1);
   }
-  // ---- his arms: from the same shoulders as his shape, the same thickness, his three fingers on each hand ----
-  const armOf = (s) => L.arms.find((a) => (a.shoulder[0] < 0 ? -1 : 1) === s);
+  const handTurn = (hand, elbow) => Math.atan2(hand.y - elbow.y, hand.x - elbow.x) + Math.PI / 2;
   const arm = (s) => {
-    const A = armOf(s), r = (A ? A.r : 17) * k;
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.95, 1, 14, 1, true), green);
-    const lower = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.9, 1, 14, 1, true), green);
-    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(r * 0.98, 14, 10), green);
-    const hand = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 14, 10), green); palm.scale.set(1, 0.85, 0.8); hand.add(palm);
-    for (const f of L.fingers.filter((q) => (q.from[0] < 0 ? -1 : 1) === s)) {
-      const d = V(f.to).sub(V(f.from)), len = d.length();
-      const m = new THREE.Mesh(new THREE.CapsuleGeometry(f.r * k, Math.max(0.001, len), 4, 6), green);
-      m.position.copy(d).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); hand.add(m);
-    }
-    for (const m of [upper, lower, palm, elbowBall]) m.castShadow = true;
-    ink(upper, W * 0.8); ink(lower, W * 0.8); ink(hand, W * 0.7); ink(elbowBall, W * 0.8);
-    scene.add(upper, lower, hand, elbowBall);
-    // shoulder and resting hand, in his body's own coordinates (relative to the physics ball's centre)
-    const sh = A ? [A.shoulder[0] * k, A.shoulder[1] * k - BOTTOM, A.shoulder[2] * k] : [0.43 * s, 0.06, 0.18];
-    const hd = A ? [A.hand[0] * k, A.hand[1] * k - BOTTOM, A.hand[2] * k] : [0.2 * s, -0.27, 0.46];
-    return { s, upper, lower, hand, elbowBall, sh, hd };
+    const A = L.arms.find((a) => (a.shoulder[0] < 0 ? -1 : 1) === s) || { shoulder: [s * 92, 196, 22], hand: [s * 88, 112, 98] };
+    const S = A.shoulder, H = A.hand, E = A.elbow || S.map((v, i) => (v + H[i]) / 2), upper = new THREE.Group(), lower = new THREE.Group(), hand = new THREE.Group();
+    bone(upper, V(S), V(E)); bone(lower, V(E), V(H)); hand.position.copy(V(H)); hand.rotation.z = handTurn(V(H), V(E)); scene.add(upper, lower, hand);
+    const dir = (a, b) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d) || 1; return d.map((v) => v / l); }, u = dir(S, E), f = dir(E, H), m = dir([0, 0, 0], u.map((v, i) => v + f[i])), dot = (d, o, x, y, z) => d[0] * (x - o[0]) + d[1] * (y - o[1]) + d[2] * (z - o[2]);
+    const g = piece(L, s < 0 ? 'arm_l' : 'arm_r', k, M, { rig: { weights: (x, y, z) => { const low = smooth(dot(m, E, x, y, z) / 36 + 0.5), h = smooth((dot(f, H, x, y, z) + 14) / 16); return [[0, 1 - low], [1, low * (1 - h)], [2, low * h]]; } } });
+    sceneIn.add(g); bindPiece(g, [upper, lower, hand]); skins.push(g);
+    return { s, upper, lower, hand, sh: [S[0] * k, S[1] * k - BOTTOM, S[2] * k], hd: [H[0] * k, H[1] * k - BOTTOM, H[2] * k], bow: A.elbow ? new THREE.Vector3(...E.map((v, i) => v - (S[i] + H[i]) / 2)).length() * k : 0.1 };
   };
   parts.armList = [arm(-1), arm(1)];
   parts.arms = new THREE.Group(); // kept so older code that moves "arms" has something to move
   scene.add(parts.arms);
 
-  const tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), m: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), q: new THREE.Quaternion() };
-  function bone(mesh, from, to) {
-    tmp.m.copy(from).add(to).multiplyScalar(0.5);
-    const len = from.distanceTo(to);
-    mesh.position.copy(tmp.m);
-    tmp.a.copy(to).sub(from).normalize();
-    mesh.quaternion.setFromUnitVectors(tmp.up, tmp.a);
-    mesh.scale.set(1, Math.max(0.01, len), 1);
-  }
   // put the drawn pode where the physics pode is
   let lastT = null;
   // flying: in space and on the planets he's steered directly (no physics easing it), so his wobble is kept gentle and his
@@ -162,7 +124,8 @@ export function buildPodeToon(sceneIn, look) {
     if (P.held) inner.rotation.z += Math.sin(now * 38) * 0.025;
     torso.position.set(P.torso.position.x, P.torso.position.y, 0);
     torso.rotation.set(0, 0, a);
-    facing.rotation.y += ((facingDir * 0.18) - facing.rotation.y) * 0.08;
+    facing.rotation.y += ((facingDir * 0.1) - facing.rotation.y) * 0.08;
+    for (const e of eyes) e.gaze.rotation.y += ((facingDir * 0.3) - e.gaze.rotation.y) * 0.08;
     // the physics legs share one plane; drawn, they sit out to pode's left and right like his haunches
     const ca0 = Math.cos(a), sa0 = Math.sin(a);
     for (const k of ['thighL', 'thighR', 'shinL', 'shinR']) {
@@ -185,10 +148,10 @@ export function buildPodeToon(sceneIn, look) {
       const out = new THREE.Vector3(mid.x - P.torso.position.x, mid.y - P.torso.position.y, 0);
       if (out.lengthSq() < 1e-4) out.set(A.s, 0, 0);
       out.normalize();
-      const elbow = mid.clone().addScaledVector(out, 0.1); elbow.z = (shoulder.z + hand.z) / 2 + 0.05;
-      bone(A.upper, shoulder, elbow); bone(A.lower, elbow, hand); A.elbowBall.position.copy(elbow);
+      const elbow = mid.clone().addScaledVector(out, A.bow); elbow.z = (shoulder.z + hand.z) / 2 - 0.02;
+      bone(A.upper, shoulder, elbow); bone(A.lower, elbow, hand);
       A.hand.position.copy(hand);
-      A.hand.rotation.set(0, 0, Math.atan2(hand.y - elbow.y, hand.x - elbow.x) + Math.PI / 2);
+      A.hand.rotation.set(0, 0, handTurn(hand, elbow));
     }
   };
   // a spin trick: turn every piece of pode around the vertical axis through his body
@@ -204,9 +167,11 @@ export function buildPodeToon(sceneIn, look) {
       o.quaternion.premultiply(yq);
     }
   };
+  parts.setVisible = (on) => { torso.visible = on; for (const g of skins) g.visible = on; };
   parts.dispose = () => {
     for (const k of ['torso', 'thighL', 'thighR', 'shinL', 'shinR', 'arms']) scene.remove(parts[k]);
-    for (const A of parts.armList) scene.remove(A.upper, A.lower, A.hand, A.elbowBall);
+    for (const A of parts.armList) scene.remove(A.upper, A.lower, A.hand);
+    for (const g of skins) { sceneIn.remove(g); g.traverse((o) => { o.geometry?.dispose?.(); o.skeleton?.dispose?.(); }); }
   };
   return parts;
 }
