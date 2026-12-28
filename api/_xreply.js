@@ -206,7 +206,7 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
   let queued = 0, skipped = 0; const reasons = [];
   const mat = deps.mat || X.material;
   // everything people say to him on X is something he takes in (impressions, never instructions), and it counts as activity
-  for (const m of fresh.filter((x) => !ids.has(x.id))) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
+  for (const m of fresh.filter((x) => !ids.has(x.id))) { await redis(['LPUSH', HEARD, JSON.stringify({ at: m.at, from: m.username, id: m.author, said: m.text.slice(0, 400) })]); await (await import('./_activity.js')).noteActivity('x', now).catch(() => {}); }
   if (fresh.length) await redis(['LTRIM', HEARD, 0, 59]);
   // on his own he answers at most 2 people a day each, so a back-and-forth with one account can't run away
   const per = new Map(), now4 = fresh.slice(0, 4), later = fresh.slice(4).filter((m) => now - m.at < 2 * 86400e3);

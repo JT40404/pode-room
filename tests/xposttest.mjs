@@ -132,5 +132,14 @@ t('two broken tries give no draft', !d2.ok);
   t('same subject in other words is caught', X.sharedSubject(a, b).length >= 3);
   t('a different subject in the same room is fine', X.sharedSubject(c, b).length < 3);
 }
+{ // the outside loop: a stream of its own on /mind, fed only by what other people said and did
+  const M = await import('../api/_mindmap.js');
+  const S = M.streamsFrom({ outside: [{ at: 1, thoughts: ['people keep asking what mode i am in', 'the board was quiet but the votes were busy'] }] });
+  const o = S.find((x) => x.k === 'outside');
+  t('outside thoughts get their own stream', o && o.t.length === 2 && /outside/.test(o.label));
+  t('no outside thoughts, no stream', !M.streamsFrom({}).some((x) => x.k === 'outside'));
+  const O = await import('../api/_outside.js');
+  t('the outside loop runs every few hours, not every post', O.OUT.every >= 2 * 3600_000);
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

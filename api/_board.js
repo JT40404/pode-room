@@ -411,6 +411,8 @@ export async function post(wallet, body, now = Date.now(), deps = {}) {
     // the poster can ask for this post to go on solana; the keeper decides later
     if (['fp', 'thumb'].includes(body.onchain)) await (deps.inscribe || (await import('./_inscribe.js'))).request(p, body.onchain, now).catch(() => {});
     await noteActivity('board', now);
+    // what people post is something he hears from outside (the keeper's own posts aren't)
+    if (!keeper) await import('./_outside.js').then((m) => m.hear('board', `${subject || ''} ${text || ''}`, now)).catch(() => {});
     return { ok: true, no, tid, post: publicPost(p) };
   }
 }

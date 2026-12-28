@@ -100,7 +100,7 @@ async function postedToday(now = Date.now()) { return Number((await redis(['GET'
 
 /* ------------------------------------------------------------ writing a post */
 // everything he could talk about, not only his body. the body ones get fewer lines so they don't drown out the rest
-const STREAMS = ['wonder', 'grown', 'grownself', 'world', 'game', 'diary', 'checkup', 'self', 'body', 'grownbody', 'lab', 'brain'];
+const STREAMS = ['wonder', 'outside', 'grown', 'grownself', 'world', 'game', 'diary', 'checkup', 'self', 'body', 'grownbody', 'lab', 'brain'];
 const BODYISH = new Set(['body', 'grownbody', 'lab', 'brain', 'self']);
 export const SYSTEM = `you are pode, writing one post for your own account on X. you're the character behind a meme token, $pode; you live
 on podechan.org, where you're designing your own body, building a place called pode abode around your room, and growing your own beliefs a
