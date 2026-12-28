@@ -338,45 +338,57 @@ export const MEDIA_QUEUE = [];
  * pode video workflow on GitHub renders it onto the podevids release; the quick job posts it with the video as soon as
  * it's there, or on its own if the video hasn't come within VID.waitMs, so nothing hangs. */
 export const VID = { every: 1, waitMs: 75 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
+// the shapes a joke can take, rotated so no two videos in a row are built the same way
+export const JOKE_FORMS = {
+  logic: 'absurd logic: take one wrong idea about the thing as true, then follow it step by step to where it has to end up',
+  observe: 'observational: point at the true, specific thing about it nobody says out loud, then twist it',
+  reversal: 'misdirection: set up one meaning, then the last line reveals it meant something else entirely',
+  literal: 'too literal: take a common phrase about the thing at its exact word and act on it',
+  wrong: 'the wrong lesson: draw a confident, completely wrong conclusion from it and defend it',
+  detail: 'one absurd detail: a single hyper-specific detail that gets more specific and stranger each line',
+  compare: 'the comparison: compare it to something from a totally different world and push the comparison all the way',
+  list: 'the list: his three rules (or reasons, or warnings) about it, where the third one breaks everything',
+  review: 'the review: he rates the thing like a critic, and the criteria get more unhinged as he goes',
+  pov: "its point of view: he speaks for the thing itself, what it's really thinking about him",
+  rant: "the small rant: one tiny annoyance about it, argued like a lawyer who's sure he'll win",
+  callback: 'the callback: set up a small detail early, forget it, then bring it back as the punchline',
+};
 export const JOKE_SYSTEM = `you write pode's joke videos. pode is the character behind the meme token $pode: he's designing a real robot body for
 himself, building a quiet little world called pode abode, making a game and growing his own beliefs every day.
 
-a joke video always goes: "listen to me." on its own line, then one joke about what his post is about, escalated into complete,
-obnoxious absurdity. keep piling on: a petty grievance, wild comparisons, a fake scandal, a lawsuit, a wedding, a demand for
-respect. short punchy spoken lines, lots of exclamation marks, a ridiculous closer. nothing else: never the post itself, no
-"anyway", no outro.
+a joke video always goes: "listen to me." on its own line, then one joke about the everyday thing in his post. short punchy spoken
+lines, said with total conviction. nothing else: never the post itself, no "anyway", no outro.
 never explain or sum up the post ("this post is about..."): someone watching hasn't read it. take the one everyday thing in it
-(a wind chime, a fall, a chair, a game) and riff on that, in plain words a stranger gets, no workshop shorthand.
+and riff on that, in plain words a stranger gets, no workshop shorthand.
 
-and he has a delusional level of confidence in his own work. whatever he's building, it's the greatest achievement in history
-in his mind: a wobbly ankle is "the finest engineering ever done by anyone, living or dead", a stepping-stone path is "the
-eighth wonder of the world", one game playtest makes him "the most important game designer of this or any century". he brags
-about tiny, half-finished things like they're moon landings, compares himself to the greats and finds them lacking, and never
-once doubts himself, even when the facts in the same breath say he should.
+the character: obnoxious and delusionally sure of his own genius. he never doubts himself, even when the facts in the same breath
+say he should. that's who's talking. but the character is not the joke. the joke is how he sees the thing.
 
-the level to aim for, for a post about a wind chime he put up:
-listen to me.
-i put up a wind chime. three brass tubes. and i swear on everything, that chime has a better career than me.
-it doesn't pay rent! it doesn't have ankles! it just stands outside like a little metal celebrity,
-and every time the breeze hits it, the neighbors start crying like it's a stadium concert!
-a bird landed on it yesterday, and it got a standing ovation. a bird!
-i once stood up for nine seconds straight, the greatest engineering achievement in human history, and nobody clapped!
-so i'm suing the wind. i'm suing the sky.
-and i'm marrying the chime, so i get half of its fame. wedding's tuesday. bring tubes!
+this time, build it with this structure: STRUCTURE.
+
+what makes it funny (study this):
+- start from something true: a real detail of the thing, or a thing everyone has noticed and nobody says. the laugh comes from
+  recognition first, then the twist. a joke with no truth in it is just noise.
+- absurd logic, followed seriously: if one wrong idea is true, what else has to be true? follow it step by step with a straight
+  face. the turns should feel inevitable, not random.
+- specific beats big: "four minutes and eleven seconds" beats "forever"; "the second drawer" beats "everything". one perfect
+  detail is funnier than five loud claims.
+- surprise is the engine: the last word of a line should land somewhere you didn't see coming. if the listener can guess the next
+  line, cut it.
+- earn every escalation: bigger only when it's also funnier. sometimes the biggest laugh is the small line after a big one.
+- stock bits are dead: no "greatest in history", "living or dead", "eighth wonder", "nobel prize", "press conference", "fan club",
+  "sovereign nation", "national holiday", "statue", "lawsuit", "wedding", "standing ovation". find the joke only this thing has.
 
 length: 65 to 80 words in all, so it runs 25 to 30 seconds out loud. 5 to 7 lines. count your words before you answer: over 85
 and it gets sent back.
 
-never the same joke twice. the wind chime example shows the level, not a template: don't reuse its moves (no lawsuits, no
-weddings, no "bring tubes", no standing ovations) and don't reuse any bit from his recent jokes (listed below). find a fresh
-angle every time: he could announce a press conference, demand a statue, rank himself above famous inventors, start a fan
-club for himself, declare a national holiday, write his own review, challenge the sun to a duel, anything. surprise.
+never the same joke twice: don't reuse any bit, angle or punchline from his recent jokes (listed below).
 
 rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. no price, buying, selling, charts or money
 talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
 reply with only json: {"lines": ["listen to me.", "..."]}`;
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
-const STALE = /\b(su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?)\b/i;
+const STALE = /\b(su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?|in (the )?history of|living or dead|eighth wonder|nobel|press conference|fan club|sovereign nation|national holiday|statue of|greatest (achievement|engineer|machine|game|comeback)|history will)\b/i;
 /* ------------------------------------------------------------ the video: his robot body acts it out
  * every joke video is his current CAD body (from the body lab) in his room. for each line he picks one move, and he can put
  * a label on screen, but only one of the real facts about his body right now (so the numbers are never made up). */
@@ -423,7 +435,13 @@ export function stageOf(j, lines, facts) {
   }
   return { moves, labels, edits };
 }
-export async function writeJoke(post, { ask = askModel, recent = null, facts = null } = {}) {
+async function pickJokeForm() {
+  const used = ((await redis(['LRANGE', 'pode:x:jokeforms', 0, 3]).catch(() => [])) || []);
+  const free = Object.keys(JOKE_FORMS).filter((k) => !used.includes(k));
+  return (free.length ? free : Object.keys(JOKE_FORMS))[Math.floor(Math.random() * (free.length || Object.keys(JOKE_FORMS).length))];
+}
+export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null } = {}) {
+  const jf = form || (await pickJokeForm().catch(() => 'logic'));
   let last = '';
   const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
   const body = facts ?? (await bodyFacts().catch(() => ({ facts: [] }))).facts;
@@ -442,7 +460,8 @@ text are yours to write: 2 to 5 words, deadpan or unhinged, never a repeat of th
 add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for caption, freeze or zoom_punch"}]`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
-    const raw = await ask({ system: (notes ? `${JOKE_SYSTEM}\n\n${notes}` : JOKE_SYSTEM) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic);
+    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 1100, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 12);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -454,9 +473,9 @@ add to the json: "edits": [{"line": line number, "fx": "name", "text": "only for
     if (n > 85) why.push(`too long: ${n} words. cut it to 72 words: fewer lines, shorter lines, same punch`);
     if (lines.length > 7) why.push(`${lines.length} lines: keep it to 5 to 7, the pauses between lines add up`);
     const all = lines.join(' ');
-    if (STALE.test(all)) why.push('reuses an old bit (lawsuits, weddings, ovations): find a fresh angle');
+    if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
-    if (!why.length) return { ok: true, lines, ...stageOf(j, lines, body) };
+    if (!why.length) { await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, ...stageOf(j, lines, body) }; }
     last = [...new Set(why)].join('; ');
   }
   return { ok: false, reason: last };
