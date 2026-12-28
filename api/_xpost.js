@@ -71,7 +71,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   const near = !reply && recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
   // the same subject as one of his last 3 posts (the wording can differ: a second post about the plant on the sill is still a repeat)
-  const same = !reply && subject && recent.slice(0, 5).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
+  const same = !reply && subject && recent.slice(0, 5).map((r) => sharedSubject(t, r)).find((w, i) => w.length >= (i === 0 ? 2 : 3));
   if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
   return out;
 }
