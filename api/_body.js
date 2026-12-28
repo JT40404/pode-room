@@ -382,7 +382,8 @@ you're interested in what people think. weigh each idea on its merits: if one so
   }` : ''}${brain ? BRAIN_JSON : ''}${partsDay ? PARTS_JSON : ''}${voices.length ? `,
   "heard": "one or two sentences in your voice: what you made of what visitors suggested, after checking it against your own research"` : ''}
 }`;
-  const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: refs.length ? [...refs, { type: 'text', text: `${mastery('research', 'robotics')}\n\n${prompt}` }] : `${mastery('research', 'robotics')}\n\n${prompt}` }] });
+  const shared = await import('./_digest.js').then((D) => D.digest({ exclude: D.OWN.research })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '');
+  const j = await call({ max_tokens: 5000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES }], messages: [{ role: 'user', content: refs.length ? [...refs, { type: 'text', text: `${mastery('research', 'robotics')}\n\n${shared}${prompt}` }] : `${mastery('research', 'robotics')}\n\n${shared}${prompt}` }] });
   // only keep links the search actually returned, so a made-up url never gets shown
   const seen = new Map();
   for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = httpsUrl(r.url); if (u) seen.set(u.replace(/\/$/, ''), scrub(r.title || '', 140)); }

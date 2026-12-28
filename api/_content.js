@@ -77,7 +77,8 @@ export async function runContentLab({ now = Date.now(), ask = null, material = '
   const tired = tiredSubjects(recentPosts);
   const askFn = ask || (await import('./_brain.js')).askModel;
   const sys = LAB_SYSTEM.replace('TIRED', tired.join(', ') || 'none yet').replace('FORMATS', FORMAT_KEYS.join(', '));
-  const raw = await askFn({ system: `${sys}\n\n${mastery('content', 'writing', 'comedy')}`, maxTokens: 1400, messages: [{ role: 'user', content: `what's around you lately (only one source of many):\n${String(material).slice(0, 3500)}\n\nyour recent posts (go somewhere else):\n${recentPosts.slice(0, 8).map((p) => `- ${p}`).join('\n') || '- none'}` }] }).catch(() => null);
+  const shared = ask ? '' : await import('./_digest.js').then((D) => D.digest({ exclude: D.OWN.content })).catch(() => '');
+  const raw = await askFn({ system: `${sys}\n\n${mastery('content', 'writing', 'comedy')}${shared ? `\n\n${shared}` : ''}`, maxTokens: 1400, messages: [{ role: 'user', content: `what's around you lately (only one source of many):\n${String(material).slice(0, 3500)}\n\nyour recent posts (go somewhere else):\n${recentPosts.slice(0, 8).map((p) => `- ${p}`).join('\n') || '- none'}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   const ideas = (Array.isArray(j?.ideas) ? j.ideas : []).map((i) => ({ subject: String(i?.subject || '').toLowerCase().slice(0, 60), hook: String(i?.hook || '').toLowerCase().slice(0, 200), format: FORMAT_KEYS.includes(i?.format) ? i.format : null, at: now }))
     .filter((i) => i.subject && i.hook && !leansOn(`${i.subject} ${i.hook}`, tired).length && !/\b(price|pump|moon|buy|sell|market|chart|politic|elect)\b/.test(`${i.subject} ${i.hook}`));

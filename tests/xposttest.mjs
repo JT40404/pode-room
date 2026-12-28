@@ -188,5 +188,12 @@ t('two broken tries give no draft', !d2.ok);
   t('each part reads its own playbook', Object.entries(uses).every(([f, ws]) => ws.every((w) => fs.readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8').includes(w))));
   t('body design, the game and chat get theirs through his lessons', S.FOR.cad.includes('robotics') && S.FOR.game.includes('game') && S.FOR.room.includes('conversation'));
 }
+{ // the shared digest: every part reads what the others are doing, never its own lines back
+  const D = await import('../api/_digest.js');
+  t('each part names its own streams so it skips itself', D.OWN.cad.includes('body') && D.OWN.world.includes('world') && D.OWN.token.includes('token'));
+  const fs = await import('node:fs'), src = (f) => fs.readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8');
+  t('his body design, game, chat, world, token, outside, idea bank and research all read it', /_digest\.js/.test(src('_loop.js')) && ['_worldlab.js', '_tokenlab.js', '_outside.js', '_content.js', '_body.js'].every((f) => /_digest\.js/.test(src(f))));
+  t('the digest never changes whether a design session runs', /split\('what the rest of you has been up to'\)/.test(src('_cad.js')));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

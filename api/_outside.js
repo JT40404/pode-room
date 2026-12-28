@@ -71,7 +71,8 @@ export async function runOutside({ now = Date.now(), ask = null, force = false }
   const list = items.map((i) => `- [${i.src}] ${i.text}`).join('\n');
   const tally = Object.entries(counts).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nothing counted';
   const askFn = ask || (await import('./_brain.js')).askModel;
-  const raw = await askFn({ system: `${SYSTEM}\n\n${mastery('listening')}`, maxTokens: 500, messages: [{ role: 'user', content: `what people did in the last day: ${tally}\n\nwhat came in:\n${list || '(nothing said, only the counts)'}` }] }).catch(() => null);
+  const shared = ask ? '' : await import('./_digest.js').then((D) => D.digest({ exclude: D.OWN.outside })).catch(() => '');
+  const raw = await askFn({ system: `${SYSTEM}\n\n${mastery('listening')}${shared ? `\n\n${shared}` : ''}`, maxTokens: 500, messages: [{ role: 'user', content: `what people did in the last day: ${tally}\n\nwhat came in:\n${list || '(nothing said, only the counts)'}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   const thoughts = (Array.isArray(j?.thoughts) ? j.thoughts : []).map((t) => clean(t, 220).toLowerCase())
     .filter((t) => t.length > 12 && !SECRET.test(t) && !WRITEOFF.test(t) && !/\b(price|pump|dump|market ?cap|buy|sell|moon|chart)\b/.test(t) && !/\btoad|frog\b/.test(t)).slice(0, 5);

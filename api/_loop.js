@@ -161,7 +161,10 @@ export async function lessonsFor(use, n = 6) {
   // the master playbook for this kind of work (body design, the game, conversation), under his own lessons
   const S = await import('./_skills.js').catch(() => null);
   const craft = S ? S.mastery(...(S.FOR[use] || [])) : '';
-  return [lines, grown, voice, craft].filter(Boolean).join('\n');
+  // the shared digest: what his other parts are doing, so this one can connect to them (not for the deep voice)
+  const D = use !== 'deep' ? await import('./_digest.js').catch(() => null) : null;
+  const shared = D ? await D.digest({ exclude: D.OWN[use] || [] }).catch(() => '') : '';
+  return [lines, grown, voice, shared, craft].filter(Boolean).join('\n');
 }
 export const lessonsKey = async (use) => hash((await lessonsFor(use).catch(() => '')));
 

@@ -360,7 +360,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const usedBeliefs = deps.lessons !== undefined ? [] : await import('./_grow.js').then((m) => m.beliefIdsFor('cad')).catch(() => []);
   const lastEntry = (logRaw || []).map(parse).filter(Boolean)[0];
   const aggNow = deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null);
-  const fp = inputsKey({ reading: READING.map((r) => r.id), spec, lang: lang0, brain: parse(brainRaw), lessons, notes3d, traits, parts, book, games: aggNow?.total || 0 });
+  const fp = inputsKey({ reading: READING.map((r) => r.id), spec, lang: lang0, brain: parse(brainRaw), lessons: String(lessons || '').split('what the rest of you has been up to')[0], notes3d, traits, parts, book, games: aggNow?.total || 0 });
   if (!force && lastEntry && !lastEntry.error && lastEntry.fp === fp && !(lastEntry.changes || []).length) {
     await redis(['SET', dayKey, 'ok', 'EX', 172800]);
     return { ran: false, why: 'nothing new since a session that changed nothing' };
