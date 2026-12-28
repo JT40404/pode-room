@@ -8,6 +8,7 @@ import { hasRedis, redis, pipeline } from './_lib.js';
 
 export const OUT = { every: 3 * 3600_000, keepIn: 120, keepLog: 14, minNew: 3 };
 const K = { in: 'pode:outside:in', log: 'pode:outside:log', last: 'pode:outside:last' };
+const WRITEOFF = /\b(not (acting|going to act|doing|following)|won'?t (act|do|follow)|i'?m not acting|ignor(e|ing) (it|them|the asks?))\b/;
 const KEEPER = /^(giga_jt|podetoken)$/i;
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
@@ -72,7 +73,7 @@ export async function runOutside({ now = Date.now(), ask = null, force = false }
   const raw = await askFn({ system: SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what people did in the last day: ${tally}\n\nwhat came in:\n${list || '(nothing said, only the counts)'}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   const thoughts = (Array.isArray(j?.thoughts) ? j.thoughts : []).map((t) => clean(t, 220).toLowerCase())
-    .filter((t) => t.length > 12 && !SECRET.test(t) && !/\b(not (acting|going to act|doing|following)|won'?t (act|do|follow)|i'?m not acting|ignor(e|ing) (it|them|the asks?))\b/.test(t) && !/\b(price|pump|dump|market ?cap|buy|sell|moon|chart)\b/.test(t) && !/\btoad|frog\b/.test(t)).slice(0, 5);
+    .filter((t) => t.length > 12 && !SECRET.test(t) && !WRITEOFF.test(t) && !/\b(price|pump|dump|market ?cap|buy|sell|moon|chart)\b/.test(t) && !/\btoad|frog\b/.test(t)).slice(0, 5);
   await redis(['SET', K.last, String(now)]);
   if (!thoughts.length) return { ran: true, thoughts: 0, why: 'nothing usable came back' };
   const entry = { at: now, thoughts, from: src, counts };
@@ -83,5 +84,6 @@ export async function runOutside({ now = Date.now(), ask = null, force = false }
 /** his latest outside thoughts (newest pass first) */
 export async function readOutside(n = 2) {
   if (!hasRedis) return [];
-  return ((await redis(['LRANGE', K.log, 0, n - 1]).catch(() => [])) || []).map(parse).filter(Boolean);
+  // older passes written before the keeper's rule (never write an ask off) are cleaned on the way out
+  return ((await redis(['LRANGE', K.log, 0, n - 1]).catch(() => [])) || []).map(parse).filter(Boolean).map((e) => ({ ...e, thoughts: (e.thoughts || []).filter((t) => !WRITEOFF.test(t)) }));
 }
