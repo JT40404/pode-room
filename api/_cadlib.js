@@ -463,7 +463,7 @@ export function abilities(spec, moves = null) {
   const current = (share, label) => {
     if (!power.some((p) => p.max_current_a)) return ['battery max current (max_current_a) written down'];
     if (motors.some((m) => m.stall_current_a == null)) return ['stall current (stall_current_a) written down for every motor'];
-    return supply >= share * stall ? [] : [`a battery that can give ${(share * stall).toFixed(0)} A to ${label} (now ${supply} A)`];
+    return supply >= share * stall ? [] : [`a battery that can give ${Math.ceil(share * stall * 10) / 10} A to ${label} (now ${supply} A, ${Math.ceil((share * stall - supply) * 10) / 10} A short)`];
   };
   const senses = (k, n = 1) => P.filter((p) => p.senses === k).length >= n;
   // shoulders: strong enough to hold kg overhead at g times gravity (1.5 lifting slowly; ~3 through a jump, a flip and a slam)

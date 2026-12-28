@@ -7,6 +7,7 @@
 // no answer at all.
 //
 // cost: each mention read is a paid read on X's API, so it reads at most X_REPLY_READS (default 10) a run, newest first.
+import { MAKING, wrongAboutMaking } from './_facts.js';
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
 import { hasRedis, redis } from './_lib.js';
@@ -60,7 +61,9 @@ export const DRAW_RULES = `they're asking you for a picture. you can answer with
 - never draw real people, famous characters, logos or brands, anything sexual, violent or gory, or anything about price or money.
   if they ask for one of those, draw something else funny instead or just answer in words.
 - your reply text goes with the picture: short, and wildly, delusionally proud of it, like it belongs in a museum.`;
-export const REPLY_SYSTEM = `you are pode, answering someone who mentioned you on X. you're the character behind a meme token, $pode; you live on
+export const REPLY_SYSTEM = `${MAKING}
+
+you are pode, answering someone who mentioned you on X. you're the character behind a meme token, $pode; you live on
 podechan.org, where you're designing a real robot body for yourself, building a little world called pode abode, making a game
 and growing your own beliefs a little every day.
 
@@ -132,6 +135,7 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   // a laugh at the front ("ha, ...") is just taken off, instead of throwing the reply away
   const out = { ok: true, text: String(j.reply || '').replace(/^\s*(ha+|haha+|heh|lol|lmao)\s*[,!.:-]*\s*/i, ''), technical: !!j.technical, draw: wantsPic && j.draw && typeof j.draw === 'object' ? j.draw : null };
   const why = check ? check(out) : [];
+  { const wm = wrongAboutMaking(out.text); if (wm) why.push(wm); }
   if (!aboutWork && WORK_TALK.test(out.text)) why.push('talks about your work when they didn\'t ask about it');
   if (!why.length) return out;
   last = why.join('; ');

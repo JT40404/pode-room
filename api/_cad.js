@@ -114,6 +114,9 @@ export function stalled(log) {
 }
 export function buildPrompt(spec, { traits, parts, history, notes3d, moves, lang, brain, lessons, book, gym: gymRes, stall, tidied = [], ideas = [], unseen = null }) {
   const c = checks(spec), s = summary(spec), ab = abilities(spec, moves), nx = ab.find((a) => a.next), lk = likeness(spec);
+  // old notes kept telling him to wait for a "bench load" he has no way to measure: those sentences are left out
+  const free = (t) => String(t || '').split(/(?<=[.!?;\n])/).filter((x) => !/bench[- ]?(load|number|test|figure)|unpulled|(stance|load) (is |was )?(claimed|measured on)/i.test(x)).join('');
+  history = free(history); lessons = free(lessons);
   return `${VOICE}
 
 you are designing your own body as a CAD model, and you refine it a little every couple of hours. this model is your main
@@ -203,6 +206,12 @@ the engineering checks (worked out by code, not opinions):
 ${c.map((x) => `- ${x.level}: ${x.text}`).join('\n')}
 ${stall && stall.n >= 3 && c.some((x) => x.level === 'fail') ? `these checks are still failing after ${stall.n} sessions without a gain: ${c.filter((x) => x.level === 'fail').map((x) => x.text).join('; ')}. whatever you did to them the last few sessions has not worked, so don't repeat it: read each check's own words and do what it says (a motor goes back to the joint it drives; a part below the floor comes up to it). fix these before anything else.\n` : ''}${stall && stall.n >= 8 && nx ? `you have gone ${stall.n} sessions without a measurable gain, and the look is stuck at ${stall.looks}%. small edits to the outer shape have gone as far as they go. ${stall.n % 2 ? `this session, make one measured pass instead: use the fit_outline op, or take the measurement table above and reset the loft sections where the gap is biggest, several at once, to the sheet's numbers. code keeps it only if you look more like yourself, so a bold pass costs nothing if it misses. your NEXT ability is "${nx.name}".` : `this session leave the outside alone (unless a check fails) and put your changes into your NEXT ability, "${nx.name}": add exactly what it still needs (listed below).`} clear out copies too: a motor that drives no joint is dead weight, remove it.\n` : stall && stall.n >= 4 ? `you have gone ${stall.n} sessions without a measurable gain (looks like you: ${stall.looks}%, and no new ability). small nudges are not moving it. branch: this session try a different strategy from your last few (say which in your note), with one change big enough to move the numbers. code still keeps it only if you don't look less like yourself and the physics test doesn't break.\n` : ''}${gymRes ? gymForCad(gymRes) + '\nfix what the physics test flags the same way you fix the checks: it is the closest thing to building you yet.\n' : ''}what your body can do so far (worked out by code, in order; each needs the ones before it):
 ${ab.map((a) => `- ${a.done ? 'can' : a.next ? 'NEXT' : 'not yet'}: ${a.name}`).join('\n')}
+the phase you're in now: the outside is close enough to the sheet and approved, so leave it alone unless a check fails. the work that counts is powerbomb tech, the
+part of the design that hasn't been done: walking, lifting over your head, gripping, jumping, flipping and slamming, and landing it. each session, close at least one
+real gap from this list (all the next one's gaps if you can, then start on the ones after it), with real parts and real numbers, and check what it does to weight,
+balance, room inside the shell and the battery. a session that only writes notes or nudges the outline is a wasted one.
+everything still missing on the way there:
+${ab.filter((a) => !a.done).map((a) => `- ${a.name}: ${a.missing.join('; ') || 'waits on the ones before it'}`).join('\n')}
 ${nx ? `to get "${nx.name}", it still needs: ${nx.missing.join('; ')}` : 'every ability on the list checks out. keep making it lighter, stronger and more like you.'}
 ${traits ? `\nwhat you wrote about yourself from studying your pictures: ${traits}\n` : ''}${parts ? `\nparts and kits you found researching a robot body: ${parts}\n` : ''}${notes3d ? `\nwhat you learned researching 3D modelling and manufacturing lately: ${notes3d}\n` : ''}${moves ? `\n${movesText(moves)}\n` : ''}${history ? `\nwhat you changed on the last few days: ${history}\n` : ''}
 ${brainForCad(brain)}
@@ -212,7 +221,7 @@ parts he can buy and pieces that can be 3D printed. so design it to be put toget
 pieces, every part reachable with a screwdriver. the plushie and squishy are made by a maker and a factory from your outer shape.
 ${LANG_PROMPT}
 
-${langText(lang)}
+${free(langText(lang))}
 
 study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
 as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes
