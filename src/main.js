@@ -163,6 +163,31 @@ function resize() {
 let glide = null; // { fromP, fromT, toP, toT, t, dur, done }
 // explore: a free camera to look around all of pode abode (turn all the way round, pan, go far out, WASD / arrows to move)
 let explore = false, exploreSaved = null;
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+// on a phone, explore gets a thumbstick on the left (like walking as pode): push to glide over his world, push all the way to go fast.
+// the right side still drags to look round, and two fingers still pan and zoom
+let xstick = null;
+const xring = document.createElement('div');
+xring.style.cssText = 'position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,243,176,.45);display:none;pointer-events:none;z-index:30';
+xring.innerHTML = '<div style="position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,243,176,.55)"></div>';
+document.body.appendChild(xring);
+function xknob(show) {
+  xring.style.display = show ? 'block' : 'none'; if (!show || !xstick) return;
+  xring.style.left = xstick.x0 + 'px'; xring.style.top = xstick.y0 + 'px';
+  const dx = xstick.x - xstick.x0, dy = xstick.y - xstick.y0, m = Math.hypot(dx, dy), c = m > 44 ? 44 / m : 1;
+  xring.firstChild.style.transform = `translate(${dx * c}px, ${dy * c}px)`;
+}
+// caught before the orbit controls see it, so a thumb on the stick never also turns the view
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!explore || e.pointerType === 'mouse' || xstick) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  if (e.clientX - r.left > r.width * 0.42) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  xstick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; xknob(true);
+}, { capture: true });
+addEventListener('pointermove', (e) => { if (xstick?.id === e.pointerId) { e.stopImmediatePropagation(); xstick.x = e.clientX; xstick.y = e.clientY; xknob(true); } }, { capture: true });
+const xup = (e) => { if (xstick?.id === e.pointerId) { e.stopImmediatePropagation(); xstick = null; xknob(false); } };
+addEventListener('pointerup', xup, { capture: true }); addEventListener('pointercancel', xup, { capture: true });
 const keys = new Set();
 const exploreBtn = document.getElementById('btn-explore');
 function setExplore(on) {
@@ -170,11 +195,11 @@ function setExplore(on) {
   explore = on;
   if (on) {
     exploreSaved = { p: camera.position.clone(), t: controls.target.clone(), minD: controls.minDistance, maxD: controls.maxDistance, minP: controls.minPolarAngle, maxP: controls.maxPolarAngle };
-    try { ui.toast(matchMedia('(pointer: coarse)').matches ? 'drag to look around, two fingers to move and zoom' : 'drag to look, right-drag to move, scroll to zoom, WASD to walk, F to find pode, Esc to come back'); } catch {}
+    try { ui.toast(matchMedia('(pointer: coarse)').matches ? 'left thumb moves, drag on the right to look, pinch to zoom' : 'drag to look, right-drag to move, scroll to zoom, WASD to walk, F to find pode, Esc to come back'); } catch {}
     if (agent.outside) setTimeout(findPode, 30);
-    Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.02, maxPolarAngle: 1.52, minDistance: 1.2, maxDistance: 320, enablePan: true, screenSpacePanning: false, panSpeed: 1.2 });
+    Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.02, maxPolarAngle: 1.52, minDistance: 1.2, maxDistance: 320, enablePan: true, screenSpacePanning: false, panSpeed: TOUCH ? 2.4 : 1.6, zoomSpeed: 1.6, rotateSpeed: TOUCH ? 0.95 : 0.8 });
   } else {
-    controls.enablePan = false;
+    controls.enablePan = false; Object.assign(controls, { panSpeed: 1, zoomSpeed: 1, rotateSpeed: 1 }); xstick = null; xknob(false);
     Object.assign(controls, { minDistance: exploreSaved.minD, maxDistance: exploreSaved.maxD, minPolarAngle: exploreSaved.minP, maxPolarAngle: exploreSaved.maxP });
     glideTo(exploreSaved.p, exploreSaved.t, 1.1, () => { controls.enabled = true; });
   }
@@ -246,13 +271,20 @@ const fwd = new THREE.Vector3(), side = new THREE.Vector3(), step = new THREE.Ve
 function stepExplore(dt) {
   if (!explore) return;
   const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
-  const f = k('w', 'arrowup') - k('s', 'arrowdown'), r = k('d', 'arrowright') - k('a', 'arrowleft'), u = k('e', 'pageup') - k('q', 'pagedown');
+  let f = k('w', 'arrowup') - k('s', 'arrowdown'), r = k('d', 'arrowright') - k('a', 'arrowleft'), fast = keys.has('shift') ? 3 : 1;
+  const u = k('e', 'pageup') - k('q', 'pagedown');
+  if (xstick) {
+    const dx = xstick.x - xstick.x0, dy = xstick.y - xstick.y0, m = Math.min(1, Math.hypot(dx, dy) / 55);
+    if (m > 0.1) { const a = Math.atan2(dx, -dy); f = Math.cos(a); r = Math.sin(a); fast = 0.35 + m * m * 1.65; }
+  }
   if (f || r || u) {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); side.crossVectors(fwd, camera.up).normalize();
-    const speed = (keys.has('shift') ? 3 : 1) * Math.max(4, camera.position.distanceTo(controls.target) * 0.9);
+    const speed = fast * Math.max(5, camera.position.distanceTo(controls.target) * 1.0);
     step.set(0, 0, 0).addScaledVector(fwd, f * speed * dt).addScaledVector(side, r * speed * dt); step.y = u * speed * 0.6 * dt;
     camera.position.add(step); controls.target.add(step);
   }
+  // never off the edge of his world
+  { const h = Math.hypot(controls.target.x, controls.target.z); if (h > 160) { const k = 160 / h, dx = controls.target.x * (k - 1), dz = controls.target.z * (k - 1); controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } }
   // never under the ground
   if (controls.target.y < 0.2) { const d = 0.2 - controls.target.y; controls.target.y += d; camera.position.y += d; }
   if (camera.position.y < 0.4) camera.position.y = 0.4;
