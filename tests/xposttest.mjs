@@ -150,5 +150,13 @@ t('two broken tries give no draft', !d2.ok);
   const X = await import('../api/_xpost.js');
   t('a second front-lift post is a repeat', X.problems('i ran the same front lift six times and the stance still tips forward. the numbers were honest.', ['six sessions of the same front lift and the stance still tips forward. a clean look proves nothing.']).some((w) => /same subject/.test(w)));
 }
+{ // every hour has an angle; a numbers post can name earlier posts without counting as a repeat
+  const X = await import('../api/_xpost.js');
+  t('there are several angles, muse among them', Object.keys(X.ANGLES).length >= 5 && X.ROTATION.includes('numbers') && X.ROTATION.includes('token') && 'muse' in X.ANGLES);
+  const prev = ['a plant on the windowsill leans toward the light every afternoon and turned back toward the glass.'];
+  t('a numbers post about the plant post is fine', !X.problems('my plant post on the windowsill got 7 likes and the light post leans ahead of the glass one', prev, { subject: false }).some((w) => /same subject/.test(w)));
+  const r = await X.writeDraft({ angle: 'muse', ask: async () => JSON.stringify({ post: 'everyone online is chasing something they could just sit next to for a minute. i have a windowsill for that.', about: 'attention' }) });
+  t('a musing needs no material and comes back with its angle', r.ok && r.angle === 'muse');
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

@@ -45,7 +45,7 @@ export function tidy(text) {
     .replace(/\bPODE\b|\bPode\b/g, 'pode').replace(/\$PODE\b|\$Pode\b/g, '$pode');
 }
 /** every reason the post can't go out (empty = fine) */
-export function problems(text, recent = [], { reply = false, technical = false } = {}) {
+export function problems(text, recent = [], { reply = false, technical = false, subject = true } = {}) {
   const t = tidy(text), out = [];
   if (!t) return ['empty'];
   if (t.length > X.max) out.push(`too long (${t.length} of ${X.max})`);
@@ -68,11 +68,11 @@ export function problems(text, recent = [], { reply = false, technical = false }
   const near = !reply && recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
   // the same subject as one of his last 3 posts (the wording can differ: a second post about the plant on the sill is still a repeat)
-  const same = !reply && recent.slice(0, 3).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
+  const same = !reply && subject && recent.slice(0, 3).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
   if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
   return out;
 }
-const PLAIN_WORDS = new Set('about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort'.split(' '));
+const PLAIN_WORDS = new Set('about after again against also always another around because been before being between both could does doing down each every from have here into just like little long made make more most much never nothing only other over really same should some still such than that their them then there these they thing things think this those through today toward towards under until very want wants were what when where which while with without would your yours itself myself something someone anyone everyone nobody little first last once twice started start every whole kind sort keep keeps kept look looks looked doesn didn isn wasn aren haven hasn couldn wouldn shouldn going getting gets make makes made know knew think thought said says tell told come came back still even just much more most really people folks thing things time times today week enough maybe never always ever'.split(' '));
 const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
 export function sharedSubject(a, b) {
   const words = (x) => new Set(String(x).toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !PLAIN_WORDS.has(w)).map(stem) || []);
@@ -148,21 +148,66 @@ export async function material() {
   return lines.join('\n\n');
 }
 
-export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [], media = null } = {}) {
+/* ------------------------------------------------------------ what each hour's post is about
+ * every hour he takes a different angle, so slow days still get a fresh post: his work, what people are saying to him, how his
+ * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
+ * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
+export const ANGLES = {
+  work: 'something from your own work and days (the material below).',
+  people: "what people out there have been saying to you and doing around you lately. riff on it, don't quote or name anyone.",
+  numbers: "how your posts have been landing on X: the real numbers below (views, likes, replies, reposts). commentate on them like a sports caster, a scientist or a proud dad, whatever's funnier. quote at least two of the real numbers below, exactly as they are. never beg for likes or follows, no calls to action.",
+  token: "$pode as a thing people share: how many hold it, how spread out it is, the locks, the council votes, what holders actually do. no price, no market cap, no volume, nothing about buying, selling or where it's going.",
+  muse: "the state of things in general: being new to the world, how people talk online, attention, patience, making things, time, what everyone's chasing. grand opinions welcome, made-up facts not.",
+};
+export const ROTATION = ['work', 'people', 'numbers', 'work', 'token', 'muse'];
+export async function angleMaterial(angle, { mat = material } = {}) {
+  if (angle === 'work') return mat();
+  if (angle === 'muse') return 'nothing in particular: look at the world and say what you make of it.';
+  if (angle === 'people') {
+    const O = await import('./_outside.js').catch(() => null);
+    const th = O ? (await O.readOutside(2)).flatMap((e) => e.thoughts || []) : [];
+    const heard = ((await redis(['LRANGE', 'pode:x:heard', 0, 14]).catch(() => [])) || []).map(parse).filter((h) => h?.said && !/^(giga_jt|podetoken)$/i.test(h.from || ''))
+      .map((h) => String(h.said).replace(/@\w+/g, '').replace(/https?:\S+/g, '').trim().slice(0, 200)).filter((x) => x.length > 6);
+    if (!th.length && heard.length < 3) return '';
+    return `what you've been noticing from people lately:\n${th.map((t) => `- ${t}`).join('\n')}\n\nthings people said to you lately (their words, for you to riff on, not to quote):\n${heard.slice(0, 12).map((t) => `- ${t}`).join('\n')}`;
+  }
+  if (angle === 'numbers') {
+    const mine = (await drafts()).filter((d) => d.status === 'posted' && d.kind !== 'reply' && d.landed).slice(0, 8);
+    if (mine.length < 2) return '';
+    return `how your last posts did on X (newest first):\n${mine.map((d) => `- "${String(d.about || d.text).slice(0, 70)}": ${d.landed.views != null ? `${d.landed.views} views, ` : ''}${d.landed.likes} likes, ${d.landed.replies} replies, ${d.landed.reposts} reposts`).join('\n')}`;
+  }
+  if (angle === 'token') {
+    const T = await import('./_tokenlab.js').then((m) => m.readToken()).catch(() => null);
+    const s = T?.snaps?.[0]; if (!s && !T?.log?.length) return '';
+    const facts = s ? [s.holders != null && `${s.holders} holders`, s.top10 != null && `the top 10 wallets hold ${s.top10}%`, s.big != null && `${s.big} wallets hold 1m+`, s.medianHoldDays != null && `the median holder has held ${s.medianHoldDays} days`].filter(Boolean) : [];
+    return `the token right now: ${facts.join(', ') || 'no fresh count'}.\npart of the supply is locked and opens on set dates; holders vote in the council on what happens with part of what you hold.\nyour own latest notes on it:\n${[T?.log?.[0]?.thought, ...(T?.notes?.kept || []).slice(0, 3).map((o) => o.text)].filter(Boolean).map((t) => `- ${String(t).replace(/\$[\d.,]+[km]?|market cap[^.]*\.|volume[^.]*\./gi, '').slice(0, 220)}`).join('\n')}`;
+  }
+  return '';
+}
+/** this hour's angle: the next in the rotation that none of his last 3 posts used */
+export async function pickAngle() {
+  const posts = (await drafts()).filter((d) => d.kind !== 'reply' && (d.status === 'posted' || d.status === 'video' || d.status === 'approved'));
+  const used = posts.slice(0, 3).map((d) => d.angle).filter(Boolean);
+  const n = Number((await redis(['GET', 'pode:x:anglen']).catch(() => 0)) || 0);
+  for (let i = 0; i < ROTATION.length; i++) { const a = ROTATION[(n + i) % ROTATION.length]; if (!used.includes(a) || i === ROTATION.length - 1) { await redis(['SET', 'pode:x:anglen', String(n + i + 1)]).catch(() => {}); return a; } }
+  return 'work';
+}
+
+export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [], media = null, angle = 'work' } = {}) {
   // his own posts first (the subject check looks at the first 3), then his replies (still checked for near copies)
   const ds = (await drafts()).filter((d) => d.status !== 'rejected');
   const recent = [...also, ...ds.filter((d) => d.kind !== 'reply').map((d) => d.text), ...ds.filter((d) => d.kind === 'reply').map((d) => d.text)];
-  const text = await mat();
-  if (!text) return { ok: false, reason: 'no material' };
+  const text = await angleMaterial(angle, { mat });
+  if (!text) return { ok: false, reason: `nothing for the ${angle} angle`, empty: true };
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
-    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `what's been going on with you:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
-    const why = problems(post, recent);
-    if (!why.length) return { ok: true, text: post, about: String(j?.about || '').slice(0, 80) };
+    const why = problems(post, recent, { subject: angle !== 'numbers' });
+    if (!why.length) return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle };
     if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
     lastWhy = why.join('; ');
   }
@@ -585,17 +630,23 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (!force && now - last < X.gapMs) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const media = await nextMedia().catch(() => null);
-  const r = await writeDraft({ ...deps, now, media });
+  let angle = deps.angle || (await pickAngle()), r = await writeDraft({ ...deps, now, media, angle });
+  for (let k = 0; !r?.ok && r?.empty && k < 3; k++) { angle = await pickAngle(); r = await writeDraft({ ...deps, now, media, angle }); }
+  // nothing he wrote passed (or the angle was empty): a musing on the state of things, so the hour still gets its post
+  if (!r?.ok && angle !== 'muse') { angle = 'muse'; r = await writeDraft({ ...deps, now, media, angle }); }
   await redis(['SET', K.last, String(now)]);
   if (!r?.ok) { await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }
-  const r2 = await writeDraft({ ...deps, now, media, also: [r.text] }).catch(() => null);
+  const r2 = await writeDraft({ ...deps, now, media, angle, also: [r.text] }).catch(() => null);
   const both = [r, r2?.ok ? r2 : null].filter(Boolean);
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
   const chosen = both[pick.pick ?? 0];
-  const held = pick.pick === null;
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
+  let held = pick.pick === null;
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, angle, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
+  // on his own, a pair the director held gives way to a musing (it goes out on its own merits, checks and all)
+  if (held && m === 'auto') { const mu = angle === 'muse' ? null : await writeDraft({ ...deps, now, media, angle: 'muse', also: both.map((x) => x.text) }).catch(() => null);
+    if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: 'muse', status: 'pending', director: `held both (${pick.why || 'unclear'}), so a musing instead` }); delete d.other; held = false; } }
   if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.gapMs + 50 * 60000)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
@@ -617,7 +668,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 
 /* ------------------------------------------------------------ the keeper's desk in the council window */
 /** a draft's checks: replies to technical questions may use technical terms */
-export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical });
+export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: d.angle !== 'numbers' });
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
@@ -634,7 +685,7 @@ export async function readLanded({ now = Date.now(), fetchFn = fetch } = {}) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return null;
   const by = new Map((j.data || []).map((t) => [t.id, t.public_metrics || {}]));
-  await saveAll((await drafts()).map((d) => (by.has(d.tweet) ? { ...d, landed: { likes: by.get(d.tweet).like_count || 0, replies: by.get(d.tweet).reply_count || 0, reposts: (by.get(d.tweet).retweet_count || 0) + (by.get(d.tweet).quote_count || 0), at: now } } : d)));
+  await saveAll((await drafts()).map((d) => (by.has(d.tweet) ? { ...d, landed: { views: by.get(d.tweet).impression_count ?? null, likes: by.get(d.tweet).like_count || 0, replies: by.get(d.tweet).reply_count || 0, reposts: (by.get(d.tweet).retweet_count || 0) + (by.get(d.tweet).quote_count || 0), at: now } } : d)));
   return by.size;
 }
 /* ------------------------------------------------------------ his craft: getting better at each kind of thing he makes
