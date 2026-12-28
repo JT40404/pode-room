@@ -149,7 +149,9 @@ export async function material() {
 }
 
 export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [], media = null } = {}) {
-  const recent = [...also, ...(await drafts()).filter((d) => d.status !== 'rejected').map((d) => d.text)];
+  // his own posts first (the subject check looks at the first 3), then his replies (still checked for near copies)
+  const ds = (await drafts()).filter((d) => d.status !== 'rejected');
+  const recent = [...also, ...ds.filter((d) => d.kind !== 'reply').map((d) => d.text), ...ds.filter((d) => d.kind === 'reply').map((d) => d.text)];
   const text = await mat();
   if (!text) return { ok: false, reason: 'no material' };
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
@@ -429,6 +431,13 @@ export async function releaseVideo() {
   await redis(['SET', RV.ok(d.id), '1', 'EX', 7 * 86400]);
   const left = Math.max(0, Number((await redis(['GET', RV.count])) || 0) - 1); await setReview(left);
   return { ok: true, id: d.id, stillHolding: left };
+}
+/** the keeper (or the review) drops the waiting video post instead of releasing it; the next hour writes a fresh one */
+export async function skipVideo(why = 'dropped at review') {
+  const d = (await drafts()).filter((x) => x.status === 'video').sort((a, b) => a.at - b.at)[0];
+  if (!d) return { ok: false, reason: 'nothing is waiting' };
+  await update(d.id, () => ({ status: 'rejected', rejectedAt: Date.now(), error: why }));
+  return { ok: true, id: d.id };
 }
 async function held(d) { return Number((await redis(['GET', RV.count]).catch(() => 0)) || 0) > 0 && !(await redis(['GET', RV.ok(d.id)]).catch(() => null)); }
 export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {

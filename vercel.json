@@ -187,6 +187,10 @@
     {
       "path": "/api/practice?job=x&force=1&outside=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&skip=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
