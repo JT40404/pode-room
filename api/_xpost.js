@@ -153,14 +153,16 @@ export async function material() {
  * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
  * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
 export const ANGLES = {
+  idea: 'the idea from your idea bank below: make that thing, in the shape given.',
   work: 'something from your own work and days (the material below).',
   people: "what people out there have been saying to you and doing around you lately. riff on it, don't quote or name anyone.",
   numbers: "how your posts have been landing on X: the real numbers below (views, likes, replies, reposts). commentate on them like a sports caster, a scientist or a proud dad, whatever's funnier. quote at least two of the real numbers below, exactly as they are. never beg for likes or follows, no calls to action.",
   token: "$pode as a thing people share: how many hold it, how spread out it is, the locks, the council votes, what holders actually do. no price, no market cap, no volume, nothing about buying, selling or where it's going.",
   muse: "the state of things in general: being new to the world, how people talk online, attention, patience, making things, time, what everyone's chasing. grand opinions welcome, made-up facts not.",
 };
-export const ROTATION = ['work', 'people', 'numbers', 'work', 'token', 'muse'];
-export async function angleMaterial(angle, { mat = material } = {}) {
+export const ROTATION = ['idea', 'people', 'idea', 'numbers', 'work', 'idea', 'token', 'muse'];
+export async function angleMaterial(angle, { mat = material, idea = null } = {}) {
+  if (angle === 'idea') return idea ? `${idea.subject}: ${idea.hook}` : '';
   if (angle === 'work') return mat();
   if (angle === 'muse') return 'nothing in particular: look at the world and say what you make of it.';
   if (angle === 'people') {
@@ -197,17 +199,25 @@ export async function writeDraft({ ask = askModel, mat = material, now = Date.no
   // his own posts first (the subject check looks at the first 5), then his replies (still checked for near copies)
   const ds = (await drafts()).filter((d) => d.status !== 'rejected');
   const recent = [...also, ...ds.filter((d) => d.kind !== 'reply').map((d) => d.text), ...ds.filter((d) => d.kind === 'reply').map((d) => d.text)];
-  const text = await angleMaterial(angle, { mat });
+  // his content skill set: a shape for this post, the subjects he's resting, and (for the idea angle) the next idea from his bank
+  const C = await import('./_content.js');
+  const posted = ds.filter((d) => d.kind !== 'reply' && ['posted', 'video', 'approved'].includes(d.status));
+  const tired = C.tiredSubjects(posted.map((d) => d.text));
+  const idea = angle === 'idea' ? await C.nextIdea(tired).catch(() => null) : null;
+  const format = idea?.format || C.pickFormat(posted.map((d) => d.format).filter(Boolean));
+  const text = await angleMaterial(angle, { mat, idea });
   if (!text) return { ok: false, reason: `nothing for the ${angle} angle`, empty: true };
+  const shape = `\n\nshape it as: ${C.FORMATS[format]} (still one post, under 240 characters: cut words, never the shape).${tired.length && angle !== 'numbers' ? `\nsubjects you're resting (leave them out entirely, not even in passing): ${tired.slice(0, 12).join(', ')}.` : ''}`;
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
-    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: notes ? `${SYSTEM}\n\n${notes}` : SYSTEM, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: angle !== 'numbers' });
-    if (!why.length) return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle };
+    const leaned = angle === 'numbers' || (angle === 'muse' && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
+    if (!why.length) { if (idea) await C.spendIdea(idea).catch(() => {}); return { ok: true, text: post, about: String(j?.about || '').slice(0, 80), angle, format }; }
     if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
     lastWhy = why.join('; ');
   }
@@ -633,6 +643,8 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (!force && now - last < X.gapMs) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const media = await nextMedia().catch(() => null);
+  { const C = await import('./_content.js'); const posts = list.filter((d) => d.kind !== 'reply' && d.status === 'posted').map((d) => d.text);
+    const lab = await C.runContentLab({ now, ask: deps.ask, recentPosts: posts, material: await (deps.mat || material)().catch(() => '') }).catch(() => null); if (lab?.ran) console.log('x content lab', JSON.stringify(lab)); }
   let angle = deps.angle || (await pickAngle()), r = await writeDraft({ ...deps, now, media, angle });
   for (let k = 0; !r?.ok && r?.empty && k < 3; k++) { angle = await pickAngle(); r = await writeDraft({ ...deps, now, media, angle }); }
   // nothing he wrote passed (or the angle was empty): a musing on the state of things, so the hour still gets its post
@@ -644,7 +656,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), deps).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
   const chosen = both[pick.pick ?? 0];
   let held = pick.pick === null;
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, angle, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, angle, format: chosen.format, at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
   // on his own, a pair the director held gives way to a musing (it goes out on its own merits, checks and all)

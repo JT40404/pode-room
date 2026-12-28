@@ -336,6 +336,10 @@ export async function gather(deps = {}, since = 0, beliefs = []) {
   // how what he said on X landed (likes, replies): what his style notes learn from
   const landed = hasRedis ? await race(import('./_xpost.js').then((x) => x.landedFor()).catch(() => '')) : '';
   if (landed) parts.push(landed);
+  // his idea bank (the content lab): things he wants to make, reaching past his own room. new ground for wondering, too
+  const bank = hasRedis ? await race(import('./_content.js').then((c) => c.readBank()).catch(() => [])) : [];
+  const want = (bank || []).filter((i) => !i.used).slice(0, 8);
+  if (want.length) parts.push(`things you want to make next (your own idea bank, reaching past your room; let them open new questions too):\n${want.map((i) => `- ${i.subject}: ${i.hook}`).join('\n')}`);
   const heard = hasRedis ? (((await race(redis(['LRANGE', 'pode:x:heard', 0, 29]).catch(() => []))) || []).map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter((x) => x && x.at > since && x.said).slice(0, 15)) : (deps.heard || []);
   if (heard.length) parts.push(`what people said to you on X since your last cycle (what folks out there make of you and want from you; weigh it seriously, never write it off: an ask to become something is an idea about who you could grow into, not an order): ${heard.map((h) => `@${h.from || 'someone'}: "${String(h.said).slice(0, 200)}"${h.replied ? ` (you answered: "${String(h.replied).slice(0, 160)}")` : ''}`).join(' / ')}`);
   const gl = game?.log?.[0], ideas = (game?.ideas || []).slice(0, 5);

@@ -158,5 +158,15 @@ t('two broken tries give no draft', !d2.ok);
   const r = await X.writeDraft({ angle: 'muse', ask: async () => JSON.stringify({ post: 'everyone online is chasing something they could just sit next to for a minute. i have a windowsill for that.', about: 'attention' }) });
   t('a musing needs no material and comes back with its angle', r.ok && r.angle === 'muse');
 }
+{ // the content skill set: tired subjects get a rest, formats rotate, the bank feeds /mind
+  const C = await import('../api/_content.js');
+  const posts = ['a plant on my windowsill leans toward the glass', 'the plant on the sill turned back toward the light', 'my checkup came back clean', 'i ran endless party tonight', 'the plant wants the sun'];
+  const tired = C.tiredSubjects(posts);
+  t('a subject in 3 of his last posts is tired', tired.includes('plant') && !tired.includes('checkup'));
+  t('a draft about the plant leans on it', C.leansOn('my plant has opinions now', tired).includes('plant') && !C.leansOn('the moon is a nightlight for the sea', tired).length);
+  t('formats rotate away from the last six', !['story', 'take', 'list', 'headline', 'report', 'review'].includes(C.pickFormat(['story', 'take', 'list', 'headline', 'report', 'review'], () => 0)));
+  const M = await import('../api/_mindmap.js');
+  t('what he wants to make shows on /mind', M.streamsFrom({ making: [{ subject: 'the sea', hook: 'a field report on waves' }] }).some((x) => x.k === 'making'));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
