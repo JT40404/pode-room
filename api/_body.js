@@ -204,7 +204,7 @@ async function budgetOk() {
   const [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]).catch(() => [0]);
   return Number(n) <= AI_DAILY_CALLS;
 }
-async function claude(body) {
+export async function claude(body) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
   if (!(await budgetOk())) throw Object.assign(new Error('daily model budget used up'), { budget: true });
   // no thinking first: these are long answers, and thinking used to eat the whole reply budget before he wrote anything.

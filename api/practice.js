@@ -29,6 +29,8 @@ export default async function handler(req, res) {
     // force=1 (cron secret only): run now even if this 2-hour slot already ran; counts toward the keeper's daily limit
     const force = req.query?.force === '1';
     if (req.query?.job === 'body') return res.status(200).json(await touch(await (await import('./_body.js')).runSession({ force })));
+    // ?job=market: his business desk, every 3 hours: economics, marketing and supply chain, turned into a plan for the plushie and squishy
+    if (req.query?.job === 'market') { const M = await import('./_market.js'); if (req.query?.show) { const m = await M.readMarket(); for (const [k, v] of Object.entries(m.plan?.s || {})) console.log('market', k, '|', v); console.log('market sums |', M.sumsText(m.sums)); console.log('market ask |', (m.plan?.ask || []).join(' / ')); for (const e of m.log.slice(0, 6)) console.log('market log |', JSON.stringify(e).slice(0, 1500)); for (const f of m.facts.filter((x) => x.kind).slice(0, 30)) console.log('market num |', JSON.stringify(f)); return res.status(200).json({ ok: true }); } const r = await touch(await M.runMarket({ force })); console.log('market', JSON.stringify(r)); return res.status(200).json(r); }
     // ?job=cad: every 2 hours pode refines the CAD model of himself (his main focus: the master shape for all three bodies)
     // ?job=loop: his learning loop (board, trading activity, room, powerbomb): only spends a model call when something's new
     // ?job=game: his game lab (studies how powerbomb plays, proposes tuning, brainstorms gameplay): only when there's enough new to look at

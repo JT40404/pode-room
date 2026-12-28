@@ -180,7 +180,7 @@ export async function material({ streams = WORK_STREAMS, label = '' } = {}) {
  * posts are landing on X, the token as a thing people hold together, or just the state of things. the angle he used in any of
  * his last 3 posts is skipped, and when an angle has nothing in it he moves to the next. */
 export const ANGLES = {
-  learning: "something you learned or changed your mind about lately, from your own work (the material below). name where you learned it (your game, your room, your brain design, your videos, your jokes, what people told you) and the real detail: what happened, what you found out, what you'll do differently. no general advice, no how-to lists, no sayings: one real finding, said plainly, with your humour.",
+  learning: "something you learned or changed your mind about lately, from your own work (the material below). name where you learned it (your game, your room, your brain design, your videos, your jokes, the toy business you're studying, what people told you) and the real detail: what happened, what you found out, what you'll do differently. no general advice, no how-to lists, no sayings: one real finding, said plainly, with your humour.",
   update: "an update on building your robot body: what changed since your last update, what's still failing, what you're trying next. plain words a stranger follows (no part numbers or shorthand), honest about what's stuck, a little proud of what moved. if nothing moved, say what you'll do differently, not the same thing again.",
   idea: 'the idea from your idea bank below: make that thing, in the shape given.',
   work: 'something concrete from your own work (the material below): a thing you built, tested, changed, broke or fixed in your body, your brain, your game or your room.',
@@ -217,7 +217,8 @@ your latest notes:\n${(fresh.length ? fresh : ['nothing newer than the tests abo
   }
   if (angle === 'learning') {
     const craft = await craftNotes('jokes').catch(() => '');
-    return [await mat({ streams: LEARN_STREAMS, label: 'what you have been learning lately (not your robot body: that has its own posts):' }), craft ? `what you learned about your own jokes and videos:\n${String(craft).slice(0, 700)}` : ''].filter(Boolean).join('\n\n');
+    const shop = await import('./_market.js').then((m) => m.learned()).catch(() => '');
+    return [shop, await mat({ streams: LEARN_STREAMS, label: 'what you have been learning lately (not your robot body: that has its own posts):' }), craft ? `what you learned about your own jokes and videos:\n${String(craft).slice(0, 700)}` : ''].filter(Boolean).join('\n\n');
   }
   if (angle === 'muse') return 'nothing in particular: look at the world and say what you make of it.';
   if (angle === 'people') {

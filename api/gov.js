@@ -113,6 +113,8 @@ export default async function handler(req, res) {
         if (ks) out.desks = [ks, ...(Array.isArray(out.desks) ? out.desks : [])];
         const xd = await import('./_xpost.js').then((x) => x.xDesk()).catch((e) => { console.error('x desk', e.message); return null; });
         if (xd) out.desks = [xd, ...(Array.isArray(out.desks) ? out.desks : [])];
+        const md = await import('./_market.js').then((x) => x.marketDesk()).catch((e) => { console.error('market desk', e.message); return null; });
+        if (md) out.desks = [...(Array.isArray(out.desks) ? out.desks : []), md];
         const kq0 = await keeperDesk().catch((e) => { console.error('keeper desk', e.message); return null; });
         // in keeper mode always; otherwise only when there's something for you (a queued action or an unsigned diary entry)
         const kq = POLICY.mode === 'keeper' || kq0?.count || kq0?.blocks?.some((x) => x.action === 'diarysign') ? kq0 : null;

@@ -107,6 +107,17 @@ export const SKILLS = {
 - weigh every part on weight, cost, size, availability and how well it's documented.
 - know when to stop: enough to decide, then test.`,
   },
+  business: {
+    name: 'running a small product business',
+    craft: `- margin first: know what one costs landed, packed and posted before you fall in love with a price.
+- a plan is a set of bets. name each one, what it costs to test, and what result would change your mind.
+- one audience, one promise, one channel done well beats five done thinly. add the next when the last one works.
+- demand is proven by people doing something (joining a list, paying), never by likes.
+- order the smallest run the maths allows, and know the reorder date before the first box lands.
+- separate the causes: a price that fails, a product that fails and a post nobody saw look the same in a sales total.
+- macro sets the weather, micro sets the price: say which one an idea depends on.
+- keep your word on dates, sizes and safety. a small brand lives on trust.`,
+  },
   listening: {
     name: 'listening',
     craft: `- look for patterns across many people, not one loud voice.
