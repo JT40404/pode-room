@@ -68,7 +68,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   const near = !reply && recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
   // the same subject as one of his last 3 posts (the wording can differ: a second post about the plant on the sill is still a repeat)
-  const same = !reply && subject && recent.slice(0, 3).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
+  const same = !reply && subject && recent.slice(0, 5).map((r) => sharedSubject(t, r)).find((w) => w.length >= 3);
   if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
   return out;
 }
@@ -130,7 +130,7 @@ rules, every one checked by code before anything goes out:
 - if not much new has happened, you can step back and pontificate on the state of things in general instead: being new to the
   world, how people talk to each other online, attention, patience, making things, time, what everyone seems to be chasing.
   grand opinions are welcome there; made-up events and facts are not. no politics, no current-events takes, nothing about price.
-- don't repeat anything from your recent posts, and pick a different subject from your last 3 (not the same object, scene or idea told another way).
+- don't repeat anything from your recent posts, and pick a different subject from your last 5 (not the same object, scene or idea told another way).
 reply with only json: {"post": "the post", "about": "which part of the material it's from, a few words"}`;
 
 export async function material() {
@@ -194,7 +194,7 @@ export async function pickAngle() {
 }
 
 export async function writeDraft({ ask = askModel, mat = material, now = Date.now(), also = [], media = null, angle = 'work' } = {}) {
-  // his own posts first (the subject check looks at the first 3), then his replies (still checked for near copies)
+  // his own posts first (the subject check looks at the first 5), then his replies (still checked for near copies)
   const ds = (await drafts()).filter((d) => d.status !== 'rejected');
   const recent = [...also, ...ds.filter((d) => d.kind !== 'reply').map((d) => d.text), ...ds.filter((d) => d.kind === 'reply').map((d) => d.text)];
   const text = await angleMaterial(angle, { mat });
