@@ -341,7 +341,11 @@ const keepShape = (clean, raw) => { if (!raw || raw.shape) clean.shape = 1; clea
 /** his design on the newly measured outside. dry: only say what would change. nothing his body can already do may be lost */
 export async function runRebase({ go = false, now = Date.now(), deps = {} } = {}) {
   const raw = parse(await redis(['GET', K.spec])); if (!raw) return { ok: false, why: 'no design yet' };
-  const spec = keepShape(cleanSpec(raw), raw); if ((raw.base || 1) >= SHAPE_BASE) return { ok: false, why: 'already on this outside' };
+  const spec = keepShape(cleanSpec(raw), raw); if ((raw.base || 1) >= SHAPE_BASE) {
+    // the switch counts as progress, so he doesn't think he's stalled and rest for hours
+    const e = parse(await redis(['LINDEX', K.log, 0])); if (go && e && e.v === spec.v && !e.progress) { const moves = realScale(await readAgg().catch(() => null), summary(spec).size[1] || 320); await redis(['LSET', K.log, 0, JSON.stringify({ ...e, progress: { looks: likeness(spec).score, can: abilities(spec, moves).filter((a) => a.done).length, gym: null, fails: checks(spec).filter((c) => c.level === 'fail').length } })]); return { ok: true, why: 'counted as progress' }; }
+    return { ok: false, why: 'already on this outside' };
+  }
   const r = rebase(spec), next = cleanSpec({ ...r, v: spec.v + 1 }); next.shape = 1; next.base = SHAPE_BASE;
   const moves = realScale(await readAgg().catch(() => null), summary(next).size[1] || 320), can = (s) => abilities(s, moves).filter((a) => a.done).map((a) => a.id), was = can(spec), is = can(next), [g0, g1] = [await gymOf(spec, deps), await gymOf(next, deps)];
   const fails = (s) => checks(s).filter((c) => c.level === 'fail').map((c) => c.text), new_ = fails(next).filter((t) => !fails(spec).includes(t));
@@ -349,7 +353,7 @@ export async function runRebase({ go = false, now = Date.now(), deps = {} } = {}
   if (!go) return { ...out, dry: true };
   if (g1) { g1.v = next.v; g1.at = now; }
   await pipeline([['SET', K.spec, JSON.stringify(next)], ['LPUSH', K.specs, JSON.stringify({ ...next, at: now })], ['LTRIM', K.specs, 0, KEEP_SPECS - 1],
-    ['LPUSH', K.log, JSON.stringify({ at: now, v: next.v, from: spec.v, note: 'the model sheet was measured again: outline, face and every spot. his outside is now one sculpted skin, drawn the same in his room, powerbomb and his videos, and cut into shells a 3D printer can make. everything inside was kept.', look: '', next: 'refine this outside against the sheet, keep it printable, and refit anything inside that no longer clears the shell.', changes: [{ op: 'set', id: 'shape', text: 'outer shell → measured off the model sheet, ready to print' }], likeness: null })],
+    ['LPUSH', K.log, JSON.stringify({ at: now, v: next.v, from: spec.v, note: 'the model sheet was measured again: outline, face and every spot. his outside is now one sculpted skin, drawn the same in his room, powerbomb and his videos, and cut into shells a 3D printer can make. everything inside was kept.', look: '', next: 'refine this outside against the sheet, keep it printable, and refit anything inside that no longer clears the shell.', changes: [{ op: 'set', id: 'shape', text: 'outer shell → measured off the model sheet, ready to print' }], progress: { looks: likeness(next).score, can: is.length, gym: g1?.ok ? Math.round(g1.score * 100) : null, fails: fails(next).length } })],
     ['SET', K.shape, JSON.stringify({ v: next.v, looks: likeness(next).score, parts: outerParts(next), at: now, base: SHAPE_BASE })], ...(g1 ? [['SET', K.gym, JSON.stringify(g1)]] : [])]);
   return out;
 }
