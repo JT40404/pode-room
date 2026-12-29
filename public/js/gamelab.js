@@ -36,6 +36,8 @@
         (keeper && p.status === 'applied' ? '<div class="pl-btns"><button data-act="revert" data-id="' + esc(p.id) + '">undo</button></div>' : '') + '</li>';
     }).join('') + '</ul>';
     else h += '<p class="pl-small">no tuning changes proposed yet.</p>';
+    // the levels he built himself
+    h += levelsHtml(keeper);
     // ideas
     var ideas = d.ideas || [];
     h += '<h3 class="pl-h">ideas for the game (' + ideas.length + ')</h3>';
@@ -48,6 +50,17 @@
     h += '<p class="pl-small">nothing about you is in here: the game sends anonymous counts at game over, and the switch under the game turns that off.</p>';
     box.innerHTML = h;
   }
+  var lv = null;
+  function levelsHtml(keeper) {
+    if (!lv || !lv.enabled) return '';
+    var L = lv.levels || [], s = '<h3 class="pl-h">levels he built (' + L.length + ')</h3><p class="pl-small">a few times a day pode designs a level: the layout, the waves, his own kinds of hungry guy, his own tower, the boss table. test bots play each one first. it goes in the game only if a good player can beat it and a careless one can\'t. play them from LEVELS on the title screen, and they turn up in the story too.</p>';
+    if (L.length) s += '<ul class="pl-ideas">' + L.map(function (l) { return '<li><div class="pl-ih"><b>' + esc(l.name) + '</b><span class="pl-tag">' + (l.mode === 'arena' ? '3D' : 'tower defense') + '</span><span class="pl-small">' + (l.plays ? l.plays + ' play' + (l.plays === 1 ? '' : 's') + ', ' + pct(l.wins / l.plays) + ' won' : 'new') + '</span></div><p>' + esc(l.blurb) + '</p><p class="pl-small">last table: ' + esc(l.boss && l.boss.name) + (l.kinds && l.kinds.length ? ' · guys he made up: ' + l.kinds.map(function (k) { return esc(k.name); }).join(', ') : '') + (l.special ? ' · his tower: ' + esc(l.special.name) : '') + '</p>' + (keeper ? '<div class="pl-btns"><button data-lvdrop="' + esc(l.id) + '">take it out of the game</button></div>' : '') + '</li>'; }).join('') + '</ul>';
+    else s += '<p class="pl-wait">his first one is on the way.</p>';
+    var g = (lv.log || [])[0]; if (g && g.note) s += '<p class="pl-small">' + (g.did === 'scrapped' ? 'the last one didn\'t make it past the bots (' + esc(g.why) + '). ' : '') + '“' + esc(g.note) + '”</p>';
+    if ((lv.wishes || []).length) s += '<p class="pl-small"><b>features he wants from the dev:</b> ' + lv.wishes.map(function (w) { return esc(w.name) + ': ' + esc(w.what); }).join(' · ') + '</p>';
+    return s;
+  }
+  fetch('/api/levels').then(function (r) { return r.json(); }).then(function (j) { lv = j; if (data) draw(); }).catch(function () {});
   function load() { fetch('/api/gamelab').then(function (r) { return r.json(); }).then(function (j) { data = j; draw(); }).catch(function () { box.innerHTML = '<p class="pl-small">couldn\'t load the game lab.</p>'; }); }
   function post(body, msg) {
     var s = session(); if (!s) return;
@@ -56,6 +69,8 @@
       .catch(function () { var m = box.querySelector('.pl-msg'); if (m) m.textContent = 'that didn\'t work'; });
   }
   box.addEventListener('click', function (e) {
+    var q = e.target.closest('[data-lvdrop]'), ss = session();
+    if (q && ss) { q.disabled = true; fetch('/api/levels', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': ss.token }, body: JSON.stringify({ drop: q.getAttribute('data-lvdrop') }) }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { lv.levels = lv.levels.filter(function (l) { return l.id !== q.getAttribute('data-lvdrop'); }); draw(); } else q.disabled = false; }); return; }
     var b = e.target.closest('[data-act]');
     if (b) { b.disabled = true; post({ act: b.getAttribute('data-act'), id: b.getAttribute('data-id') }); return; }
     var r = e.target.closest('.pl-run');

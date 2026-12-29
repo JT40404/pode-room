@@ -38,6 +38,7 @@ export default async function handler(req, res) {
   if (req.query?.mod === 'xvideo') { res.setHeader('Cache-Control', 'no-store'); return res.status(200).json(await (await import('./_xpost.js')).videoJob().catch(() => ({}))); }
   if (req.query?.mod === 'today') { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json(await (await import('./_werner.js')).today().catch(() => ({ enabled: false }))); }
   if (req.query?.mod === 'build') return (await import('./_worldlab.js')).default(req, res);
+  if (req.query?.mod === 'levels') return (await import('./_levels.js')).default(req, res);
   if (req.query?.mod === 'gamelab') return (await import('./_gamelab.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');
   if (!hasRedis) return res.status(200).json({ enabled: false });

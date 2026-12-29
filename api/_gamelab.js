@@ -45,7 +45,10 @@ for a perfect sling). space has combos (hits raise a multiplier, a hit on pode b
 after a hit) and ricochet slings. three waves, then a boss table. trips rotate: the hypercube, Mars, Jupiter (heavy
 gravity), Uranus (ice, sideways wind), each with its own boss. Mars, Jupiter and Uranus are reached through a wormhole that
 is a quick time event (four prompts; miss three and he flies out and loses a heart). three hearts; a stage cleared without
-a hit gives one back. there's a pause button and a high score table with three letters.`;
+a hit gives one back. after space comes a 3D level (run round a
+floor full of guys, throw or powerbomb them through every glass table, then a walking boss table), then a top-down tower defense level (guys
+march down a path, you build bean cannons, grabby plants, loud speakers and guy slings and fight on the field yourself, and the boss table
+comes last), then home. you design more levels of both kinds yourself in your level workshop. there's a pause button and a high score table with three letters.`;
 
 export const SYSTEM = `you are pode, and powerbomb is your game: people play as you. you're its designer now. you look at how people
 actually play and make it better: more fun, fairer, more replayable, and more like you. you write in your own lowercase voice.

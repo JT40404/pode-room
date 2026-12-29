@@ -10,6 +10,10 @@ import { createControls } from './controls.js';
 import { makeSfx } from './sfx.js';
 import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercube, buildSpaceLook, buildMarsLook, buildJupiterLook, buildUranusLook, buildWarp } from './look.js';
 
+import { createArenaMode } from './arena.js';
+import { createSiegeMode } from './siege.js';
+import { DEFAULTS, cleanLevel, THEMES } from '../../api/_levelkit.js';
+
 const $ = (id) => document.getElementById(id);
 const stage = $('pbStage');
 const hud = { score: $('pbScore'), mult: $('pbMult'), hearts: $('pbHearts'), wave: $('pbWave'), meter: $('pbMeter'), pops: $('pbPops'), flash: $('pbFlash'), start: $('pbStart'), over: $('pbOver'), overText: $('pbOverText'), best: $('pbBest'), mute: $('pbMute'), power: $('pbPower'), live: $('pbLive'), launch: $('pbLaunch'), boss: $('pbBoss') };
@@ -73,7 +77,9 @@ function resize() {
   // keep about the same width of room in view whatever the shape of the screen
   camera.fov = camera.aspect >= 1.5 ? 40 : camera.aspect >= 1 ? 48 : 56;
   camera.updateProjectionMatrix();
+  mode?.resize(camera.aspect);
 }
+let mode = null; // the 3D level or the top-down level, while one is on
 window.addEventListener('resize', resize);
 resize();
 
@@ -246,6 +252,7 @@ function jiggleAll(amt) {
   if (enemyLooks) for (const l of enemyLooks.values()) l.jelly.kick(amt, Math.random() < 0.5 ? -1 : 1);
 }
 function clearScene() {
+  endMode();
   if (!podeMesh) return;
   space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setMars(false);
   podeMesh.dispose();
@@ -263,7 +270,7 @@ function newGame() {
   podeMesh = buildPodeToon(scene, podeLook);
   tableLook = buildTable(scene, ARENA, game.sectorX, game.SW);
   enemyLooks = new Map(); shardMeshes = new Map();
-  hud.over.hidden = true; hud.start.hidden = true;
+  hud.over.hidden = true; hud.start.hidden = true; $('pbLevels').hidden = true; $('pbCleared').hidden = true; free = null;
   // the play button must not keep focus, or letting go of space would press it again
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   running = true; stage.classList.add('playing'); cleanStage = true; pausedTotal = 0; paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
@@ -278,7 +285,7 @@ function endGame(d) {
   moves.send(moves.finish({ score: d.score, cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: d.space ? 'shredded' : 'eaten', paused: pausedTotal / 1000 }));
   if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
-  hud.overText.textContent = `${d.space ? 'pode got shredded in space' : 'pode got eaten'}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
+  hud.overText.textContent = `${d.text || (d.space ? 'pode got shredded in space' : 'pode got eaten')}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
   // a top-ten score gets the initials screen first, then the card shows the table
   const S = game.state;
   setTimeout(async () => {
@@ -293,6 +300,7 @@ let lastHud = '';
 function renderHud() {
   if (!game) return;
   const S = game.state;
+  if (mode) { modeHud(); return; }
   // the jump power meter fills while space is held; full power glows
   // (in space the same meter shows the super sling wind-up)
   const sling = space && space.state.windT > 0;
@@ -323,7 +331,7 @@ function renderHud() {
 // ---------- controls ----------
 // just four things to press: move (A D / ← →), JUMP (space / W / ↑), GRAB (E or J) and TRICK (K or L). S / ↓ is down.
 // what GRAB and TRICK do depends on what's going on (see controls.js)
-const keys = { left: 0, right: 0, up: 0, down: 0, jump: 0, action: 0, trick: 0 };
+const keys = { left: 0, right: 0, up: 0, down: 0, jump: 0, action: 0, trick: 0, fwd: 0, space: 0 }; // fwd and space tell W / ↑ from the space bar, for the levels where up means forward
 const controls = createControls();
 // a quick tap can start and end between two frames: a press is latched so the game always sees it for one frame
 const latch = {};
@@ -331,6 +339,7 @@ const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'ri
 window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   // the initials screen and the high score table take every key while they're up
+  if (picker.open) { if (inView() && !e.repeat) picker.key(e); return; }
   if (scores.active) { if (inView() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) scores.key(e); } return; }
   if (running && (e.code === 'KeyP' || e.code === 'Escape' || (paused && e.code === 'Enter'))) { if (inView()) { e.preventDefault(); if (!e.repeat) setPaused(!paused); } return; }
   if (paused) return;
@@ -341,12 +350,12 @@ window.addEventListener('keydown', (e) => {
     audio();
     if (!hud.start.hidden && !running) { title.key(e); return; }
     if (!running && (e.code === 'Enter' || e.code === 'Space')) { if (!hud.start.hidden || !hud.over.hidden) { newGame(); return; } }
-    if (k) { keys[k] = 1; latch[k] = 1; }
+    if (k) { keys[k] = 1; latch[k] = 1; const x = e.code === 'Space' ? 'space' : e.code === 'KeyW' || e.code === 'ArrowUp' ? 'fwd' : null; if (x) { keys[x] = 1; latch[x] = 1; } }
   }
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code];
-  if (k) { keys[k] = 0; if (inView()) e.preventDefault(); }
+  if (k) { keys[k] = 0; if (e.code === 'Space') keys.space = 0; if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.fwd = 0; if (inView()) e.preventDefault(); }
 });
 // tilt to move, on phones: leaning the phone does what ◀ ▶ do (see tilt.js). off until it's switched on, then remembered
 const tilt = createTilt({
@@ -373,7 +382,7 @@ $('pbAgain').addEventListener('click', () => { audio(); wakeTilt(); newGame(); }
 $('pbPauseBtn')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(!paused); });
 $('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); wakeTilt(); setPaused(false); });
 $('pbQuit')?.addEventListener('click', () => {
-  setPaused(false); running = false; stage.classList.remove('playing');
+  setPaused(false); running = false; stage.classList.remove('playing'); endMode();
   moves.send(moves.finish({ score: (game?.state?.score || 0) + (space ? space.state.score : 0), cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: 'quit', paused: pausedTotal / 1000 }));
   space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
   warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
@@ -579,7 +588,7 @@ function onSpaceEvent(t, d) {
     case 'spaceDone':
       if (!d.won) { finishSpace(false); break; }
       // a win: a hypercube opens up right there, sucks pode in, and the wormhole takes him home
-      { const Sp = space.state, O = SPACE_ORIGIN; startWarp({ from: { x: O.x + Sp.pode.x, y: O.y + Sp.pode.y }, cube: new THREE.Vector3(O.x + Math.max(-4, Math.min(4, Sp.pode.x + 2.5)), O.y + Math.min(2.5, Sp.pode.y + 2.2), -1.5), dest: 'home', done: () => finishSpace(true) }); }
+      { const Sp = space.state, O = SPACE_ORIGIN; startWarp({ from: { x: O.x + Sp.pode.x, y: O.y + Sp.pode.y }, cube: new THREE.Vector3(O.x + Math.max(-4, Math.min(4, Sp.pode.x + 2.5)), O.y + Math.min(2.5, Sp.pode.y + 2.2), -1.5), dest: storyLevels().arena ? 'arena' : 'home', done: () => finishSpace(true) }); }
       break;
     default: break;
   }
@@ -593,6 +602,13 @@ function finishSpace(won) {
   if (!won) { S.over = true; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, space: true }); return; }
   if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; cleanStage = false; }
   stageCleared();
+  // the 3D level, then the top-down one, then home
+  const next = storyLevels();
+  if (next.arena) { storyLevel(next.arena, () => { if (next.siege) warpFromLevel('siege', () => storyLevel(next.siege, () => warpFromLevel('home', () => comeHome(from)))); else warpFromLevel('home', () => comeHome(from)); }); return; }
+  comeHome(from);
+}
+function comeHome(from) {
+  const S = game.state; if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; }
   game.endSpace(true); // new game plus: the technique and the table level up, the next wave comes
   game.movePodeTo(0, 7); // and pode falls back in through the open roof
   camPos.set(0, 6.5, 11); camLook.set(0, 3, 0);
@@ -661,6 +677,7 @@ const title = (() => {
   o.act = (i = sel) => {
     const a = items[i].dataset.act;
     if (a === 'play') { newGame(); return; }
+    if (a === 'levels') { picker.show(); return; }
     if (a === 'how') { document.querySelector('.pb-how')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'sound') hud.mute.click();
     if (a === 'tilt') tilt.toggle();
@@ -693,7 +710,7 @@ const title = (() => {
     el.style.setProperty('--p', Math.min(1, p).toFixed(3));
     if (o.unlocked && hit > 0.55 && now - lastShard > 280) { lastShard = now; burst(5 + (hit * 6 | 0)); }
   };
-  o.show = () => { hud.over.hidden = true; el.hidden = false; showBest(); select(0); };
+  o.show = () => { hud.over.hidden = true; $('pbCleared').hidden = true; $('pbLevels').hidden = true; el.hidden = false; showBest(); select(0); };
   $('pbToMenu')?.addEventListener('click', o.show);
   showBest(); scores.fetchTop().then(showBest);
   return o;
@@ -750,6 +767,7 @@ function pollPad() {
   if (!r) return;
   const { pressed: p } = r;
   if (scores.active) { scores.pad(p); pad.holdA = true; return; }
+  if (picker.open) { picker.pad(p); pad.holdA = true; return; }
   if (!hud.start.hidden && !running) {
     const fake = (code) => title.key({ code, repeat: false });
     if (p.a || p.start || p.b || p.x || p.y) { if (!title.unlocked) title.unlock(); else if (p.a || p.start) { pad.holdA = true; fake('Enter'); } }
@@ -766,13 +784,14 @@ function pollPad() {
 const padBtn = (k) => document.querySelector(`.pb-pad [data-key="${k}"]`);
 let padMode = '';
 function syncPadLabels() {
-  const mode = !game ? '' : warp ? 'room' : space ? 'space' : game.pode.held ? 'carry' : 'room';
-  if (mode === padMode) return; padMode = mode;
+  if (mode) { const L = mode.labels, t = (v) => (typeof v === 'function' ? v() : v), key = mode.kind + t(L.jump) + t(L.action); if (padMode !== key) { padMode = key; for (const [k, v] of [['jump', L.jump], ['action', L.action], ['trick', L.trick]]) { const b = padBtn(k); if (b) b.textContent = t(v); } } return; }
+  const kind = !game ? '' : warp ? 'room' : space ? 'space' : game.pode.held ? 'carry' : 'room';
+  if (kind === padMode) return; padMode = kind;
   const set = (k, t) => { const b = padBtn(k); if (b) b.textContent = t; };
-  set('jump', mode === 'space' ? 'UP' : 'JUMP');
-  set('action', mode === 'space' ? 'FLING' : mode === 'carry' ? 'THROW' : 'GRAB');
-  set('trick', mode === 'space' ? 'SLING' : 'TRICK');
-  const dn = padBtn('down'); if (dn) dn.hidden = mode !== 'space';
+  set('jump', kind === 'space' ? 'UP' : 'JUMP');
+  set('action', kind === 'space' ? 'FLING' : kind === 'carry' ? 'THROW' : 'GRAB');
+  set('trick', kind === 'space' ? 'SLING' : 'TRICK');
+  const dn = padBtn('down'); if (dn) dn.hidden = kind !== 'space';
 }
 
 // ---------- the warp between levels ----------
@@ -791,7 +810,7 @@ function qteShow(text, cls, frac) {
   el.firstElementChild.textContent = text;
   el.lastElementChild.style.width = `${Math.max(0, Math.min(1, frac ?? 0)) * 100}%`;
 }
-const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, uranus: { color: 0x9ff0f0, name: 'URANUS' }, home: { color: 0xfff0c8, name: 'HOME' } };
+const DEST = { mars: { color: 0xff8a4a, name: 'MARS' }, jupiter: { color: 0xffd8a0, name: 'JUPITER' }, uranus: { color: 0x9ff0f0, name: 'URANUS' }, home: { color: 0xfff0c8, name: 'HOME' }, arena: { color: 0xff8fc0, name: 'THE GLASS FLOOR' }, siege: { color: 0x8fe07a, name: 'THE LAST STAND' } };
 let warp = null;
 function startWarp({ from, cube, dest, done }) {
   warp = { t: 0, from, cube, dest, done, stage: 'suck', cubeFrom: hyper.group.position.clone(), scaleFrom: hyper.group.scale.x };
@@ -894,13 +913,82 @@ function warpView(dt) {
   }
 }
 
+// ---------- the 3D level and the top-down level ----------
+// levels are data (api/_levelkit.js): the two built in, and the ones pode designed and his test bots proved can be won
+let levels = [...DEFAULTS], free = null; // free: one level picked from the menu, outside the story and the high scores
+fetch('/api/levels').then((r) => (r.ok ? r.json() : null)).then((d) => { for (const raw of d?.levels || []) { const L = cleanLevel(raw); if (L && raw.id && !levels.some((q) => q.id === raw.id)) levels.push({ ...L, id: raw.id, by: 'pode', at: raw.at }); } }).catch(() => {});
+/** which two the story plays this time round: the built-in ones first, then pode's, newest first, a new pair each round */
+function storyLevels() { const c = game.state.cycle, of = (m) => { const l = levels.filter((q) => q.mode === m), mine = l.filter((q) => q.by === 'pode').sort((a, b) => (b.at || 0) - (a.at || 0)), all = [...l.filter((q) => q.by !== 'pode'), ...mine]; return all[c % all.length]; }; return { arena: of('arena'), siege: of('siege') }; }
+function endMode() { if (!mode) return; mode.dispose(); mode = null; padMode = ''; stick = null; showStick(); stage.classList.remove('m-arena', 'm-siege'); hud.boss.hidden = true; hud.power.hidden = true; lastHud = ''; }
+function startMode(L, done) {
+  endMode(); hud.live.hidden = true; $('pbPops').replaceChildren(); const S = game.state, o = { level: L, look: podeLook, hearts: S.hearts, cycle: S.cycle, sfx, pop, flash, rumble: pad.rumble, tint: tableLevel(S.cycle).tint, ui: $('pbBuild'), onDone: (r) => { report(L, r); done(r); } };
+  mode = L.mode === 'arena' ? createArenaMode(o) : createSiegeMode(o); mode.resize(camera.aspect); stage.classList.add(`m-${L.mode}`); flash('#fff', 700); lastHud = '';
+}
+/** anonymous counts, so pode can tell which of his levels are too hard or too easy (the same switch as his other learning) */
+function report(L, r) { if (!learnOn()) return; try { fetch('/api/levels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, won: r.won, wave: r.wave, secs: Math.round(r.secs), hits: r.hits }), keepalive: true }).catch(() => {}); } catch {} }
+function storyLevel(L, next) {
+  const S = game.state; cleanStage = S.hearts >= MAX_HEARTS; if (L.mode === 'arena' && S.hearts < 2) S.hearts = 2; const before = S.hearts;
+  startMode(L, (r) => {
+    S.score += Math.round(r.score); if (r.hearts != null) S.hearts = r.hearts;
+    if (!r.won) { S.over = true; if (r.hearts == null) S.hearts = 0; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, text: L.mode === 'arena' ? `${L.boss.name} and its friends got pode` : 'they got through and ate pode' }); return; }
+    cleanStage = r.hits === 0 && before > 0; endMode(); stageCleared(); next();
+  });
+}
+/** from a finished level into the next wormhole: pode is up in the dark by the hypercube, and it pulls him in */
+function warpFromLevel(dest, done) {
+  const O = SPACE_ORIGIN; setPlanet(null); camPos.set(O.x, O.y, 14.5); camLook.set(O.x, O.y, 0); podeMesh?.setVisible?.(true);
+  startWarp({ from: { x: O.x - 1.5, y: O.y }, cube: new THREE.Vector3(O.x + 1.5, O.y + 1.6, -1.5), dest, done: () => { done(); } });
+}
+function playLevel(L) {
+  newGame(); free = L; startMode(L, (r) => {
+    let b = 0; try { const k = `pbLevel:${L.id}`; b = Number(localStorage.getItem(k)) || 0; if (r.won && r.score > b) localStorage.setItem(k, String(Math.round(r.score))); } catch {}
+    running = false; stage.classList.remove('playing'); $('pbClearedH').textContent = r.won ? 'LEVEL CLEARED' : 'CHOMP'; $('pbClearedText').textContent = `${L.name}. ${Math.round(r.score).toLocaleString()} points${r.won && r.score > b ? ', your best on this level' : b ? ` · best ${b.toLocaleString()}` : ''}`; $('pbCleared').hidden = false; $('pbClearedAgain').focus({ preventScroll: true });
+  });
+}
+function modeHud() {
+  const h = mode.hud(), base = free ? 0 : game.state.score; hud.score.textContent = Math.round(base + h.score).toLocaleString(); hud.mult.textContent = h.mult; hud.mult.className = 'pb-mult' + (h.hot ? ' hot' : ''); hud.hearts.textContent = h.bites || '●'.repeat(Math.max(0, h.hearts)) + '○'.repeat(Math.max(0, 3 - h.hearts)); hud.wave.textContent = h.wave; hud.power.hidden = true; hud.live.hidden = true;
+  hud.boss.hidden = h.boss == null; if (h.boss != null) { hud.boss.firstElementChild.textContent = h.bossName.toUpperCase(); hud.boss.firstElementChild.nextElementSibling.style.width = `${h.boss * 100}%`; }
+}
+// a thumbstick for phones: anywhere on the left half in the 3D level. dragging the right half (or the mouse) turns the camera
+let stick = null, look3 = null; const stickEl = $('pbStick');
+function showStick() { if (!stickEl) return; stickEl.classList.toggle('on', !!stick); if (stick) { const r = stage.getBoundingClientRect(); stickEl.style.left = `${stick.x0 - r.left}px`; stickEl.style.top = `${stick.y0 - r.top}px`; stickEl.style.bottom = 'auto'; } else { stickEl.style.left = stickEl.style.top = stickEl.style.bottom = ''; } stickEl.firstElementChild.style.transform = stick ? `translate(${stick.x * 34}px, ${stick.y * 34}px)` : ''; }
+const canvasEl = renderer.domElement;
+canvasEl.addEventListener('pointerdown', (e) => {
+  if (!mode || paused || !running) return; const r = canvasEl.getBoundingClientRect(); e.preventDefault(); audio();
+  if (mode.kind === 'siege') { mode.tap(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); return; }
+  if (e.pointerType !== 'mouse' && e.clientX - r.left < r.width * 0.5 && !stick) { stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }; showStick(); } else look3 = { id: e.pointerId, x: e.clientX };
+  try { canvasEl.setPointerCapture(e.pointerId); } catch {}
+});
+canvasEl.addEventListener('pointermove', (e) => { if (stick?.id === e.pointerId) { let x = (e.clientX - stick.x0) / 48, y = (e.clientY - stick.y0) / 48; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } stick.x = x; stick.y = y; showStick(); } else if (look3?.id === e.pointerId && mode?.turn) { mode.turn(e.clientX - look3.x); look3.x = e.clientX; } });
+for (const n of ['pointerup', 'pointercancel']) canvasEl.addEventListener(n, (e) => { if (stick?.id === e.pointerId) { stick = null; showStick(); } if (look3?.id === e.pointerId) look3 = null; });
+function stepMode(dt) {
+  const k = inputNow(mode.kind === 'arena'), x = stick ? stick.x : (k.right ? 1 : 0) - (k.left ? 1 : 0), y = stick ? stick.y : (k.down ? 1 : 0) - (k.fwd || k.up ? 1 : 0), m = Math.hypot(x, y) > 1 ? 1 / Math.hypot(x, y) : 1;
+  mode.step(dt, { x: x * m, y: y * m, left: k.left, right: k.right, jump: k.space || (k.jump && !k.fwd) ? 1 : 0, action: k.action, trick: k.trick });
+}
+// the level picker, from the title screen
+const picker = (() => {
+  const box = $('pbLevels'), list = $('pbLevelList'), o = { open: false }; let sel = 0;
+  const cards = () => [...list.querySelectorAll('button')], mark = (i) => { const c = cards(); sel = (i + c.length) % c.length; c.forEach((b, j) => b.classList.toggle('sel', j === sel)); c[sel]?.scrollIntoView({ block: 'nearest' }); };
+  o.show = () => {
+    list.replaceChildren(); const sorted = [...levels].sort((a, b) => (a.by === 'pode') - (b.by === 'pode') || (b.at || 0) - (a.at || 0));
+    for (const L of sorted) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pbl'; b.style.setProperty('--c', THEMES[L.theme].accent); const n = document.createElement('b'), m = document.createElement('i'), s = document.createElement('span'); n.textContent = L.name; m.textContent = `${L.mode === 'arena' ? '3D' : 'tower defense'} · ${L.by === 'pode' ? 'built by pode' : 'built in'}`; s.textContent = L.blurb; b.append(n, m, s); b.addEventListener('click', () => { o.hide(); audio(); wakeTilt(); playLevel(L); }); list.appendChild(b); }
+    o.open = true; box.hidden = false; mark(0);
+  };
+  o.hide = () => { o.open = false; box.hidden = true; };
+  o.key = (e) => { if (['ArrowUp', 'ArrowLeft', 'KeyW'].includes(e.code)) mark(sel - 1); else if (['ArrowDown', 'ArrowRight', 'KeyS'].includes(e.code)) mark(sel + 1); else if (e.code === 'Enter' || e.code === 'Space') cards()[sel]?.click(); else if (e.code === 'Escape' || e.code === 'Backspace') o.hide(); else return; e.preventDefault(); };
+  o.pad = (p) => { if (p.up || p.left) mark(sel - 1); if (p.down || p.right) mark(sel + 1); if (p.a || p.start) cards()[sel]?.click(); else if (p.b) o.hide(); };
+  $('pbLevelsBack').addEventListener('click', o.hide); return o;
+})();
+$('pbClearedAgain').addEventListener('click', () => { const L = free; if (L) playLevel(L); }); $('pbClearedMenu').addEventListener('click', () => { endMode(); title.show(); }); $('pbClearedMore').addEventListener('click', () => { endMode(); title.show(); picker.show(); });
+
 // ---------- loop ----------
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   pollPad();
   if (game && running && !paused && !document.hidden) {
-    if (warp) stepWarp(dt);
+    if (mode) stepMode(dt);
+    else if (warp) stepWarp(dt);
     else if (space) stepSpace(dt);
     else {
       const sd = slowMo.t > 0 ? dt * slowMo.scale : dt; if (slowMo.t > 0) slowMo.t -= dt;
@@ -917,10 +1005,11 @@ function frame(now) {
   stage.classList.toggle('titling', titling);
   // each planet has its own song (Mars: "Mars Boss: The Glass Table", Jupiter: "Jupiter Boss: The Crushing Storm",
   // Uranus: "Uranus Boss: The Frozen Abyss"); the hypercube stage has "Cosmic Table Annihilation"
-  const stageSong = space && ['mars', 'jupiter', 'uranus'].includes(space.state.stage) ? space.state.stage : 'space';
-  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space ? stageSong : 'room') : null);
+  const stageSong = mode ? (mode.kind === 'arena' ? 'mars' : 'jupiter') : space && ['mars', 'jupiter', 'uranus'].includes(space.state.stage) ? space.state.stage : 'space';
+  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space || mode ? stageSong : 'room') : null);
   if (titling) title.step(dt, now);
-  if (game) { sync(dt); renderHud(); }
+  if (mode) renderHud();
+  else if (game) { sync(dt); renderHud(); }
   else {
     const t = now / 1000;
     camera.position.set(camPos.x + Math.sin(t * 0.21) * 2.4, camPos.y + 0.4 + Math.sin(t * 0.33) * 0.3, camPos.z - 0.6 + Math.cos(t * 0.21) * 0.8);
@@ -940,7 +1029,7 @@ function frame(now) {
   if (jupiterLook.root.visible) jupiterLook.step(now / 1000);
   if (uranusLook.root.visible) uranusLook.step(now / 1000);
   if (warp && game) warpView(dt);
-  renderer.render(scene, camera);
+  if (mode) renderer.render(mode.scene, mode.camera); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 // an empty room behind the title screen, with the table in it
@@ -955,5 +1044,5 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, get podeMesh() { return podeMesh; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN,
+window.__pb = { get game() { return game; }, get podeMesh() { return podeMesh; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN, get mode() { return mode; }, get levels() { return levels; }, playLevel, winSpace: () => { if (space) onSpaceEvent('spaceDone', { won: true }); },
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };

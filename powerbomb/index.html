@@ -59,6 +59,7 @@
         <button type="button" class="pbt-press" id="pbPress">PRESS START</button>
         <nav class="pbt-menu" id="pbtMenu" aria-label="menu">
           <button type="button" id="pbPlay" class="pbt-item sel" data-act="play">PLAY</button>
+          <button type="button" class="pbt-item" data-act="levels">LEVELS</button>
           <button type="button" class="pbt-item" data-act="scores">HIGH SCORES</button>
           <button type="button" class="pbt-item" data-act="how">HOW TO PLAY</button>
           <button type="button" class="pbt-item" data-act="sound" id="pbtSound">SOUND: ON</button>
@@ -70,6 +71,19 @@
       <div class="pbt-crawl"><div>WARNING: HUNGRY GUYS DETECTED ★ POWERBOMB THEM THROUGH THE GLASS ★ FLIP · SPIN · GRAB · THROW ★ FILL THE LAUNCH GAUGE ★ THE HYPERCUBE AWAITS ★ [pode industries] ★ WARNING: HUNGRY GUYS DETECTED ★ POWERBOMB THEM THROUGH THE GLASS ★ FLIP · SPIN · GRAB · THROW ★ FILL THE LAUNCH GAUGE ★ THE HYPERCUBE AWAITS ★ [pode industries] ★&nbsp;</div></div>
       <div class="pbt-scan"></div>
       <div class="pbt-flash" id="pbtFlash"></div>
+    </div>
+    <div class="pb-build" id="pbBuild" hidden></div>
+    <div class="pb-stick" id="pbStick" aria-hidden="true"><i></i></div>
+    <div class="pb-levels" id="pbLevels" hidden>
+      <h2>LEVELS</h2>
+      <div id="pbLevelList" class="pbl-list"></div>
+      <button type="button" id="pbLevelsBack" class="pb-link">back</button>
+    </div>
+    <div class="pb-card" id="pbCleared" hidden>
+      <h2 id="pbClearedH">LEVEL CLEARED</h2>
+      <p id="pbClearedText"></p>
+      <button type="button" id="pbClearedAgain" class="pb-go">again</button>
+      <p class="pb-small"><button type="button" id="pbClearedMore" class="pb-link">pick another level</button> · <button type="button" id="pbClearedMenu" class="pb-link">title screen</button></p>
     </div>
     <div class="pb-card" id="pbPaused" hidden>
       <h2>PAUSED</h2>
@@ -120,7 +134,10 @@
       <li><b>space combos:</b> every hit, swat and shattered table adds to your combo and raises the multiplier (up to x3). keep it going and you cash in a bonus when it ends; take a hit and it breaks. <b>JUGGLE:</b> once the fat dude hits something, tap <b>grab</b> again while he's still in the air to fling him on at the next table, harder each time. a strong sling <b>RICOCHETS</b> from table to table on its own. hold the wind-up until <b>NOW!</b> flashes and let go right then for a <b>PERFECT SLING</b>: more damage and one more bounce.</li>
       <li>round 2 is on Mars: the next launch after you beat the hypercube boss takes pode to the red planet, hearts refilled, to face THE MONSTROUS GLASS TABLE. it stomps, rains glass, sends walls of glass and little tables at you, and gets angry at the end. round 3 is Jupiter: heavy gravity drags pode down (hold ↑), and THE STORM TABLE is shielded by a ring of small minion tables. break them to hurt it, dodge the lightning (watch for the warning glow), and don't get sucked into the eye of the storm.</li>
       <li>round 4 is Uranus, the planet on its side: pode slides on the ice, and the wind blows him sideways and keeps switching. THE SIDEWAYS TABLE spins inside a ring of icicles (get through the gap, or smash a way in with the flail), leaves ice mines about, and halfway down cracks in two. both halves have to go. after that it starts over at the hypercube, a bit meaner each time.</li>
-      <li>between levels pode gets sucked into the hypercube and shot down a wormhole to the next place.</li>
+      <li>between levels pode gets sucked into the hypercube and shot down a wormhole to the next place. the order goes: the living room, space, a 3D level, a tower defense level, then home for a harder round.</li>
+      <li><b>the 3D level:</b> run round the whole floor (WASD, the arrows, a stick, or your left thumb). grab a hungry guy and throw him through a glass table, or jump while you're carrying him and tap <b>grab</b> in the air to powerbomb. <b>trick</b> spins, which knocks guys dizzy (the really big ones only lift when they're dizzy). smash every table and the boss table wakes up: jump its shockwaves, get off the red circles. drag the mouse or the right side to turn the camera.</li>
+      <li><b>the tower defense level:</b> seen from above. hungry guys march down the path to eat pode. tap a <b>+</b> (or stand by one and press <b>grab</b>) to build: bean cannons, grabby plants, loud speakers and guy slings, paid for in crumbs the guys drop. pode fights too: tap the ground or steer him, <b>grab</b> hurls a guy back down the path, <b>trick</b> powerbombs the ground, <b>jump</b> calls the next wave early. the glass table comes last, and if it gets through, it's over.</li>
+      <li><b>LEVELS</b> in the menu plays any of them on its own, including the ones pode designs himself. every level he makes is played by test bots first, and only goes in if it can be beaten and isn't a walkover.</li>
       <li>beat the boss and you fall back home with a new powerbomb technique (worth more, and the nuke needs less of a multiplier), but the table comes back upgraded: tempered glass, then bulletproof, then hypercube glass…</li>
       <li>three bites (or three glass shards in space) and pode is done.</li>
       <li>pode learns from your games: he studies how his body moves when you play (how high and long he jumps, how far he flips, how hard he lands, how his hips and knees swing) to work out how his real robot body needs to move. it's anonymous: only those numbers are sent, nothing about you. switch it off at the bottom of the page.</li>

@@ -41,6 +41,14 @@
       "schedule": "37 */2 * * *"
     },
     {
+      "path": "/api/practice?job=level",
+      "schedule": "23 1-23/4 * * *"
+    },
+    {
+      "path": "/api/practice?job=level&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=game",
       "schedule": "47 */6 * * *"
     },
@@ -428,6 +436,10 @@
     {
       "source": "/api/ideas",
       "destination": "/api/world?mod=ideas"
+    },
+    {
+      "source": "/api/levels",
+      "destination": "/api/world?mod=levels"
     },
     {
       "source": "/api/gamelab",

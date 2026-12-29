@@ -82,7 +82,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   ]);
   add('lab', 'his lab notes', list((lab?.log || []).map((e) => e?.thought), 3, 240));
   const gl = game?.log?.[0];
-  add('game', 'his game', [line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
+  add('game', 'his game', [line(game?.built, 220), line(gl?.note, 220), ...(game?.ideas || []).slice(0, 3).map((i) => line(`${i.name}: ${i.pitch}`, 200))]);
   if (world) add('world', "pode abode", [line(world.world?.vision, 240), line(world.log?.[0]?.note, 220), ...(world.world?.places || []).slice(0, 4).map((p) => line(`${p.name}${p.about ? `: ${p.about}` : ''}`, 180))]);
   if (token?.log?.length) { // price talk never shows here, so a thought that mentions it keeps its other sentences; if nothing's left, the newest
     // things he noticed that aren't about price stand in (the whole stream used to freeze when every thought named the market cap)
@@ -141,7 +141,7 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
     race(import('./_body.js').then((m) => m.readLab()).catch(() => null)),
     race(import('./_cad.js').then((m) => m.readCad()).catch(() => null)),
     race(import('./_diary.js').then((m) => m.journal(1)).catch(() => [])),
-    race(import('./_gamelab.js').then((m) => m.readLab()).catch(() => null)),
+    race(import('./_gamelab.js').then(async (m) => { const g = await m.readLab(), l = (await (await import('./_levels.js')).readLevels().catch(() => null))?.levels?.[0]; return l && g ? { ...g, built: `built a level called ${l.name}: ${l.blurb}` } : g; }).catch(() => null)),
     withBeliefs ? race(import('./_grow.js').then((m) => m.readGrowth()).catch(() => null)) : null,
     race(import('./_worldlab.js').then((m) => m.readWorld()).catch(() => null)),
     race(import('./_tokenlab.js').then((m) => m.readToken()).catch(() => null)),
