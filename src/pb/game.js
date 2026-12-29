@@ -624,7 +624,7 @@ function goodBean(next) {
   bean.show(S.perks, (perks, picked) => {
     const more = maxHearts(perks) - maxHearts(S.perks); S.perks = perks; S.hearts = maxHearts(perks); S.shield = perks.shield || 0; stage.classList.remove('beaning'); drawBeans();
     sfx.chomp(); jiggleAll(6); pad.rumble(0.9, 400); flash('#fff3b0', 900);
-    pop('PODE ATE THE GOOD BEAN', 'nuke', 3000); for (const id of picked) pop(SKILLS.find((q) => q.id === id).name, 'big', 2600); if (more > 0) pop('+1 ♥ for good', 'small', 2400);
+    pop('HE ATE THE BEAN', 'nuke', 3000); for (const id of picked) pop(SKILLS.find((q) => q.id === id).name, 'big', 2600); if (more > 0) pop('+1 ♥ for good', 'small', 2400);
     controls.reset(); for (const k in keys) keys[k] = 0; for (const k in latch) latch[k] = 0; // the press that ate it doesn't carry over
     next();
   });

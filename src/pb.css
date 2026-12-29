@@ -19,7 +19,7 @@
 .pb-pop.small { font-size: clamp(12px, 1.6vw, 17px); color: #f0e0d6; }
 .pb-pop.bad { color: #ff5a4a; }
 .pb-pop.big { font-size: clamp(26px, 5vw, 56px); color: #ffe24a; text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 0 0 18px rgba(255,190,40,.7); animation-duration: 2.2s; }
-.pb-pop.nuke, .pb-pop.big { white-space: normal; text-align: center; max-width: 94%; line-height: 1.05; }
+.pb-pop.nuke, .pb-pop.big { white-space: normal; text-align: center; max-width: 80%; line-height: 1.05; }
 .pb-pop.nuke { font-size: clamp(28px, 6.5vw, 74px); color: #ff8a1a; text-shadow: 5px 5px 0 #000, -2px -2px 0 #000, 0 0 30px #ffd24a, 0 0 60px #ff5a00; animation: pbNuke 3.6s ease-out forwards; }
 .pb-pop.mode { font-size: clamp(24px, 4.5vw, 48px); color: #7affb0; animation-duration: 2.6s; }
 .pb-pop.wave { color: #f0e0d6; font-size: clamp(20px, 3vw, 32px); }
