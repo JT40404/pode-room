@@ -148,13 +148,22 @@ def music(kind, n):
 if MUSIC != 'none':
     m = music(MUSIC, len(mix)); duck = np.repeat(np.concatenate([e, [0] * 60]), int(sr / FPS) + 1)[: len(mix)]
     duck = np.convolve(duck, np.ones(4000) / 4000, 'same'); mix += m * (0.16 - 0.09 * np.clip(duck, 0, 1)) * np.minimum(1, np.arange(len(mix)) / sr) * np.minimum(1, (len(mix) - np.arange(len(mix))) / sr / 1.5)
+fxs = np.zeros(len(mix))  # the effects, kept apart from his voice until the end
 if LOOK == 'vhs': mix += np.random.default_rng(8).normal(0, 0.012, len(mix))
 for E in edits:
     k = SOUND.get(E['fx']) if E['fx'] != 'chart' else ('fall' if E['dir'] == 'down' else 'rise')
     if not k: continue
     at = int(sr * (E['t1'] - 0.35 if E['fx'] == 'zoom_punch' else E['t0'])); y = sfx(k)[: max(0, len(mix) - at)]
-    if at >= 0: mix[at:at + len(y)] += y
-mix = mix / max(1.0, np.abs(mix).max() / 0.98)
+    if at >= 0: fxs[at:at + len(y)] += y
+def rms(x, sec):  # how loud it is, moment to moment
+    n = int(sr * sec); c = np.concatenate([[0.0], np.cumsum(x * x)]); i = np.arange(len(x)); a, b = np.maximum(0, i - n // 2), np.minimum(len(x), i + n // 2 + 1); return np.sqrt((c[b] - c[a]) / (b - a))
+def blend(voice, fx):
+    # his voice always wins: while he talks (and just before and after) the effects sit well under it; they hit hard only in the gaps
+    v = rms(voice, 0.3); f = rms(fx, 0.12); talk = v > 0.12 * v.max()
+    want = np.where(talk, np.minimum(0.5, 0.2 * v / np.maximum(f, 1e-6)), np.minimum(0.8, 0.9 * np.percentile(v[talk], 60) / np.maximum(f, 1e-6)) if talk.any() else 0.8)
+    n = int(sr * 0.12); k = np.convolve(np.pad(want, n, 'edge'), np.ones(n) / n, 'same')[n:-n]
+    out = voice + fx * np.minimum(k, np.maximum(want * 1.3, 0.02)); return out / max(1.0, np.abs(out).max() / 0.98)
+said, mix = mix, blend(mix, fxs)
 mixed = os.path.join(work, 'mixed.wav'); sf.write(mixed, mix.astype(np.float32), sr)
 
 S = {'anims': J.get('anims') or [], 'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
@@ -172,11 +181,11 @@ async def main():
         await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/page.html'); await pg.evaluate('window.ready'); await pg.evaluate('(o) => window.setup(o)', S); await pg.wait_for_timeout(300)
         if errs: raise SystemExit('page error: ' + errs[0])
         # the sounds of his clips (the table going, him landing), now the page has timed them
-        cues = await pg.evaluate('window.cues || []'); m2 = mix.copy()
+        cues = await pg.evaluate('window.cues || []'); f2 = fxs.copy()
         for c in cues:
-            at = int(sr * c['t']); y = sfx(c['kind'])[: max(0, len(m2) - at)] * (0.55 if c['kind'] != 'smash' else 0.7)
-            if at >= 0 and len(y): m2[at:at + len(y)] += y
-        if cues: sf.write(mixed, (m2 / max(1.0, np.abs(m2).max() / 0.98)).astype(np.float32), sr)
+            at = int(sr * c['t']); y = sfx(c['kind'])[: max(0, len(f2) - at)]
+            if at >= 0 and len(y): f2[at:at + len(y)] += y
+        if cues: sf.write(mixed, blend(said, f2).astype(np.float32), sr)
         if stills:
             for t in stills:
                 dd = await pg.evaluate(f'window.frame({t})'); open(f'{os.path.splitext(outp)[0]}_{float(t):05.1f}.jpg', 'wb').write(base64.b64decode(dd.split(',')[1]))
