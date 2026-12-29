@@ -366,7 +366,7 @@ export async function gather(deps = {}, since = 0, beliefs = []) {
   const outside = heard.map((h) => String(h.said || '')).join(' \n ').replace(/@\w+/g, ' ').replace(/https?:\S+/g, ' ').slice(0, 4000);
   // what the level workshop and his studies know that isn't in a ring
   if (hasRedis && !deps.mind) { const D = await import('./_digest.js'), P = (await race(D.pool().catch(() => []))) || []; for (const s of P) if (['levels', 'memes', 'business'].includes(s.k)) parts.push(`${s.label}: ${s.t.slice(0, 5).join(' / ')}`); await redis(['HSET', D.LINKS, 'grow', JSON.stringify({ at: Date.now(), lately: parts.length, from: [], on: [`${parts.join('').length} letters to read`] })]).catch(() => {}); }
-  return { material: fairShare(parts, 15000), key: hash({ k: key, d: dg }), evidence, outside };
+  return { material: fairShare(parts, 22000), key: hash({ k: key, d: dg }), evidence, outside };
 }
 
 export async function readConcepts() { return hasRedis ? (parse(await redis(['GET', K.concepts]).catch(() => null)) || []).filter((c) => clean(c.text)) : []; }

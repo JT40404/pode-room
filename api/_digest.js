@@ -18,6 +18,9 @@ const BUSINESS = new Set(['research', 'memes', 'grow']);
 export const OWN = { cad: ['body', 'lab', 'grownbody', 'brain'], game: ['game'], room: [], world: ['world'], token: ['token'], outside: ['outside'], content: ['making'], research: ['lab', 'body', 'brain'],
   body: ['lab', 'body'], brain: ['lab', 'brain'], levels: ['levels', 'game'], memes: ['memes'], market: ['business'], diary: ['diary', 'token'], checkup: ['checkup'], loop: ['lessons', 'token'], reply: [], grow: [] };
 
+// lines a part wrote itself that sit in a shared ring (his rules come from everywhere)
+const ECHO = { cad: /^designing my body/, levels: /^building levels/, game: /^building levels/, memes: /^(from studying memes|studying memes)/ };
+
 /** everything his parts know that isn't in a ring of the mind map: the level workshop, the studies, the learning loop */
 async function extras() {
   const get = (p, d) => p.catch(() => d);
@@ -46,7 +49,7 @@ export async function pool({ quick = false } = {}) {
 
 /* ------------------------------------------------------------ what bears on the job in front of a part */
 const STOP = new Set(`about above after again against also always another anything around away back because been before being below between both came cannot come could does doing done down each else even ever every everything
-  find first from gets give goes going gone good have having here hers his into itself just keep keeps kept know last late less like little long look looks made make makes making many maybe mine more most much must need needs never next nothing
+  find first from gets give goes going gone good have having here hers his into itself just keep keeps kept know last late less like little long look looks body post posts short open opens hold holds show shows change changes note notes noted notice nothing sits stay stays start full side sides small start best better word words line lines made make makes making many maybe mine more most much must need needs never next nothing
   only onto other others over part parts people pode podes really same says seems shall should since some something still such sure take takes tell than that their them then there these they thing things think this those through
   time today told took under until upon used uses using very want wants were what when where whether which while whole will with within without work working works would year your yours yourself lately session sessions version start started`.split(/\s+/));
 const stem = (w) => w.replace(/'s?$/, '').replace(/(ies)$/, 'y').replace(/(ing|ed|es|s|ly)$/, (x, _, i) => (i >= 3 ? '' : x)).replace(/([^aeiou])\1$/, '$1').replace(/e$/, '');
@@ -59,10 +62,11 @@ export function relevant(streams, focus, { exclude = [], n = 6, per = 2, least =
   const ex = new Set(exclude), seen = new Set(not), all = [];
   for (const s of streams) for (const t of s.t) all.push({ k: s.k, label: s.label, t, w: words(t) });
   const df = new Map(); for (const l of all) for (const w of l.w) df.set(w, (df.get(w) || 0) + 1);
-  const need = Math.min(least, F.size), got = [];
+  // a long focus shares words with everything by chance, so it takes more of them; a word that's in every other line proves nothing
+  const need = Math.min(F.size > 60 ? least + 1 : least, F.size), common = Math.max(4, all.length * 0.12), got = [];
   for (const l of all) {
     if (ex.has(l.k) || seen.has(l.t)) continue;
-    const hit = [...l.w].filter((w) => F.has(w)); if (hit.length < need) continue;
+    const hit = [...l.w].filter((w) => F.has(w) && df.get(w) <= common); if (hit.length < need) continue;
     const score = hit.reduce((a, w) => a + Math.log(1 + all.length / df.get(w)), 0) / Math.sqrt(4 + l.w.size);
     got.push({ ...l, hit, score });
   }
@@ -83,6 +87,7 @@ export async function readLinks() { const r = hasRedis ? await redis(['HGETALL',
 /** the digest as lines. exclude: the stream keys of the part that's reading. focus: what it's working on right now */
 export async function digestLines({ who = '', exclude = OWN[who] || [], focus = '', quick = false, lately = true, n = 6, least = 2, streams = null } = {}) {
   let P = streams || await pool({ quick }); if (!BUSINESS.has(who)) P = P.filter((s) => s.k !== 'business');
+  if (ECHO[who]) P = P.map((s) => ({ ...s, t: s.t.filter((t) => !ECHO[who].test(t)) })).filter((s) => s.t.length);
   const ex = new Set(exclude), now = [], used = [];
   if (lately) {
     for (const s of P) { if (LATELY_SKIP.has(s.k) || ex.has(s.k)) continue; used.push(s.t[0]); now.push(`[${s.label}] ${cut(s.t[0], 170)}`); }
