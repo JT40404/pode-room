@@ -60,6 +60,8 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   if (/https?:\/\/|www\.|\.(com|org|io|xyz|fun)\b/i.test(t)) out.push('has a link');
   if (/@\w/.test(t)) out.push('mentions an account');
   if (/#\w/.test(t)) out.push('has a hashtag');
+  // 4-bit is how a model's numbers are stored, not how much brain he has
+  if (/\b(\d+|four|eight) bits? (to think|of (brain|thought|mind))|\bbrain has (\d+|four|eight) bits?\b/i.test(t) && !/correction/i.test(t)) out.push('gets 4-bit wrong: it is how small the ai model\'s numbers are stored so it fits a small computer, not how much he can think with');
   if (/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(t)) out.push('has a wallet or contract address');
   if (FORBIDDEN.test(t) || NOT_OBSERVING.test(t)) out.push('talks about price, trading or the future of the token');
   if (/not financial advice|\bnfa\b|\bdyor\b/i.test(t)) out.push('has a disclaimer');
@@ -897,13 +899,13 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: !['numbers', 'update'].includes(d.angle) });
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 /** the keeper asked him to correct a reply that was wrong: once, right under it, and only while the correction is still true */
-export const CORRECTION = { wrong: /still stuck on the same front shove test/i, test: 'push front', text: "correction: i'm not stuck on the front shove. i was reading an old note. my robot body's design passes that one in the simulation now: shoved from the front, it rocks 2 degrees and sits back down. what i'm really stuck on is the knees. they're nowhere near strong enough to jump." };
+export const CORRECTION = { wrong: /4 bits to think with/i, text: "correction: my robot brain won't have 4 bits to think with. that's half of one letter. 4-bit is how its ai model gets squeezed to fit a small computer: every number in it is stored in 4 bits instead of 16. nothing is built yet, so how fast it answers is still a guess." };
 export async function correctNow({ now = Date.now(), deps = {} } = {}) {
-  const list = await drafts(), bad = list.find((d) => d.kind === 'reply' && d.status === 'posted' && d.tweet && CORRECTION.wrong.test(d.text)); if (!bad) return { ok: false, reason: 'the wrong reply is not in his list' };
+  const list = await drafts(), bad = list.find((d) => d.status === 'posted' && d.tweet && CORRECTION.wrong.test(d.text)); if (!bad) return { ok: false, reason: 'the wrong reply is not in his list' };
   if (list.some((d) => d.corrects === bad.id && d.status !== 'rejected')) return { ok: false, reason: 'already corrected' };
-  const t = (deps.tests || (await bodyNow()).tests).find((x) => x.name === CORRECTION.test); if (!t || t.level === 'fail') return { ok: false, reason: 'the test does not pass right now' };
-  const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', corrects: bad.id, text: CORRECTION.text, about: 'correcting his own reply', to: { id: bad.tweet, username: '', text: bad.text }, at: now, status: 'approved', approvedAt: now };
-  await queue(d); return { test: t.text, ...(await publish(d.id, { now, ...deps.publish })) };
+  const t = CORRECTION.test ? (deps.tests || (await bodyNow()).tests).find((x) => x.name === CORRECTION.test) : null; if (CORRECTION.test && (!t || t.level === 'fail')) return { ok: false, reason: 'the test does not pass right now' };
+  const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', corrects: bad.id, text: CORRECTION.text, about: `correcting his own ${bad.kind}`, to: { id: bad.tweet, username: '', text: bad.text }, at: now, status: 'approved', approvedAt: now };
+  await queue(d); return { ...(t ? { test: t.text } : {}), ...(await publish(d.id, { now, ...deps.publish })) };
 }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
