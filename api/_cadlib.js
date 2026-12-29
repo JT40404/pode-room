@@ -50,6 +50,7 @@ export function cleanPart(p) {
   if (p.mass_g != null) out.mass_g = num(p.mass_g, 0, 5000);
   if (p.torque_kgcm != null) out.torque_kgcm = num(p.torque_kgcm, 0, 100);
   if (p.stall_current_a != null) out.stall_current_a = num(p.stall_current_a, 0, 50);
+  if (p.spring_nm != null) out.spring_nm = num(p.spring_nm, 0, 20);
   if (p.max_current_a != null) out.max_current_a = num(p.max_current_a, 0, 300);
   if (p.senses && SENSES.includes(p.senses)) out.senses = p.senses;
   if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
@@ -116,9 +117,9 @@ export function scaleBody(spec, k) {
 /** real parts with specs read off their makers' or sellers' pages (checked 28 Dec 2026): "fit" puts one in with all its true numbers */
 export const SHELF = {
   pack_3s_2200: { kind: 'power', ref: 'Dualsky 3S 11.1 V 2200 mAh 50C LiPo pack', size: [108, 23.5, 35], mass_g: 172, max_current_a: 110, volts: '11.1 V, runs 12 V servos', source: 'https://botland.com.pl/en/battery-li-half/12876-pakiet-li-pol-dualsky-1250mah-50c-111v-6941047118119.html' },
-  servo_30: { kind: 'actuator', ref: 'Feetech STS3215 12 V serial bus servo, 30 kg.cm', size: [45.2, 35, 24.7], mass_g: 55, torque_kgcm: 30, stall_current_a: 2.7, volts: '12 V', source: 'https://docs.waveshare.com/ST3215_Servo' },
-  servo_35: { kind: 'actuator', ref: 'Waveshare CF35-12 constant force bus servo, 35 kg.cm', size: null, mass_g: 70.5, torque_kgcm: 35, stall_current_a: 2.8, volts: '9 to 12.6 V', source: 'https://waveshare.com/product/modules/motors-servos/cf35-12.htm' },
-  servo_40: { kind: 'actuator', ref: 'Waveshare ST3025 brushless serial bus servo, 40 kg.cm', size: null, mass_g: null, torque_kgcm: 40, stall_current_a: 4.4, volts: '6 to 12.6 V', source: 'https://www.waveshare.com/product/robotics/motors-servos/st3025-servo.htm' },
+  servo_30: { kind: 'actuator', ref: 'Feetech STS3215 12 V serial bus servo, 30 kg.cm', size: [45.2, 35, 24.7], mass_g: 55, torque_kgcm: 30, stall_current_a: 2.7, rpm: 45, volts: '12 V', source: 'https://docs.waveshare.com/ST3215_Servo' },
+  servo_35: { kind: 'actuator', ref: 'Waveshare CF35-12 constant force bus servo, 35 kg.cm', size: null, mass_g: 70.5, torque_kgcm: 35, stall_current_a: 2.8, rpm: 45, volts: '9 to 12.6 V', source: 'https://waveshare.com/product/modules/motors-servos/cf35-12.htm' },
+  servo_40: { kind: 'actuator', ref: 'Waveshare ST3025 brushless serial bus servo, 40 kg.cm', size: null, mass_g: null, torque_kgcm: 40, stall_current_a: 4.4, rpm: 85, volts: '6 to 12.6 V', source: 'https://www.waveshare.com/product/robotics/motors-servos/st3025-servo.htm' },
 };
 export function applyOps(spec, ops) {
   const s = structuredClone(spec), applied = [], rejected = [];
@@ -140,7 +141,7 @@ export function applyOps(spec, ops) {
     } else if (op?.op === 'set') {
       const p = find(op.id);
       if (!p) { rejected.push(`set ${op?.id}: no such part`); continue; }
-      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'senses', 'joint', 'sections', 'path', 'spots'];
+      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'spring_nm', 'senses', 'joint', 'sections', 'path', 'spots'];
       if (!fields.includes(op.field)) { rejected.push(`set ${p.id}.${op?.field}: can't change that`); continue; }
       const c = cleanPart({ ...p, [op.field]: op.value });
       if (!c || (op.field === 'joint' && op.value && !c.joint) || (op.field === 'parent' && op.value && (op.value === p.id || !find(op.value)))) { rejected.push(`set ${p.id}.${op.field}: bad value`); continue; }
@@ -448,6 +449,30 @@ export function frameBreaks(spec) {
     return gap > 5 ? [`one joined frame: there is a ${Math.round(gap)} mm gap between ${q.id} at ${at(q.at)} and ${p.id} at ${at(p.at)}, so no load can pass. move or lengthen one until they meet`] : [];
   });
 }
+/** the first hop, before the big jump: a few centimetres. his motors are strong enough but too slow to leave the floor (3 mm in the
+ *  hop rig, api/_hop.js), so a spring across each knee stores the push while the motor folds the leg. what the rig needs from him:
+ *  a real leg chain (hip swings the knee, knee swings the ankle), two segments of a workable length, and springs of the right pull */
+export const HOP_MM = 20;
+export const hopSpring = (massKg) => +(0.63 * massKg).toFixed(2); // N·m at the bottom of the crouch, each knee: checked against the rig in tests/hoptest.mjs
+export function hopNeeds(spec, find, massKg) {
+  const miss = [], d = (a, b) => Math.round(Math.hypot(...a.map((v, i) => v - b[i])));
+  for (const sd of ['left', 'right']) {
+    const [h, k, a] = ['hip_pitch', 'knee', 'ankle_pitch'].map((n) => find(n, sd)); if (!h || !k || !a) continue;
+    const under = (top, x) => childrenOf(spec, top.p.id).some((q) => q.id === x.p.id);
+    if (!under(h, k)) miss.push(`${sd} leg in one chain: ${k.p.id} has to hang from ${h.p.id} (set its "parent" to it), so the hip really swings the knee. now the hip motor only turns itself`);
+    if (!under(k, a)) miss.push(`${sd} leg in one chain: ${a.p.id} has to hang from ${k.p.id} (set its "parent" to it), so the knee really swings the ankle`);
+    const [hp, kp, ap] = [h, k, a].map((x) => x.j.pivot);
+    if (ap[1] > kp[1]) miss.push(`${sd} ankle pivot is ${Math.round(ap[1])} mm up, above his knee (${Math.round(kp[1])} mm): move ${a.p.id} and its joint pivot down to just above the foot, 15 to 35 mm up, inside the shell`);
+    const t = d(hp, kp), s = d(kp, ap);
+    if (t < 45 || t > 80) miss.push(`${sd} thigh is ${t} mm from hip pivot to knee pivot: 45 to 80 mm works for a hop. folded, the knee goes forward (z up) from the hip`);
+    if (s < 45 || s > 80) miss.push(`${sd} shin is ${s} mm from knee pivot to ankle pivot: 45 to 80 mm works for a hop. folded, the ankle goes back (z down) under the hip`);
+    const springs = spec.parts.filter((p) => p.spring_nm > 0 && sideOf(p.at[0]) === sd), pull = springs.reduce((n, p) => n + p.spring_nm, 0), want = hopSpring(massKg), most = +((k.act.torque_kgcm || 0) * 0.0980665 * 0.67).toFixed(2);
+    if (!pull) miss.push(`${sd} knee spring: a torsion spring across the knee (kind mechanism, "spring_nm" ${want} to ${most})`);
+    else if (pull < want) miss.push(`${sd} knee spring pulls ${pull} N·m: a ${HOP_MM} mm hop at ${massKg.toFixed(1)} kg needs ${want}`);
+    else if (pull > most) miss.push(`${sd} knee spring pulls ${pull} N·m: too strong for the knee motor to wind, ${most} at most`);
+  }
+  return miss;
+}
 // moves: how he really moves in powerbomb, scaled to his size (from api/_moves.js realScale). optional: with it, the
 // walking and flipping abilities are judged against the jumps people actually make him do and how far his joints swing
 export function abilities(spec, moves = null) {
@@ -562,6 +587,7 @@ export function abilities(spec, moves = null) {
     { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
     { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },
     { id: 'grab', name: 'grabs things with his hands', needs: hands },
+    { id: 'hop', name: 'hops: a small one, a couple of centimetres, as proof', needs: () => hopNeeds(spec, find, mass).concat(landing()) },
     { id: 'flip', name: 'hops, spins and flips (like in powerbomb), and lands', needs: () => legTorque(jumpFactor, moves && moves.jumpMm ? `jump ${moves.jumpMm} mm like he does in powerbomb` : 'jump and flip').concat(moves ? rangeNeed('hip_pitch', moves.hip, 'his hips swing that far in powerbomb') : []).concat(current(0.8, 'jump'), landing(), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
     { id: 'powerbomb', name: 'powerbombs: grabs it, jumps and flips with it overhead, slams it and lands balanced', needs: () => armLift(PAYLOAD, 3, `hold ${PAYLOAD * 1000} g overhead through a jump, a flip and a slam`).concat(legTorque(jumpFactor, `jump carrying ${PAYLOAD * 1000} g`, PAYLOAD), lowCentre(), current(1, 'jump and slam at once')) },
   ];

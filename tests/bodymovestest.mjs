@@ -5,7 +5,7 @@ const t = (name, ok) => { console.log((ok ? 'ok ' : 'FAIL ') + name); if (!ok) p
 const by = (spec, m) => Object.fromEntries(C.abilities(spec, m).map((a) => [a.id, a.missing.join(' | ')]));
 const S = C.SEED, A = by(S);
 const ids = C.abilities(S).map((a) => a.id);
-t('the road goes lift, grab, flip, then powerbomb last', ids.join(' ').endsWith('lift grab flip powerbomb'));
+t('the road goes lift, grab, a small hop, flip, then powerbomb last', ids.join(' ').endsWith('lift grab hop flip powerbomb'));
 t('grip is a joint name he can use', C.JOINT_NAMES.includes('grip'));
 t('grabbing needs a driven grip joint each side and touch sensors in the hands', /left grip joint with a motor/.test(A.grab) && /touch sensors in both hands/.test(A.grab));
 t('flipping needs shock absorbers in both legs, with how hard landings hit', /shock absorbers in both legs/.test(A.flip) && /\d+ g/.test(A.flip));
