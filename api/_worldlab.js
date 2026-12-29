@@ -361,7 +361,7 @@ export async function runWorld({ force = false, now = Date.now(), deps = {} } = 
   }).catch(() => '');
   let out;
   try {
-    const shared = await import('./_digest.js').then((D) => D.digest({ exclude: D.OWN.world })).catch(() => '');
+    const shared = await import('./_digest.js').then((D) => D.digest({ who: 'world', focus: `${world.vision || ''} ${world.note || ''} ${(world.places || []).map((p) => `${p.name} ${p.about || ''}`).join(' ')}` })).catch(() => '');
     const text = await (deps.ask || askModel)({ system: `${SYSTEM}\n\n${mastery('world')}${shared ? `\n\n${shared}` : ''}`, messages: [{ role: 'user', content: buildPrompt(world, { log, beliefs, body, self }) }], maxTokens: 7000 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }

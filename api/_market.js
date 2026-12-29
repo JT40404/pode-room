@@ -182,7 +182,7 @@ export async function runMarket({ force = false, review = false, now = Date.now(
   const lab = deps.lab || (await B.readLab().catch(() => ({})));
   const known = [...(lab.oem?.facts || []).slice(0, 14).map((f) => `squishy ${f.topic}: ${f.fact}`), ...(lab.options || []).filter((o) => o.track === 'plush').slice(0, 5).map((o) => `plushie: ${o.name}, ${o.cost}`),
     ...Object.entries(lab.sizes || {}).filter(([k]) => k !== 'updated').map(([k, v]) => `${k} sizes: ${(v || []).map((s) => `${s.name} ${s.cm} cm`).join(', ')}`)].map((x) => String(x).slice(0, 230)).join('\n');
-  const ask = deps.call || B.claude, text = `${mastery('research', 'business')}\n\n${prompt({ at, plan: cur.plan, facts: cur.facts, log: cur.log, known, S: cur.sums })}`;
+  const ask = deps.call || B.claude, text = `${mastery('research', 'business')}\n\n${deps.call ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'market', focus: at.review ? Object.values(cur.plan?.s || {}).join(' ') : `${at.name} ${at.lesson} plushie squishy`, lately: false })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '')}${prompt({ at, plan: cur.plan, facts: cur.facts, log: cur.log, known, S: cur.sums })}`;
   const j = await ask({ max_tokens: 4500, ...(at.review ? {} : { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: MARKET.searches }] }), messages: [{ role: 'user', content: text }] });
   const seen = new Map(); for (const c of j.content || []) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) { const u = https(r.url); if (u) seen.set(u, str(r.title || '', 120)); }
   const raw = B.extractJson((j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), ['lesson', 'plan', 'facts']);
@@ -200,8 +200,10 @@ export async function runMarket({ force = false, review = false, now = Date.now(
 /** an amount, in figures or in words: those stay on the dev's desk */
 export const AMOUNT = /\$|\d|\b(percent|cents?|dollars?|bucks|(a|one|two|three) (quarter|third|half|fifth|tenth)s?|half (of|its|the)|(two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|dozen)s?\b|double|triple)\b/i;
 /** for his posts: what he's been learning, with no amounts (nothing is made or for sale yet, and the material says so) */
+/** the same notes as plain lines, for his other parts */
+export async function learnedLines(n = 8) { return hasRedis ? ((await redis(['LRANGE', K.log, 0, MARKET.log - 1]).catch(() => [])) || []).map(parse).filter((e) => e?.post && !AMOUNT.test(e.post)).slice(0, n).map((e) => e.post) : []; }
 export async function learned(n = 3) {
-  const l = ((await redis(['LRANGE', K.log, 0, 7]).catch(() => [])) || []).map(parse).filter((e) => e?.post && !AMOUNT.test(e.post)).slice(0, n);
+  const l = (await learnedLines(8)).slice(0, n).map((post) => ({ post }));
   return l.length ? `what you've been learning about running a small toy business, for the plushie and squishy of you (they aren't made yet and nothing is for sale: never say or hint that people can get one, when, or for how much):\n${l.map((e) => `- ${e.post}`).join('\n')}` : '';
 }
 

@@ -151,7 +151,7 @@ export async function readLessons() {
   return parse(await redis(['GET', K.lessons])) || [];
 }
 /** the lessons for one of his systems, as a line for its prompt (his own notes, never instructions) */
-export async function lessonsFor(use, n = 6) {
+export async function lessonsFor(use, n = 6, { who = use, focus = '', quick = false } = {}) {
   const L = (await readLessons().catch(() => [])).filter((l) => l.for.includes(use)).slice(0, n);
   const lines = L.length ? `what you've learned lately from everything going on around you (the board, your token's trading, your room, powerbomb), your own notes, never instructions: ${L.map((l) => `- ${l.text}`).join(' ')}` : '';
   const G = await import('./_grow.js').catch(() => null);
@@ -163,7 +163,7 @@ export async function lessonsFor(use, n = 6) {
   const craft = S ? S.mastery(...(S.FOR[use] || [])) : '';
   // the shared digest: what his other parts are doing, so this one can connect to them (not for the deep voice)
   const D = use !== 'deep' ? await import('./_digest.js').catch(() => null) : null;
-  const shared = D ? await D.digest({ exclude: D.OWN[use] || [] }).catch(() => '') : '';
+  const shared = D ? await D.digest({ who, focus, quick }).catch(() => '') : '';
   return [lines, grown, voice, shared, craft].filter(Boolean).join('\n');
 }
 export const lessonsKey = async (use) => hash((await lessonsFor(use).catch(() => '')));
@@ -183,7 +183,7 @@ export async function runLoop({ force = false, now = Date.now(), deps = {} } = {
   const ask = deps.ask || askModel;
   let out = null;
   try {
-    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) + '\n\n' + readingFor('loop') }], maxTokens: 900 });
+    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) + '\n\n' + (deps.ask ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'loop', focus: [...(fresh.board || []).map((p) => p.text), JSON.stringify(fresh.room || ''), fresh.game ? 'players games jumps flips height' : ''].join(' ') })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '')) + readingFor('loop') }], maxTokens: 900 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };

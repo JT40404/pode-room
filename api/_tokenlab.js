@@ -139,7 +139,7 @@ export async function runTokenLab({ force = false, now = Date.now(), deps = {} }
   const council = (rounds || []).filter((r) => r?.closedAt).map((r) => `round ${r.n}: ${r.result?.winner || 'no outcome'}, ${r.result?.voters ?? 0} voters`).join(' / ');
   const prompt = buildPrompt({ snaps, notes, past, beliefs, council, now });
   let res;
-  const shared = deps.look ? '' : await import('./_digest.js').then((D) => D.digest({ exclude: D.OWN.token })).catch(() => '');
+  const shared = deps.look ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'token', focus: `holders wallets council votes ${(notes?.open || []).map((o) => o.text).join(' ')}` })).catch(() => '');
   try { res = await (deps.look || look)(`${SYSTEM}\n\n${mastery('community', 'mind')}${shared ? `\n\n${shared}` : ''}`, prompt); } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   const mm = String(res.text || '').match(/\{[\s\S]*\}/), out = mm ? parse(mm[0]) : null;
   if (!out) return { ran: true, error: res.stop === 'max_tokens' ? 'reply cut off' : 'no json' };

@@ -466,7 +466,7 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
   const stall = stalled((logRaw || []).map(parse).filter(Boolean));
   const history = (logRaw || []).map(parse).filter(Boolean).slice(0, 5).map((e) => (e.error ? `a session failed: ${e.error}` : `v${e.v}: ${e.note}${e.next ? ` next: ${e.next}` : ''}${(e.skipped || []).length ? ` (these changes were skipped, fix and retry them: ${e.skipped.join('; ')})` : ''}`)).join(' / ');
   // nothing new since a session that changed nothing: skip it rather than iterate on the same thing
-  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('cad')).catch(() => '');
+  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('cad', 6, { focus: [...(logRaw || []).slice(0, 2).map(parse).flatMap((e) => [e?.note, e?.next]), ...lang0.principles.filter((p) => p.status !== 'retired').map((p) => p.rule)].filter(Boolean).join(' ') })).catch(() => '');
   const usedBeliefs = deps.lessons !== undefined ? [] : await import('./_grow.js').then((m) => m.beliefIdsFor('cad')).catch(() => []);
   const lastEntry = (logRaw || []).map(parse).filter(Boolean)[0];
   const aggNow = deps.movesAgg !== undefined ? deps.movesAgg : await readAgg().catch(() => null);

@@ -97,7 +97,7 @@ export default async function handler(req, res) {
       chainEnabled() ? Promise.race([marketMetrics().catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]) : null,
       Promise.race([apprenticeLine().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]),
       Promise.race([journal(1).catch(() => []), new Promise((r) => setTimeout(() => r([]), 1500))]),
-      Promise.race([import('./_loop.js').then((m) => m.lessonsFor('room')).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1200))]),
+      Promise.race([import('./_loop.js').then((m) => m.lessonsFor('room', 6, { focus: message, quick: true })).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1200))]),
     ]);
     const bodyNow = askedBody ? await Promise.race([bodyLab.bodySummary().catch(() => ''), new Promise((r) => setTimeout(() => r(''), 1500))]) : '';
     // the numbers: always known, rarely mentioned (PODE_MARKET_CHATTER = share of replies nudged to drop one)

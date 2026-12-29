@@ -317,6 +317,14 @@ export function beliefEvidence(cad = [], since = 0) {
   for (const k of Object.keys(out)) out[k].avg = Math.round((out[k].sum / out[k].n) * 10) / 10;
   return out;
 }
+/** all of it, or a fair cut: when there's more than he can read in one go every part gives up its tail, instead of the last parts
+ * being dropped whole. his body, what stirred underneath and what people said get a bigger share */
+export function fairShare(parts, total) {
+  const w = (t) => (/^(your body model|your body lab|pode abode since|watching your coin)/.test(t) ? 4 : /^(your subconscious|what people said)/.test(t) ? 3 : 1), P = parts.map((t) => ({ t, w: w(t), n: 0 }));
+  let left = total - P.length, open = [...P];
+  while (open.length) { const unit = left / open.reduce((a, p) => a + p.w, 0), small = open.filter((p) => p.t.length <= unit * p.w); if (!small.length) { for (const p of open) p.n = Math.floor(unit * p.w); break; } for (const p of small) { p.n = p.t.length; left -= p.n; } open = open.filter((p) => !p.n); }
+  return P.map((p) => { if (p.n >= p.t.length) return p.t; const c = p.t.slice(0, p.n), i = Math.max(c.lastIndexOf(' / '), c.lastIndexOf('\n')); return i > p.n * 0.5 ? c.slice(0, i) : c; }).join('\n');
+}
 export async function gather(deps = {}, since = 0, beliefs = []) {
   const race = (p, ms = 3000) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
   const [lessons, mind, game] = await Promise.all([
@@ -356,7 +364,9 @@ export async function gather(deps = {}, since = 0, beliefs = []) {
   for (const [id, e] of Object.entries(worldEvidence(worldLog, since))) { const o = evidence[id]; if (!o) evidence[id] = e; else { const n = o.n + e.n; evidence[id] = { n, sum: o.sum + e.sum, avg: Math.round(((o.sum + e.sum) / n) * 10) / 10 }; } }
   // what people outside said in their own words (X now; anything else that lands in heard too): where his new words come from
   const outside = heard.map((h) => String(h.said || '')).join(' \n ').replace(/@\w+/g, ' ').replace(/https?:\S+/g, ' ').slice(0, 4000);
-  return { material: parts.join('\n').slice(0, 11000), key: hash({ k: key, d: dg }), evidence, outside };
+  // what the level workshop and his studies know that isn't in a ring
+  if (hasRedis && !deps.mind) { const D = await import('./_digest.js'), P = (await race(D.pool().catch(() => []))) || []; for (const s of P) if (['levels', 'memes', 'business'].includes(s.k)) parts.push(`${s.label}: ${s.t.slice(0, 5).join(' / ')}`); await redis(['HSET', D.LINKS, 'grow', JSON.stringify({ at: Date.now(), lately: parts.length, from: [], on: [`${parts.join('').length} letters to read`] })]).catch(() => {}); }
+  return { material: fairShare(parts, 15000), key: hash({ k: key, d: dg }), evidence, outside };
 }
 
 export async function readConcepts() { return hasRedis ? (parse(await redis(['GET', K.concepts]).catch(() => null)) || []).filter((c) => clean(c.text)) : []; }

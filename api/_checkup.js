@@ -39,8 +39,10 @@ export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
 const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 30, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
+// hours a part can go without reading the shared notes before it counts as cut off (the ones that only run when people turn up aren't here)
+const LINK_STALE = { cad: 12, research: 12, levels: 14, memes: 14, market: 12, world: 12, token: 14, diary: 40, checkup: 20, grow: 12 };
 /** the measuring: a list of findings, each { area, what, level: 'broken' | 'stuck' | 'stale' | 'note' } */
-export function measure({ runs = {}, rings = {}, prevRings = {}, growth = null, pages = [], now = Date.now() } = {}) {
+export function measure({ links = {}, runs = {}, rings = {}, prevRings = {}, growth = null, pages = [], now = Date.now() } = {}) {
   const F = [], ago = (t) => { const m = Math.round((now - t) / M); return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };
   for (const [job, r] of Object.entries(runs)) {
     if (!r) continue;
@@ -53,6 +55,8 @@ export function measure({ runs = {}, rings = {}, prevRings = {}, growth = null, 
     const lim = RING_STALE[k]; if (!lim || !since) continue;
     if (now - since > lim * H) F.push({ area: k, level: 'stale', what: `the "${k}" ring of his mind hasn't changed in ${ago(since)}` });
   }
+  // a part that stopped reading what the others know is working alone
+  for (const [k, l] of Object.entries(links)) if (l?.at && LINK_STALE[k] && now - l.at > LINK_STALE[k] * H) F.push({ area: k, level: 'stale', what: `his ${k} part hasn't read what the rest of him knows in ${ago(l.at)}` });
   if (growth) {
     if (growth.error?.at && growth.error.at > (growth.log?.[0]?.at || 0)) F.push({ area: 'grow', level: 'broken', what: `his last growth cycle broke: ${String(growth.error.why || '').slice(0, 100)}` });
     const B = growth.beliefs || [], by = {}; for (const b of B) for (const a of new Set(b.about || [])) by[a] = (by[a] || 0) + 1;
@@ -131,6 +135,7 @@ export async function systemStatus({ now = Date.now() } = {}) {
     findings: measure({ runs, rings: since, growth, pages, now }).map((f) => `[${f.level}] ${f.what}`),
     runs: Object.fromEntries(Object.entries(runs).map(([k, r]) => [k, `${h(r.at)} ok=${r.ok} work=${h(r.lastWork)} fails=${r.fails} ${r.why || ''}`.trim()])),
     pages: pages.map((p) => `${p.path} ${p.status || p.why}`), xError: x ? `${h(x.at)} ${x.where}: ${x.why}` : 'none', paused: paused || 'no', review: review || '0',
+    links: Object.fromEntries(Object.entries(await import('./_digest.js').then((D) => D.readLinks()).catch(() => ({}))).map(([k, l]) => [k, `${h(l.at)}: ${l.lately} lately, relevant from ${l.from.join(', ') || 'none'} (${(l.on || []).join(' ')})`])),
     desks: { eco: when(eco), scout: when(scout), practice: when(prac), diary: when(diary) }, council: gov ? { id: gov.id, status: gov.status } : null,
     token: ((await redis(['LRANGE', 'pode:token:log', 0, 5]).catch(() => [])) || []).map(parse).filter(Boolean).map((e) => `${h(e.at)}: ${String(e.thought || '').slice(0, 90)}`),
     drafts: by, stuck: dr.filter((d) => ['video', 'approved', 'pending', 'held'].includes(d.status)).map((d) => `${d.kind || 'post'} ${d.status} ${h(d.at)} ${d.error || ''}`),
@@ -150,6 +155,7 @@ export async function runCheckup({ force = false, now = Date.now(), deps = {} } 
   const [top, rRaw] = await pipeline([['LINDEX', K.log, 0], ['GET', K.rings]]);
   const last = parse(top);
   if (!force && last && now - last.at < CHECKUP.gapMs - 10 * M) return { ran: false, why: 'checked recently' };
+  const links = await import('./_digest.js').then((D) => D.readLinks()).catch(() => ({}));
   const [runs, map, growth, pages] = await Promise.all([
     readRuns(),
     deps.mind ? deps.mind() : import('./_mindmap.js').then((m) => m.mindmap({ fresh: true })).catch(() => null),
@@ -157,10 +163,11 @@ export async function runCheckup({ force = false, now = Date.now(), deps = {} } 
     deps.pages ? deps.pages() : pagesOk(),
   ]);
   const { store, since } = ringsSince(map?.s || [], parse(rRaw) || {}, now);
-  const findings = measure({ runs, rings: since, growth, pages, now });
+  const findings = measure({ links, runs, rings: since, growth, pages, now });
   const context = [
     map?.g ? `growth: ${map.g.cycles} cycles, ${map.g.beliefs} beliefs, ${map.g.concepts} open concepts, ${map.g.settled} settled, ${map.g.failed || 0} failed cycles` : '',
     (map?.s || []).length ? `your mind has ${(map.s || []).length} rings: ${(map.s || []).map((s) => s.label).join(', ')}` : '',
+    deps.ask ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'checkup', focus: findings.map((f) => f.what).join(' ') })).catch(() => ''),
   ].filter(Boolean).join('\n');
   let out = null;
   try { const text = await (deps.ask || askModel)({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(findings, context) }], maxTokens: 1800 }); const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null; } catch (e) { out = null; }

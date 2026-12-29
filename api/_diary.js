@@ -61,7 +61,7 @@ export async function writeDiary(now = Date.now(), { ask = askModel, mat = mater
     const prompt = `Write today's entry in your public diary. People visiting your room will read it.
 What happened and what you took in today (public-safe facts; don't add any others):
 ${facts}
-${quiet(m) ? 'Nothing much happened today. Keep it short: a few honest lines about your day in the room.' : ''}
+${mat === material ? await import('./_digest.js').then((D) => D.digest({ who: 'diary' })).then((x) => (x ? `${x}\nthese happened too, so the diary can be about them: pick the one or two that mattered most today, and say them plainly. no numbers about the token.\n` : '')).catch(() => '') : ''}${quiet(m) ? 'Nothing much happened today. Keep it short: a few honest lines about your day in the room.' : ''}
 
 Write it as pode: calm, humorous and wise, with a southern US way of talking (a light touch), lowercase. First person.
 ${WIT} 3 to 6 short lines, under 650 characters.

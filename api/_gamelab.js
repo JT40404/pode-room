@@ -154,7 +154,7 @@ export async function runGameLab({ force = false, now = Date.now(), deps = {} } 
     if (since < LAB.minGapMs) return { ran: false, why: 'looked at the game recently' };
     if (newGames < LAB.minGames && since < LAB.maxGapMs) return { ran: false, why: `only ${newGames} new games since last time` };
   }
-  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('game')).catch(() => '');
+  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor('game', 6, { focus: `players game level tables boss waves ${st.ideas.slice(0, 8).map((i) => `${i.name} ${i.pitch || ''}`).join(' ')}` })).catch(() => '');
   const stats = agg?.play || null;
   const history = st.props.filter((p) => p.status !== 'pending').slice(0, 6).map((p) => ({ knob: p.knob, from: p.from, to: p.to, status: p.status, before: p.before }));
   const ask = deps.ask || askModel;
