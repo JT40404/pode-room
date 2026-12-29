@@ -551,3 +551,10 @@ body.walking #bubble-text::after, body.walking #bubble-text::before { display: n
   body.walking #bubble { bottom: calc(72px + env(safe-area-inset-bottom)); }
   body.walking #bubble-text { font-size: 12px; max-height: 14vh; }
 }
+
+/* explore: hold to rise and sink */
+#lift { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 31; display: none; flex-direction: column; gap: 10px; }
+body.exploring #lift { display: flex; }
+#lift button { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,243,176,.55); background: rgba(20,16,10,.55); color: #fff3b0; font-size: 20px; line-height: 1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#lift button:active { background: rgba(255,243,176,.55); color: #1a140a; }
+@media (max-height: 480px) { #lift { bottom: calc(14px + env(safe-area-inset-bottom)); } }

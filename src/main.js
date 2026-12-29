@@ -189,24 +189,36 @@ addEventListener('pointermove', (e) => { if (xstick?.id === e.pointerId) { e.sto
 const xup = (e) => { if (xstick?.id === e.pointerId) { e.stopImmediatePropagation(); xstick = null; xknob(false); } };
 addEventListener('pointerup', xup, { capture: true }); addEventListener('pointercancel', xup, { capture: true });
 const keys = new Set();
+// up and down: two buttons to hold on the right edge, there only while exploring (on a phone they're the only way to rise and sink)
+const rise = { up: false, down: false }, liftBox = document.createElement('div'); liftBox.id = 'lift';
+for (const [dir, sign] of [['up', '▲'], ['down', '▼']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = sign; b.setAttribute('aria-label', `move ${dir}`); b.title = dir === 'up' ? 'hold to rise (E or space)' : 'hold to sink (Q or C)';
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); rise[dir] = true; try { b.setPointerCapture(e.pointerId); } catch { /* fine */ } });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { rise[dir] = false; });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rise[dir] = true; } }); b.addEventListener('keyup', () => { rise[dir] = false; }); b.addEventListener('blur', () => { rise[dir] = false; });
+  liftBox.appendChild(b);
+}
+document.body.appendChild(liftBox);
+let liftV = 0; // eased, so he glides off and settles
 const exploreBtn = document.getElementById('btn-explore');
 function setExplore(on) {
   if (on === explore || glide || focusSaved) return;
-  explore = on;
+  explore = on; rise.up = rise.down = false; liftV = 0;
   if (on) {
     exploreSaved = { p: camera.position.clone(), t: controls.target.clone(), minD: controls.minDistance, maxD: controls.maxDistance, minP: controls.minPolarAngle, maxP: controls.maxPolarAngle };
-    try { ui.toast(matchMedia('(pointer: coarse)').matches ? 'left thumb moves, drag on the right to look, pinch to zoom' : 'drag to look, right-drag to move, scroll to zoom, WASD to walk, F to find pode, Esc to come back'); } catch {}
+    try { ui.toast(matchMedia('(pointer: coarse)').matches ? 'left thumb moves, drag on the right to look, hold ▲ ▼ to go up and down, pinch to zoom' : 'drag to look, WASD to move, E and Q for up and down, scroll to zoom, F to find pode, Esc to come back'); } catch {}
     if (agent.outside) setTimeout(findPode, 30);
-    Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.02, maxPolarAngle: 1.52, minDistance: 1.2, maxDistance: 320, enablePan: true, screenSpacePanning: false, panSpeed: TOUCH ? 2.4 : 1.6, zoomSpeed: 1.6, rotateSpeed: TOUCH ? 0.95 : 0.8 });
+    Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.02, maxPolarAngle: 2.5, minDistance: 1.2, maxDistance: 320, enablePan: true, screenSpacePanning: false, panSpeed: TOUCH ? 2.4 : 1.6, zoomSpeed: 1.6, rotateSpeed: TOUCH ? 0.95 : 0.8 });
   } else {
     controls.enablePan = false; Object.assign(controls, { panSpeed: 1, zoomSpeed: 1, rotateSpeed: 1 }); xstick = null; xknob(false);
     Object.assign(controls, { minDistance: exploreSaved.minD, maxDistance: exploreSaved.maxD, minPolarAngle: exploreSaved.minP, maxPolarAngle: exploreSaved.maxP });
     glideTo(exploreSaved.p, exploreSaved.t, 1.1, () => { controls.enabled = true; });
   }
-  if (exploreBtn) { exploreBtn.textContent = on ? 'back to the room' : 'explore'; exploreBtn.setAttribute('aria-pressed', String(on)); }
+  if (exploreBtn) { exploreBtn.textContent = on ? (innerWidth < 520 ? "back" : "back to the room") : "explore"; exploreBtn.setAttribute('aria-pressed', String(on)); }
   document.body.classList.toggle('exploring', on);
 }
-exploreBtn?.addEventListener('click', () => setExplore(!explore));
+exploreBtn?.addEventListener('click', () => { exploreBtn.blur(); setExplore(!explore); }); // blurred, so space rises instead of pressing it again
 // in explore: fly to pode, wherever he is in his world
 function findPode() {
   if (!explore || glide) return;
@@ -266,13 +278,15 @@ addEventListener('keydown', (e) => {
   if (explore) { keys.add(e.key.toLowerCase()); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => { keys.clear(); rise.up = rise.down = false; });
 const fwd = new THREE.Vector3(), side = new THREE.Vector3(), step = new THREE.Vector3();
 function stepExplore(dt) {
   if (!explore) return;
   const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   let f = k('w', 'arrowup') - k('s', 'arrowdown'), r = k('d', 'arrowright') - k('a', 'arrowleft'), fast = keys.has('shift') ? 3 : 1;
-  const u = k('e', 'pageup') - k('q', 'pagedown');
+  const want = Math.max(-1, Math.min(1, k('e', 'pageup') + k(' ', ' ') + (rise.up ? 1 : 0) - k('q', 'pagedown') - k('c', 'c') - (rise.down ? 1 : 0)));
+  liftV += (want - liftV) * Math.min(1, dt * 9); if (!want && Math.abs(liftV) < 0.01) liftV = 0;
+  const u = liftV;
   if (xstick) {
     const dx = xstick.x - xstick.x0, dy = xstick.y - xstick.y0, m = Math.min(1, Math.hypot(dx, dy) / 55);
     if (m > 0.1) { const a = Math.atan2(dx, -dy); f = Math.cos(a); r = Math.sin(a); fast = 0.35 + m * m * 1.65; }
@@ -280,13 +294,15 @@ function stepExplore(dt) {
   if (f || r || u) {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); side.crossVectors(fwd, camera.up).normalize();
     const speed = fast * Math.max(5, camera.position.distanceTo(controls.target) * 1.0);
-    step.set(0, 0, 0).addScaledVector(fwd, f * speed * dt).addScaledVector(side, r * speed * dt); step.y = u * speed * 0.6 * dt;
+    step.set(0, 0, 0).addScaledVector(fwd, f * speed * dt).addScaledVector(side, r * speed * dt); step.y = u * (keys.has('shift') ? 3 : 1) * Math.max(3.2, camera.position.distanceTo(controls.target) * 0.45) * dt;
     camera.position.add(step); controls.target.add(step);
   }
   // never off the edge of his world
   { const h = Math.hypot(controls.target.x, controls.target.z); if (h > 160) { const k = 160 / h, dx = controls.target.x * (k - 1), dz = controls.target.z * (k - 1); controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } }
   // never under the ground
-  if (controls.target.y < 0.2) { const d = 0.2 - controls.target.y; controls.target.y += d; camera.position.y += d; }
+  // sinking, only the point he looks at stops at the ground: the camera keeps coming down to it
+  if (controls.target.y < 0.2) { const d = 0.2 - controls.target.y; controls.target.y += d; if (u >= 0) camera.position.y += d; }
+  if (controls.target.y > 140) { const d = controls.target.y - 140; controls.target.y -= d; camera.position.y -= d; }
   if (camera.position.y < 0.4) camera.position.y = 0.4;
 }
 let focusSaved = null;
