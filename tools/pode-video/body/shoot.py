@@ -157,12 +157,18 @@ for E in edits:
     if at >= 0: fxs[at:at + len(y)] += y
 def rms(x, sec):  # how loud it is, moment to moment
     n = int(sr * sec); c = np.concatenate([[0.0], np.cumsum(x * x)]); i = np.arange(len(x)); a, b = np.maximum(0, i - n // 2), np.minimum(len(x), i + n // 2 + 1); return np.sqrt((c[b] - c[a]) / (b - a))
-def blend(voice, fx):
-    # his voice always wins: while he talks (and just before and after) the effects sit well under it; they hit hard only in the gaps
-    v = rms(voice, 0.3); f = rms(fx, 0.12); talk = v > 0.12 * v.max()
-    want = np.where(talk, np.minimum(0.5, 0.2 * v / np.maximum(f, 1e-6)), np.minimum(0.8, 0.9 * np.percentile(v[talk], 60) / np.maximum(f, 1e-6)) if talk.any() else 0.8)
-    n = int(sr * 0.12); k = np.convolve(np.pad(want, n, 'edge'), np.ones(n) / n, 'same')[n:-n]
-    out = voice + fx * np.minimum(k, np.maximum(want * 1.3, 0.02)); return out / max(1.0, np.abs(out).max() / 0.98)
+def blend(voice, fx, under=14.0):
+    # his voice always wins. in 10 ms steps: wherever he's talking (from a quarter second before to a quarter second after, and across
+    # the short breaths between words) the effects are held at least 14 dB under him. they only hit hard where he's really quiet
+    H = sr // 100; N = int(np.ceil(len(voice) / H)); lev = lambda x: np.sqrt(np.pad(x, (0, N * H - len(x))).reshape(N, H).astype(float) ** 2 @ np.ones(H) / H)
+    spread = lambda a, r, f: f(np.lib.stride_tricks.sliding_window_view(np.pad(a, r, 'edge'), 2 * r + 1), axis=1)
+    v, f = lev(voice), lev(fx); speech = np.percentile(v[v > 0.05 * v.max()], 50) if v.max() > 0 else 0.0; talk = spread((v > 0.1 * v.max()).astype(float), 25, np.max) > 0 if v.max() > 0 else np.zeros(N, bool)
+    peak = np.maximum(spread(f, 8, np.max), 1e-6); local = np.clip(spread(v, 30, np.mean), 0.45 * speech, speech); room = np.where(talk, local * 10 ** (-(under + 2) / 20), 0.9 * speech if speech else 0.5)
+    g = np.minimum(np.where(talk, 0.6, 0.8), room / peak); g = spread(spread(g, 6, np.min), 6, np.mean)  # already down before he starts, eased so it never clicks
+    y = fx * np.interp(np.arange(len(fx)), (np.arange(N) + 0.5) * H, g)
+    said = v > 0.25 * speech
+    if said.any(): print('voice over effects: %.0f dB on average, %.0f dB at the closest' % (20 * np.log10(speech / max(1e-6, np.sqrt(np.mean(lev(y)[said] ** 2)))), 20 * np.log10(speech / max(1e-6, lev(y)[said].max()))))
+    out = voice + y; return out / max(1.0, np.abs(out).max() / 0.98)
 said, mix = mix, blend(mix, fxs)
 mixed = os.path.join(work, 'mixed.wav'); sf.write(mixed, mix.astype(np.float32), sr)
 

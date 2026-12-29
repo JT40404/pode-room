@@ -26,7 +26,7 @@ const SAYS = { // how people talk about each test
   'push side': /\bside\b[^.!?]{0,30}\b(shov\w*|push\w*)\b|\b(shov\w*|push\w*)\b[^.!?]{0,30}\bsides?\b/i,
   sit: /\b(sit|sitting|sits) (still|up|upright)\b/i, hold: /\bhold(ing|s)? (his|my|a|the) pose\b/i,
 };
-const TROUBLE = /\b(stuck|stalled|still|fail\w*|can'?t|cannot|won'?t|doesn'?t|not (yet|there|passing)|yet to|tips?|tipp(ed|ing)|falls?|fell|fighting|struggl\w*|loses?|losing|lost|beats? me|unsolved|open problem|before any|until)\b/i, PASSED = /\b(pass\w*|survives?|survived|takes?|took|holds?|held|used to|no longer|not any ?more|doesn'?t (tip|fall|knock)|solved|fixed|settles?|stays? (up|upright))\b/i;
+const TROUBLE = /\b(stuck|stalled|still|fail\w*|can'?t|cannot|won'?t|doesn'?t|not (yet|there|passing)|yet to|tips?|tipp(ed|ing)|falls?|fell|fighting|struggl\w*|loses?|losing|lost|beats? me|unsolved|open problem|before any|until)\b/i, PASSED = /\b(pass\w*|survives?|survived|takes?|took|holds?|held|used to|no longer|not any ?more|doesn'?t (tip|fall|knock)|solved|fixed|settles?|stays? (up|upright)|(not|isn't|aren't|never) stuck)\b/i;
 const CANT = /\b(can'?t|cannot|won'?t|doesn'?t|not|never|yet to)\b\s+(\w+\s+)?(take|pass|hold|survive|stay|settle|solve)\w*/i;
 /** the passed test this text still calls a problem, or null */
 export function oldNews(text, tests = []) {

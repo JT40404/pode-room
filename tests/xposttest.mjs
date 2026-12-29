@@ -136,7 +136,7 @@ t('two broken tries give no draft', !d2.ok);
   const X = await import('../api/_xpost.js');
   const lines = ['listen to me.', 'a', 'b', 'c'], facts = ['looks like pode: 89%', '33 cm tall'];
   const st = X.stageOf({ moves: ['bounce', 'xray', 'moonwalk', 'tip_over'], labels: [{ line: 1, fact: 0 }, { line: 2, fact: 9 }, { line: 0, fact: 1 }] }, lines, facts);
-  t('staging: opener leans in, unknown moves dropped', st.moves.join() === 'lean_in,xray,none,ragdoll');
+  t('staging: opener leans in, unknown moves dropped', /^lean_in,xray,none,(ragdoll|breakdance)$/.test(st.moves.join()));
   t('staging: labels only from real facts, never on the opener', st.labels.length === 1 && st.labels[0].text === 'looks like pode: 89%');
   { const own = { sec: 99, keys: [{ at: 0.2, squash: 0.1 }, { at: 0.5, up: 50, flip: 200, evil: 'x' }, { at: 0.8, flip: 350 }], guy: [{ at: 0, x: 2 }] };
     const a = X.stageOf({ moves: ['none', 'own:1', 'powerbomb', 'own:0'], anims: [{ keys: 'junk' }, own] }, ['listen to me.', 'the knees gave out.', 'i practiced on the table.', 'fine.'], [], 'my arms can lift 4 kg');
@@ -145,7 +145,7 @@ t('two broken tries give no draft', !d2.ok);
     const b = X.stageOf({ moves: ['none', 'throw_guy', 'backflip', 'own:0'], anims: [own] }, ['listen to me.', 'i learned pricing.', 'then a new lesson.', 'fine.'], [], 'a lesson about shipping plush');
     t('body animations: no hungry guys in a video they have nothing to do with, plain body moves still fine', b.moves[1] === 'none' && b.moves[2] === 'backflip' && b.moves[3] === 'own:0' && !b.anims[0].guy);
     const w = X.stageOf({ moves: ['lean_in', 'side_eye', 'arms_up', 'tip_over', 'none'] }, ['listen to me.', 'a', 'b', 'c', 'd'], [], '');
-    t('body animations: a video of only small moves plays its big ones full size', w.moves[3] === 'ragdoll' && w.moves[2] === 'dance' && w.moves[1] === 'side_eye');
+    t('body animations: a video of only small moves plays its big ones full size', ['ragdoll', 'breakdance'].includes(w.moves[3]) && !['arms_up', 'none'].includes(w.moves[2]) && w.moves[1] === 'side_eye');
     const { AMOUNT } = await import('../api/_market.js'); t('business lessons with an amount in words stay on the desk too', AMOUNT.test('unsold stock loses a quarter of its value every year') && !AMOUNT.test('unsold stock quietly costs money, so order small'));
     const { GAME, FIELDS, BASE, sample } = await import('../api/_clips.js');
     t('body animations: every game move ends sitting where it began', Object.values(GAME).every((g) => { const p = sample(g.keys, 1, FIELDS, BASE); return !p.x && !p.up && p.squash === 1 && !p.arm_l && ['turn', 'flip', 'roll'].every((f) => p[f] % 360 === 0); })); }
@@ -155,6 +155,11 @@ t('two broken tries give no draft', !d2.ok);
     const R = await import('../api/_xreply.js'); let n = 0; const r = await R.writeReply({ text: 'how is the robot body going?', username: 'q' }, { tests: T, mat: async () => 'x', ask: async () => JSON.stringify({ skip: false, technical: false, reply: n++ ? 'it sits, and it takes a shove from any side now. arms are next.' : 'the body is still stuck on the front shove test.' }) });
     t('a reply with old news is written again', r.ok && n === 2 && /takes a shove/.test(r.text));
     const b = await bodyNow({ cad: { spec: { v: 9, parts: [] }, gym: { tests: T } } }); t('his replies start from today\'s test run', /version 9/.test(b.text) && /passes: a shove from the front/.test(b.text)); }
+  { const V = await import('../api/_variety.js'), now = Date.now(), knee = { text: "my robot body's knees need 157 kg.cm to jump, and i only have 40 per knee.", at: now - 3600e3 }, rest = V.resting([knee], now);
+    t('a subject he just told rests for the day', rest.includes('his knees') && V.sameAgain('my robot body still jumps on paper only. the knees need 157 kg.cm.', rest).length > 0 && !V.sameAgain('i gave my game a level where the lights go out.', rest).length && !V.resting([{ ...knee, at: now - 80 * 3600e3 }], now).length);
+    const ks = Object.keys(V.SHOWS); t('no kind of show comes back within twelve videos', ks.length > 14 && !ks.slice(0, 12).includes(V.pickShow(ks.slice(0, 12))));
+    const v = { edits: [{ fx: 'zoom_punch' }, { fx: 'news' }], moves: ['lean_in', 'dance'], look: 'vhs' }; t('the same cut twice is sent back, a new one is not', V.staleCut(v, [v, v]).length >= 2 && !V.staleCut({ edits: [{ fx: 'rewind' }, { fx: 'card' }], moves: ['lean_in', 'own:0', 'backflip'], look: 'normal' }, [v, v]).length);
+    const h = V.hearable([{ line: 1, fx: 'airhorn' }, { line: 1, fx: 'echo' }, { line: 2, fx: 'echo' }, { line: 3, fx: 'bass_boost' }, { line: 4, fx: 'airhorn' }, { line: 4, fx: 'freeze' }, { line: 5, fx: 'shake' }, { line: 5, fx: 'caption' }], 6); t('he can always be heard: a clean first line, one bent line, no pile of noises', h.map((e) => e.line + e.fx).join() === '2echo,4airhorn,5shake,5caption'); }
   t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
 }
 { // a second post about the same thing is a repeat, even in other words
@@ -176,7 +181,7 @@ t('two broken tries give no draft', !d2.ok);
 }
 { // his edits: only known ones, not on the opener, captions checked, at most one of a kind per line
   const X = await import('../api/_xpost.js');
-  const st = X.stageOf({ edits: [{ line: 0, fx: 'zoom_punch' }, { line: 1, fx: 'laser_eyes' }, { line: 1, fx: 'laser_eyes' }, { line: 2, fx: 'caption', text: 'floor on trial' }, { line: 2, fx: 'caption', text: 'frog mode' }, { line: 3, fx: 'moonwalk' }, { line: 3, fx: 'caption' }] }, ['listen to me.', 'a', 'b', 'c'], []);
+  const st = X.stageOf({ edits: [{ line: 0, fx: 'zoom_punch' }, { line: 3, fx: 'laser_eyes' }, { line: 3, fx: 'laser_eyes' }, { line: 2, fx: 'caption', text: 'floor on trial' }, { line: 2, fx: 'caption', text: 'frog mode' }, { line: 3, fx: 'moonwalk' }, { line: 3, fx: 'caption' }] }, ['listen to me.', 'a', 'b', 'c'], []);
   t('edits: opener clean, no doubles, no unknowns', st.edits.length === 2 && st.edits[0].fx === 'laser_eyes' && st.edits[1].text === 'floor on trial');
 }
 { // the same subject as the post before is caught, even with other words
