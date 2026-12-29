@@ -16,7 +16,7 @@ export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent
     o.x = clamp(o.x, -S + r, S - r); o.z = clamp(o.z, -S + r, S - r);
     for (const [bx, bz, w, d] of L.blocks) { const nx = clamp(o.x, bx - w / 2, bx + w / 2), nz = clamp(o.z, bz - d / 2, bz + d / 2), dx = o.x - nx, dz = o.z - nz, q = hyp(dx, dz); if (q < r) { if (q > 1e-4) { o.x = nx + (dx / q) * r; o.z = nz + (dz / q) * r; } else if (Math.abs(o.x - bx) / w > Math.abs(o.z - bz) / d) o.x = bx + Math.sign(o.x - bx || 1) * (w / 2 + r); else o.z = bz + Math.sign(o.z - bz || 1) * (d / 2 + r); } }
   };
-  function place(r, far) { for (let i = 0; i < 80; i++) { const x = (R() * 2 - 1) * (S - 2), z = (R() * 2 - 1) * (S - 2); if (!blocked(x, z, r + 0.5) && hyp(x - P.x, z - P.z) > far && st.tables.every((t) => hyp(t.x - x, t.z - z) > 3.4)) return { x, z }; } return { x: (R() < 0.5 ? -1 : 1) * (S - 2), z: (R() * 2 - 1) * (S - 3) }; }
+  function place(r, far) { for (let i = 0; i < 80; i++) { const x = (R() * 2 - 1) * (S - 3), z = (R() * 2 - 1) * (S - 3); if (!blocked(x, z, r + (i < 60 ? 1.7 : 0.5)) && hyp(x - P.x, z - P.z) > far && st.tables.every((t) => hyp(t.x - x, t.z - z) > 3.4)) return { x, z }; } return { x: (R() < 0.5 ? -1 : 1) * (S - 2), z: (R() * 2 - 1) * (S - 3) }; }
   function addTable(hp, baby = false, at = null) { const p = at || place(A.tableR, 3.5); st.tables.push({ id: gid++, x: p.x, z: p.z, r: baby ? 0.75 : A.tableR, hp, max: hp, baby, a: R() * 6 }); }
   function addGuy(k, at = null, small = 1) {
     const kind = K[k] || K.eater, side = Math.floor(R() * 4), u = (R() * 2 - 1) * (S - 1.5), e = S - 0.8, p = at || (side === 0 ? { x: u, z: -e } : side === 1 ? { x: e, z: u } : side === 2 ? { x: -e, z: u } : { x: u, z: e });
@@ -66,7 +66,9 @@ export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent
       for (const g of st.guys) { if (g.state === 'ko' || g.state === 'held' || g.state === 'fly') continue; const dx = g.x - P.x, dz = g.z - P.z, d = hyp(dx, dz) || 1; if (d < A.spinR + g.size * 0.4) { g.vx = (dx / d) * 8; g.vz = (dz / d) * 8; g.state = 'stun'; g.t = g.ability === 'armored' ? 0.35 : 1.5; } }
       for (const t of [...st.tables]) if (t.baby && hyp(t.x - P.x, t.z - P.z) < A.spinR) hitTable(t, 1); }
     P.x += P.vx * dt; P.z += P.vz * dt; keepIn(P, 0.55);
-    if (P.y < 0.7) for (const t of st.tables) if (!t.baby) { const dx = P.x - t.x, dz = P.z - t.z, d = hyp(dx, dz) || 1; if (d < t.r + 0.35) { P.x = t.x + (dx / d) * (t.r + 0.35); P.z = t.z + (dz / d) * (t.r + 0.35); } }
+    if (P.y < 0.7) for (const t of st.tables) if (!t.baby) { const dx = P.x - t.x, dz = P.z - t.z, d = hyp(dx, dz) || 1; if (d < t.r + 0.35) { const nx = t.x + (dx / d) * (t.r + 0.35), nz = t.z + (dz / d) * (t.r + 0.35);
+      // never pinched: with a wall, a block or another table where the glass would push him, it lets him walk out instead
+      if (Math.abs(nx) > S - 0.5 || Math.abs(nz) > S - 0.5 || blocked(nx, nz, 0.5) || st.tables.some((o) => o !== t && !o.baby && hyp(o.x - nx, o.z - nz) < o.r + 0.3)) continue; P.x = nx; P.z = nz; } }
     if (P.held) { P.held.x = P.x; P.held.z = P.z; P.held.y = P.y + 1.35; P.held.face = P.face; }
   }
   function land() { // the powerbomb: whoever he's carrying goes through whatever he lands on

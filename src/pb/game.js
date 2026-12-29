@@ -217,6 +217,7 @@ function onEvent(t, d) {
     case 'jump': sfx.jump(); podeMesh?.jelly?.kick(d.full ? -2.6 : -1.6); if (d.full) { pop('FULL POWER', 'small'); sfx.trick(3); } break;
     case 'grab': sfx.grab(); pop('GRABBED', 'small'); podeMesh?.jelly?.kick(1.2); break;
     case 'whiff': sfx.whiff(); break;
+    case 'hopOff': sfx.jump(); podeMesh?.jelly?.kick(-1.4); break; // he was caught on the glass table and hops clear
     case 'release': break;
     case 'throw': sfx.whiff(); sfx.jump(); podeMesh?.jelly?.kick(d.mode === 'fling' ? -2.2 : 1.8); pop(d.mode === 'fling' ? 'FLUNG!' : 'THROWN!', 'small'); break;
     case 'trick': sfx.trick(Math.round(d.mult)); pop(`${d.name}  +${d.pts.toLocaleString()}`, 'trick'); if (d.count > 1) pop(`${d.count}x COMBO`, 'big', 1600); break;

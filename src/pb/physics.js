@@ -532,6 +532,26 @@ export function createGame(hooks = {}) {
   let input = { q: 0, w: 0, o: 0, p: 0, arms: 0, jump: 0 };
   let armUnwrapped = 0, lastArmRel = 0, torsoUnwrapped = 0, lastTorso = 0, grounded = true;
 
+  // never stuck on the glass. he can end up astride the table with a leg caught under it, where walking and jumping can't free
+  // him. if he's caught on it and getting nowhere, he hops clear, back to the open side, and the glass lets him through for that hop
+  const glassEdge = ARENA.tableX - ARENA.tableW, caught = { x: 0, t: 0, off: 0 };
+  function freeFromGlass(dt, wantsOff) {
+    const T = P.torso, x = T.position.x;
+    if (caught.off) { // on his way: carried clear, then the glass is solid to him again
+      const clear = P.parts.every((b) => b.position.x < glassEdge - 0.3); if (!clear) for (const b of P.parts) b.velocity.x = Math.min(b.velocity.x, -2.6);
+      if (clear || state.time > caught.off + 2.5 || table.gone) { caught.off = 0; caught.t = 0; for (const b of P.parts) b.collisionFilterMask |= G.TABLE; }
+      return;
+    }
+    const over = x > glassEdge - 0.1, under = P.parts.some((b) => b.position.x > glassEdge - 0.05 && b.position.y < ARENA.tableH);
+    if (table.gone || (!over && !(under && wantsOff)) || T.position.y > 2.1 || (P.held && !wantsOff)) { caught.t = 0; caught.x = x; return; }
+    if (Math.abs(x - caught.x) > 0.3) { caught.x = x; caught.t = 0; return; }
+    caught.t += dt * (wantsOff ? 1 : under ? 0.6 : 0.2); // trying to leave counts in full; just standing on top is allowed for a while
+    if (caught.t < 0.6) return;
+    const a = angleOf(T), up = 6.4; caught.off = state.time; state.charge = 0;
+    for (const b of P.parts) { b.collisionFilterMask &= ~G.TABLE; b.velocity.set(-2.6, up, 0); b.angularVelocity.set(0, 0, clamp(-wrap(a) * 1.5, -2.5, 2.5)); }
+    if (P.held) for (const b of P.held.parts) b.velocity.set(-2.6, up, 0);
+    state.airGrace = 0.15; emit('hopOff', {});
+  }
   function feetOnSomething() {
     for (const c of world.contacts) {
       const a = c.bi, b = c.bj;
@@ -757,6 +777,7 @@ export function createGame(hooks = {}) {
     if (!inp.jump) state.charge = 0;
     jumpWas = inp.jump;
 
+    freeFromGlass(dt, !!(inp.left || inp.jump || state.charge > 0));
     world.step(1 / 120, dt, 6);
     state.time += dt;
     state.spinNow = torsoUnwrapped;

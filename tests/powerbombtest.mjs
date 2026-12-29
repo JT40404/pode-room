@@ -429,3 +429,13 @@ function held(podeX, side) {
     const had = S.combo; S.inv = 0; S.bullets.push({ x: S.pode.x, y: S.pode.y, vx: 0, vy: 0, r: 0.2, life: 3 }); T.s.step(1 / 60, {});
     assert(had >= 3 && T.has('comboBroken') && S.combo === 0, `getting hit breaks the combo (had ${had}, now ${S.combo}, hearts ${S.hearts})`); }
 }
+// he never stays stuck on the glass table: dropped on it every which way, holding left gets him back to the open floor
+{
+  let stuck = 0, n = 0, hops = 0;
+  for (const x of [4.4, 4.8, 5.25, 5.7, 6]) for (const y of [1, 1.8, 5]) for (const spin of [0, 6]) {
+    const t = play(); t.g.movePodeTo(x, y); t.P.torso.angularVelocity.z = spin; t.run(2); let out = false; for (let i = 0; i < 360 && !out; i++) { t.step({ left: 1 }); out = t.P.torso.position.x < 3; }
+    n++; if (!out) stuck++; if (t.has('hopOff')) hops++;
+  }
+  assert(stuck === 0 && hops > 0, `never stuck on the glass table (${n} landings, ${stuck} stuck, hopped clear of ${hops})`);
+  const t = play(); t.g.movePodeTo(3.6, 0.95); t.run(6); assert(!t.has('hopOff'), 'standing next to the table is left alone');
+}
