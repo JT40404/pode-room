@@ -19,6 +19,7 @@ const LABELS = {
   use_laptop: 'on the laptop',
   help_desk: 'at the help desk',
   go_out: 'out in pode abode',
+  test: 'testing something in his lab',
 };
 
 export class Agent {
@@ -92,6 +93,7 @@ export class Agent {
 
   _choose() {
     if (this.helpDesk) return 'help_desk';
+    if (this.lab && !this._tested && this.needs.energy > 25) { this._tested = true; return 'test'; } // the first thing you see him do
     const n = this.needs;
     const beans = this.room.beans.some((b) => b.landed && !b.claimed);
     const scores = {
@@ -106,6 +108,8 @@ export class Agent {
       look_at_visitor: 0.2 + n.social / 40,
       admire_plant: 0.22,
       stare: 0.35,
+      // his lab: what he does most when nothing else is going on
+      test: this.lab ? 1.7 + n.boredom / 50 : 0,
       // he owns the place: now and then he walks out to something he built and spends a while there
       go_out: (this.podeWorld?.data?.places || []).length ? 0.18 + n.boredom / 120 : 0,
     };
@@ -400,7 +404,37 @@ export class Agent {
 
 /* ===================================================================== activities */
 
+// what he says at the bench. short, and never more than the result says
+const LAB_SAYS = {
+  front: ['pushing my own robot body in the face. for science.', 'front shove. brace yourself, little me.'], side: ['side shove. he won\'t see it coming. i will.', 'hitting him from the side now.'],
+  joints: ['every joint, all the way out and back. count with me.', 'stretching. all of it.'], weigh: ['weigh-in. nobody look.', 'let\'s see what the robot body weighs today.'],
+  strength: ['strength test. i already know. i\'m doing it anyway.', 'come on. lift.'], level: ['got a bot playing one of my levels. watch the table.', 'level test. if the bot cries i keep the level.'],
+};
+const LAB_AFTER = {
+  front: { ok: ['barely moved. good robot.', 'took it and sat back down. next.'], no: ['down he goes. back to the drawing.'] }, side: { ok: ['didn\'t even blink. he can\'t blink. still.', 'solid. next.'], no: ['over he goes. noted.'] },
+  joints: { ok: ['all of them. not one complaint.', 'everything bends the way i drew it.'], no: ['one of you is lying to me. i\'ll find you.'] }, weigh: { ok: ['that\'s not weight. that\'s presence.', 'my legs are going to have opinions about that.'], no: ['hm.'] },
+  strength: { ok: ['it lifted. it finally lifted.'], no: ['nope. needs a stronger one. writing it down.', 'too weak. so now i know exactly how weak. that\'s science.'] },
+  level: { ok: ['that\'s how it should go. the level stays.', 'fair fight. i\'m keeping it.'], no: ['that\'s not how it was supposed to go. i\'ll look at it.', 'huh. that level needs another look.'] },
+};
+
 const ACTIVITIES = {
+  /** his lab: the bench comes up, he runs one real test on it, reads the result, and it goes back down */
+  *test(a) {
+    const lab = a.lab; if (!lab) return;
+    const id = lab.choose(), dt = () => a.dt; let through = false;
+    try {
+      a.needs.boredom *= 0.25; a.pode.setExpression('neutral'); lab.load();
+      yield* a.walk(lab.spot()); a.pode.lookTarget = lab.point(0.2); yield* a.turn(a.pode.angleTo(lab.point()));
+      lab.raise(); a.sound?.boop?.(); while (lab.up < 1) yield;
+      a.pode.lookTarget = lab.point(0.85); a.ui.say(pick(LAB_SAYS[id]), 4.5, true); a.ui.setStatus(`in his lab: ${{ front: 'shoving his robot body', side: 'shoving his robot body', joints: 'checking every joint', weigh: 'weighing his robot body', strength: 'testing his motors', level: 'testing a game level' }[id]}`);
+      a.pode.setHold(1); yield* a.wait(0.35); a.pode.setHold(0);
+      const g = lab.run(id, dt); let q = g.next(), look = 0; while (!q.done) { if (lab.hit) { lab.hit = false; a.pode.jiggle(); a.sound?.boop?.(); } look += a.dt; a.pode.lookTarget = lab.point(look % 5 < 3.4 ? 0.8 : 2.05); yield; q = g.next(); }
+      const res = q.value, good = res?.ok; through = true; a.pode.lookTarget = lab.point(2.05); yield* a.wait(0.7);
+      a.pode.setExpression(good ? 'happy' : 'confused'); a.ui.say(pick(LAB_AFTER[id][good ? 'ok' : 'no']), 5, true); if (good && Math.random() < 0.5) yield* a.jump(); yield* a.wait(4.2);
+      if (Math.random() < 0.6) { a.pode.lookTarget = a.camera.position; yield* a.turn(a.pode.angleTo(a.camera.position)); yield* a.wait(1.2); }
+    } finally { if (!through) a._tested = false; lab.lower(); a.pode.setHold(0); a.pode.setExpression('neutral'); a.pode.lookTarget = null; } // interrupted: he comes back to it
+  },
+
   *idle(a) {
     a.pode.setExpression('neutral');
     const T = rand(3, 6);

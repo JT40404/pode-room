@@ -322,6 +322,7 @@ export class Room {
   obstacles(margin) {
     const list = [this.deskRect(margin)];
     if (this.tableIntact) list.push(this.tableRect(margin));
+    const lab = this.lab?.rect(margin); if (lab) list.push(lab); // his test bench, while it's up
     return list;
   }
 

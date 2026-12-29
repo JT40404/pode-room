@@ -450,6 +450,10 @@
       "destination": "/api/world?mod=ideas"
     },
     {
+      "source": "/api/labroom",
+      "destination": "/api/world?mod=labroom"
+    },
+    {
       "source": "/api/levels",
       "destination": "/api/world?mod=levels"
     },

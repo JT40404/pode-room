@@ -1,3 +1,4 @@
+import { Lab } from './lab.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
@@ -94,15 +95,16 @@ pode.root.position.set(0, 0, 0.3);
 scene.add(pode.root);
 // his shape is shared with the game and his robopode CAD model: once the approved design loads, he's rebuilt from it
 // everything pode has built on the land around his room (his world sessions decide what goes there)
+const lab = new Lab(scene, CANON_LOOK); room.lab = lab; // his test bench, under a hatch in the floor
 const podeWorld = new PodeWorld(scene, { env: { sky: outside.sky, sun, hemi, renderer, outside } });
-fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); podeWorld.setLook(look); });
+fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); podeWorld.setLook(look); lab.setLook(look); });
 
 const ui = new UI();
 const sound = new Sound();
 if (xmasRoom) xmasRoom.onJingle = (level, pan) => { if (!document.hidden) sound.jingle(level, pan); };
 const brain = new Brain();
 const world = new World();
-const agent = new Agent({ pode, room, ui, camera, sound, world, podeWorld });
+const agent = new Agent({ pode, room, ui, camera, sound, world, podeWorld }); agent.lab = lab;
 const chain = new Chain({ ui, agent, room, sound, brain });
 const identity = new Identity({ brain, ui, agent });
 window.podeDisconnect = () => identity.clear();
@@ -320,9 +322,10 @@ function pickAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor, podeWorld.group], true);
+  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor, podeWorld.group, lab.group], true);
   for (const h of hits) {
     let o = h.object;
+    { let q = o; while (q && q !== lab.group) q = q.parent; if (q) return { kind: 'world', h, info: { ...lab.info(), mesh: lab.rig } }; }
     const wi = podeWorld.infoFor(o); if (wi) return { kind: 'world', h, info: wi };
     while (o) {
       if (o === pode.root) return { kind: 'pode', h };
@@ -609,7 +612,7 @@ function frame() {
     if (out > 0) camera.rotateX(out * 0.22);
   }
   outside.update(dt, camera);
-  podeWorld.update(dt, t);
+  podeWorld.update(dt, t); lab.update(dt);
   xmasRoom?.update(dt, camera);
   annex.update(dt, camera);
   watchFrame(dt);
@@ -641,4 +644,4 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk, fp };
+window.pode = { lab, agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk, fp };
