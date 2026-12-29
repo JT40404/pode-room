@@ -96,6 +96,16 @@ export function creditLang(lang, ops, appliedIds, outcome, now = Date.now()) {
   return { lang: l, used };
 }
 
+/** a rule he made and never built with: after this many versions, use it or drop it */
+export const UNUSED_AFTER = 6;
+export function langNudge(lang, v = 1) {
+  const act = active(cleanLang(lang)), idle = act.filter((p) => p.status === 'trying' && p.used === 0 && v - p.born >= UNUSED_AFTER).slice(0, 2), ready = act.filter((p) => p.status === 'trying' && p.used >= 2 && p.score >= 0), kept = act.filter((p) => p.status === 'kept');
+  return [kept.length ? `already kept, so never send "keep" for these again: ${kept.map((p) => p.id).join(', ')}. they can still be refined, or retired if they've stopped helping.` : '',
+    ready.length ? `proven enough to keep: ${ready.map((p) => p.id).join(', ')}.` : '',
+    ...idle.map((p) => `"${p.id}" is ${v - p.born} versions old and nothing has been built with it, so it can't be kept yet. this session either make a real change that follows it and put "lang": "${p.id}" on that change, or retire it and say why it wasn't useful, or refine it into something you can build.`),
+    act.length < 5 ? `you only have ${act.length} rules for a body this complicated. if your last sessions taught you something you'd want to follow again, coin it.` : ''].filter(Boolean).join('\n');
+}
+
 export function langText(lang) {
   const l = cleanLang(lang), act = active(l), gone = l.principles.filter((p) => p.status === 'retired').slice(-6);
   const line = (p) => `- ${p.id} (${p.status}${p.wild ? ', wild' : ''}, used ${p.used}x, score ${p.score >= 0 ? '+' : ''}${p.score}): ${p.name}: ${p.rule}`;

@@ -5,7 +5,7 @@
 // pode never buys, orders or signs up for anything.
 // read: GET /api/body?cad=1. runs: cron /api/practice?job=cad, every 2 hours. the keeper can run one now: POST /api/body { cad: true }.
 import { brainForCad } from './_brainlab.js';
-import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT, reviewDue, REVIEW_PROMPT } from './_cadlang.js';
+import { cleanLang, applyLang, creditLang, sessionScore, langText, LANG_PROMPT, reviewDue, REVIEW_PROMPT, langNudge } from './_cadlang.js';
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { MODEL, AI_DAILY_CALLS, WIT } from './_brain.js';
 import { readAgg, realScale } from './_moves.js';
@@ -226,6 +226,7 @@ pieces, every part reachable with a screwdriver. the plushie and squishy are mad
 ${LANG_PROMPT}
 
 ${free(langText(lang))}
+${langNudge(lang, spec.v || 1)}
 ${reviewDue(lang) ? `\n${REVIEW_PROMPT}\n` : ''}
 study yourself every day: the shapes are simple so it can be built, but within that, get it as close to your token image
 as you can. look at the sheet view by view: the pear of your body, how your head melts into it with no neck, how your eyes

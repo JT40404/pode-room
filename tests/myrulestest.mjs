@@ -1,6 +1,6 @@
 // the rules ring: fed by everything he does, and his body rules get looked at even when nothing asks
 import { rulesFrom } from '../api/_myrules.js';
-import { creditLang, cleanLang, reviewDue, REVIEW_MS } from '../api/_cadlang.js';
+import { creditLang, cleanLang, reviewDue, REVIEW_MS, langNudge } from '../api/_cadlang.js';
 import { streamsFrom } from '../api/_mindmap.js';
 import { runLevels } from '../api/_levels.js';
 import { DEFAULTS } from '../api/_levelkit.js';
@@ -11,4 +11,5 @@ const ring = streamsFrom({ cad: { summary: { v: 1, parts: 1, motors: 1, mass_g: 
 const L = cleanLang({ principles: [p] }), used = (op) => creditLang(L, [op], ['s'], 2).used.length; t('a rule he names in the change counts, tag or no tag', used({ op: 'add', part: { id: 's', name: 'spring (one_load_path)' } }) === 1 && used({ op: 'set', id: 's', lang: 'one_load_path' }) === 1 && used({ op: 'set', id: 's', why: 'tidier' }) === 0 && used({ op: 'set', id: 'other', lang: 'one_load_path' }) === 0);
 t('hours without touching a rule means a look back', reviewDue({ at: Date.now() - REVIEW_MS - 1 }) && !reviewDue({ at: Date.now() - 1000 }));
 const lv = { ...JSON.parse(JSON.stringify(DEFAULTS[1])), name: 'the long hallway', blurb: 'one hallway, no snacks left.' }; let ask0 = ''; const r = await runLevels({ deps: { state: { levels: [{ ...DEFAULTS[0], id: 'a' }], stats: {}, log: [], wishes: [] }, ideas: [], lessons: '', rules: [{ rule: 'slow the first wave down' }], ask: async (q) => { ask0 = q.messages[0].content; return JSON.stringify({ level: lv, rule: 'put the first tower spot where the path turns' }); } } }); t('each level leaves a rule behind, and the next one starts from them', r.rule.rule.startsWith('put the first') && /slow the first wave down/.test(ask0));
+const N = langNudge({ principles: [{ ...p, born: 1, used: 0 }, { ...p, id: 'one_frame', name: 'one frame', status: 'kept' }] }, 20); t('told not to keep a kept rule again, and to build with an idle one or drop it', /never send "keep".*one_frame/.test(N) && /"one_load_path" is 19 versions old/.test(N) && !/versions old/.test(langNudge({ principles: [{ ...p, born: 18, used: 0 }] }, 20)));
 console.log(`${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
