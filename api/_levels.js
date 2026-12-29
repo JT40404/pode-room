@@ -59,7 +59,7 @@ players always have: ${Object.values(TOWERS).map((t) => `${t.name} (${t.cost})`)
 export const SYSTEM = `you are pode, and powerbomb is your game: big hungry guys want to eat you, and you put them through glass tables. you build
 its levels yourself. the rules of the world: the guys are always big and hungry, and the glass table is always the big bad at the end.
 ${WIT}
-a good level has one clear idea a player can tell a friend in a sentence ("the floor is ice and everyone's late for dinner"), and
+a good level has one clear idea a player can tell a friend in a sentence, one you came up with yourself, and
 everything in it serves that idea: the layout, the kind of guys, the twist, what the table does. it teaches the idea in the first wave,
 builds, gives a breather, then peaks. each one should feel different from the ones you've already made. names are funny because they're
 specific and plain. never call yourself any kind of animal. no real people or brands, nothing about money, tokens or prices.
@@ -82,7 +82,7 @@ the built-in kinds of guy: ${Object.values(KINDS).map((k) => `${k.id} (${k.name}
 
 the built-in level, about the right difficulty: ${JSON.stringify({ ...ex, id: undefined, by: undefined, kinds: undefined })}
 
-your levels so far (make something different): ${same.length ? same.map((L) => brief(L, stats[L.id])).join(' / ') : 'none yet, this is the first.'}
+${job.do === 'new' && levels.length ? `already used lately, so pick others: themes ${[...new Set(levels.slice(0, 4).map((L) => L.theme))].join(', ')}; twists ${[...new Set(levels.slice(0, 4).map((L) => L.twist))].filter((t) => t !== 'none').join(', ') || 'none'}; words ${[...new Set(levels.slice(0, 6).flatMap((L) => L.name.split(' ')).filter((w) => w.length > 3))].join(', ')}.\n` : ''}your levels so far (make something different): ${same.length ? same.map((L) => brief(L, stats[L.id])).join(' / ') : 'none yet, this is the first.'}
 ${ideas?.length ? `ideas you had for the game, use one if it fits this format: ${ideas.map((i) => `${i.name}: ${i.pitch}`).join(' / ')}\n` : ''}${lessons ? `${lessons}\n` : ''}${wishes?.length ? `features you've already asked the dev for: ${wishes.map((w) => w.name).join('; ')}\n` : ''}
 test bots will play it before it goes in. a good player has to win at least half the time, a careless one has to lose, and it should last between one and five minutes.
 
@@ -107,7 +107,8 @@ export async function runLevels({ force = false, now = Date.now(), deps = {} } =
   if (!deps.state) { const k = K.runs + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > SHOP.perDay + (force ? 4 : 0)) return { ran: false, why: 'enough levels for one day' }; }
   const st = deps.state || await readAll(), job = jobFor(st.levels, st.stats), ask = deps.ask || askModel, t0 = Date.now();
   const ideas = deps.ideas || await import('./_gamelab.js').then((m) => m.readLab()).then((l) => (l.ideas || []).filter((i) => ['level', 'boss', 'mechanic'].includes(i.kind)).slice(0, 6)).catch(() => []), lessons = deps.lessons ?? await import('./_loop.js').then((m) => m.lessonsFor('game')).catch(() => '');
-  const messages = [{ role: 'user', content: buildPrompt({ job, levels: st.levels, stats: st.stats, ideas, wishes: st.wishes, lessons }) }], tries = []; let L = null, test = null, out = null, last = null;
+  const memes = deps.state ? '' : await import('./_memes.js').then((M) => M.memeNotes('levels')).catch(() => '');
+  const messages = [{ role: 'user', content: buildPrompt({ job, levels: st.levels, stats: st.stats, ideas, wishes: st.wishes, lessons: [lessons, memes].filter(Boolean).join('\n') }) }], tries = []; let L = null, test = null, out = null, last = null;
   for (let i = 0; i < SHOP.tries && Date.now() - t0 < 70e3; i++) {
     let text = ''; try { text = await ask({ system: SYSTEM, messages, maxTokens: 3200 }); } catch (e) { tries.push(`no answer: ${String(e.message || e).slice(0, 80)}`); break; }
     const m = String(text || '').match(/\{[\s\S]*\}/), o = m ? parse(m[0]) : null, c = o ? cleanLevel({ ...o.level, mode: job.mode }) : null; let why = '';

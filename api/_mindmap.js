@@ -91,7 +91,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   const ck = checkup?.log?.[0];
   if (ck) add('checkup', 'his checkup', [line(ck.summary, 240), ...(ck.issues || []).slice(0, 3).map((i) => line(`${i.where ? `${i.where}: ` : ''}${i.what}${i.fix ? ` fix: ${i.fix}` : ''}`, 240)), ...(!ck.summary ? (ck.findings || []).slice(0, 3).map((f) => line(f.what, 200)) : []), line(ck.fine, 200)]);
   // thoughts that started with other people: what's coming in from the world (X, the board, robopode, votes, games)
-  add('making', 'what he wants to make', (making || []).filter((i) => !i.used).slice(0, 6).map((i) => line(`${i.subject}: ${i.hook}`, 200)));
+  add('making', 'what he wants to make', (making || []).filter((i) => !i.used).slice(0, 7).map((i) => line(`${i.subject}: ${i.hook}`, 240)));
   add('outside', 'what comes in from outside', (outside || []).flatMap((e) => e.thoughts || []).slice(0, 6).map((t) => line(t, 220)));
   add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
   return S;
@@ -147,7 +147,7 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
     race(import('./_tokenlab.js').then((m) => m.readToken()).catch(() => null)),
     race(import('./_checkup.js').then((m) => m.readCheckup()).catch(() => null)),
     race(import('./_outside.js').then((m) => m.readOutside(2)).catch(() => [])),
-    race(import('./_content.js').then((m) => m.readBank()).catch(() => [])),
+    race(Promise.all([import('./_memes.js').then((m) => m.readMemes()).then((m) => m.log.slice(0, 2).map((e) => ({ subject: `studying memes, ${e.title}`, hook: e.lesson }))).catch(() => []), import('./_content.js').then((m) => m.readBank()).catch(() => [])]).then((x) => x.flat())),
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);

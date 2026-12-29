@@ -286,7 +286,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
   let lastWhy = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
-    const raw = await ask({ system: `${notes ? `${SYSTEM}\n\n${notes}` : SYSTEM}\n\n${mastery('writing', 'content')}`, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: `${notes ? `${SYSTEM}\n\n${notes}` : SYSTEM}\n\n${mastery('writing', 'content', 'memetics')}`, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
@@ -603,7 +603,7 @@ and if you want them "look" and "svg" (only with a doodle or sticker)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
-    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 4200, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing', 'memetics')}`, maxTokens: 4200, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 16);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -915,8 +915,9 @@ export async function craftNotes(medium) {
   const c = parse(await redis(['GET', CRAFT.key]).catch(() => null));
   const n = (c?.[medium] || []).filter((x) => isLesson(x) && !(medium === 'replies' && ASK_BACK.test(x)) && !(medium === 'jokes' && TAME.test(x)));
   const d = medium === 'posts' ? c?.drills?.context : medium === 'jokes' ? c?.drills?.humor : null;
+  const meme = ['posts', 'jokes', 'replies'].includes(medium) ? await import('./_memes.js').then((M) => M.memeNotes(medium === 'jokes' ? 'videos' : medium)).catch(() => '') : '';
   return [n.length ? `what you've learned about making ${medium === 'jokes' ? 'joke videos' : medium} (your own craft notes; your rules still come first):\n${n.map((x) => `- ${x}`).join('\n')}` : '',
-    d?.length ? `from your own practice, ${medium === 'jokes' ? 'weak jokes you made funnier' : 'lines a newcomer couldn\'t follow, and how you fixed them'} (learn the move, never reuse the words):\n${d.map((x) => `- before: "${x.before}" after: "${x.after}" (${x.why})`).join('\n')}` : ''].filter(Boolean).join('\n\n');
+    d?.length ? `from your own practice, ${medium === 'jokes' ? 'weak jokes you made funnier' : 'lines a newcomer couldn\'t follow, and how you fixed them'} (learn the move, never reuse the words):\n${d.map((x) => `- before: "${x.before}" after: "${x.after}" (${x.why})`).join('\n')}` : '', meme].filter(Boolean).join('\n\n');
 }
 export async function runCraft({ now = Date.now(), ask = askModel, force = false } = {}) {
   if (!hasRedis) return null;

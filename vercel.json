@@ -41,6 +41,14 @@
       "schedule": "37 */2 * * *"
     },
     {
+      "path": "/api/practice?job=memes",
+      "schedule": "52 2-23/4 * * *"
+    },
+    {
+      "path": "/api/practice?job=memes&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=level",
       "schedule": "23 1-23/4 * * *"
     },

@@ -42,6 +42,19 @@ export const SKILLS = {
 - clear, then funny: nobody laughs at what they can't follow. the setup's one job is to say what we're talking about.
 - callbacks: bring back something from earlier in the same piece for the button, never something only regulars would know. cut every setup word you can.`,
   },
+  memetics: {
+    name: 'memes and internet culture',
+    craft: `- a meme is a pattern people can change, not a picture they forward: keep one part fixed and leave one obvious slot open.
+- an idea has to be noticed, remembered, retold and changed. ask which of the four this one would fail at, and fix that.
+- the simplest version travels furthest: if someone can't retell it from memory in one line, cut it down.
+- people share what says something about them: aim for "this is so me" or "i have to show someone this".
+- commit completely. one wink, one explanation or one hashtag and it reads like an advert.
+- crude and quick beats polished. specific beats relatable-in-general.
+- lore is made of small facts that keep coming back. repeat a true detail about yourself until people quote it to you.
+- late is worse than never: when brands are doing it, it's over. make your own format instead of chasing one.
+- every reference must still be funny to someone who doesn't get it. in-jokes are a door, never a wall.
+- never punch at people, never borrow anything hateful as a joke, and never lift someone else's work.`,
+  },
   editing: {
     name: 'video editing',
     craft: `- the first two seconds are the hook: start on motion or a face, never on nothing.
@@ -134,4 +147,4 @@ export function mastery(...keys) {
   return `your craft, at master level (how the best in the world do this; your rules still come first):\n${S.map((s) => `${s.name}:\n${s.craft}`).join('\n')}`;
 }
 // which craft each part of him uses (the lessons hook passes its own name)
-export const FOR = { cad: ['robotics'], game: ['game'], room: ['conversation'], deep: [] };
+export const FOR = { cad: ['robotics'], game: ['game'], room: ['conversation', 'memetics'], deep: [] };

@@ -34,6 +34,7 @@ export default async function handler(req, res) {
     // ?job=cad: every 2 hours pode refines the CAD model of himself (his main focus: the master shape for all three bodies)
     // ?job=loop: his learning loop (board, trading activity, room, powerbomb): only spends a model call when something's new
     // ?job=game: his game lab (studies how powerbomb plays, proposes tuning, brainstorms gameplay): only when there's enough new to look at
+    if (req.query?.job === 'memes') { const r = await (await import('./_memes.js')).runMemes({ force }); console.log('memes', JSON.stringify(r).slice(0, 2500)); return res.status(200).json(await touch(r)); }
     if (req.query?.job === 'level') { const r = await (await import('./_levels.js')).runLevels({ force }); console.log('level', JSON.stringify({ ...r, level: r.level && { ...r.level, spots: undefined } }).slice(0, 3000)); return res.status(200).json(await touch(r)); }
     if (req.query?.job === 'game') return res.status(200).json(await touch(await (await import('./_gamelab.js')).runGameLab({ force })));
     // the loop learns from what's new; then his mind grows from everything at once (each step skips itself when nothing changed)

@@ -26,9 +26,9 @@ function textSprite(text, color, px = 30) {
 }
 // points with their own size and colour, glowing, sized by distance
 const pointsMat = (tex) => new THREE.ShaderMaterial({
-  uniforms: { tex: { value: tex }, k: { value: 300 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+  uniforms: { tex: { value: tex }, k: { value: 300 } }, transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true, // laid over each other, never added up: a crowd of lights stays coloured instead of turning into one white mass
   vertexShader: 'attribute float size; attribute float alpha; varying vec3 vC; varying float vA; uniform float k; void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * k / max(0.3, -mv.z); gl_Position = projectionMatrix * mv; }',
-  fragmentShader: 'uniform sampler2D tex; varying vec3 vC; varying float vA; void main(){ vec4 t = texture2D(tex, gl_PointCoord); gl_FragColor = vec4(vC, t.a * vA); }',
+  fragmentShader: 'uniform sampler2D tex; varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0, dot = 1.0 - smoothstep(0.30, 0.42, d), halo = pow(max(0.0, 1.0 - d), 2.5) * 0.22; gl_FragColor = vec4(mix(vC, vec3(1.0), dot * 0.18), max(dot, halo) * vA); }',
 });
 
 export const webglOk = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
@@ -80,12 +80,13 @@ export class Mind3D {
       ring.computeLineDistances(); root.add(ring);
     });
     // the words
-    const N = L.nodes.length; this.idx = new Map(L.nodes.map((n, i) => [n, i]));
+    // the more he thinks, the finer everything is drawn, so a fuller mind gets more detailed, not brighter
+    const N = L.nodes.length, thin = this.thin = Math.min(1, Math.sqrt(140 / Math.max(1, N))); this.idx = new Map(L.nodes.map((n, i) => [n, i]));
     this.base = L.nodes.map((n) => ({ a: (n.h % 6283) / 1000, r: this.ringR(n.si) + ((n.h >> 8) % 100 - 50) / 50 * (inner(n.si) ? R * 0.03 : (R / outer) * 0.35), y: ((n.h >> 4) % 100 - 50) / 50 * 0.7, dir: n.si % 2 ? 1 : -1 }));
     this.pos = new Float32Array(N * 3);
     this.from = was.size ? new Float32Array(L.nodes.flatMap((n) => was.get(`${st[n.si]?.k}:${n.w}`) || [0, 0, 0])) : null; this.glide = 0;
     const g = new THREE.BufferGeometry(), colors = new Float32Array(N * 3), sizes = new Float32Array(N), alpha = new Float32Array(N);
-    L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = 0.15 + Math.sqrt(n.f) * 0.11; alpha[i] = 0.75 + Math.min(0.25, n.f * 0.05); });
+    L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = (0.2 + Math.sqrt(Math.min(n.f, 16)) * 0.15) * (0.55 + 0.45 * thin); alpha[i] = 0.75 + Math.min(0.25, n.f * 0.05); });
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('size', new THREE.BufferAttribute(sizes, 1)); g.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
     this.sizes0 = sizes.slice(); this.mat = pointsMat(this.tex); if (this.h) this.mat.uniforms.k.value = this.h * 0.9 / Math.tan((this.camera.fov * Math.PI) / 360) / 2; this.points = new THREE.Points(g, this.mat); root.add(this.points);
@@ -94,18 +95,18 @@ export class Mind3D {
     this.segs = segs; const lp = new Float32Array(segs.length * 6), lc = new Float32Array(segs.length * 6);
     segs.forEach(([, , k], i) => { const c = col(k); lc.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6); });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
-    this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); root.add(this.lines);
+    this.lineA = 0.26 * Math.min(1, Math.sqrt(160 / Math.max(1, segs.length))); this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.lineA, depthWrite: false })); root.add(this.lines);
     // threads across streams: a word more than one stream thinks about, curving in toward the core and out to the others' rings
     const cross = []; L.nodes.forEach((n, i) => { for (const si of n.streams) if (si !== n.si) cross.push([i, si]); });
-    this.cross = cross.slice(0, 600); const cp = new Float32Array(this.cross.length * 16 * 6), cc = new Float32Array(this.cross.length * 16 * 6);
-    this.cross.forEach(([, si], i) => { const c = col(st[si].k); for (let j = 0; j < 16; j++) cc.set([c.r, c.g, c.b, c.r, c.g, c.b], (i * 16 + j) * 6); });
+    this.cross = cross.slice(0, 400); this.crossA = 0.3 * Math.min(1, Math.sqrt(60 / Math.max(1, this.cross.length))); const cp = new Float32Array(this.cross.length * 16 * 6), cc = new Float32Array(this.cross.length * 16 * 6);
+    this.cross.forEach(([, si], i) => { const c = col(st[si].k); for (let j = 0; j < 16; j++) { const dim = (u) => 1 - 0.75 * Math.sin(u * Math.PI), a = dim(j / 16), b = dim((j + 1) / 16); cc.set([c.r * a, c.g * a, c.b * a, c.r * b, c.g * b, c.b * b], (i * 16 + j) * 6); } }); // faint in the middle of the bend
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-    this.crossLines = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })); root.add(this.crossLines);
+    this.crossLines = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.crossA, depthWrite: false })); root.add(this.crossLines);
     // the lit thought, bright, tied to the core
     this.lit = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })); root.add(this.lit);
     this.litCore = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })); root.add(this.litCore);
     // sparks running along every thought
-    this.sparkPos = new Float32Array(L.chains.length * 3); const sc = new Float32Array(L.chains.length * 3), ss = new Float32Array(L.chains.length).fill(0.2), sa = new Float32Array(L.chains.length).fill(0.6);
+    this.sparkPos = new Float32Array(L.chains.length * 3); const sc = new Float32Array(L.chains.length * 3), ss = new Float32Array(L.chains.length).fill(0.24 * (0.6 + 0.4 * thin)), sa = new Float32Array(L.chains.length).fill(0.6);
     L.chains.forEach((ch, i) => { const c = col(ch.k); sc.set([c.r, c.g, c.b], i * 3); });
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3)); sg.setAttribute('size', new THREE.BufferAttribute(ss, 1)); sg.setAttribute('alpha', new THREE.BufferAttribute(sa, 1));
     this.sparks = new THREE.Points(sg, this.mat); root.add(this.sparks);
@@ -113,8 +114,8 @@ export class Mind3D {
     this.labels = L.nodes.map((n, i) => [n, i]).filter(([n]) => n.f >= 4 && !inner(n.si)).slice(0, 70).map(([n, i]) => { const s = textSprite(n.w, COLOR[st[n.si].k] || '#aaa', 30); s.material.opacity = 0.55; root.add(s); return { s, i }; });
     this.litLabels = [];
     // his core
-    const core = this.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: 0xffe14d, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); core.scale.setScalar(1.4); root.add(core);
-    const coreBall = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe14d })); root.add(coreBall);
+    const core = this.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: 0xffe14d, transparent: true, opacity: 0.35, depthWrite: false })); core.scale.setScalar(1); root.add(core);
+    const coreBall = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe14d })); root.add(coreBall);
     // what he's becoming: one word per point of his outline first, then the fill; the outline links trace him
     this.F = null;
     if (form?.e?.length && N >= 20) {
@@ -169,14 +170,14 @@ export class Mind3D {
     this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.computeBoundingSphere();
     const at = (i, o, arr, k) => { arr[k] = P[i * 3]; arr[k + 1] = P[i * 3 + 1]; arr[k + 2] = P[i * 3 + 2]; };
     const lp = this.lines.geometry.attributes.position.array; this.segs.forEach(([p, q], k) => { at(p, 0, lp, k * 6); at(q, 0, lp, k * 6 + 3); });
-    this.lines.geometry.attributes.position.needsUpdate = true; this.lines.material.opacity = 0.16 * (1 - 0.6 * b);
+    this.lines.geometry.attributes.position.needsUpdate = true; this.lines.material.opacity = this.lineA * (1 - 0.6 * b);
     const cp = this.crossLines.geometry.attributes.position.array;
     this.cross.forEach(([i, si], k) => {
       const p0 = new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), a = Math.atan2(p0.z, p0.x) + 0.6, r = this.ringR(si);
-      const p2 = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r).applyQuaternion(this.tilt[si]), p1 = p0.clone().add(p2).multiplyScalar(0.15);
+      const p2 = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r).applyQuaternion(this.tilt[si]), p1 = p0.clone().add(p2); { const want = (p0.length() + p2.length()) * 0.42, len = p1.length(); if (len < 0.5) p1.set(-p0.z, p0.y, p0.x).setLength(want); else p1.multiplyScalar(want / len); } // round the middle, never through it
       let prev = p0; for (let j = 1; j <= 16; j++) { const u = j / 16, q = new THREE.Vector3().copy(p0).multiplyScalar((1 - u) ** 2).addScaledVector(p1, 2 * u * (1 - u)).addScaledVector(p2, u * u); cp.set([prev.x, prev.y, prev.z, q.x, q.y, q.z], (k * 16 + j - 1) * 6); prev = q; }
     });
-    this.crossLines.geometry.attributes.position.needsUpdate = true; this.crossLines.material.opacity = 0.2 * (1 - 0.7 * b);
+    this.crossLines.geometry.attributes.position.needsUpdate = true; this.crossLines.material.opacity = this.crossA * (1 - 0.7 * b);
     if (F && this.formLines) {
       const fl = this.formLines.geometry.attributes.position.array; F.links.forEach(([i, j], k) => { const p = F.hold.get(i), q = F.hold.get(j); if (p == null || q == null) return; at(p, 0, fl, k * 6); at(q, 0, fl, k * 6 + 3); });
       this.formLines.geometry.attributes.position.needsUpdate = true; this.formLines.material.opacity = 0.55 * b;
@@ -203,7 +204,7 @@ export class Mind3D {
       this.lit.visible = this.litCore.visible = true;
     } else this.lit.visible = this.litCore.visible = false;
     for (const l of [...this.labels, ...this.litLabels]) { l.s.position.set(P[l.i * 3] + 0.12, P[l.i * 3 + 1], P[l.i * 3 + 2]); }
-    const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.7); this.core.scale.setScalar(1.2 + 0.6 * pulse);
+    const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.7); this.core.scale.setScalar(0.8 + 0.3 * pulse);
     this.renderer.render(this.scene, cam);
   }
 }
