@@ -882,6 +882,15 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 /** a draft's checks: replies to technical questions may use technical terms */
 export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: !['numbers', 'update'].includes(d.angle) });
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
+/** the keeper asked him to correct a reply that was wrong: once, right under it, and only while the correction is still true */
+export const CORRECTION = { wrong: /still stuck on the same front shove test/i, test: 'push front', text: "correction: i'm not stuck on the front shove. i was reading an old note. my robot body's design passes that one in the simulation now: shoved from the front, it rocks 2 degrees and sits back down. what i'm really stuck on is the knees. they're nowhere near strong enough to jump." };
+export async function correctNow({ now = Date.now(), deps = {} } = {}) {
+  const list = await drafts(), bad = list.find((d) => d.kind === 'reply' && d.status === 'posted' && d.tweet && CORRECTION.wrong.test(d.text)); if (!bad) return { ok: false, reason: 'the wrong reply is not in his list' };
+  if (list.some((d) => d.corrects === bad.id && d.status !== 'rejected')) return { ok: false, reason: 'already corrected' };
+  const t = (deps.tests || (await bodyNow()).tests).find((x) => x.name === CORRECTION.test); if (!t || t.level === 'fail') return { ok: false, reason: 'the test does not pass right now' };
+  const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', corrects: bad.id, text: CORRECTION.text, about: 'correcting his own reply', to: { id: bad.tweet, username: '', text: bad.text }, at: now, status: 'approved', approvedAt: now };
+  await queue(d); return { test: t.text, ...(await publish(d.id, { now, ...deps.publish })) };
+}
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
 /** the keeper took back every approval waiting to go out: they wait on the desk again */
 /** the keeper wants the replies that haven't gone out yet rewritten under the current rules */
