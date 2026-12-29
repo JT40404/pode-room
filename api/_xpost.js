@@ -524,6 +524,8 @@ export function stageOf(j, lines, facts, post = '') {
   if (!fits) anims.forEach((c) => { delete c.guy; delete c.guy2; delete c.table; });
   const known = (m) => { const o = /^own:(\d+)$/.exec(m || ''); if (o) return ownAt[o[1]] != null ? `own:${ownAt[o[1]]}` : null; return MOVES.includes(m) || (GAME[m] && (fits || !props(GAME[m]))) ? m : null; };
   const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : known(mv[i]) ? known(mv[i]) : i === lines.length - 1 ? 'arms_up' : 'none'));
+  // he moves with his whole body in every video: if he only picked the small old moves, the biggest one is played full size
+  if (lines.length > 3 && mv.length && !moves.some((m) => GAME[m] || /^own:/.test(m))) { const BIG = { tip_over: 'ragdoll', show_off: 'spin_jump', bounce: 'jump', arms_up: 'dance' }; let n = 0; for (const k of Object.keys(BIG)) { const i = moves.indexOf(k); if (i > 0 && n < 2) { moves[i] = BIG[k]; n++; } } }
   const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
   const seen = new Set(), edits = []; let svg = doodleSvg(j?.svg);
   for (const x of Array.isArray(j?.edits) ? j.edits : []) {
@@ -582,8 +584,8 @@ sideways, "up": 0 to 4 body heights off the floor, "turn", "flip", "roll": degre
 whole turn), "squash": 0.5 flat to 1.5 stretched, "arm_l", "arm_r": 0 resting to 1 straight up, "out": arms out sideways 0 to 1,
 "leg_l", "leg_r": 0 to 1 kicked out, "nod", "look", "tilt", "eyes": -1 to 1}. leave out what doesn't move. it starts and ends with him
 sitting. he can add "guy" (and "guy2"), keys of {"at", "x", "up", "roll", "held": true over his head, "ko": true}, and "table": {"x", "smash":
-when it breaks}. crouch before a jump, squash on the landing, 5 to 10 poses. use as many body animations as the bit wants, one to four is
-usual, but every one acts out what its line says: a line about his knees moves the legs, a line about a failed test falls over.
+when it breaks}. crouch before a jump, squash on the landing, 5 to 10 poses. every video has at least two of these
+full-body animations (game moves or ones he makes up, and at least one made up for this very joke), and every one acts out what its line says: a line about his knees moves the legs, a line about a failed test falls over.
 nothing random.
 you can put up to 2 labels on screen, only on a line that's about his body, and only facts from this numbered list (no label is fine,
 and better than one that doesn't fit the line):

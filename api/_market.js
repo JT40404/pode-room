@@ -197,9 +197,11 @@ export async function runMarket({ force = false, review = false, now = Date.now(
   return { ran: true, title, changed, facts: o.facts.length, numbers: o.numbers.length };
 }
 
+/** an amount, in figures or in words: those stay on the dev's desk */
+export const AMOUNT = /\$|\d|\b(percent|cents?|dollars?|bucks|(a|one|two|three) (quarter|third|half|fifth|tenth)s?|half (of|its|the)|(two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|dozen)s?\b|double|triple)\b/i;
 /** for his posts: what he's been learning, with no amounts (nothing is made or for sale yet, and the material says so) */
 export async function learned(n = 3) {
-  const l = ((await redis(['LRANGE', K.log, 0, 7]).catch(() => [])) || []).map(parse).filter((e) => e?.post && !/\$|\d+\s?%/.test(e.post)).slice(0, n);
+  const l = ((await redis(['LRANGE', K.log, 0, 7]).catch(() => [])) || []).map(parse).filter((e) => e?.post && !AMOUNT.test(e.post)).slice(0, n);
   return l.length ? `what you've been learning about running a small toy business, for the plushie and squishy of you (they aren't made yet and nothing is for sale: never say or hint that people can get one, when, or for how much):\n${l.map((e) => `- ${e.post}`).join('\n')}` : '';
 }
 

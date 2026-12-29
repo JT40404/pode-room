@@ -136,7 +136,7 @@ t('two broken tries give no draft', !d2.ok);
   const X = await import('../api/_xpost.js');
   const lines = ['listen to me.', 'a', 'b', 'c'], facts = ['looks like pode: 89%', '33 cm tall'];
   const st = X.stageOf({ moves: ['bounce', 'xray', 'moonwalk', 'tip_over'], labels: [{ line: 1, fact: 0 }, { line: 2, fact: 9 }, { line: 0, fact: 1 }] }, lines, facts);
-  t('staging: opener leans in, unknown moves dropped', st.moves.join() === 'lean_in,xray,none,tip_over');
+  t('staging: opener leans in, unknown moves dropped', st.moves.join() === 'lean_in,xray,none,ragdoll');
   t('staging: labels only from real facts, never on the opener', st.labels.length === 1 && st.labels[0].text === 'looks like pode: 89%');
   { const own = { sec: 99, keys: [{ at: 0.2, squash: 0.1 }, { at: 0.5, up: 50, flip: 200, evil: 'x' }, { at: 0.8, flip: 350 }], guy: [{ at: 0, x: 2 }] };
     const a = X.stageOf({ moves: ['none', 'own:1', 'powerbomb', 'own:0'], anims: [{ keys: 'junk' }, own] }, ['listen to me.', 'the knees gave out.', 'i practiced on the table.', 'fine.'], [], 'my arms can lift 4 kg');
@@ -144,6 +144,9 @@ t('two broken tries give no draft', !d2.ok);
     const c = a.anims[0], l = c.keys.at(-1); t('body animations: his own are kept in range and end back where he sits', c.sec === 5 && c.keys[0].at === 0 && l.at === 1 && l.flip === 360 && !l.up && c.keys.every((k) => !('evil' in k) && (k.up || 0) <= 4 && (k.squash ?? 1) >= 0.45) && c.guy);
     const b = X.stageOf({ moves: ['none', 'throw_guy', 'backflip', 'own:0'], anims: [own] }, ['listen to me.', 'i learned pricing.', 'then a new lesson.', 'fine.'], [], 'a lesson about shipping plush');
     t('body animations: no hungry guys in a video they have nothing to do with, plain body moves still fine', b.moves[1] === 'none' && b.moves[2] === 'backflip' && b.moves[3] === 'own:0' && !b.anims[0].guy);
+    const w = X.stageOf({ moves: ['lean_in', 'side_eye', 'arms_up', 'tip_over', 'none'] }, ['listen to me.', 'a', 'b', 'c', 'd'], [], '');
+    t('body animations: a video of only small moves plays its big ones full size', w.moves[3] === 'ragdoll' && w.moves[2] === 'dance' && w.moves[1] === 'side_eye');
+    const { AMOUNT } = await import('../api/_market.js'); t('business lessons with an amount in words stay on the desk too', AMOUNT.test('unsold stock loses a quarter of its value every year') && !AMOUNT.test('unsold stock quietly costs money, so order small'));
     const { GAME, FIELDS, BASE, sample } = await import('../api/_clips.js');
     t('body animations: every game move ends sitting where it began', Object.values(GAME).every((g) => { const p = sample(g.keys, 1, FIELDS, BASE); return !p.x && !p.up && p.squash === 1 && !p.arm_l && ['turn', 'flip', 'roll'].every((f) => p[f] % 360 === 0); })); }
   t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
