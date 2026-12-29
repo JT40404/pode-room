@@ -149,6 +149,12 @@ t('two broken tries give no draft', !d2.ok);
     const { AMOUNT } = await import('../api/_market.js'); t('business lessons with an amount in words stay on the desk too', AMOUNT.test('unsold stock loses a quarter of its value every year') && !AMOUNT.test('unsold stock quietly costs money, so order small'));
     const { GAME, FIELDS, BASE, sample } = await import('../api/_clips.js');
     t('body animations: every game move ends sitting where it began', Object.values(GAME).every((g) => { const p = sample(g.keys, 1, FIELDS, BASE); return !p.x && !p.up && p.squash === 1 && !p.arm_l && ['turn', 'flip', 'roll'].every((f) => p[f] % 360 === 0); })); }
+  { const { oldNews, bodyNow } = await import('../api/_facts.js'), T = [{ name: 'push front', level: 'ok' }, { name: 'push side', level: 'ok' }], F = [{ name: 'push front', level: 'fail' }];
+    t('a passed test is never called a problem again', ['the body is still stuck on the front shove test', 'a shove from the front still tips the stance', 'my robot body keeps tipping backward', "it can't take a push from the front yet"].every((x) => oldNews(x, T)) && !oldNews('still stuck on the front shove', F));
+    t('saying it passes is fine, and so is everything else', ['it takes a shove from the front now', 'the front shove used to knock me over', 'my knees still need stronger motors', 'still thinking about soup'].every((x) => !oldNews(x, T)));
+    const R = await import('../api/_xreply.js'); let n = 0; const r = await R.writeReply({ text: 'how is the robot body going?', username: 'q' }, { tests: T, mat: async () => 'x', ask: async () => JSON.stringify({ skip: false, technical: false, reply: n++ ? 'it sits, and it takes a shove from any side now. arms are next.' : 'the body is still stuck on the front shove test.' }) });
+    t('a reply with old news is written again', r.ok && n === 2 && /takes a shove/.test(r.text));
+    const b = await bodyNow({ cad: { spec: { v: 9, parts: [] }, gym: { tests: T } } }); t('his replies start from today\'s test run', /version 9/.test(b.text) && /passes: a shove from the front/.test(b.text)); }
   t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
 }
 { // a second post about the same thing is a repeat, even in other words

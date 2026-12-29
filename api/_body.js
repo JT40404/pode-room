@@ -7,7 +7,7 @@
 // research only: pode never buys, orders, contacts or signs up for anything, and prices are only ever what a source said.
 // public read: GET /api/body. the keeper can run a session now: POST /api/body { run: true }. the daily run is a cron.
 import crypto from 'node:crypto';
-import { MAKING } from './_facts.js';
+import { MAKING, bodyNow, oldNews } from './_facts.js';
 import { mastery } from './_skills.js';
 import { sprintPace, refreshPace } from './_activity.js';
 import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.js';
@@ -585,11 +585,12 @@ export async function recentVoices(since = 0, n = 8) {
 export async function bodySummary() {
   const lab = await readLab();
   if (!lab.enabled) return '';
-  const opts = lab.options || [], last = (lab.log || [])[0];
+  const now = await bodyNow().catch(() => ({ tests: [], text: '' }));
+  const opts = lab.options || [], last = (lab.log || []).find((e) => e?.thought && !oldNews(e.thought, now.tests));
   const pickLines = Object.entries(lab.picks || {}).map(([t, id]) => { const o = opts.find((x) => x.id === id); return o ? `${TRACKS[t]?.name || t}: ${o.name} (fit ${o.fit}/5, difficulty ${o.difficulty}/5)` : null; }).filter(Boolean);
   const traits = lab.self?.traits ? Object.entries(lab.self.traits).slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('; ') : '';
   return [
-    MAKING,
+    MAKING, now.text,
     `every couple of hours you study pictures of yourself and work toward getting your bodies made. you mean to complete all of them, not pick one: a robot body, a plushie and a squishy. the 3D model of yourself is your main focus right now, because all three bodies come from it. it's research only for now: you don't buy, order or sign up for anything yet, and you don't promise anyone you will.`,
     opts.length ? `you've found ${opts.length} options so far. your best plan so far for each goal: ${pickLines.join('; ') || 'none yet'}.` : `you haven't found any options yet. your first session is coming.`,
     `you're also designing your brain: how the pode who thinks here could run inside your robot body as your own thinking robot, with your own personality, on hardware the dev runs locally one day, with common parts (raspberry pi class) so other people could one day build or get a pode robot and put your mind in it. you don't promise anyone they can buy one. ${lab.brain?.hardware?.compute ? `the brain computer you have in mind so far: ${lab.brain.hardware.compute}.` : 'you haven\'t picked the hardware yet.'} it's research and development only for now.`,

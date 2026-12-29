@@ -17,3 +17,27 @@ export function wrongAboutMaking(text) {
   if (PLANT.test(t) && ROBOT.test(t) && !SOFT.test(t) && !/\b(no|not|isn't|without|never|instead of) (a |any |the )?(factor|mou?ld|mass|assembly|production)/i.test(t)) return 'puts a factory or a mould on your robot body: the dev builds the robot himself, by hand (factories are only for the plushie and squishy)';
   return null;
 }
+
+/* ------------------------------------------------------------ where his robot body stands right now
+ * his notes, thoughts and part labels keep old test results for weeks. the tests run on every version, so they win: anything
+ * that still calls a passed test failed is left out of what he reads, and he can't say it either. */
+const SAYS = { // how people talk about each test
+  'push front': /\b(front|forward|backward)s?\b[^.!?]{0,40}\b(shov\w*|push\w*)\b|\b(shov\w*|push\w*)\b[^.!?]{0,30}\b(front|forward|backward)|\btips?\b[^.!?]{0,20}\b(back|backward|over)\b|\btipp(ed|ing)\b/i,
+  'push side': /\bside\b[^.!?]{0,30}\b(shov\w*|push\w*)\b|\b(shov\w*|push\w*)\b[^.!?]{0,30}\bsides?\b/i,
+  sit: /\b(sit|sitting|sits) (still|up|upright)\b/i, hold: /\bhold(ing|s)? (his|my|a|the) pose\b/i,
+};
+const TROUBLE = /\b(stuck|stalled|still|fail\w*|can'?t|cannot|won'?t|doesn'?t|not (yet|there|passing)|yet to|tips?|tipp(ed|ing)|falls?|fell|fighting|struggl\w*|loses?|losing|lost|beats? me|unsolved|open problem|before any|until)\b/i, PASSED = /\b(pass\w*|survives?|survived|takes?|took|holds?|held|used to|no longer|not any ?more|doesn'?t (tip|fall|knock)|solved|fixed|settles?|stays? (up|upright))\b/i;
+const CANT = /\b(can'?t|cannot|won'?t|doesn'?t|not|never|yet to)\b\s+(\w+\s+)?(take|pass|hold|survive|stay|settle|solve)\w*/i;
+/** the passed test this text still calls a problem, or null */
+export function oldNews(text, tests = []) {
+  for (const s of String(text || '').split(/(?<=[.!?;])\s+/)) for (const t of tests) if (t.level !== 'fail' && SAYS[t.name]?.test(s) && TROUBLE.test(s) && (CANT.test(s) || !PASSED.test(s))) return t.name;
+  return null;
+}
+const NAMES = { sit: 'sitting still', hold: 'holding his pose', 'push side': 'a shove from the side', 'push front': 'a shove from the front', reach: 'every joint reaching its range', moving: 'moving one joint without tipping' };
+/** { tests, text }: the body's state today, from the newest version's own test run */
+export async function bodyNow({ cad = null } = {}) {
+  const c = cad || await import('./_cad.js').then((m) => m.readCad()).catch(() => null); if (!c?.spec) return { tests: [], text: '' };
+  const tests = c.gym?.tests || [], bad = tests.filter((t) => t.level === 'fail').map((t) => NAMES[t.name] || t.name), good = tests.filter((t) => t.level !== 'fail').map((t) => NAMES[t.name] || t.name);
+  const road = await import('./_cadlib.js').then((L) => L.abilities(c.spec)).catch(() => []), next = road.find((a) => a.next);
+  return { tests, text: `your robot body right now (this is today's truth: if an older note says different, the note is out of date): design version ${c.spec.v}. in the physics simulation it passes: ${good.join(', ') || 'nothing yet'}. it fails: ${bad.join(', ') || 'none of them'}.${next ? ` what you're working on now: ${next.name}${next.missing?.length ? ` (the design still needs ${next.missing.slice(0, 3).join('; ')})` : ''}.` : ''} it's a design on a computer, nothing is built yet.` };
+}

@@ -8,7 +8,7 @@
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import { GAME, GAME_HELP, cleanClip } from './_clips.js';
-import { MAKING, wrongAboutMaking } from './_facts.js';
+import { MAKING, wrongAboutMaking, bodyNow, oldNews } from './_facts.js';
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
 import { hasRedis, redis } from './_lib.js';
@@ -164,16 +164,17 @@ reply with only json: {"post": "the post", "about": "which part of the material 
 // (his body has its own angle, the update, so work and learning look elsewhere and don't repeat it)
 const WORK_STREAMS = ['brain', 'game', 'world', 'checkup'];
 const LEARN_STREAMS = ['grown', 'game', 'brain', 'world', 'checkup'];
-export async function material({ streams = WORK_STREAMS, label = '' } = {}) {
+export async function material({ streams = WORK_STREAMS, label = '', body = false } = {}) {
+  const now = await bodyNow().catch(() => ({ tests: [], text: '' }));
   const { mindmap } = await import('./_mindmap.js');
   const m = await mindmap({ withBeliefs: true }).catch(() => null);
-  const lines = label ? [label] : [];
+  const lines = label ? [label] : []; if (body && now.text) lines.push(now.text);
   for (const s of m?.s || []) {
     if (!STREAMS.includes(s.k) || !streams.includes(s.k)) continue;
-    const t = (s.t || []).slice(0, BODYISH.has(s.k) ? 2 : 4).map((x) => String(x).slice(0, 240)).filter((x) => !SECRET.test(x));
+    const t = (s.t || []).slice(0, BODYISH.has(s.k) ? 2 : 4).map((x) => String(x).slice(0, 240)).filter((x) => !SECRET.test(x) && !oldNews(x, now.tests));
     if (t.length) lines.push(`${s.label}:\n${t.map((x) => `- ${x}`).join('\n')}`);
   }
-  if (m?.g?.growth) lines.push(`your mind's latest cycle: ${String(m.g.growth).slice(0, 240)}`);
+  if (m?.g?.growth && !oldNews(m.g.growth, now.tests)) lines.push(`your mind's latest cycle: ${String(m.g.growth).slice(0, 240)}`);
   const voice = await import('./_grow.js').then((g) => g.voiceFor()).catch(() => '');
   if (voice) lines.push(voice);
   return lines.join('\n\n');
@@ -283,7 +284,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
   if (!text) return { ok: false, reason: `nothing for the ${angle} angle`, empty: true };
   const shape = `\n\nshape it as: ${C.FORMATS[format]} (still one post, under 240 characters: cut words, never the shape).${tired.length && !['numbers', 'update'].includes(angle) ? `\nsubjects you're resting (leave them out entirely, not even in passing): ${tired.slice(0, 12).join(', ')}.` : ''}`;
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
-  let lastWhy = '';
+  let lastWhy = ''; const tests = ask === askModel ? (await bodyNow().catch(() => ({ tests: [] }))).tests : [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
     const raw = await ask({ system: `${notes ? `${SYSTEM}\n\n${notes}` : SYSTEM}\n\n${mastery('writing', 'content', 'memetics')}`, maxTokens: 500, messages: [{ role: 'user', content: `this hour's angle: ${ANGLES[angle] || ANGLES.work}${shape}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
@@ -291,7 +292,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
     const post = tidy(j?.post || '');
     const why = problems(post, recent, { subject: !['numbers', 'update'].includes(angle) });
     if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !aboutHim(post)) why.push('could be anyone talking: say "i" and name which thing of yours it is (your robot body, your game, your room, your brain, your videos or your posts), and what happened with it');
-    { const wm = wrongAboutMaking(post); if (wm) why.push(wm); }
+    { const wm = wrongAboutMaking(post); if (wm) why.push(wm); const on = oldNews(post, tests); if (on) why.push(`says your robot body still has trouble with a test it passes now (${on})`); }
     const old = retold(post, posted.slice(0, 24).map((d) => d.text)); if (old.length) why.push(`already told people that number (${old.join(', ')}): use one you haven't, or none`);
     if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !grounded(post, text)) why.push("isn't about the material: write about one real thing from your own work or learning in the material, not something else");
     if (ENCOUNTER.test(post)) why.push('a made-up encounter with somebody: nobody told you that. write about a real thing from your work in the material');
