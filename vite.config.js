@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { versionPlugin } from './gameversion.mjs';
 
 // the board (/, also reached as /b/) and pode's 3D room (/room/)
 export default defineConfig({
+  plugins: [versionPlugin()],
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {

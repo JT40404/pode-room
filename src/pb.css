@@ -121,6 +121,7 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 @keyframes pbtSlam { 0% { transform: scale(3.2) rotate(12deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1) rotate(-3deg); } }
 .pb-title.slam .pbt-center { animation: pbtShake .45s .25s linear; }
 @keyframes pbtShake { 0%, 100% { translate: 0 0; } 20% { translate: -10px 6px; } 40% { translate: 8px -6px; } 60% { translate: -6px 4px; } 80% { translate: 4px -2px; } }
+.pbt-ver { position: absolute; right: 12px; top: 10px; z-index: 3; font: 700 clamp(12px, 1.6cqw, 16px) ui-monospace, Menlo, Consolas, monospace; color: #ffe14d; text-shadow: 0 1px 3px #000; }
 .pbt-crawl { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: #ffe14d; color: #1a0626; font: 700 clamp(10px, 1.5cqw, 15px)/1.9 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; white-space: nowrap; overflow: hidden; border-top: 3px solid #1a0626; }
 .pbt-crawl div { display: inline-block; animation: pbtCrawl 40s linear infinite; }
 @keyframes pbtCrawl { to { transform: translateX(-50%); } }
