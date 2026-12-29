@@ -138,6 +138,14 @@ t('two broken tries give no draft', !d2.ok);
   const st = X.stageOf({ moves: ['bounce', 'xray', 'moonwalk', 'tip_over'], labels: [{ line: 1, fact: 0 }, { line: 2, fact: 9 }, { line: 0, fact: 1 }] }, lines, facts);
   t('staging: opener leans in, unknown moves dropped', st.moves.join() === 'lean_in,xray,none,tip_over');
   t('staging: labels only from real facts, never on the opener', st.labels.length === 1 && st.labels[0].text === 'looks like pode: 89%');
+  { const own = { sec: 99, keys: [{ at: 0.2, squash: 0.1 }, { at: 0.5, up: 50, flip: 200, evil: 'x' }, { at: 0.8, flip: 350 }], guy: [{ at: 0, x: 2 }] };
+    const a = X.stageOf({ moves: ['none', 'own:1', 'powerbomb', 'own:0'], anims: [{ keys: 'junk' }, own] }, ['listen to me.', 'the knees gave out.', 'i practiced on the table.', 'fine.'], [], 'my arms can lift 4 kg');
+    t('body animations: a game move and his own both play, junk ones are dropped', a.moves[1] === 'own:0' && a.moves[2] === 'powerbomb' && a.moves[3] === 'arms_up' && a.anims.length === 1);
+    const c = a.anims[0], l = c.keys.at(-1); t('body animations: his own are kept in range and end back where he sits', c.sec === 5 && c.keys[0].at === 0 && l.at === 1 && l.flip === 360 && !l.up && c.keys.every((k) => !('evil' in k) && (k.up || 0) <= 4 && (k.squash ?? 1) >= 0.45) && c.guy);
+    const b = X.stageOf({ moves: ['none', 'throw_guy', 'backflip', 'own:0'], anims: [own] }, ['listen to me.', 'i learned pricing.', 'then a new lesson.', 'fine.'], [], 'a lesson about shipping plush');
+    t('body animations: no hungry guys in a video they have nothing to do with, plain body moves still fine', b.moves[1] === 'none' && b.moves[2] === 'backflip' && b.moves[3] === 'own:0' && !b.anims[0].guy);
+    const { GAME, FIELDS, BASE, sample } = await import('../api/_clips.js');
+    t('body animations: every game move ends sitting where it began', Object.values(GAME).every((g) => { const p = sample(g.keys, 1, FIELDS, BASE); return !p.x && !p.up && p.squash === 1 && !p.arm_l && ['turn', 'flip', 'roll'].every((f) => p[f] % 360 === 0); })); }
   t('staging: no moves given still ends in triumph', X.stageOf({}, lines, facts).moves.at(-1) === 'arms_up');
 }
 { // a second post about the same thing is a repeat, even in other words

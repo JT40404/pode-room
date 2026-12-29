@@ -7,6 +7,7 @@
 // posts go out every hour (the hourly job, at least 55 min after the last). X_DAILY_MAX: an optional daily cap (none by default). quiet hours: nothing goes out between midnight and 8 AM Central.
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
+import { GAME, GAME_HELP, cleanClip } from './_clips.js';
 import { MAKING, wrongAboutMaking } from './_facts.js';
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
@@ -458,6 +459,8 @@ const STALE = /\b(fridges?|bottle opener|kitchen drawer|weather (says|report|for
 /* ------------------------------------------------------------ the video: his robot body acts it out
  * every joke video is his current CAD body (from the body lab) in his room. for each line he picks one move, and he can put
  * a label on screen, but only one of the real facts about his body right now (so the numbers are never made up). */
+/** the hungry guys and the glass table only come in when the video is about something they fit: the game, his strength, moving his body */
+const PROPS_FIT = /\b(powerbomb\w*|the game|games?|hungry|guys?|glass|table|lift\w*|throw\w*|threw|slam\w*|grab\w*|carry\w*|catch\w*|strong\w*|strength|torque|heavy|weigh\w*|kilos?|kg|shoulders?|arms?|grips?|hands?|motors?|servos?|walk\w*|run|running|jump\w*|flip\w*|land\w*|impact|fight\w*|chas\w*|wrestl\w*|robot|body)\b/i;
 export const MOVES = ['lean_in', 'lift_leg', 'arms_up', 'side_eye', 'tip_over', 'head_shake', 'xray', 'bounce', 'show_off', 'none'];
 const MOVE_HELP = `lean_in (leans into the camera), lift_leg (one leg up, wobbling), arms_up (arms flung up in triumph), side_eye (eyes slide
 sideways, suspicious), tip_over (falls flat on his face), head_shake (shakes his head no), xray (his shell goes see-through and
@@ -513,9 +516,14 @@ export async function bodyFacts({ draft = false } = {}) {
   return { facts: f.map((x) => x.slice(0, 34)), spec: { v: sp.v, parts: sp.parts }, tag: `body v${sp.v}${cm ? ` · ${cm} cm` : ''}${sm.motors ? ` · ${sm.motors} motors` : ''}` };
 }
 /** check his staging: one known move per line (the opener always leans in), labels only from the facts list */
-export function stageOf(j, lines, facts) {
+export function stageOf(j, lines, facts, post = '') {
   const mv = Array.isArray(j?.moves) ? j.moves.map((m) => String(m || '').toLowerCase().trim()) : [];
-  const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : MOVES.includes(mv[i]) ? mv[i] : i === lines.length - 1 ? 'arms_up' : 'none'));
+  // his own clips: cleaned one by one, and the moves point at the ones that are usable
+  const anims = [], ownAt = {}; (Array.isArray(j?.anims) ? j.anims : []).slice(0, 4).forEach((a, i) => { const c = cleanClip(a); if (c) { ownAt[i] = anims.length; anims.push(c); } });
+  const fits = PROPS_FIT.test(`${post} ${lines.slice(1).join(' ')}`), props = (c) => !!(c?.guy || c?.guy2 || c?.table);
+  if (!fits) anims.forEach((c) => { delete c.guy; delete c.guy2; delete c.table; });
+  const known = (m) => { const o = /^own:(\d+)$/.exec(m || ''); if (o) return ownAt[o[1]] != null ? `own:${ownAt[o[1]]}` : null; return MOVES.includes(m) || (GAME[m] && (fits || !props(GAME[m]))) ? m : null; };
+  const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : known(mv[i]) ? known(mv[i]) : i === lines.length - 1 ? 'arms_up' : 'none'));
   const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
   const seen = new Set(), edits = []; let svg = doodleSvg(j?.svg);
   for (const x of Array.isArray(j?.edits) ? j.edits : []) {
@@ -533,7 +541,7 @@ export function stageOf(j, lines, facts) {
     if (edits.length >= 7) break;
   }
   const look = LOOKS.includes(String(j?.look)) ? String(j.look) : 'normal', music = 'none'; // the keeper turned music off
-  return { moves, labels, edits, look, music, ...(svg && edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker') ? { svg } : {}) };
+  return { moves, labels, edits, look, music, anims: moves.some((m) => /^own:/.test(m)) ? anims : [], ...(svg && edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker') ? { svg } : {}) };
 }
 /** his own drawing for a video: the same clumsy-paint rules as his reply doodles (no text, no images, no gradients, enough shapes) */
 export function doodleSvg(raw) {
@@ -565,10 +573,22 @@ export async function writeJoke(post, { ask = askModel, recent = null, facts = n
   const body = facts ?? (await bodyFacts().catch(() => ({ facts: [] }))).facts;
   const stage = `\n\nthe video is his robot body (his current design) acting it out. for each line, pick one move: ${MOVE_HELP}. line 0 always leans in.
 moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over, bragging about his insides gets xray), and mix them up.
+he can also do the moves from his game, powerbomb: ${GAME_HELP}. the ones with a hungry guy or the
+glass table only fit a line about the game, his strength, lifting, or what the robot body has to learn. each takes a second or
+three, so put "none" on the line after a big one.
+and he can make up his own body animation: put it in "anims" and use "own:0", "own:1" as the move for its line (up to 4). an
+animation is {"sec": 0.8 to 5, "keys": [poses in order]}, each pose {"at": 0 to 1 through the clip, "x": -3 to 3 body widths
+sideways, "up": 0 to 4 body heights off the floor, "turn", "flip", "roll": degrees (keep counting up: 360 is once round, end on a
+whole turn), "squash": 0.5 flat to 1.5 stretched, "arm_l", "arm_r": 0 resting to 1 straight up, "out": arms out sideways 0 to 1,
+"leg_l", "leg_r": 0 to 1 kicked out, "nod", "look", "tilt", "eyes": -1 to 1}. leave out what doesn't move. it starts and ends with him
+sitting. he can add "guy" (and "guy2"), keys of {"at", "x", "up", "roll", "held": true over his head, "ko": true}, and "table": {"x", "smash":
+when it breaks}. crouch before a jump, squash on the landing, 5 to 10 poses. use as many body animations as the bit wants, one to four is
+usual, but every one acts out what its line says: a line about his knees moves the legs, a line about a failed test falls over.
+nothing random.
 you can put up to 2 labels on screen, only on a line that's about his body, and only facts from this numbered list (no label is fine,
 and better than one that doesn't fit the line):
 ${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
-add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}]
+add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}], and "anims": [...] if he made any up
 
 you also cut the video yourself, and you're a generational shitposter: the edits are half the joke. pick them from this list:
 ${EDIT_HELP}.
@@ -581,7 +601,7 @@ and if you want them "look" and "svg" (only with a doodle or sticker)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
-    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 2800, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing')}`, maxTokens: 4200, messages: [{ role: 'user', content: `his post:\n"${post}"${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 16);
     if (lines[0] !== 'listen to me.') lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))];
@@ -600,7 +620,7 @@ and if you want them "look" and "svg" (only with a doodle or sticker)`;
       if (aboutHim(post) && !(aboutHim(head) && (sharedSubject(head, post).length || thing(head).some((w) => thing(post).includes(w))))) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing of yours from the post and what happened with it'); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
-    if (!why.length) { await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, ...stageOf(j, lines, body) }; }
+    if (!why.length) { await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, ...stageOf(j, lines, body, post) }; }
     last = [...new Set(why)].join('; ');
   }
   return { ok: false, reason: last };
@@ -623,7 +643,7 @@ export async function videoJob() {
   if (!d) return {};
   // his body as it is right now, so the video shows whatever he has changed (the render falls back to his token art without it)
   const b = await bodyFacts().catch(() => ({}));
-  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], edits: d.edits || [], look: d.look || 'normal', music: d.music || 'none', svg: d.svg || '', spec: b.spec || null, tag: b.tag || '' };
+  return { id: d.id, lines: d.lines, moves: d.moves || [], labels: d.labels || [], edits: d.edits || [], anims: d.anims || [], look: d.look || 'normal', music: d.music || 'none', svg: d.svg || '', spec: b.spec || null, tag: b.tag || '' };
 }
 /** the workflow asks: his body as it is now, to film a portrait of it for his next design session */
 export async function portraitJob() { const b = await bodyFacts({ draft: true }).catch(() => ({})); return b.spec ? { v: b.spec.v, lines: [], moves: [], labels: [], edits: [], spec: b.spec, tag: b.tag || '' } : {}; }
@@ -667,7 +687,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     // no joke yet: try again (a few times over the wait), then start its render
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 30 * 60000) {
       const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, look: jk.look, music: jk.music, svg: jk.svg, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
+      await update(d.id, () => (jk.ok ? { lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, anims: jk.anims || [], look: jk.look, music: jk.music, svg: jk.svg, jokeTries: (d.jokeTries || 0) + 1 } : { jokeTries: (d.jokeTries || 0) + 1, jokeWhy: jk.reason || '' }));
       if (jk.ok) await kickRender().catch(() => {});
       continue;
     }
@@ -841,7 +861,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     const jk = await writeJoke(d.text, deps).catch(() => ({ ok: false }));
-    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, look: jk.look, music: jk.music, svg: jk.svg }, ...(await drafts())]); await mark(); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
+    if (jk.ok) { await saveAll([{ ...d, status: 'video', lines: jk.lines, moves: jk.moves, labels: jk.labels, edits: jk.edits, anims: jk.anims || [], look: jk.look, music: jk.music, svg: jk.svg }, ...(await drafts())]); await mark(); const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
     // the joke didn't make it past the checks: the post still waits, and the quick job has another go at the joke
     await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 1, jokeWhy: jk.reason || '' }, ...(await drafts())]); await mark();
     return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };

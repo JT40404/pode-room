@@ -37,11 +37,12 @@ lines = J.get('lines') or []
 if not times or len(times) != len(lines):
     step = (len(d) / sr) / max(1, len(lines)); times = [[i * step, (i + 1) * step] for i in range(len(lines))]
 MOVES = {'lean_in', 'lift_leg', 'arms_up', 'side_eye', 'tip_over', 'head_shake', 'xray', 'bounce', 'show_off', 'none'}
-moves = list(J.get('moves') or [])
+import re
+moves = list(J.get('moves') or [])  # the page knows the powerbomb moves and his own clips; one it doesn't know is just ignored
 beats = [{'move': 'lean_in', 't0': 0.2, 't1': LEAD + times[0][1] + 0.6}] if times else []
 for i, (a, b) in enumerate(times):
     if i == 0: continue
-    m = moves[i] if i < len(moves) and moves[i] in MOVES else ('arms_up' if i == len(times) - 1 else 'none')
+    m = moves[i] if i < len(moves) and (moves[i] in MOVES or re.match(r'^[a-z_]{2,20}$|^own:\d+$', str(moves[i]))) else ('arms_up' if i == len(times) - 1 else 'none')
     if m == 'none': continue
     t0, t1 = LEAD + a - 0.15, LEAD + b + 0.35
     beats.append({'move': m, 't0': t0, 't1': t1, 'a': 0.3 if m == 'tip_over' else 0.6 if m == 'xray' else 0.35})
@@ -102,6 +103,12 @@ def sfx(kind):
         x = t(1.0); f = 300 + (900 * x if kind == 'rise' else 900 * (1 - x)); return np.sin(2 * np.pi * np.cumsum(f) / sr) * 0.18 * np.exp(-x * 0.8)
     if kind == 'hiss':
         x = t(1.5); return np.random.default_rng(6).normal(0, 0.05, len(x))
+    if kind == 'smash':  # through the glass: a low hit, then a spray of high bits
+        x = t(1.5); rng = np.random.default_rng(9); hit = np.tanh(np.sin(2 * np.pi * np.cumsum(60 * np.exp(-x * 2) + 34) / sr) * np.exp(-x * 4) * 3) * 0.8
+        g = np.diff(rng.normal(0, 1, len(x) + 1)) * np.exp(-x * 5) * 0.4; tink = np.zeros(len(x))
+        for _ in range(26):
+            a = int(rng.uniform(0.02, 0.9) * sr); q = t(0.12); y = np.sin(2 * np.pi * rng.uniform(2600, 7000) * q) * np.exp(-q * 40) * rng.uniform(0.05, 0.2); n = min(len(y), len(tink) - a); tink[a:a + n] += y[:n]
+        return hit + g + tink
     if kind == 'pop':
         x = t(0.15); return np.sin(2 * np.pi * (600 - 3000 * x) * x) * np.exp(-x * 30) * 0.5
     return np.zeros(1)
@@ -150,7 +157,7 @@ for E in edits:
 mix = mix / max(1.0, np.abs(mix).max() / 0.98)
 mixed = os.path.join(work, 'mixed.wav'); sf.write(mixed, mix.astype(np.float32), sr)
 
-S = {'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
+S = {'anims': J.get('anims') or [], 'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
 
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=work))
 srv.RequestHandlerClass.log_message = lambda *a: None
@@ -164,6 +171,12 @@ async def main():
         errs = []; pg.on('pageerror', lambda x: errs.append(str(x)[:300]))
         await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/page.html'); await pg.evaluate('window.ready'); await pg.evaluate('(o) => window.setup(o)', S); await pg.wait_for_timeout(300)
         if errs: raise SystemExit('page error: ' + errs[0])
+        # the sounds of his clips (the table going, him landing), now the page has timed them
+        cues = await pg.evaluate('window.cues || []'); m2 = mix.copy()
+        for c in cues:
+            at = int(sr * c['t']); y = sfx(c['kind'])[: max(0, len(m2) - at)] * (0.55 if c['kind'] != 'smash' else 0.7)
+            if at >= 0 and len(y): m2[at:at + len(y)] += y
+        if cues: sf.write(mixed, (m2 / max(1.0, np.abs(m2).max() / 0.98)).astype(np.float32), sr)
         if stills:
             for t in stills:
                 dd = await pg.evaluate(f'window.frame({t})'); open(f'{os.path.splitext(outp)[0]}_{float(t):05.1f}.jpg', 'wb').write(base64.b64decode(dd.split(',')[1]))

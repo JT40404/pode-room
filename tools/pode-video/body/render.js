@@ -4,6 +4,9 @@ import { loftRings } from '../../../api/_cadlib.js';
 import { lookOf } from '../../../api/_podeshape.js';
 import { piece, bindPiece, podeMats, eyeObject, partObject } from '../../../src/podelook.js';
 
+import { createStage } from './stage.js';
+import { clipSounds } from '../../../api/_clips.js';
+
 const W = 1080, H = 1080;
 const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
 const out = document.createElement('canvas'); out.width = W; out.height = H; const cx = out.getContext('2d');
@@ -19,9 +22,9 @@ function planks() {
   g.fillStyle = '#b8862e'; g.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#c4923a' : '#ad7d2a'; g.fillRect(0, i * 128, 1024, 124); g.fillStyle = '#5a3a12'; g.fillRect(0, i * 128 + 124, 1024, 4); }
   for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(90,58,18,${0.05 + Math.random() * 0.08})`; g.fillRect(Math.random() * 1024, Math.random() * 1024, 40 + Math.random() * 160, 2); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: planks(), color: '#9a8060', roughness: 0.9 }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshStandardMaterial({ map: planks(), color: '#9a8060', roughness: 0.9 }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -8; scene.add(floor);
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(6000, 3000), new THREE.MeshStandardMaterial({ color: '#3a2a18', roughness: 1 }));
 wall.position.set(0, 1400, -900); scene.add(wall);
@@ -69,7 +72,7 @@ function geometry(p) {
   const r = Math.min(x, z) / 2; return new THREE.CapsuleGeometry(r, Math.max(0.1, y - 2 * r), 10, 24);
 }
 // the rig: whole body (for tipping and bouncing), head on its neck pivot, eyes, arms at the shoulders, legs at the hips
-const tipG = new THREE.Group(); scene.add(tipG);
+const tipG = new THREE.Group(), stage = createStage(scene, tipG);
 const root = new THREE.Group(); tipG.add(root);
 let pivots = {};
 const rig = {};
@@ -132,7 +135,7 @@ export function build(spec) {
   const mm = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.MeshStandardMaterial({ color: '#2a0d08', roughness: 0.9 }));
   mm.position.set(ma[0] - h[0], ma[1] - 4 - h[1], ma[2] - 2 - h[2]); mm.scale.set(48, 1, 12); (mp && rigFor(mp, by) === 'head' ? rig.head : root).add(mm); mouthOpen = mm;
   // aim: the middle of him, whatever size he is now
-  const box = new THREE.Box3().setFromObject(root); HT = Math.max(120, box.max.y - box.min.y); FRONT = Math.max(40, box.max.z); glow.position.y = HT * 0.58; glow.scale.setScalar(HT / 330);
+  const box = new THREE.Box3().setFromObject(root); HT = Math.max(120, box.max.y - box.min.y); FRONT = Math.max(40, box.max.z); stage.rest(HT); glow.position.y = HT * 0.58; glow.scale.setScalar(HT / 330);
 }
 
 // ---------- sparkles in the glow ----------
@@ -145,11 +148,14 @@ const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const win = (t, t0, t1, a = 0.35) => Math.min(ease((t - t0) / a), 1 - ease((t - (t1 - a)) / a));
 const D = (d) => (d * Math.PI) / 180;
 let BEATS = [], ENV = [], FPS = 30, TAG = '', LABELS = [];
-let EDITS = [];
+let EDITS = [], CLIPS = [], GUY = 0; // CLIPS: the powerbomb moves and the ones he made up, timed to his lines
 let LOOK = 'normal'; const MEDIA = {};
 const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 window.setup = async (o) => {
-  BEATS = o.beats; ENV = o.env; FPS = o.fps || 30; TAG = o.tag || ''; LABELS = o.labels || []; EDITS = o.edits || []; LOOK = o.look || 'normal';
+  BEATS = o.beats; ENV = o.env; FPS = o.fps || 30; TAG = o.tag || ''; LABELS = o.labels || []; EDITS = o.edits || []; LOOK = o.look || 'normal'; GUY = [...JSON.stringify(o.beats || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+  CLIPS = BEATS.map((b) => ({ b, c: stage.find(b.move, o.anims || []) })).filter((x) => x.c).map(({ b, c }) => ({ t0: b.t0, t1: Math.max(b.t1, b.t0 + c.sec), c, room: stage.room(c) })).sort((a, b) => a.t0 - b.t0);
+  CLIPS.forEach((c, i) => { const n = CLIPS[i + 1]; if (n) c.t1 = Math.min(c.t1, n.t0); });
+  window.cues = CLIPS.flatMap((c) => clipSounds(c.c).map((s) => ({ t: c.t0 + s.at * (c.t1 - c.t0), kind: s.kind })));
   const m = o.media || {};
   if (m.art) MEDIA.art = await loadImg('art.png'); if (m.sheet) MEDIA.sheet = await loadImg('sheet.webp'); if (m.doodle) MEDIA.doodle = await loadImg('doodle.svg');
   // a whole-video look that is one of his edits runs the length of the video
@@ -277,6 +283,16 @@ window.frame = (t0) => {
   // one leg up, wobbling
   rig.leg_l.rotation.set(D(-leg * 35), 0, D(-leg * (28 + Math.sin(t * 9) * 5)));
   root.rotation.z += D(leg * (6 + Math.sin(t * 9) * 2.5));
+  // a clip from the game, or one of his own: it takes over his whole body
+  const clip = CLIPS.find((c) => t >= c.t0 && t < c.t1), near = CLIPS.reduce((m, c) => { const w = win(t, c.t0 - 0.35, c.t1 + 0.35, 0.45); return w > m.w ? { w, c } : m; }, { w: 0, c: null });
+  let smash = -9;
+  if (clip) {
+    const r = stage.play(clip.c, (t - clip.t0) / (clip.t1 - clip.t0), clip.t1 - clip.t0, t, CLIPS.indexOf(clip) * 2 + GUY), p = r.p; smash = r.smash;
+    tipG.rotation.set(0, 0, 0); tipG.position.y = 0; root.rotation.set(0, 0, 0);
+    rig.arm_l.rotation.set(D(-p.arm_l * 125 - talkArm), 0, D(-p.arm_l * 22 - p.out * 75)); rig.arm_r.rotation.set(D(-p.arm_r * 125 + talkArm), 0, D(p.arm_r * 22 + p.out * 75));
+    rig.leg_l.rotation.set(D(-p.leg_l * 45), 0, D(-p.leg_l * 30)); rig.leg_r.rotation.set(D(-p.leg_r * 45), 0, D(p.leg_r * 30));
+    rig.head.rotation.set(D(-5 * v + p.nod * 14), D(p.look * 16), D(-p.tilt * 12)); rig.eye_l.rotation.y = rig.eye_r.rotation.y = D(Math.max(-25, Math.min(25, wander + p.eyes * 24)));
+  } else { stage.clear(); rig.leg_r.rotation.set(0, 0, 0); }
   // x-ray: shell goes see-through, the motors light up
   for (const m of shellMats) { const see = xr > 0.01; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; } m.opacity = 1 - xr * 0.84; m.depthWrite = xr < 0.5; }
   for (const k of inkMeshes) k.visible = xr < 0.3;
@@ -285,7 +301,10 @@ window.frame = (t0) => {
   // camera: slow drift, pushes in on lean, swings round for the x-ray, backs off at the end
   const k = HT / 330, ang = D(Math.sin(t * 0.25) * 14 + xr * 38), dist = k * (1250 - lean * 380 - xr * 80 + beat(t, 'pull_out') * 260);
   const ty = k * (165 + lean * 70);
-  cam.position.set(Math.sin(ang) * dist, ty + k * (120 - lean * 40), Math.cos(ang) * dist); cam.lookAt(0, ty, 0);
+  // a clip gets the room it needs: the camera backs off and faces front, and shakes when something goes through the table
+  const nw = near.w, need = near.c ? Math.max(near.c.room.half * 1.06, near.c.room.top * 0.56) / Math.tan(D(15)) : dist, ang2 = ang * (1 - nw), dist2 = dist + (Math.max(dist, need) - dist) * nw, ty2 = ty + (Math.max(k * 165, (near.c ? Math.max(near.c.room.top * 0.5, near.c.room.half * 0.62) : 0)) - ty) * nw;
+  const jolt = smash > 0 && smash < 0.45 ? (1 - smash / 0.45) * 26 : 0;
+  cam.position.set(Math.sin(ang2) * dist2 + Math.sin(t * 95) * jolt, ty2 + k * (120 - lean * 40) + Math.cos(t * 83) * jolt, Math.cos(ang2) * dist2); cam.lookAt(Math.sin(t * 95) * jolt, ty2, 0);
   glow.material.opacity = 0.75 + v * 0.35 + arms * 0.2;
   renderer.render(scene, cam);
   // overlay: sparkles, labels, the mark
