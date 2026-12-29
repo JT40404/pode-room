@@ -57,7 +57,7 @@ export default async function handler(req, res) {
     if (req.query?.job === 'grow') return res.status(200).json(await touch(await (await import('./_grow.js')).runGrowth({ force })));
     // one time, by hand: his design moved onto the newly measured outside (dry unless go=1)
     if (req.query?.job === 'cad' && req.query?.rebase) { const r = await (await import('./_cad.js')).runRebase({ go: req.query?.go === '1' }); for (const [k, v] of Object.entries(r)) console.log('rebase', k, JSON.stringify(v)); if (req.query?.dump) { const t = JSON.stringify((await (await import('./_cad.js')).readCad()).spec); const L = (await (await import('./_cad.js')).readCad()).log.slice(0, 14); L.forEach((e, i) => console.log('cadlog', i, JSON.stringify({ at: e.at && new Date(e.at).toISOString(), v: e.v, error: e.error, reverted: e.reverted, job: e.job, gaps: e.gaps, n: (e.changes || []).length, note: String(e.note || '').slice(0, 500), skipped: e.skipped || e.rejected }).slice(0, 1800))); for (let i = 0; i < t.length; i += 3000) console.log(`specdump ${String(i / 3000).padStart(3, '0')} ${t.slice(i, i + 3000)}`); } return res.status(200).json(r); }
-    if (req.query?.job === 'cad') return res.status(200).json(await touch(await (await import('./_cad.js')).runCad({ force })));
+    if (req.query?.job === 'cad') { const r = await touch(await (await import('./_cad.js')).runCad({ force })); console.log('cad session', JSON.stringify(r).slice(0, 1500)); return res.status(200).json(r); }
     const pr = await runPractice(); await record('practice', pr); return res.status(200).json(pr);
   } catch (e) {
     console.error('practice', e);

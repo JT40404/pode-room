@@ -75,7 +75,7 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   }
   const b = lab?.brain;
   // the rules he makes for himself, from everything he does: his body design first, then levels, videos, posts and his studies
-  add('rules', 'his own rules', [...(cad?.lang?.principles || []).filter((p) => p.status !== 'retired').sort((a, b) => (b.bornAt || 0) - (a.bornAt || 0)).slice(0, 4).map((p) => line(`designing my body, ${p.name}: ${p.rule}`, 200)), ...(rules || []).map((r) => line(r, 200))]);
+  add('rules', 'his own rules', [...(cad?.lang?.principles || []).filter((p) => p.status !== 'retired').sort((a, b) => (b.bornAt || 0) - (a.bornAt || 0)).slice(0, 4).map((p) => line(`designing my body, ${p.name}: ${p.rule.toLowerCase().startsWith(`${p.name.toLowerCase()}:`) ? p.rule.slice(p.name.length + 1).trim() : p.rule}`, 200)), ...(rules || []).map((r) => line(r, 200))]);
   add('brain', 'his brain', [
     ...list(Object.entries(b?.hardware || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`), 3, 160),
     ...list(b?.open, 3, 180),

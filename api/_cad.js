@@ -532,5 +532,5 @@ export async function runCad({ force = false, now = Date.now(), deps = {} } = {}
     ['SET', K.lang, JSON.stringify(lr.lang)],
     ...(approved && r.applied.length ? [['SET', K.shape, JSON.stringify(approved)]] : []),
   ]);
-  return { ran: true, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], shared: !!approved, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
+  return { ran: true, rules: { due: reviewDue(lang0, now), used: credited.used.map((u) => u.id), changes: lr.applied.map((x) => `${x.op} ${x.id}`), refused: lr.rejected }, v: r.spec.v, changes: r.applied.length, skipped: r.rejected.length, looks: [lb.score, la.score], shared: !!approved, checks: { before: [before.ok, before.warn, before.fail], after: [after.ok, after.warn, after.fail] } };
 }
