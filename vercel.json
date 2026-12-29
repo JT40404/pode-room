@@ -245,6 +245,10 @@
       "schedule": "7 9 29 2 *"
     },
     {
+      "path": "/api/practice?job=world&dump=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=cad&rebase=1&dump=1",
       "schedule": "7 9 29 2 *"
     },

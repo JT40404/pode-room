@@ -40,6 +40,8 @@ export default async function handler(req, res) {
     // the loop learns from what's new; then his mind grows from everything at once (each step skips itself when nothing changed)
     if (req.query?.job === 'loop') { const loop = await (await import('./_loop.js')).runLoop({ force }); const grow = await (await import('./_grow.js')).runGrowth({ force }).catch((e) => ({ error: e.message })); return res.status(200).json(await touch({ ...loop, grow })); }
     // ?job=world: pode builds on the land around his room (pode abode), every couple of hours
+    // read-only: the same public data his land and his mind page already serve, in pieces small enough for the log (for filming him)
+    if (req.query?.job === 'world' && req.query?.dump) { const put = (k, v) => { const t = JSON.stringify(v); for (let i = 0; i < t.length; i += 3000) console.log(`pub ${k} ${String(i / 3000).padStart(3, '0')} ${t.slice(i, i + 3000)}`); }; put('world', await (await import('./_worldlab.js')).readWorld()); put('mind', await (await import('./_mindmap.js')).mindmap()); put('bench', await (await import('./_labroom.js')).readBench()); return res.status(200).json({ ok: true }); }
     if (req.query?.job === 'world') return res.status(200).json(await touch(await (await import('./_worldlab.js')).runWorld({ force })));
     // ?job=grow: his mind's growth cycle on its own clock (hourly while the body sprint runs; it skips when nothing is new)
     // ?job=token: his token lab: he watches $pode itself and learns it over time (every three hours)
