@@ -5,9 +5,9 @@ import { kindsOf, rng, lookFor } from './_levelkit.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), hyp = Math.hypot;
 export const A = { run: 5.4, carry: 4.4, jump: 7.6, grav: 18, reach: 2, spinR: 2, spinCd: 1.1, throwV: 14, slamR: 2.6, tableR: 1.15, bossR: 1.7, maxMult: 5 };
 
-export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent = () => {} }) {
+export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, perks = {}, onEvent = () => {} }) {
   const R = rng(seed * 7919 + 13), K = kindsOf(L), S = L.size, hard = 1 + cycle * 0.06;
-  const st = { t: 0, phase: 'intro', phaseT: 0, wave: 0, waves: L.waves.length, hearts, score: 0, mult: 1, wind: { x: 0, z: 0, t: 0, a: R() * 6 }, bombs: 0, hits: 0,
+  const st = { t: 0, phase: 'intro', phaseT: 0, wave: 0, waves: L.waves.length, hearts, shield: perks.shield || 0, score: 0, mult: 1, wind: { x: 0, z: 0, t: 0, a: R() * 6 }, bombs: 0, hits: 0,
     pode: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI, held: null, spinT: 0, spinCd: 0, flip: 0, inv: 0, slam: false, air: false }, guys: [], tables: [], boss: null, rings: [], drops: [], spawnT: 0 };
   const P = st.pode, ev = (t, d = {}) => onEvent(t, d); let gid = 1, prev = { jump: 0, grab: 0, trick: 0 };
   const add = (n) => { const v = Math.round(n * st.mult); st.score += v; return v; };
@@ -28,6 +28,7 @@ export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent
   function startBoss() { st.phase = 'boss'; st.phaseT = 0; const hp = Math.round(L.boss.hp * (1 + cycle * 0.2)), p = place(A.bossR, 6); st.boss = { x: p.x, z: p.z, y: 0, hp, max: hp, state: 'walk', t: 0, next: 2.6, i: 0, vx: 0, vz: 0, rage: false, hit: 0 }; ev('boss3', { name: L.boss.name }); }
   function hurt(why, from) {
     if (P.inv > 0 || st.phase === 'won' || st.phase === 'lost') return;
+    if (st.shield > 0) { st.shield--; P.inv = 1.7; ev('beanSkin', {}); return; }
     st.hearts--; st.hits++; st.mult = 1; P.inv = 1.7; P.slam = false; if (P.held) drop(); const d = from ? hyp(P.x - from.x, P.z - from.z) || 1 : 1; if (from) { P.vx = ((P.x - from.x) / d) * 9; P.vz = ((P.z - from.z) / d) * 9; } P.vy = 3.5;
     ev('hurt', { why }); if (st.hearts <= 0) { st.phase = 'lost'; st.phaseT = 0; ev('lost', { why }); }
   }
@@ -48,18 +49,18 @@ export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent
     return best;
   }
   function stepPode(dt, inp) {
-    const low = L.twist === 'lowgrav', ice = L.twist === 'ice', m = hyp(inp.mx || 0, inp.mz || 0), k = m > 1 ? 1 / m : 1, sp = P.held ? A.carry : A.run, tx = (inp.mx || 0) * k * sp, tz = (inp.mz || 0) * k * sp;
+    const low = L.twist === 'lowgrav', ice = L.twist === 'ice', m = hyp(inp.mx || 0, inp.mz || 0), k = m > 1 ? 1 / m : 1, sp = (P.held ? A.carry : A.run) * (1 + 0.1 * (perks.legs || 0)), tx = (inp.mx || 0) * k * sp, tz = (inp.mz || 0) * k * sp;
     const e = 1 - Math.exp(-dt * (P.air ? 5 : ice ? 2 : 13)); P.vx += (tx - P.vx) * e; P.vz += (tz - P.vz) * e;
     if (m > 0.15) { const a = Math.atan2(inp.mx, inp.mz); P.face += Math.atan2(Math.sin(a - P.face), Math.cos(a - P.face)) * (1 - Math.exp(-dt * 14)); }
     if (L.twist === 'wind') { const w = st.wind; w.t -= dt; if (w.t <= 0) { w.t = 5; w.a += 1.2 + R() * 2; w.x = Math.sin(w.a); w.z = Math.cos(w.a); ev('gust3', { x: w.x, z: w.z }); } P.x += w.x * 1.3 * dt; P.z += w.z * 1.3 * dt; }
     const press = (n) => { const p = inp[n] && !prev[n]; prev[n] = inp[n]; return p; }, jump = press('jump'), grab = press('grab'), trick = press('trick');
     P.inv = Math.max(0, P.inv - dt); P.spinCd = Math.max(0, P.spinCd - dt); P.spinT = Math.max(0, P.spinT - dt);
-    if (jump && !P.air) { P.vy = A.jump * (low ? 1.15 : 1); P.air = true; ev('jump3'); }
+    if (jump && !P.air) { P.vy = A.jump * (low ? 1.15 : 1) * (1 + 0.08 * (perks.legs || 0)); P.air = true; ev('jump3'); }
     if (P.air) { P.vy -= (P.slam ? 60 : low ? 8.5 : A.grav) * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; P.air = false; if (P.slam) land(); else ev('land3'); } }
     if (grab) {
       if (P.held && P.air && P.y > 0.35 && !P.slam) { P.slam = true; P.vy = Math.min(P.vy, -9); ev('slam3'); }
       else if (P.held && !P.slam) { const g = P.held, t = aim(), a = t ? t.a : P.face; P.held = null; P.face = a; g.state = 'fly'; g.t = 1.4; g.x = P.x; g.z = P.z; g.y = P.y + 1.35; const T = t ? Math.max(0.12, t.d / A.throwV) : 0.6; g.vx = Math.sin(a) * A.throwV; g.vz = Math.cos(a) * A.throwV; g.vy = Math.min(5, (0.5 - g.y) / T + 0.5 * 14 * T); g.chain = 0; ev('throw3', { aimed: !!t }); }
-      else if (!P.held) { let best = null; for (const g of st.guys) { if (g.state === 'ko' || g.state === 'fly') continue; const dx = g.x - P.x, dz = g.z - P.z, d = hyp(dx, dz), off = Math.cos(Math.atan2(dx, dz) - P.face); if (d < A.reach + g.size * 0.3 && P.y < 1.2 && (off > -0.3 || d < 1.2)) { const s = d - off; if (!best || s < best.s) best = { s, g }; } }
+      else if (!P.held) { let best = null; for (const g of st.guys) { if (g.state === 'ko' || g.state === 'fly') continue; const dx = g.x - P.x, dz = g.z - P.z, d = hyp(dx, dz), off = Math.cos(Math.atan2(dx, dz) - P.face); if (d < A.reach + 0.45 * (perks.arms || 0) + g.size * 0.3 && P.y < 1.2 && (off > -0.3 || d < 1.2)) { const s = d - off; if (!best || s < best.s) best = { s, g }; } }
         if (!best) ev('whiff3'); else if (best.g.size > 1.55 && best.g.state !== 'stun') ev('heavy', { x: best.g.x, z: best.g.z }); else { P.held = best.g; best.g.state = 'held'; add(20); ev('grab3', { x: best.g.x, z: best.g.z }); } }
     }
     if (trick && P.spinCd <= 0) { P.spinT = 0.42; P.spinCd = A.spinCd; if (P.air && !P.slam) { st.mult = Math.min(A.maxMult, st.mult + 1); add(80); ev('flip3', { mult: st.mult }); } else ev('spin3');
@@ -73,8 +74,8 @@ export function createArena({ level: L, hearts = 3, cycle = 0, seed = 1, onEvent
   }
   function land() { // the powerbomb: whoever he's carrying goes through whatever he lands on
     P.slam = false; const g = P.held; if (!g) return; P.held = null; st.bombs++; let through = false;
-    for (const t of [...st.tables]) if (hyp(t.x - P.x, t.z - P.z) < A.slamR + t.r * 0.4) { hitTable(t, 3); through = true; }
-    if (st.boss && st.boss.hp > 0 && hyp(st.boss.x - P.x, st.boss.z - P.z) < A.slamR + A.bossR * 0.6) { hitBoss(3); through = true; }
+    for (const t of [...st.tables]) if (hyp(t.x - P.x, t.z - P.z) < A.slamR + t.r * 0.4) { hitTable(t, 3 + (perks.bomb || 0)); through = true; }
+    if (st.boss && st.boss.hp > 0 && hyp(st.boss.x - P.x, st.boss.z - P.z) < A.slamR + A.bossR * 0.6) { hitBoss(3 + (perks.bomb || 0)); through = true; }
     g.y = 0; g.x = P.x + Math.sin(P.face) * 0.8; g.z = P.z + Math.cos(P.face) * 0.8; ko(g, 'glass'); for (const o of st.guys) if (o.state !== 'ko' && hyp(o.x - P.x, o.z - P.z) < 2.6) ko(o, 'blast');
     const pts = add(through ? 900 : 300); ev('bomb3', { x: P.x, z: P.z, through, pts }); P.vy = 4; P.air = true; P.inv = Math.max(P.inv, 0.6);
   }

@@ -90,6 +90,7 @@ const spinName = (deg) => ({ 180: '180', 360: '360', 540: '540', 720: '720', 900
 
 export function createGame(hooks = {}) {
   const emit = (type, data) => hooks.onEvent && hooks.onEvent(type, data);
+  const perk = (k) => state.perks[k] || 0; // the good bean's skills (src/pb/beans.js)
   const world = new C.World({ gravity: new C.Vec3(0, -GRAV, 0) });
   world.broadphase = new C.NaiveBroadphase();
   world.solver.iterations = 18;
@@ -127,7 +128,7 @@ export function createGame(hooks = {}) {
     trickLog: [], spin0: 0, spinNow: 0, poseTime: { tuck: 0, spread: 0, both: 0 }, poses: new Set(),
     lastStep: 1, shake: 0, gait: 0,
     twist: 0, twistVel: 0, grabs: [], grabNow: null, grabTime: 0, liveText: '',
-    cycle: 0, launch: 0, space: false,
+    cycle: 0, launch: 0, space: false, perks: {}, shield: 0,
   };
 
   // ---------- pode ----------
@@ -329,7 +330,7 @@ export function createGame(hooks = {}) {
     const mult = state.mult * (state.podeMode > 0 ? 2 : 1);
     const tossed = !en.grabbed && en.flung === 'toss' && state.time - en.thrownAt < 1.5; // a flat-footed toss can't go nuclear
     // each new technique (new game plus) makes the nuke a little easier to reach: x3, then x2.5, x2, ...
-    const needMult = Math.max(1.5, 3 - 0.5 * state.cycle);
+    const needMult = Math.max(1.5, 3 - 0.5 * state.cycle - 0.5 * perk('bomb'));
     const tech = 1 + 0.5 * state.cycle, technique = techniqueName(state.cycle);
     const nuclear = center && fresh && v > 6.0 && mult >= needMult && !tossed;
     state.powerbombs++;
@@ -353,8 +354,8 @@ export function createGame(hooks = {}) {
     } else {
       const pts = Math.round(100 * (1 + v / 6) * mult * tech);
       state.shake = 0.6;
-      damageSector(s, v * 60, 1.5);
-      for (const t of table.sectors) if (t.body && Math.abs(t.i - s.i) === 1) damageSector(t, v * 22);
+      damageSector(s, v * 60 * (1 + 0.5 * perk('bomb')), 1.5);
+      for (const t of table.sectors) if (t.body && Math.abs(t.i - s.i) === 1) damageSector(t, v * 22 * (1 + 0.5 * perk('bomb')));
       emit('powerbomb', { pts, mult, v, center, i: under.i, technique });
       chargeLaunch(0.34);
       knockOut(en, 'powerbomb', pts, v);
@@ -374,7 +375,7 @@ export function createGame(hooks = {}) {
       const d = Math.min(h.distanceTo(en.torso.position), P.torso.position.distanceTo(en.torso.position) - 0.45) - 0.58;
       if (d < bd) { bd = d; best = en; }
     }
-    if (!best || bd > 0.8) { if (!quiet) emit('whiff', {}); return; }
+    if (!best || bd > 0.8 + 0.4 * perk('arms')) { if (!quiet) emit('whiff', {}); return; }
     P.grip = true; P.gripAt = state.time; state.overTop = false; state.armTarget = armUnwrapped;
     state.armSide = Math.sign(best.torso.position.x - P.torso.position.x) || 1;
     P.held = best; best.grabbed = true;
@@ -468,7 +469,7 @@ export function createGame(hooks = {}) {
     state.trickLog.push(name);
     state.meter += pts;
     emit('trick', { name, pts: Math.round(pts), mult: state.mult, count });
-    if (state.podeMode <= 0 && state.meter >= 2000) { state.podeMode = 15; state.meter = 0; emit('podemode', {}); }
+    if (state.podeMode <= 0 && state.meter >= 2000) { state.podeMode = 15 * (1 + 0.4 * perk('mode')); state.meter = 0; emit('podemode', {}); }
   }
   function endGrab() {
     const g = state.grabNow; if (!g) return;
@@ -730,6 +731,7 @@ export function createGame(hooks = {}) {
         en.chomp += dt;
         if (en.chomp > 0.9) {
           en.chomp = 0; en.cool = state.time + 1.8;
+          if (state.shield > 0) { state.shield--; P.torso.applyImpulse(new C.Vec3(dir * 26, 14, 0)); emit('beanSkin', { x: P.torso.position.x, y: P.torso.position.y }); return; }
           state.hearts--;
           if (state.mult > 1) emit('bail', { lost: state.mult });
           state.mult = 1; state.trickLog = [];
@@ -767,7 +769,7 @@ export function createGame(hooks = {}) {
       const charge = jumpQueue.charge; jumpQueue = null; lastGroundAt = -9;
       if (state.air) { state.air = false; state.airTime = 0; }
       const c = 0.35 + Math.pow(Math.min(charge, JUMP_CHARGE) / JUMP_CHARGE, 0.85) * 1.35;
-      const vy = (P.held ? 7.2 : 8.4) * c;
+      const vy = (P.held ? 7.2 : 8.4) * c * (1 + 0.1 * perk('legs'));
       for (const b of P.parts) b.velocity.y = Math.max(b.velocity.y, 0) + vy;
       if (P.held) for (const b of P.held.parts) b.velocity.y += vy * 0.9;
       emit('jump', { c, full: charge >= JUMP_CHARGE - 0.01 });

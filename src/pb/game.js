@@ -13,6 +13,7 @@ import { buildRoom, buildPodeToon, buildEnemy, buildTable, makeFx, buildHypercub
 import { createArenaMode } from './arena.js';
 import { createSiegeMode } from './siege.js';
 import { DEFAULTS, cleanLevel, THEMES } from '../../api/_levelkit.js';
+import { createBean, SKILLS, ROUNDS, isFinale, maxHearts, spaceTune, openSkills, plusOf, roundLabel } from './beans.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('pbStage');
@@ -96,6 +97,7 @@ function audio() {
 // the sound effects themselves live in sfx.js (layered, so they don't sound like default beeps)
 const sfx = makeSfx(() => audio(), () => master);
 // the high score table: three letters, like an arcade cabinet
+const bean = createBean({ box: $('pbBean'), sfx: { nuke: () => { sfx.nuke(); sfx.pode(); }, trick: (n) => sfx.trick(n), whiff: () => sfx.whiff(), wave: () => sfx.wave() }, flash: (c, ms) => flash(c, ms) });
 const scores = createScores({ stage, sfx: { whiff: () => sfx.whiff(), shatter: () => sfx.shatter() } });
 // pode learns how his robot body needs to move from how he moves here (anonymous; players can switch it off)
 const moves = createMoves();
@@ -177,12 +179,13 @@ let game, podeMesh, tableLook, enemyLooks, shardMeshes, running = false, best = 
 // a stage cleared without being hit gives back one heart (up to the full three). a stage is the room stretch up to a
 // launch, or one trip up (the hypercube, Mars, Jupiter, Uranus)
 let cleanStage = true;
-const MAX_HEARTS = 3;
+let practice = false; // jumped straight to the good bean from a test link: nothing goes on the high score table
+const topHearts = () => maxHearts(game?.state?.perks); // three, plus the good bean's BIG HEART
 function stageCleared() {
   const S = game.state, clean = cleanStage;
   cleanStage = true;
   if (!clean) return;
-  if (S.hearts < MAX_HEARTS) { S.hearts++; pop('NO HITS: +1 ♥', 'trick', 2400); sfx.pode?.(); } else pop('NO HITS', 'small', 1800);
+  if (S.hearts < topHearts()) { S.hearts++; pop('NO HITS: +1 ♥', 'trick', 2400); sfx.pode?.(); } else pop('NO HITS', 'small', 1800);
   renderHud();
 }
 // pause: the button, P or esc, or start on a controller. the game, its clock and the sound all stop
@@ -237,6 +240,7 @@ function onEvent(t, d) {
       break;
     case 'bonk': { pad.rumble(0.4, 140); const w = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'QUAD BONK!']; sfx.thud(0.9); if (S) S.shake = Math.max(S.shake || 0, 0.25); jiggleAll(2); pop(`${w[d.n - 1] || `x${d.n} BONK CHAIN!`}  +${d.pts}`, d.n >= 2 ? 'big' : 'small'); fx.puff(d.x, Math.max(0.3, d.y)); break; }
     case 'ko': if (d.how === 'slam') { sfx.thud(0.8); pop(`slammed  +${d.pts}`, 'small'); } if (d.how === 'blast') pop(`caught in the blast  +${d.pts}`, 'small'); fx.puff(d.x, 0.3); break;
+    case 'beanSkin': sfx.crack(); podeMesh?.jelly?.kick(1.6, 1); flash('rgba(255,214,90,0.45)', 450); pop('BEAN SKIN: no damage', 'trick', 1500); break;
     case 'chomp': cleanStage = false; pad.rumble(0.5, 180); sfx.chomp(); podeMesh?.jelly?.kick(2.4, 1); flash('rgba(200,0,0,0.35)', 500); pop('CHOMP', 'bad'); break;
     case 'getup': fx.puff(game.pode.torso.position.x, 0.2, 0xd8cbb0, 6); break;
     case 'wave': sfx.wave(); if (d.wave > 1) pop('wave cleared', 'trick', 1300); pop(`wave ${d.wave}`, 'wave', 2000); break;
@@ -261,13 +265,14 @@ function clearScene() {
   for (const m of shardMeshes.values()) scene.remove(m);
   scene.remove(tableLook.group);
 }
+const play = () => (location.hash === '#goodbean' ? toFinale() : newGame());
 function newGame() {
   controls.reset();
   nukeCam = null; slowMo = { t: 0, scale: 1 };
   warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0; qteShow(''); warpPenalty = 0;
-  clearScene();
+  clearScene(); bean.hide(); stage.classList.remove('beaning'); practice = false;
   game = null;
-  game = createGame({ onEvent });
+  game = createGame({ onEvent }); drawBeans();
   podeMesh = buildPodeToon(scene, podeLook);
   tableLook = buildTable(scene, ARENA, game.sectorX, game.SW);
   enemyLooks = new Map(); shardMeshes = new Map();
@@ -283,14 +288,14 @@ function newGame() {
 }
 function endGame(d) {
   running = false; stage.classList.remove('playing'); paused = false; stage.classList.remove('paused'); if ($('pbPaused')) $('pbPaused').hidden = true;
-  moves.send(moves.finish({ score: d.score, cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: d.space ? 'shredded' : 'eaten', paused: pausedTotal / 1000 }));
-  if (d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
+  if (!practice) moves.send(moves.finish({ score: d.score, cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: d.space ? 'shredded' : 'eaten', paused: pausedTotal / 1000 }));
+  if (!practice && d.score > best) { best = d.score; try { localStorage.setItem('pbBest', String(best)); } catch {} }
   hud.best.textContent = `best: ${best.toLocaleString()}`;
   hud.overText.textContent = `${d.text || (d.space ? 'pode got shredded in space' : 'pode got eaten')}. score ${d.score.toLocaleString()} · ${d.powerbombs} powerbomb${d.powerbombs === 1 ? '' : 's'}${d.nukes ? ` · ${d.nukes} nuclear` : ''}`;
   // a top-ten score gets the initials screen first, then the card shows the table
   const S = game.state;
   setTimeout(async () => {
-    await scores.gameOver({ ...d, wave: S.wave, cycle: S.cycle });
+    if (!practice) await scores.gameOver({ ...d, wave: S.wave, cycle: S.cycle });
     $('pbOverTable').innerHTML = scores.tableHtml();
     hud.over.hidden = false;
     title.refreshBest();
@@ -322,8 +327,8 @@ function renderHud() {
   hud.score.textContent = (S.score + (space ? space.state.score : 0)).toLocaleString();
   if (sc) { hud.mult.textContent = `x${sc.cmult}${sc.combo ? ` · ${sc.combo} hit${sc.combo === 1 ? '' : 's'}` : ''}`; hud.mult.className = 'pb-mult' + (sc.cmult >= 2 ? ' hot' : ''); }
   else { hud.mult.textContent = `x${S.mult}${S.podeMode > 0 ? ' x2' : ''}`; hud.mult.className = 'pb-mult' + (S.mult >= 3 ? ' hot' : '') + (S.podeMode > 0 ? ' mode' : ''); }
-  hud.hearts.textContent = '●'.repeat(Math.max(0, S.hearts)) + '○'.repeat(Math.max(0, 3 - S.hearts));
-  hud.wave.textContent = sw || `wave ${S.wave}${S.cycle ? ` · NG+${S.cycle}` : ''}`;
+  hud.hearts.textContent = '●'.repeat(Math.max(0, S.hearts)) + '○'.repeat(Math.max(0, topHearts() - S.hearts));
+  hud.wave.textContent = sw || `wave ${S.wave}${S.cycle ? ` · ${roundLabel(S.cycle)}` : ''}`;
   const lit = S.podeMode > 0 ? 4 : Math.min(4, Math.floor(S.meter / 500));
   hud.meter.innerHTML = '';
   'PODE'.split('').forEach((ch, i) => { const s = document.createElement('span'); s.textContent = ch; if (i < lit) s.className = 'on'; hud.meter.appendChild(s); });
@@ -341,6 +346,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   // the initials screen and the high score table take every key while they're up
   if (picker.open) { if (inView() && !e.repeat) picker.key(e); return; }
+  if (bean.open && !paused) { if (inView() && !e.ctrlKey && !e.metaKey && !e.altKey) { audio(); if (!e.repeat) bean.key(e); else if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); } return; }
   if (scores.active) { if (inView() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) scores.key(e); } return; }
   if (running && (e.code === 'KeyP' || e.code === 'Escape' || (paused && e.code === 'Enter'))) { if (inView()) { e.preventDefault(); if (!e.repeat) setPaused(!paused); } return; }
   if (paused) return;
@@ -378,14 +384,14 @@ $('pbPausedTilt')?.addEventListener('click', (e) => { e.currentTarget.blur(); ti
 showTilt();
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 function inView() { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
-$('pbPlay').addEventListener('click', () => { audio(); wakeTilt(); newGame(); });
+$('pbPlay').addEventListener('click', () => { audio(); wakeTilt(); play(); });
 $('pbAgain').addEventListener('click', () => { audio(); wakeTilt(); newGame(); });
 $('pbPauseBtn')?.addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(!paused); });
 $('pbResume')?.addEventListener('click', (e) => { e.currentTarget.blur(); wakeTilt(); setPaused(false); });
 $('pbQuit')?.addEventListener('click', () => {
   setPaused(false); running = false; stage.classList.remove('playing'); endMode();
-  moves.send(moves.finish({ score: (game?.state?.score || 0) + (space ? space.state.score : 0), cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: 'quit', paused: pausedTotal / 1000 }));
-  space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
+  if (!practice) moves.send(moves.finish({ score: (game?.state?.score || 0) + (space ? space.state.score : 0), cycle: game?.state?.cycle || 0, wave: game?.state?.wave || 0, how: 'quit', paused: pausedTotal / 1000 }));
+  bean.hide(); stage.classList.remove('beaning'); space = null; launchAt = 0; spaceLook.clear(); spaceLook.root.visible = false; hud.boss.hidden = true; setPlanet(null);
   warp = null; warpLook.root.visible = false; hyper.group.rotation.z = 0;
   title.show();
 });
@@ -412,7 +418,7 @@ function place(mesh, body, z = 0) {
 }
 function sync(dt) {
   const P = game.pode, S = game.state;
-  podeMesh.update(P, game.angleOf, S.lastStep || 1, dt, !!space || !!warp);
+  podeMesh.update(P, game.angleOf, S.lastStep || 1, dt, !!space || !!warp || bean.open);
   podeMesh.setTwist?.(S.twist, P.torso.position.x, P.torso.position.y);
   // the hungry guys
   const alive = new Set();
@@ -531,11 +537,11 @@ function startSpace() {
 function enterStage(stage) {
   const S = game.state;
   if (PLANETS[stage]) { setPlanet(stage); camPos.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 14.5); camLook.set(SPACE_ORIGIN.x, SPACE_ORIGIN.y, 0); } // straight out of the wormhole onto the planet
-  if (stage !== 'hyper') S.hearts = 3; // the planet rounds start fresh: they're going to need it
+  if (stage !== 'hyper') S.hearts = topHearts(); // the planet rounds start fresh: they're going to need it
   if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; }
-  cleanStage = !(stage !== 'hyper' && S.hearts < 3);
+  cleanStage = !(stage !== 'hyper' && S.hearts < topHearts());
   moves.event('stage', { name: stage });
-  space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage, tune: TUNE });
+  space = createSpace({ cycle: S.cycle, hearts: S.hearts, onEvent: onSpaceEvent, stage, tune: spaceTune(TUNE, S.perks), perks: S.perks });
   spaceLook.root.visible = true;
   hud.boss.firstElementChild.textContent = stage === 'mars' ? 'THE MONSTROUS GLASS TABLE' : stage === 'jupiter' ? 'THE STORM TABLE' : stage === 'uranus' ? 'THE SIDEWAYS TABLE' : 'BOSS GLASS TABLE';
   sfx.pode(); flash('#fff', 900); jiggleAll(5);
@@ -583,6 +589,7 @@ function onSpaceEvent(t, d) {
     case 'stomp': sfx.thud(1.1); jiggleAll(2.5); pad.rumble(0.6, 220); spaceShake = Math.max(spaceShake, 0.45); break;
     case 'wall': sfx.whiff(); break;
     case 'bossDown': if (d.monster) setTimeout(() => pop('MARS IS SAFE', 'big', 2600), 1200); if (d.jupiter) setTimeout(() => pop('THE STORM IS OVER', 'big', 2600), 1200); if (d.ice) setTimeout(() => pop('URANUS THAWS OUT', 'big', 2600), 1200); pad.rumble(1, 900); sfx.nuke(); flash('#fff', 1600); jiggleAll(7); fx.sparkle(O.x + d.x, O.y + d.y, 140); pop('BOSS TABLE DESTROYED', 'nuke', 3000); pop(`+${d.pts.toLocaleString()}`, 'big', 2600); hud.boss.hidden = true; break;
+    case 'beanSkin': sfx.crack(); podeMesh?.jelly?.kick(1.6, 1); flash('rgba(255,214,90,0.4)', 400); pop('BEAN SKIN: no damage', 'trick', 1500); break;
     case 'spaceHit': cleanStage = false; pad.rumble(0.5, 180); sfx.chomp(); flash('rgba(200,0,0,0.35)', 400); podeMesh?.jelly?.kick(2.4, 1); pop('SHARD HIT', 'bad'); break;
     case 'spaceDead': pop('pode got shredded', 'bad', 2000); break;
     case 'swat': if (performance.now() - swatT > 250) { swatT = performance.now(); sfx.whiff(); } break;
@@ -605,8 +612,35 @@ function finishSpace(won) {
   stageCleared();
   // the 3D level, then the top-down one, then home
   const next = storyLevels();
-  if (next.arena) { storyLevel(next.arena, () => { if (next.siege) warpFromLevel('siege', () => storyLevel(next.siege, () => warpFromLevel('home', () => comeHome(from)))); else warpFromLevel('home', () => comeHome(from)); }); return; }
-  comeHome(from);
+  // after round 4 the last level leaves the good bean behind, and then it's new game plus
+  const home = () => (isFinale(S.cycle) ? goodBean(() => warpFromLevel('home', () => comeHome(from))) : warpFromLevel('home', () => comeHome(from)));
+  if (next.arena) { storyLevel(next.arena, () => { if (next.siege) warpFromLevel('siege', () => storyLevel(next.siege, home)); else home(); }); return; }
+  if (isFinale(S.cycle)) home(); else comeHome(from);
+}
+/** THE GOOD BEAN: pode floats up in the dark with it, and the player picks what it does for him */
+function goodBean(next) {
+  const S = game.state, O = SPACE_ORIGIN; endMode(); setPlanet(null); $('pbPops').replaceChildren(); S.score += 25000; stage.classList.add('beaning');
+  if (!openSkills(S.perks).length) pop('every skill is full: the bean is just delicious', 'small', 4000);
+  bean.show(S.perks, (perks, picked) => {
+    const more = maxHearts(perks) - maxHearts(S.perks); S.perks = perks; S.hearts = maxHearts(perks); S.shield = perks.shield || 0; stage.classList.remove('beaning'); drawBeans();
+    sfx.chomp(); jiggleAll(6); pad.rumble(0.9, 400); flash('#fff3b0', 900);
+    pop('PODE ATE THE GOOD BEAN', 'nuke', 3000); for (const id of picked) pop(SKILLS.find((q) => q.id === id).name, 'big', 2600); if (more > 0) pop('+1 ♥ for good', 'small', 2400);
+    controls.reset(); for (const k in keys) keys[k] = 0; for (const k in latch) latch[k] = 0; // the press that ate it doesn't carry over
+    next();
+  });
+  camPos.set(O.x, O.y, 11); camLook.set(O.x, O.y, 0); beanT = 0;
+}
+let beanT = 0, beanX = 0, beanY = 0;
+function stepBean(dt) {
+  beanT += dt; bean.step(dt); const O = SPACE_ORIGIN;
+  // he floats beside the bean on a wide screen, and under it on a tall one
+  const wide = camera.aspect > 1.2, low = bean.phase === 'pick' ? 2.6 : wide ? 0.9 : 1.6; beanX += ((wide ? -5.2 : 0) - beanX) * (beanT < 0.1 ? 1 : Math.min(1, dt * 3)); beanY += (-low - beanY) * (beanT < 0.1 ? 1 : Math.min(1, dt * 3));
+  if (podeRig) placeRig(podeRig, O.x + beanX, O.y + beanY + Math.sin(beanT * 1.8) * 0.22, Math.sin(beanT * 0.9) * 0.16); if (guyRig) placeRig(guyRig, O.x + 60, O.y - 60, 0); // the fat dude sits this one out
+}
+/** the skills he's carrying: in the pause menu, and a small bean by the hearts */
+function drawBeans() {
+  const P = game?.state?.perks || {}, have = SKILLS.filter((q) => P[q.id]); $('pbBeanHud').hidden = !have.length; $('pbBeanHud').title = have.map((q) => q.name).join(', ');
+  $('pbPausedBeans').hidden = !have.length; $('pbPausedBeans').textContent = have.length ? `the good bean gave pode: ${have.map((q) => q.name + (P[q.id] > 1 ? ' II' : '')).join(' · ')}` : '';
 }
 function comeHome(from) {
   const S = game.state; if (warpPenalty) { S.hearts = Math.max(1, S.hearts - warpPenalty); warpPenalty = 0; }
@@ -616,6 +650,7 @@ function comeHome(from) {
   if (from === 'mars') pop('pode is back from Mars', 'big', 2400);
   if (from === 'jupiter') pop('pode is back from Jupiter', 'big', 2400);
   if (from === 'uranus') pop('pode is back from Uranus', 'big', 2400);
+  S.shield = S.perks.shield || 0; if (S.cycle % ROUNDS === 0) { S.hearts = topHearts(); pop(`NEW GAME PLUS${plusOf(S.cycle) > 1 ? ` ${plusOf(S.cycle)}` : ''}`, 'nuke', 3600); pop('the hungry guys heard about the bean', 'small', 3000); }
   pop(`NEW TECHNIQUE: ${techniqueName(S.cycle).toUpperCase()}`, 'nuke', 3400);
   setTimeout(() => pop(`the table is now ${tableLevel(S.cycle).name}`, 'trick', 3000), 900);
 }
@@ -677,7 +712,7 @@ const title = (() => {
   };
   o.act = (i = sel) => {
     const a = items[i].dataset.act;
-    if (a === 'play') { newGame(); return; }
+    if (a === 'play') { play(); return; }
     if (a === 'levels') { picker.show(); return; }
     if (a === 'how') { document.querySelector('.pb-how')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'sound') hud.mute.click();
@@ -769,6 +804,7 @@ function pollPad() {
   const { pressed: p } = r;
   if (scores.active) { scores.pad(p); pad.holdA = true; return; }
   if (picker.open) { picker.pad(p); pad.holdA = true; return; }
+  if (bean.open && !paused) { bean.pad(p); pad.holdA = true; return; }
   if (!hud.start.hidden && !running) {
     const fake = (code) => title.key({ code, repeat: false });
     if (p.a || p.start || p.b || p.x || p.y) { if (!title.unlocked) title.unlock(); else if (p.a || p.start) { pad.holdA = true; fake('Enter'); } }
@@ -922,13 +958,13 @@ fetch('/api/levels').then((r) => (r.ok ? r.json() : null)).then((d) => { for (co
 function storyLevels() { const c = game.state.cycle, of = (m) => { const l = levels.filter((q) => q.mode === m), mine = l.filter((q) => q.by === 'pode').sort((a, b) => (b.at || 0) - (a.at || 0)), all = [...l.filter((q) => q.by !== 'pode'), ...mine]; return all[c % all.length]; }; return { arena: of('arena'), siege: of('siege') }; }
 function endMode() { if (!mode) return; mode.dispose(); mode = null; padMode = ''; stick = null; showStick(); stage.classList.remove('m-arena', 'm-siege'); hud.boss.hidden = true; hud.power.hidden = true; lastHud = ''; }
 function startMode(L, done) {
-  endMode(); hud.live.hidden = true; $('pbPops').replaceChildren(); const S = game.state, o = { level: L, look: podeLook, hearts: S.hearts, cycle: S.cycle, sfx, pop, flash, rumble: pad.rumble, tint: tableLevel(S.cycle).tint, ui: $('pbBuild'), onDone: (r) => { report(L, r); done(r); } };
+  endMode(); hud.live.hidden = true; $('pbPops').replaceChildren(); const S = game.state, o = { level: L, look: podeLook, hearts: S.hearts, cycle: S.cycle, perks: S.perks, sfx, pop, flash, rumble: pad.rumble, tint: tableLevel(S.cycle).tint, ui: $('pbBuild'), onDone: (r) => { report(L, r); done(r); } };
   mode = L.mode === 'arena' ? createArenaMode(o) : createSiegeMode(o); mode.resize(camera.aspect); stage.classList.add(`m-${L.mode}`); flash('#fff', 700); lastHud = '';
 }
 /** anonymous counts, so pode can tell which of his levels are too hard or too easy (the same switch as his other learning) */
 function report(L, r) { if (!learnOn()) return; try { fetch('/api/levels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, won: r.won, wave: r.wave, secs: Math.round(r.secs), hits: r.hits }), keepalive: true }).catch(() => {}); } catch {} }
 function storyLevel(L, next) {
-  const S = game.state; cleanStage = S.hearts >= MAX_HEARTS; if (L.mode === 'arena' && S.hearts < 2) S.hearts = 2; const before = S.hearts;
+  const S = game.state; cleanStage = S.hearts >= topHearts(); if (L.mode === 'arena' && S.hearts < 2) S.hearts = 2; const before = S.hearts;
   startMode(L, (r) => {
     S.score += Math.round(r.score); if (r.hearts != null) S.hearts = r.hearts;
     if (!r.won) { S.over = true; if (r.hearts == null) S.hearts = 0; endGame({ score: S.score, powerbombs: S.powerbombs, nukes: S.nukes, text: L.mode === 'arena' ? `${L.boss.name} and its friends got pode` : 'they got through and ate pode' }); return; }
@@ -947,7 +983,7 @@ function playLevel(L) {
   });
 }
 function modeHud() {
-  const h = mode.hud(), base = free ? 0 : game.state.score; hud.score.textContent = Math.round(base + h.score).toLocaleString(); hud.mult.textContent = h.mult; hud.mult.className = 'pb-mult' + (h.hot ? ' hot' : ''); hud.hearts.textContent = h.bites || '●'.repeat(Math.max(0, h.hearts)) + '○'.repeat(Math.max(0, 3 - h.hearts)); hud.wave.textContent = h.wave; hud.power.hidden = true; hud.live.hidden = true;
+  const h = mode.hud(), base = free ? 0 : game.state.score; hud.score.textContent = Math.round(base + h.score).toLocaleString(); hud.mult.textContent = h.mult; hud.mult.className = 'pb-mult' + (h.hot ? ' hot' : ''); hud.hearts.textContent = h.bites || '●'.repeat(Math.max(0, h.hearts)) + '○'.repeat(Math.max(0, topHearts() - h.hearts)); hud.wave.textContent = h.wave; hud.power.hidden = true; hud.live.hidden = true;
   hud.boss.hidden = h.boss == null; if (h.boss != null) { hud.boss.firstElementChild.textContent = h.bossName.toUpperCase(); hud.boss.firstElementChild.nextElementSibling.style.width = `${h.boss * 100}%`; }
 }
 // a thumbstick for phones: anywhere on the left half in the 3D level. dragging the right half (or the mouse) turns the camera
@@ -989,6 +1025,7 @@ function frame(now) {
   pollPad();
   if (game && running && !paused && !document.hidden) {
     if (mode) stepMode(dt);
+    else if (bean.open) stepBean(dt);
     else if (warp) stepWarp(dt);
     else if (space) stepSpace(dt);
     else {
@@ -1007,7 +1044,7 @@ function frame(now) {
   // each planet has its own song (Mars: "Mars Boss: The Glass Table", Jupiter: "Jupiter Boss: The Crushing Storm",
   // Uranus: "Uranus Boss: The Frozen Abyss"); the hypercube stage has "Cosmic Table Annihilation"
   const stageSong = mode ? (mode.kind === 'arena' ? 'mars' : 'jupiter') : space && ['mars', 'jupiter', 'uranus'].includes(space.state.stage) ? space.state.stage : 'space';
-  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space || mode ? stageSong : 'room') : null);
+  music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space || mode || bean.open ? stageSong : 'room') : null);
   if (titling) title.step(dt, now);
   if (mode) renderHud();
   else if (game) { sync(dt); renderHud(); }
@@ -1029,7 +1066,7 @@ function frame(now) {
   if (marsLook.root.visible) marsLook.step(now / 1000);
   if (jupiterLook.root.visible) jupiterLook.step(now / 1000);
   if (uranusLook.root.visible) uranusLook.step(now / 1000);
-  if (warp && game) warpView(dt);
+  if (warp && game) warpView(dt); else if (bean.open && game) { const O = SPACE_ORIGIN; camera.position.set(O.x + Math.sin(beanT * 0.4) * 0.4, O.y, 9.5); camera.lookAt(O.x, O.y, 0); }
   if (mode) renderer.render(mode.scene, mode.camera); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -1045,5 +1082,7 @@ tableLook = buildTable(scene, ARENA, (i) => ARENA.tableX - ARENA.tableW + (ARENA
 enemyLooks = new Map(); shardMeshes = new Map();
 camPos.x = camLook.x = 0.5;
 requestAnimationFrame(frame);
-window.__pb = { get game() { return game; }, get podeMesh() { return podeMesh; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN, get mode() { return mode; }, get levels() { return levels; }, playLevel, winSpace: () => { if (space) onSpaceEvent('spaceDone', { won: true }); },
+/** a test link for the dev: powerbomb/#goodbean starts a game right at the end of the story. unscored */
+function toFinale() { newGame(); practice = true; const S = game.state; S.cycle = ROUNDS - 1; spaceGuy = game.beginSpace(); podeRig = captureRig(game.pode.parts, game.pode.torso); guyRig = captureRig(spaceGuy.parts, spaceGuy.torso); goodBean(() => warpFromLevel('home', () => comeHome('uranus'))); }
+window.__pb = { toFinale, bean, get game() { return game; }, get podeMesh() { return podeMesh; }, music, scene, newGame, get space() { return space; }, launch: () => startSpace(), launchMars: () => { game.state.cycle = 1; startSpace(); }, launchJupiter: () => { game.state.cycle = 2; startSpace(); }, launchUranus: () => { game.state.cycle = 3; startSpace(); }, fakeNuke: () => onEvent('nuke', { x: ARENA.tableX, pts: 12345, technique: 'powerbomb' }), fakeOver: (score) => { game.state.score = score; game.state.over = true; onEvent('gameover', { score, powerbombs: 3, nukes: 1 }); }, scores, origin: SPACE_ORIGIN, get mode() { return mode; }, get levels() { return levels; }, playLevel, winSpace: () => { if (space) onSpaceEvent('spaceDone', { won: true }); },
   project: (x, y, z = 0) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };

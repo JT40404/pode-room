@@ -7,12 +7,15 @@ export const D = { guyHp: 18, guySpeed: 1.15, crumbs: 8, grow: 0.21, rest: 9, he
 export const upCost = (t, lv) => Math.round((t.cost * (lv === 1 ? 1.1 : 1.7)) / 5) * 5;
 export const power = (lv) => [1, 1.9, 3.3][lv - 1];
 
-export function createSiege({ level: L, cycle = 0, seed = 1, onEvent = () => {} }) {
-  const R = rng(seed * 104729 + 5), K = kindsOf(L), T = towersOf(L), len = pathLen(L.path), hard = 1 + cycle * 0.14, segs = []; { let a = 0; for (let i = 1; i < L.path.length; i++) { const p = L.path[i - 1], q = L.path[i], l = hyp(q[0] - p[0], q[1] - p[1]); segs.push({ a, l, p, q }); a += l; } }
+/** the good bean's SIDE OF BEANS: 15% off every tower a level, in fives like every other price */
+export const cheaper = (T, lv = 0) => (lv ? Object.fromEntries(Object.entries(T).map(([k, t]) => [k, { ...t, cost: Math.round((t.cost * (1 - 0.15 * lv)) / 5) * 5 }])) : T);
+
+export function createSiege({ level: L, cycle = 0, seed = 1, perks = {}, onEvent = () => {} }) {
+  const R = rng(seed * 104729 + 5), K = kindsOf(L), T = cheaper(towersOf(L), perks.crumbs), len = pathLen(L.path), hard = 1 + cycle * 0.14, segs = []; { let a = 0; for (let i = 1; i < L.path.length; i++) { const p = L.path[i - 1], q = L.path[i], l = hyp(q[0] - p[0], q[1] - p[1]); segs.push({ a, l, p, q }); a += l; } }
   const at = (d) => { const s = segs.find((g) => d <= g.a + g.l) || segs.at(-1), u = clamp((d - s.a) / s.l, 0, 1); return { x: s.p[0] + (s.q[0] - s.p[0]) * u, y: s.p[1] + (s.q[1] - s.p[1]) * u, dx: (s.q[0] - s.p[0]) / s.l, dy: (s.q[1] - s.p[1]) / s.l }; };
   const home = at(len), tw = L.twist, ev = (t, d = {}) => onEvent(t, d); let gid = 1, prev = {};
-  const st = { t: 0, phase: 'rest', rest: 14, wave: 0, waves: L.waves.length, crumbs: L.crumbs, bites: L.bites, maxBites: L.bites, score: 0, guys: [], towers: [], shots: [], queue: [], qT: 0, boss: null, home, len, at, T, bombT: 0, hurlT: 0, pode: { x: home.x - 1.5, y: home.y, face: Math.PI, goal: null, slam: 0 }, leaked: 0, built: 0 };
-  const P = st.pode;
+  const st = { t: 0, phase: 'rest', rest: 14, wave: 0, waves: L.waves.length, crumbs: Math.round(L.crumbs * (1 + 0.35 * (perks.crumbs || 0))), bites: L.bites + 2 * (perks.heart || 0), maxBites: L.bites + 2 * (perks.heart || 0), shield: perks.shield || 0, score: 0, guys: [], towers: [], shots: [], queue: [], qT: 0, boss: null, home, len, at, T, bombT: 0, hurlT: 0, pode: { x: home.x - 1.5, y: home.y, face: Math.PI, goal: null, slam: 0 }, leaked: 0, built: 0 };
+  const P = st.pode, hero = D.hero * (1 + 0.12 * (perks.legs || 0)), arm = 1.5 + 0.5 * (perks.arms || 0), boom = 1 + 0.5 * (perks.bomb || 0);
   function spawn(k, o = {}) {
     const kind = K[k] || K.eater, w = Math.max(1, st.wave), hp = D.guyHp * kind.hp * (1 + D.grow * (w - 1)) * hard * (tw === 'feast' ? 0.72 : 1) * (o.small || 1);
     const g = { id: gid++, k: kind.id, glass: false, look: gid * 3 + (seed % 8), size: kind.size * (o.small ? 0.65 : 1), hp, max: hp, speed: D.guySpeed * kind.speed * (tw === 'rush' ? 1.25 : tw === 'ice' ? 1.15 : 1), ability: o.small ? 'none' : kind.ability, lives: kind.ability === 'bouncy' && !o.small ? 2 : 1, d: o.d ?? 0, off: (R() * 2 - 1) * 0.38, slow: 0, stun: 0, burst: R() * 3, worth: Math.max(2, Math.round(D.crumbs * Math.sqrt(kind.hp) * (tw === 'rush' ? 1.35 : 1) * (o.small ? 0.4 : 1))), ...o.extra };
@@ -56,7 +59,7 @@ export function createSiege({ level: L, cycle = 0, seed = 1, onEvent = () => {} 
       let v = g.speed * (g.slow > 0 ? g.slowK || 0.55 : 1); if (g.ability === 'charge') { g.burst -= dt; if (g.burst < 0) v *= 2; if (g.burst < -1) g.burst = 3; }
       g.d += v * dt;
       if (g.boss) { g.next -= dt; if (g.next <= 0) { g.next = 6; const m = L.boss.moves[g.mi++ % L.boss.moves.length], p = at(g.d); ev('bossMoveS', { move: m, x: p.x, y: p.y }); if (m === 'babies') { baby(g.d + 0.8); baby(Math.max(0, g.d - 0.8)); } else if (m === 'shield') g.shield = 2.6; else { const q = [...st.towers].sort((a, b) => hyp(a.x - p.x, a.y - p.y) - hyp(b.x - p.x, b.y - p.y))[0]; if (q) q.stun = 3; } } }
-      if (g.d >= len) { st.guys.splice(st.guys.indexOf(g), 1); st.leaked++; st.bites -= g.boss ? 99 : g.size > 1.3 ? 2 : 1; ev('leak', { boss: !!g.boss }); if (st.bites <= 0) { st.bites = 0; st.phase = 'lost'; ev('lostS', { boss: !!g.boss }); return; } }
+      if (g.d >= len) { st.guys.splice(st.guys.indexOf(g), 1); if (st.shield > 0 && !g.boss) { st.shield--; const q = at(len); ev('beanSkin', { x: q.x, y: q.y }); continue; } st.leaked++; st.bites -= g.boss ? 99 : g.size > 1.3 ? 2 : 1; ev('leak', { boss: !!g.boss }); if (st.bites <= 0) { st.bites = 0; st.phase = 'lost'; ev('lostS', { boss: !!g.boss }); return; } }
     }
     if (st.phase === 'wave' && !st.queue.length && !st.guys.length) { st.phase = 'rest'; st.rest = D.rest; const b = 20 + st.wave * 6; st.crumbs += b; st.score += 400 * st.wave; ev('clearS', { wave: st.wave, b, boss: st.wave >= st.waves }); }
   }
@@ -64,11 +67,11 @@ export function createSiege({ level: L, cycle = 0, seed = 1, onEvent = () => {} 
   st.spotNear = (r = 1.3) => { let best = -1, bd = r; L.spots.forEach((s, i) => { const d = hyp(s[0] - P.x, s[1] - P.y); if (d < bd) { bd = d; best = i; } }); return best; };
   function stepPode(dt, inp) {
     let mx = inp.mx || 0, my = inp.my || 0; if (hyp(mx, my) > 0.15) P.goal = null; else if (P.goal) { const d = hyp(P.goal.x - P.x, P.goal.y - P.y); if (d < 0.15) P.goal = null; else { mx = (P.goal.x - P.x) / d; my = (P.goal.y - P.y) / d; } }
-    const m = hyp(mx, my); if (m > 1) { mx /= m; my /= m; } P.x = clamp(P.x + mx * D.hero * dt, 0.5, SIEGE.w - 0.5); P.y = clamp(P.y + my * D.hero * dt, 0.5, SIEGE.h - 0.5); if (m > 0.15) P.face = Math.atan2(mx, my); P.moving = m > 0.15;
-    st.bombT = Math.max(0, st.bombT - dt); st.hurlT = Math.max(0, st.hurlT - dt); if (P.slam > 0) { P.slam -= dt; if (P.slam <= 0) { for (const n of st.near()) if (n.d < D.bombR + n.g.size * 0.3) { hit(n.g, (n.g.glass ? D.bombGlass : D.bombDmg) * (1 + D.grow * 0.7 * (st.wave - 1)), { pode: true }); if (n.g.hp > 0) n.g.stun = n.g.boss ? 0.5 : 1; } ev('bombS', { x: P.x, y: P.y }); } }
+    const m = hyp(mx, my); if (m > 1) { mx /= m; my /= m; } P.x = clamp(P.x + mx * hero * dt, 0.5, SIEGE.w - 0.5); P.y = clamp(P.y + my * hero * dt, 0.5, SIEGE.h - 0.5); if (m > 0.15) P.face = Math.atan2(mx, my); P.moving = m > 0.15;
+    st.bombT = Math.max(0, st.bombT - dt); st.hurlT = Math.max(0, st.hurlT - dt); if (P.slam > 0) { P.slam -= dt; if (P.slam <= 0) { for (const n of st.near()) if (n.d < D.bombR + n.g.size * 0.3) { hit(n.g, (n.g.glass ? D.bombGlass : D.bombDmg) * boom * (1 + D.grow * 0.7 * (st.wave - 1)), { pode: true }); if (n.g.hp > 0) n.g.stun = n.g.boss ? 0.5 : 1; } ev('bombS', { x: P.x, y: P.y }); } }
     const press = (n) => { const p = inp[n] && !prev[n]; prev[n] = inp[n]; return p; };
     if (press('trick') && st.bombT <= 0) { st.bombT = D.bombCd; P.slam = 0.45; ev('leapS', {}); }
-    if (press('grab')) { const n = st.near()[0]; if (n && n.d < 1.5 && st.hurlT <= 0) { st.hurlT = D.hurlCd; if (!n.g.boss) { n.g.d = Math.max(0, n.g.d - D.hurlBack / Math.max(1, n.g.size)); n.g.stun = 0.5; } hit(n.g, D.hurlDmg * (1 + D.grow * 0.7 * (st.wave - 1)), { pode: true }); ev('hurl', { x: n.p.x, y: n.p.y, boss: !!n.g.boss }); } else if (!(n && n.d < 1.5)) ev('menu', { spot: st.spotNear() }); }
+    if (press('grab')) { const n = st.near()[0]; if (n && n.d < arm && st.hurlT <= 0) { st.hurlT = D.hurlCd; if (!n.g.boss) { n.g.d = Math.max(0, n.g.d - D.hurlBack / Math.max(1, n.g.size)); n.g.stun = 0.5; } hit(n.g, D.hurlDmg * (1 + D.grow * 0.7 * (st.wave - 1)), { pode: true }); ev('hurl', { x: n.p.x, y: n.p.y, boss: !!n.g.boss }); } else if (!(n && n.d < arm)) ev('menu', { spot: st.spotNear() }); }
     if (press('jump')) nextWave(true);
   }
   /** inp: mx, my (-1 to 1), grab, trick, jump (held) */

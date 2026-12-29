@@ -9,13 +9,13 @@ import { toon, ink } from './toon.js';
 const W = SIEGE.w, H = SIEGE.h, X = (x) => x - W / 2, Y = (y) => y - H / 2;
 const ABOUT = { beans: 'fast and cheap. bad against glass', plant: 'slows everyone near it', speaker: 'a loud ring that hits all around it', sling: 'slings a hungry guy a long way. triple damage to glass' };
 
-export function createSiegeMode({ level: L, look, cycle, sfx, pop, flash, rumble, onDone, ui, tint = 0xbfeaf5 }) {
+export function createSiegeMode({ level: L, perks = {}, look, cycle, sfx, pop, flash, rumble, onDone, ui, tint = 0xbfeaf5 }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 160), T = THEMES[L.theme], bits = createBits(scene); createPlace(scene, T, W, H, { dark: false }); if (L.twist === 'night') scene.children.forEach((o) => { if (o.isLight) o.intensity *= 0.45; }); scene.fog = null;
   let tall = false, shake = 0, doneAt = 0, open = null, sel = 0, was = {}, lastBar = '';
   // the path: a wide band with a lighter edge, and arrows of crumbs along it
   const shape = (w, color, y) => { const m = toon(color); for (let i = 1; i < L.path.length; i++) { const [ax, ay] = L.path[i - 1], [bx, by] = L.path[i], l = Math.hypot(bx - ax, by - ay), q = new THREE.Mesh(new THREE.PlaneGeometry(l, w), m); q.rotation.set(-Math.PI / 2, 0, -Math.atan2(by - ay, bx - ax)); q.position.set(X((ax + bx) / 2), y, Y((ay + by) / 2)); q.receiveShadow = true; scene.add(q); } for (const [px, py] of L.path) { const c = new THREE.Mesh(new THREE.CircleGeometry(w / 2, 28), m); c.rotation.x = -Math.PI / 2; c.position.set(X(px), y + 0.001, Y(py)); c.receiveShadow = true; scene.add(c); } };
   shape(1.75, '#3b2c22', 0.012); shape(1.5, L.twist === 'ice' ? '#d8f2fb' : '#e2c48f', 0.02);
-  const st = createSiege({ level: L, cycle, seed: (Math.random() * 1e6) | 0, onEvent });
+  const st = createSiege({ level: L, cycle, perks, seed: (Math.random() * 1e6) | 0, onEvent });
   const pode = createPode(scene, look), guys = new Map(), towers = new Map(), shots = new Map(); let boss = null, leap = 0;
   // his spot at the end of the path: a rug, and a table's worth of reasons to defend it
   { const rug = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), toon('#b5443c')); rug.rotation.x = -Math.PI / 2; rug.position.set(X(st.home.x), 0.03, Y(st.home.y)); scene.add(rug); const r2 = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), toon(T.accent)); r2.rotation.x = -Math.PI / 2; r2.position.set(X(st.home.x), 0.035, Y(st.home.y)); scene.add(r2); }
@@ -43,6 +43,7 @@ export function createSiegeMode({ level: L, look, cycle, sfx, pop, flash, rumble
       case 'leak': sfx.chomp(); flash('rgba(200,0,0,0.3)', 400); rumble(0.4, 150); pop(d.boss ? 'THE TABLE GOT THROUGH' : 'CHOMP', 'bad', 1100); break;
       case 'hurl': sfx.grab(); sfx.whiff(); pode.kick(1.8); bits.ring(X(d.x), Y(d.y), 0.9, 0xffffff, 0.25); if (!d.boss) pop('GET BACK THERE', 'trick', 800); break; case 'leapS': sfx.jump(); leap = 0.45; break; case 'bombS': sfx.thud(1.4); shake = 0.5; rumble(0.8, 240); bits.ring(X(d.x), Y(d.y), D.bombR); bits.burst(X(d.x), 0.2, Y(d.y), 18, 0xd8cbb0, 6); pop('POWERBOMB!', 'big', 1200); break;
       case 'bossS': sfx.nuke(); shake = 0.8; flash('rgba(255,60,20,0.4)', 800); pop(L.boss.name.toUpperCase(), 'nuke', 3200); pop('don\'t let it reach pode. guy slings hurt it most', 'small', 3400); break;
+      case 'beanSkin': sfx.crack(); flash('rgba(255,214,90,0.4)', 400); pop('BEAN SKIN: that one bounced off', 'trick', 1500); break;
       case 'bossMoveS': sfx.whiff(); pop({ babies: 'it dropped more tables', shield: 'shielded: beans bounce off', stun: 'a tower got rattled' }[d.move], 'small', 1500); break;
       case 'bossDownS': sfx.nuke(); sfx.shatter(); flash('#fff', 1400); shake = 1; rumble(1, 900); bits.burst(X(d.x), 1.5, Y(d.y), 110, 0xdff8ff, 10, 1.8); pop('TABLE DESTROYED', 'nuke', 3000); if (boss) { boss.dispose(); boss = null; } break;
       case 'menu': if (d.spot >= 0) openMenu(d.spot); else sfx.whiff(); break; case 'lostS': sfx.bail(); break; default: break;

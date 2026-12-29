@@ -21,7 +21,7 @@ export function createScores({ stage, sfx = {}, api = '/api/scores', fetchImpl =
 
   function table(list, mine) {
     if (!list.length) return '<p class="pb-hs-empty">NO SCORES YET. BE THE FIRST.</p>';
-    return '<ol class="pb-hs-table">' + list.map((e) => '<li class="' + (mine && e.rank === mine ? 'me' : '') + '"><span class="r">' + String(e.rank).padStart(2, ' ') + '</span><span class="n">' + esc(e.name) + '</span><span class="s">' + Number(e.score).toLocaleString() + '</span><span class="w">' + (e.cycle ? 'NG+' + e.cycle : 'W' + e.wave) + '</span></li>').join('') + '</ol>';
+    return '<ol class="pb-hs-table">' + list.map((e) => '<li class="' + (mine && e.rank === mine ? 'me' : '') + '"><span class="r">' + String(e.rank).padStart(2, ' ') + '</span><span class="n">' + esc(e.name) + '</span><span class="s">' + Number(e.score).toLocaleString() + '</span><span class="w">' + (e.cycle >= 4 ? 'NG+' + Math.floor(e.cycle / 4) : e.cycle ? 'R' + (e.cycle + 1) : 'W' + e.wave) + '</span></li>').join('') + '</ol>';
   }
   function drawEntry() {
     el.innerHTML = '<div class="pb-hs-box"><div class="pb-hs-title">NEW HIGH SCORE!</div><div class="pb-hs-score">' + last.score.toLocaleString() + '</div>' +

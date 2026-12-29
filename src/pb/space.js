@@ -19,14 +19,14 @@ const len = (x, y) => Math.hypot(x, y);
 // stage 'uranus' is round 4, by the planet that spins on its side: pode slides on ice (momentum), sideways gusts
 // shove him and switch direction, and THE SIDEWAYS TABLE, frozen and spinning on its side, hides inside a rotating
 // ring of icicles, leaves ice mines about, and halfway down cracks in two: both halves have to go.
-export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent, stage = 'hyper', tune = {} } = {}) {
+export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent, stage = 'hyper', tune = {}, perks = {} } = {}) {
   rnd.seed(seed);
   const emit = (t, d = {}) => onEvent && onEvent(t, d);
   const T = { perfectWindow: 0.45, comboWindow: 2.6, spaceWaves: 0, spaceDifficulty: 1, ...tune }; // the game lab's tuning
   const hard = (1.22 + 0.1 * cycle) * T.spaceDifficulty; // each trip up is a bit meaner (and the first one is no picnic)
   const S = {
     phase: 'intro', t: 0, phaseT: 0, cycle, stage,
-    hearts, inv: 0, score: 0,
+    hearts, inv: 0, score: 0, shield: perks.shield || 0,
     pode: { x: -5, y: 0, vx: 0, vy: 0, spin: 0 },
     wind: 0, windDir: 1, windT: 0, // the sling: how fast he's whirling, which way, and how long it's been wound up
     guy: { x: -4, y: 0, vx: 0, vy: 0, mode: 'held', t: 0, ang: 0, spin: 0, hitCool: new Map() },
@@ -269,6 +269,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
   }
   function hurtPode() {
     if (S.inv > 0 || S.dead || S.won) return;
+    if (S.shield > 0) { S.shield--; S.inv = 1.6; emit('beanSkin', {}); return; }
     S.hearts--; S.inv = 1.6;
     endCombo(true);
     emit('spaceHit', { hearts: S.hearts });
@@ -307,7 +308,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     // pode flies: arrows / WASD, a little momentum so it feels like floating
     if (S.phase !== 'dead') {
       const ax = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), ay = (inp.up ? 1 : 0) - (inp.down ? 1 : 0);
-      const n = len(ax, ay) || 1, speed = 6.5;
+      const n = len(ax, ay) || 1, speed = 6.5 * (1 + 0.12 * (perks.legs || 0));
       // on Uranus pode's on ice: he speeds up and slows down slowly, and slides
       // (steering still bites, but let go and he glides a long way)
       const grip = S.stage === 'uranus' ? (ax || ay ? 7 : 1.6) : 10;
@@ -397,7 +398,7 @@ export function createSpace({ cycle = 0, hearts = 3, seed = Date.now(), onEvent,
     else { const up = Math.round(P.spin / (Math.PI * 2)) * Math.PI * 2; P.spin += (up - P.spin) * Math.min(1, dt * 8); }
     // the guy smashes what he touches: hard when flung, a bit when flailed
     if (G.mode !== 'held' || S.flail > 0.3) {
-      const dmg = G.mode === 'flung' ? (G.sling ? 2 + G.sling : 2) + Math.min(3, G.juggle || 0) + (G.perfect ? 2 : 0) : 1;
+      const dmg = G.mode === 'flung' ? (G.sling ? 2 + G.sling : 2) + Math.min(3, G.juggle || 0) + (G.perfect ? 2 : 0) + (perks.sling || 0) : 1;
       for (const t of targets) if (len(t.x - G.x, t.y - G.y) < t.r + 0.6) {
         if (!guyHits(t, dmg) || G.mode !== 'flung') continue;
         G.hitThrow = true; G.lastHit = t.id;

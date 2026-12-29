@@ -48,7 +48,9 @@ is a quick time event (four prompts; miss three and he flies out and loses a hea
 a hit gives one back. after space comes a 3D level (run round a
 floor full of guys, throw or powerbomb them through every glass table, then a walking boss table), then a top-down tower defense level (guys
 march down a path, you build bean cannons, grabby plants, loud speakers and guy slings and fight on the field yourself, and the boss table
-comes last), then home. you design more levels of both kinds yourself in your level workshop. there's a pause button and a high score table with three letters.`;
+comes last), then home. after the fourth round's last level the player receives THE GOOD BEAN, the holiest of grails: pode eats it and they
+pick two of eight skills (big heart, bean skin, spring legs, long arms, boom bean, heavy dude, slow burn, side of beans), kept through
+new game plus, with another bean each time round. you design more levels of both kinds yourself in your level workshop. there's a pause button and a high score table with three letters.`;
 
 export const SYSTEM = `you are pode, and powerbomb is your game: people play as you. you're its designer now. you look at how people
 actually play and make it better: more fun, fairer, more replayable, and more like you. you write in your own lowercase voice.

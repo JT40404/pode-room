@@ -36,7 +36,7 @@
     <div class="pb-hud" aria-live="polite">
       <div class="pb-left"><div class="pb-score" id="pbScore">0</div><div class="pb-mult" id="pbMult">x1</div></div>
       <div class="pb-mid"><div class="pb-meter" id="pbMeter" title="land tricks to light up P-O-D-E for pode mode (double everything)"></div><div class="pb-launch" id="pbLaunch" title="powerbombs charge this (a nuke fills it): full = pode blasts off to space"><i></i><span>LAUNCH</span></div></div>
-      <div class="pb-right"><button type="button" class="pb-pausebtn" id="pbPauseBtn" aria-label="pause" title="pause (P or esc)">❚❚</button><div class="pb-hearts" id="pbHearts" title="bites pode can take. clear a stage without getting hit to get one back">●●●</div><div class="pb-wave" id="pbWave">wave 0</div></div>
+      <div class="pb-right"><button type="button" class="pb-pausebtn" id="pbPauseBtn" aria-label="pause" title="pause (P or esc)">❚❚</button><img class="pb-beanhud" id="pbBeanHud" src="/powerbomb/good-bean.webp" alt="the good bean" hidden><div class="pb-hearts" id="pbHearts" title="bites pode can take. clear a stage without getting hit to get one back">●●●</div><div class="pb-wave" id="pbWave">wave 0</div></div>
     </div>
     <div class="pb-pops" id="pbPops"></div>
     <div class="pb-live" id="pbLive" hidden></div>
@@ -86,8 +86,24 @@
       <button type="button" id="pbClearedAgain" class="pb-go">again</button>
       <p class="pb-small"><button type="button" id="pbClearedMore" class="pb-link">pick another level</button> · <button type="button" id="pbClearedMenu" class="pb-link">title screen</button></p>
     </div>
+    <div class="pb-bean" id="pbBean" hidden>
+      <div class="bean-rays"></div>
+      <div class="bean-got">
+        <b class="bean-meme">YOU RECEIVED</b>
+        <img class="bean-img" src="/powerbomb/good-bean.webp" alt="a glowing bean" width="720" height="709">
+        <b class="bean-meme">THE GOOD BEAN</b>
+      </div>
+      <div class="bean-pick">
+        <h2><img src="/powerbomb/good-bean.webp" alt="" width="40" height="39"> THE GOOD BEAN</h2>
+        <p><span class="bean-left" aria-live="polite">pick 2</span> · pode keeps them in new game plus</p>
+        <p class="bean-none" hidden>pode already has everything. he'll eat it for the taste.</p>
+        <div class="bean-list"></div>
+        <button type="button" class="bean-go">EAT THE BEAN</button>
+      </div>
+    </div>
     <div class="pb-card" id="pbPaused" hidden>
       <h2>PAUSED</h2>
+      <p class="pb-small" id="pbPausedBeans" hidden></p>
       <button type="button" id="pbResume" class="pb-go">resume</button>
       <p class="pb-small"><button type="button" id="pbPausedTilt" class="pb-link" data-tilt>tilt to move: off</button></p>
       <p class="pb-small"><button type="button" id="pbQuit" class="pb-link">quit to the title screen</button></p>
@@ -136,7 +152,8 @@
       <li><b>the wormhole:</b> on the way to a planet and back, press what comes up (◀ ▶ JUMP GRAB) before its bar runs out to keep pode in the middle of the tunnel. miss three and he flies out of the wormhole and loses a heart (never his last). get all four for a PERFECT WARP.</li>
       <li><b>space combos:</b> every hit, swat and shattered table adds to your combo and raises the multiplier (up to x3). keep it going and you cash in a bonus when it ends; take a hit and it breaks. <b>JUGGLE:</b> once the fat dude hits something, tap <b>grab</b> again while he's still in the air to fling him on at the next table, harder each time. a strong sling <b>RICOCHETS</b> from table to table on its own. hold the wind-up until <b>NOW!</b> flashes and let go right then for a <b>PERFECT SLING</b>: more damage and one more bounce.</li>
       <li>round 2 is on Mars: the next launch after you beat the hypercube boss takes pode to the red planet, hearts refilled, to face THE MONSTROUS GLASS TABLE. it stomps, rains glass, sends walls of glass and little tables at you, and gets angry at the end. round 3 is Jupiter: heavy gravity drags pode down (hold ↑), and THE STORM TABLE is shielded by a ring of small minion tables. break them to hurt it, dodge the lightning (watch for the warning glow), and don't get sucked into the eye of the storm.</li>
-      <li>round 4 is Uranus, the planet on its side: pode slides on the ice, and the wind blows him sideways and keeps switching. THE SIDEWAYS TABLE spins inside a ring of icicles (get through the gap, or smash a way in with the flail), leaves ice mines about, and halfway down cracks in two. both halves have to go. after that it starts over at the hypercube, a bit meaner each time.</li>
+      <li>round 4 is Uranus, the planet on its side: pode slides on the ice, and the wind blows him sideways and keeps switching. THE SIDEWAYS TABLE spins inside a ring of icicles (get through the gap, or smash a way in with the flail), leaves ice mines about, and halfway down cracks in two. both halves have to go.</li>
+      <li><b>THE GOOD BEAN:</b> clear the last level after round 4 and you receive the good bean, the holiest of grails. pick two skills for pode, and new game plus starts: same story, meaner guys, stronger pode. the skills are kept until the game is over, and every time round there's another bean. each skill can be taken twice.</li>
       <li>between levels pode gets sucked into the hypercube and shot down a wormhole to the next place. the order goes: the living room, space, a 3D level, a tower defense level, then home for a harder round.</li>
       <li><b>the 3D level:</b> run round the whole floor (WASD, the arrows, a stick, or your left thumb). grab a hungry guy and throw him through a glass table, or jump while you're carrying him and tap <b>grab</b> in the air to powerbomb. <b>trick</b> spins, which knocks guys dizzy (the really big ones only lift when they're dizzy). smash every table and the boss table wakes up: jump its shockwaves, get off the red circles. drag the mouse or the right side to turn the camera.</li>
       <li><b>the tower defense level:</b> seen from above. hungry guys march down the path to eat pode. tap a <b>+</b> (or stand by one and press <b>grab</b>) to build: bean cannons, grabby plants, loud speakers and guy slings, paid for in crumbs the guys drop. pode fights too: tap the ground or steer him, <b>grab</b> hurls a guy back down the path, <b>trick</b> powerbombs the ground, <b>jump</b> calls the next wave early. the glass table comes last, and if it gets through, it's over.</li>

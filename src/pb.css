@@ -19,6 +19,7 @@
 .pb-pop.small { font-size: clamp(12px, 1.6vw, 17px); color: #f0e0d6; }
 .pb-pop.bad { color: #ff5a4a; }
 .pb-pop.big { font-size: clamp(26px, 5vw, 56px); color: #ffe24a; text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 0 0 18px rgba(255,190,40,.7); animation-duration: 2.2s; }
+.pb-pop.nuke, .pb-pop.big { white-space: normal; text-align: center; max-width: 94%; line-height: 1.05; }
 .pb-pop.nuke { font-size: clamp(28px, 6.5vw, 74px); color: #ff8a1a; text-shadow: 5px 5px 0 #000, -2px -2px 0 #000, 0 0 30px #ffd24a, 0 0 60px #ff5a00; animation: pbNuke 3.6s ease-out forwards; }
 .pb-pop.mode { font-size: clamp(24px, 4.5vw, 48px); color: #7affb0; animation-duration: 2.6s; }
 .pb-pop.wave { color: #f0e0d6; font-size: clamp(20px, 3vw, 32px); }
@@ -232,3 +233,34 @@ kbd { font: 600 13px ui-monospace, monospace; background: #fffdf3; border: 1px s
 .pbl { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; text-align: left; color: #fff; background: rgba(255,255,255,.07); border: 2px solid transparent; border-left: 6px solid var(--c); border-radius: 8px; font: 400 14px/1.35 system-ui, sans-serif; cursor: pointer; }
 .pbl b { font-size: 17px; } .pbl i { font-style: normal; color: #ffe07a; font-size: 13px; } .pbl.sel, .pbl:hover { border-color: #ffe14d; border-left-color: var(--c); }
 @media (max-width: 699px) { .pb-build { flex-wrap: wrap; bottom: 6px; width: calc(100% - 12px); padding: 6px 38px 6px 6px; } .pbs-opt { flex: 1 1 28%; width: auto; } .pbs-opt span { display: none; } .pb-build.two .pbs-opt { flex-basis: 44%; } }
+
+/* ---------- the good bean ---------- */
+.pb-bean { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, rgba(255,190,30,.25), rgba(24,6,40,.3) 70%); font-family: Impact, "Anton", "Arial Black", sans-serif; color: #fff; }
+.pb-bean[hidden], .bean-none[hidden], .pb-beanhud[hidden] { display: none; }
+.bean-rays { position: absolute; left: 50%; top: 48%; width: 260cqw; height: 260cqw; translate: -50% -50%; background: repeating-conic-gradient(from 0deg, rgba(255,214,90,.3) 0deg 8deg, transparent 8deg 18deg); animation: pbtSpin 26s linear infinite; -webkit-mask: radial-gradient(circle, #000 0 18%, transparent 46%); mask: radial-gradient(circle, #000 0 18%, transparent 46%); }
+.bean-got { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; padding: 1cqw 0; box-sizing: border-box; cursor: pointer; }
+.bean-meme { font-size: clamp(34px, 12cqw, 104px); line-height: 1; letter-spacing: .01em; color: #fff; -webkit-text-stroke: clamp(5px, 1.3cqw, 14px) #000; paint-order: stroke fill; font-weight: 400; white-space: nowrap; animation: beanMeme .5s cubic-bezier(.2,1.6,.4,1) both; }
+.bean-img { width: auto; height: min(56%, 62cqw); min-height: 0; image-rendering: auto; filter: drop-shadow(0 0 18px rgba(255,200,40,.9)) drop-shadow(0 0 60px rgba(255,190,30,.6)); animation: beanDrop 1.1s cubic-bezier(.2,1.3,.4,1) both, beanBob 2.6s 1.1s ease-in-out infinite; }
+.bean-got .bean-meme:first-child { animation-delay: .75s; } .bean-got .bean-meme:last-child { animation-delay: 1.1s; }
+@keyframes beanDrop { from { transform: translateY(-140%) rotate(-200deg) scale(.4); } to { transform: none; } }
+@keyframes beanBob { 50% { transform: translateY(-3%) rotate(3deg); } }
+@keyframes beanMeme { from { transform: scale(2.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.bean-pick { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: clamp(4px, 1cqw, 10px); padding: 8px 10px; box-sizing: border-box; background: rgba(20,4,34,.35); }
+.pb-bean.pick .bean-got { display: none; } .pb-bean.pick .bean-pick { display: flex; }
+.bean-pick h2 { margin: 0; font: 400 clamp(22px, 4.6cqw, 48px)/1 Impact, "Anton", "Arial Black", sans-serif; color: #ffe14d; text-shadow: 3px 3px 0 #000; display: flex; align-items: center; gap: .3em; }
+.bean-pick h2 img { width: 1.15em; height: auto; }
+.bean-pick p { margin: 0; font: 700 clamp(12px, 1.7cqw, 17px) ui-monospace, Menlo, Consolas, monospace; color: #fff; text-shadow: 1px 1px 0 #000; }
+.bean-left { color: #7affb0; }
+.bean-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(5px, .9cqw, 10px); width: min(100%, 960px); min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 3px; box-sizing: border-box; }
+.bean-card { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-content: start; align-items: center; text-align: left; min-width: 0; font: inherit; color: #fff; background: rgba(66,32,14,.92); border: 2px solid #a5672f; border-radius: 10px; padding: clamp(6px, 1cqw, 12px); cursor: pointer; }
+.bean-card i { font: 400 clamp(16px, 2.4cqw, 26px)/1 system-ui, sans-serif; color: #ffc21a; width: 1.2em; text-align: center; }
+.bean-card b { font: 400 clamp(15px, 2.1cqw, 23px)/1.05 Impact, "Anton", "Arial Black", sans-serif; letter-spacing: .02em; }
+.bean-card span { grid-column: 1 / -1; margin-top: 4px; font: 600 clamp(12px, 1.35cqw, 14px)/1.25 ui-monospace, Menlo, Consolas, monospace; color: #f7dfc6; }
+.bean-card.sel { border-color: #fff; box-shadow: 0 0 0 2px #fff; }
+.bean-card.on { background: #ffc21a; border-color: #fff3b0; color: #2a1206; } .bean-card.on i, .bean-card.on span { color: #4a230c; }
+.bean-go { font: 400 clamp(20px, 3cqw, 32px)/1 Impact, "Anton", "Arial Black", sans-serif; letter-spacing: .04em; min-height: 44px; padding: .25em 1em; color: #2a1206; background: #ffc21a; border: 3px solid #fff3b0; border-radius: 12px; cursor: pointer; }
+.bean-go:disabled { opacity: .4; cursor: default; } .bean-go.sel:not(:disabled) { animation: pbPulse .5s infinite alternate; box-shadow: 0 0 0 3px #fff, 0 0 26px #ffc21a; }
+@container (max-width: 640px) { .bean-list { grid-template-columns: repeat(2, 1fr); } .bean-pick { padding: 6px; } }
+.pb-stage.beaning .pb-hud, .pb-stage.beaning .pb-touch, .pb-stage.beaning .pb-pops, .pb-stage.beaning .pb-live, .pb-stage.beaning .pb-power { display: none !important; }
+.pb-beanhud { width: clamp(20px, 2.8vw, 30px); height: auto; vertical-align: middle; filter: drop-shadow(0 0 6px #ffc21a); }
+@media (prefers-reduced-motion: reduce) { .bean-rays, .bean-img, .bean-meme { animation: none; } }
