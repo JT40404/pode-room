@@ -83,7 +83,7 @@ the built-in kinds of guy: ${Object.values(KINDS).map((k) => `${k.id} (${k.name}
 the built-in level, about the right difficulty: ${JSON.stringify({ ...ex, id: undefined, by: undefined, kinds: undefined })}
 
 ${job.do === 'new' && levels.length ? `already used lately, so pick others: themes ${[...new Set(levels.slice(0, 4).map((L) => L.theme))].join(', ')}; twists ${[...new Set(levels.slice(0, 4).map((L) => L.twist))].filter((t) => t !== 'none').join(', ') || 'none'}; words ${[...new Set(levels.slice(0, 6).flatMap((L) => L.name.split(' ')).filter((w) => w.length > 3))].join(', ')}.\n` : ''}your levels so far (make something different): ${same.length ? same.map((L) => brief(L, stats[L.id])).join(' / ') : 'none yet, this is the first.'}
-${ideas?.length ? `ideas you had for the game, use one if it fits this format: ${ideas.map((i) => `${i.name}: ${i.pitch}`).join(' / ')}\n` : ''}${lessons ? `${lessons}\n` : ''}${wishes?.length ? `features you've already asked the dev for: ${wishes.map((w) => w.name).join('; ')}\n` : ''}
+${ideas?.length ? `ideas you had for the game, use one if it fits this format: ${ideas.map((i) => `${i.name}: ${i.pitch}`).join(' / ')}\n` : ''}${lessons ? `${lessons}\n` : ''}${wishes?.length ? `features you've already asked the dev for: ${wishes.filter((w) => !BUILT[w.name]).map((w) => w.name).join('; ')}\n` : ''}features you asked for that the dev built: ${Object.values(BUILT).join('; ')}\n
 test bots will play it before it goes in. a good player has to win at least half the time, a careless one has to lose, and it should last between one and five minutes.
 
 reply with only a json object:
@@ -100,7 +100,16 @@ export async function readLevelRules() { return hasRedis ? parse(await redis(['G
 export async function readLevels() {
   if (!hasRedis) return { enabled: false, levels: [] };
   const a = await readAll();
-  return { enabled: true, levels: a.levels.map((L) => ({ ...L, plays: a.stats[L.id]?.n || 0, wins: a.stats[L.id]?.w || 0 })), log: a.log.slice(0, 6).map((e) => ({ at: e.at, did: e.did, name: e.name, note: e.note, tries: e.tries?.length, test: e.test, why: e.why })), wishes: a.wishes.slice(0, 6) };
+  return { enabled: true, levels: a.levels.map((L) => ({ ...L, plays: a.stats[L.id]?.n || 0, wins: a.stats[L.id]?.w || 0 })), log: a.log.slice(0, 6).map((e) => ({ at: e.at, did: e.did, name: e.name, note: e.note, tries: e.tries?.length, test: e.test, why: e.why })), wishes: a.wishes.filter((w) => !BUILT[w.name]).map((w) => ({ ...w, sent: undefined, from: w.from || a.log.find((e) => e.at === w.at)?.name })).slice(0, 6) };
+}
+
+/** wishes the dev has built: off the list, and he's told he can use them */
+export const BUILT = { 'sound cue for off-screen threats': 'in a dark 3D level, anything hiding in the dark now makes a sound from the side it is on, with a faint pulse on the floor' };
+/** what he wants the game to do goes to the dev's suggestion box, once each */
+export async function fileWishes(wishes, levelOf = () => '', file = null, now = Date.now()) {
+  const send = file || (await import('./_ideas.js')).fileFromPode; let n = 0;
+  for (const w of wishes) { if (w.sent) continue; const from = w.from || levelOf(w), r = await Promise.resolve(send(`${w.name}: ${w.what}${from ? ` (he wanted it for his level "${from}")` : ''}`, 'level workshop', now)).catch(() => null); if (r?.ok || r?.repeat) { w.sent = now; if (from) w.from = from; n++; } }
+  return n;
 }
 
 /** a session: design, playtest, fix, and put it in the game if it holds up */
@@ -119,13 +128,14 @@ export async function runLevels({ force = false, now = Date.now(), deps = {} } =
     else { out = o; last = c; if (job.do === 'rework') c.name = job.L.name; else if (st.levels.some((q) => q.name === c.name || similar(`${q.name} ${q.blurb}`, `${c.name} ${c.blurb}`) > 0.6)) why = 'too close to a level you already have: a different idea'; if (!why) { test = playtest(c); if (test.ok) { L = c; break; } why = test.why; } }
     tries.push(why); messages.push({ role: 'assistant', content: String(text || '').slice(0, 7000) }, { role: 'user', content: `the bots played it. ${why}. change what needs changing and send the whole json object again.` });
   }
-  const w = out?.feature, wish = w && str(w.name, 60) && str(w.what, 260) && okText(`${w.name} ${w.what}`) && !st.wishes.some((q) => similar(`${q.name} ${q.what}`, `${w.name} ${w.what}`) > 0.45) ? { name: str(w.name, 60), what: str(w.what, 260), at: now } : null;
+  const w = out?.feature, wish = w && str(w.name, 60) && str(w.what, 260) && okText(`${w.name} ${w.what}`) && !st.wishes.some((q) => similar(`${q.name} ${q.what}`, `${w.name} ${w.what}`) > 0.45) ? { name: str(w.name, 60), what: str(w.what, 260), at: now, from: (L || last)?.name || '' } : null;
   // a rule that comes from what the bots just showed him
   const said = str(out?.rule, 170), rule = said && okText(said) && !/\b(i|i'm|my)\b/i.test(said) ? { rule: said, at: now, from: (L || last)?.name || '' } : null, nextRules = rule ? [rule, ...rules.filter((r) => similar(r.rule, said) < 0.45)].slice(0, 12) : rules;
   const entry = { at: now, did: L ? job.do : 'scrapped', mode: job.mode, name: (L || last)?.name || '', note: okText(out?.note) ? str(out?.note, 240) : '', idea: str(out?.idea, 200), tries, test, why: L ? '' : tries.at(-1) || '' };
-  let levels = st.levels;
+  let levels = st.levels; const wishes = [...(wish ? [wish] : []), ...st.wishes.filter((q) => !BUILT[q.name])].slice(0, 12), before = JSON.stringify(st.wishes);
+  if (!deps.state || deps.file) await fileWishes(wishes, (q) => q.from || st.log.find((e) => e.at === q.at)?.name || '', deps.file, now).catch(() => {});
   if (L) { const id = job.do === 'rework' ? job.L.id : `l${crypto.createHash('sha256').update(L.name + now).digest('hex').slice(0, 8)}`; L = { ...L, id, by: 'pode', at: now, idea: entry.idea, test }; levels = [L, ...levels.filter((q) => q.id !== id)]; const per = {}; levels = levels.filter((q) => (per[q.mode] = (per[q.mode] || 0) + 1) <= SHOP.keep / 2); }
-  if (!deps.state) await pipeline([['SET', K.list, JSON.stringify(levels)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 39], ...(rule ? [['SET', K.rules, JSON.stringify(nextRules)]] : []), ...(wish ? [['SET', K.wish, JSON.stringify([wish, ...st.wishes].slice(0, 12))]] : []), ...(L && job.do === 'rework' ? [['HSET', K.stats, `${L.id}|n`, 0, `${L.id}|w`, 0]] : [])]);
+  if (!deps.state) await pipeline([['SET', K.list, JSON.stringify(levels)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 39], ...(rule ? [['SET', K.rules, JSON.stringify(nextRules)]] : []), ...(JSON.stringify(wishes) !== before ? [['SET', K.wish, JSON.stringify(wishes)]] : []), ...(L && job.do === 'rework' ? [['HSET', K.stats, `${L.id}|n`, 0, `${L.id}|w`, 0]] : [])]);
   return { ran: true, ...entry, level: L, wish, rule, levels: levels.length };
 }
 

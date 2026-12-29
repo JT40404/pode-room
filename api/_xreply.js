@@ -7,7 +7,7 @@
 // no answer at all.
 //
 // cost: each mention read is a paid read on X's API, so it reads at most X_REPLY_READS (default 10) a run, newest first.
-import { MAKING, wrongAboutMaking, bodyNow, oldNews } from './_facts.js';
+import { MAKING, wrongAboutMaking, bodyNow, oldNews, wrongLevel, levelNames } from './_facts.js';
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
 import { hasRedis, redis } from './_lib.js';
@@ -137,7 +137,7 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   // a laugh at the front ("ha, ...") is just taken off, instead of throwing the reply away
   const out = { ok: true, text: String(j.reply || '').replace(/^\s*(ha+|haha+|heh|lol|lmao)\s*[,!.:-]*\s*/i, ''), technical: !!j.technical, draw: wantsPic && j.draw && typeof j.draw === 'object' ? j.draw : null };
   const why = check ? check(out) : [];
-  { const wm = wrongAboutMaking(out.text); if (wm) why.push(wm); const on = oldNews(out.text, tests); if (on) why.push(`says your robot body is still stuck on a test it passes now (${on}): say where it really is`); }
+  { const wm = wrongAboutMaking(out.text); if (wm) why.push(wm); const wl = /\blevels?\b/i.test(out.text) ? wrongLevel(out.text, await levelNames()) : null; if (wl) why.push(wl); const on = oldNews(out.text, tests); if (on) why.push(`says your robot body is still stuck on a test it passes now (${on}): say where it really is`); }
   if (!aboutWork && WORK_TALK.test(out.text)) why.push('talks about your work when they didn\'t ask about it');
   if (!why.length) return out;
   last = why.join('; ');

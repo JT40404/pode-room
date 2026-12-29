@@ -18,6 +18,21 @@ export function wrongAboutMaking(text) {
   return null;
 }
 
+/* ------------------------------------------------------------ his game levels, by their real names
+ * "my dark stairwell level" when the dark one is a buffet: whatever he calls a level has to be in its name or what it says it is */
+const PLAIN = new Set(`my the a an his your this that one new next last first second third latest newest own other another every each any some same whole game games powerbomb pode 3d 2d tower defense top down topdown dark darkest icy ice frozen windy wind slippery cold
+  hard harder easy easier hardest tough big small long short single favorite favourite playable finished built designed test tested custom late early bonus boss next-level space house home kitchen diner hypercube called named of in for and with to
+  is was has got on at from build building made making make design designing rework play played playing entire main game's powerbomb's got every no`.split(/\s+/));
+export function wrongLevel(text, levels = []) {
+  if (!levels.length) return null; const known = new Set(levels.flatMap((l) => `${l.name} ${l.blurb || ''} ${l.idea || ''} ${l.note || ''}`.toLowerCase().split(/[^a-z']+/)));
+  const has = (w) => PLAIN.has(w) || known.has(w) || known.has(w.replace(/s$/, '')) || known.has(`${w}s`);
+  for (const m of String(text || '').toLowerCase().matchAll(/\b(?:my|the)\s+((?:[a-z0-9'-]+\s+){1,5})levels?\b(?!\s+(?:of|up|with|out|headed)\b)/g)) {
+    const odd = m[1].trim().split(/\s+/).slice(-4).filter((w) => !has(w)); if (odd.length) return `calls it a "${odd.join(' ')}" level, and there is no such level: the real ones are ${levels.slice(0, 6).map((l) => l.name).join(', ')}`;
+  }
+  return null;
+}
+export async function levelNames() { return import('./_levels.js').then((m) => m.readLevels()).then((L) => [...(L.levels || []), ...(L.log || [])]).catch(() => []); }
+
 /* ------------------------------------------------------------ where his robot body stands right now
  * his notes, thoughts and part labels keep old test results for weeks. the tests run on every version, so they win: anything
  * that still calls a passed test failed is left out of what he reads, and he can't say it either. */

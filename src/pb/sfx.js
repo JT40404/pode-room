@@ -80,6 +80,10 @@ export function makeSfx(getCtx, getOut) {
     // air moving: a swoosh that sweeps up
     whiff() { const a = setup(); if (!a) return; const t = T(a);
       noise(a, t, rnd(0.16, 0.22), { type: 'bandpass', f: rnd(500, 700), f2: rnd(2200, 2800), q: 1.6, peak: 0.17, attack: 0.03, p: rnd(-0.3, 0.3) }); },
+    // something in the dark: a breathy hiss for a guy, a small glass chime for a table, from the side it's on. behind you is duller
+    near({ side = 0, near = 0.5, glass = false, behind = false } = {}) { const a = setup(); if (!a) return; const t = T(a), v = 0.35 + near * 0.65, p = Math.max(-0.95, Math.min(0.95, side));
+      if (glass) { for (const [d, f] of [[0, 2300], [0.09, 3100]]) tone(a, t + d, 0.22, { f: f * rnd(0.97, 1.03) * (behind ? 0.6 : 1), peak: 0.05 * v, wet: 0.2, p }); return; }
+      noise(a, t, 0.3, { type: 'bandpass', f: behind ? 900 : 3400, f2: behind ? 600 : 2100, q: 1.4, peak: 0.2 * v, attack: 0.07, p }); noise(a, t + 0.05, 0.16, { type: 'lowpass', f: 320, peak: 0.12 * v, attack: 0.04, p }); },
     // glass cracking: a sharp tick and a couple of tiny pings
     crack() { const a = setup(); if (!a) return; const t = T(a);
       noise(a, t, 0.02, { type: 'highpass', f: 4200, peak: 0.25 });

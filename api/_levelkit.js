@@ -12,7 +12,7 @@ export const THEMES = {
   void: { label: 'hypercube floor', floor: '#3a2a66', floor2: '#2c2052', wall: '#7a4bd0', sky: '#07050f', accent: '#ff8fc0' },
 };
 export const TWISTS = {
-  arena: { none: 'nothing special', ice: 'the floor is ice: pode slides', lowgrav: 'low gravity: huge floaty jumps', wind: 'a wind that pushes him about and keeps turning', dark: 'the lights are out: only what is near pode shows' },
+  arena: { none: 'nothing special', ice: 'the floor is ice: pode slides', lowgrav: 'low gravity: huge floaty jumps', wind: 'a wind that pushes him about and keeps turning', dark: 'the lights are out: only what is near pode shows, and what is hiding is heard (a hiss for a guy, a chime for glass, from the side it is on)' },
   siege: { none: 'nothing special', rush: 'the guys walk faster but drop more crumbs', night: 'it is dark: every tower sees less far', ice: 'the path is icy: guys slide faster, slows work better', feast: 'more guys than usual, each a bit weaker' },
 };
 export const ABILITIES = { none: 'just hungry', charge: 'sprints at pode in bursts', splits: 'breaks into two small ones when he goes down', armored: 'shrugs off light hits: spins only shove him, beans do half', bouncy: 'springs back up once, and plants cannot slow him' };

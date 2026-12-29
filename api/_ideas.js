@@ -46,6 +46,16 @@ export async function fileFromCheckup(text, now = Date.now()) {
   return { ok: true, id };
 }
 
+/** something pode himself wants from the dev (a feature for his game, say): in the box once, under his name */
+export async function fileFromPode(text, page = 'pode', now = Date.now()) {
+  if (!hasRedis) return { ok: false };
+  const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LEN); if (t.length < 3) return { ok: false };
+  if (!(await redis(['SET', 'pode:ideas:self:' + crypto.createHash('sha256').update(t.toLowerCase()).digest('hex').slice(0, 20), '1', 'NX', 'EX', 90 * 86400]))) return { ok: false, repeat: true };
+  const id = now.toString(36) + crypto.randomBytes(3).toString('hex');
+  await pipeline([['HSET', K.item, id, JSON.stringify({ id, ts: now, page, via: 'pode himself', text: t, from: 'pode' })], ['ZADD', K.order, now, id], ['INCR', K.count]]);
+  return { ok: true, id };
+}
+
 export async function listIdeas(limit = 300) {
   const ids = (await redis(['ZREVRANGE', K.order, 0, limit - 1])) || [];
   if (!ids.length) return [];

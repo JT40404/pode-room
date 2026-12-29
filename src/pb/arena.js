@@ -4,14 +4,22 @@ import { createArena, A } from '../../api/_arena.js';
 import { THEMES, TWISTS } from '../../api/_levelkit.js';
 import { createPode, createGuy, createTable, createPlace, createBits, freeScene } from './actors.js';
 import { toon, ink } from './toon.js';
+import { hear } from './hear.js';
 
 export function createArenaMode({ level: L, look, hearts, cycle, sfx, pop, flash, rumble, onDone, tint = 0xbfeaf5 }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 160), T = THEMES[L.theme], place = createPlace(scene, T, L.size * 2, L.size * 2, { dark: L.twist === 'dark' }), bits = createBits(scene);
   for (const [x, z, w, d] of L.blocks) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), toon(T.wall)); m.position.set(x, 0.55, z); m.castShadow = m.receiveShadow = true; ink(m, 0.03); scene.add(m); const top = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.05, d * 0.96), toon(T.accent)); top.position.set(x, 1.12, z); scene.add(top); }
   const pode = createPode(scene, look), guys = new Map(), tables = new Map(), rings = new Map(), drops = new Map(); let boss = null, yaw = 0, shake = 0, doneAt = 0, flip = 0, spin = 0, warnT = 0; const cam = new THREE.Vector3(0, 6, 12), at = new THREE.Vector3();
   const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 32), new THREE.MeshBasicMaterial({ color: T.accent, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); aimRing.rotation.x = -Math.PI / 2; scene.add(aimRing);
+  // a dark level is played by ear too: a sound from the side a hidden thing is on, and a faint pulse on the floor that way
+  const dark = L.twist === 'dark', heard = new Map(), pulses = dark ? [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(2.1, 2.45, 24, 1, -0.32, 0.64), new THREE.MeshBasicMaterial({ color: 0xffc07a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return { m, t: 0 }; }) : [];
+  function listen(dt) {
+    const P = st.pode, b = st.boss, things = [...st.guys.filter((g) => !['ko', 'fly', 'held'].includes(g.state)).map((g) => ({ id: `g${g.id}`, x: g.x, z: g.z })), ...st.tables.map((t) => ({ id: `t${t.id}`, x: t.x, z: t.z, glass: true })), ...(b && b.hp > 0 ? [{ id: 'boss', x: b.x, z: b.z, glass: true }] : [])];
+    for (const h of st.phase === 'won' || st.phase === 'lost' ? [] : hear(things, P, yaw, dt, heard)) { sfx.near(h); const q = pulses.reduce((a, c) => (c.t < a.t ? c : a)); q.t = 0.7; q.k = 0.35 + h.near * 0.45; q.m.material.color.set(h.glass ? 0x9fe8ff : 0xffc07a); q.m.rotation.z = Math.atan2(-h.z, h.x); }
+    for (const q of pulses) { q.t = Math.max(0, q.t - dt); q.m.visible = q.t > 0; q.m.position.set(P.x, 0.07, P.z); q.m.material.opacity = q.k * Math.sin((1 - q.t / 0.7) * Math.PI) || 0; q.m.scale.setScalar(1 + (1 - q.t / 0.7) * 0.25); }
+  }
   const st = createArena({ level: L, hearts, cycle, seed: (Math.random() * 1e6) | 0, onEvent });
-  pop(L.name.toUpperCase(), 'nuke', 2600); if (L.by === 'pode') pop('a level pode built', 'small', 2600); if (L.twist !== 'none') pop(TWISTS.arena[L.twist], 'small', 3600); else pop('grab a guy, throw him through the glass', 'small', 3400);
+  pop(L.name.toUpperCase(), 'nuke', 2600); if (L.by === 'pode') pop('a level pode built', 'small', 2600); if (L.twist !== 'none') pop(dark ? 'the lights are out. listen for them' : TWISTS.arena[L.twist], 'small', 3600); else pop('grab a guy, throw him through the glass', 'small', 3400);
   function onEvent(t, d) {
     switch (t) {
       case 'jump3': sfx.jump(); break; case 'grab3': sfx.grab(); pop('GRABBED', 'small', 700); break; case 'whiff3': sfx.whiff(); break; case 'heavy': sfx.whiff(); pop('too heavy: spin him dizzy first', 'small', 1500); break;
@@ -52,7 +60,7 @@ export function createArenaMode({ level: L, look, hearts, cycle, sfx, pop, flash
     step(dt, i) {
       // the stick is as the camera sees it. walking sideways brings the camera slowly round
       const c = Math.cos(yaw), s = Math.sin(yaw), mx = i.x * c + i.y * s, mz = -i.x * s + i.y * c; if (st.phase !== 'won') yaw -= i.x * 0.75 * dt; else yaw += dt * 0.5;
-      st.step(dt, { mx, mz, jump: i.jump, grab: i.action, trick: i.trick }); draw(dt);
+      st.step(dt, { mx, mz, jump: i.jump, grab: i.action, trick: i.trick }); draw(dt); if (dark) listen(dt);
       if (st.phase === 'won' || st.phase === 'lost') { doneAt += dt; if (doneAt > (st.phase === 'won' ? 4 : 1.6)) { doneAt = -1e9; onDone({ won: st.phase === 'won', score: st.score, hearts: Math.max(0, st.hearts), hits: st.hits, bombs: st.bombs, secs: st.t, wave: st.wave }); } }
     },
     hud: () => ({ score: st.score, mult: `x${st.mult}`, hot: st.mult >= 3, hearts: st.hearts, wave: st.boss ? 'BOSS' : st.wave ? `floor ${st.wave}/${st.waves} · ${st.tables.length} table${st.tables.length === 1 ? '' : 's'} left` : '', boss: st.boss && st.boss.hp > 0 ? st.boss.hp / st.boss.max : null, bossName: L.boss.name }),
