@@ -37,7 +37,7 @@ export async function readRuns() { if (!hasRedis) return {}; const h = await red
 // how often each job is meant to run: past this, it's late (minutes)
 export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, market: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60, xr: 20, gov: 30, tick: 26 * 60, practice: 26 * 60, eco: 26 * 60, scout: 260 }[job] ?? null);
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
-const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 72, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
+const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 30, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
 /** the measuring: a list of findings, each { area, what, level: 'broken' | 'stuck' | 'stale' | 'note' } */
 export function measure({ runs = {}, rings = {}, prevRings = {}, growth = null, pages = [], now = Date.now() } = {}) {

@@ -14,7 +14,7 @@ import { cleanLevel, DEFAULTS, THEMES, TWISTS, ABILITIES, BOSS_MOVES, EFFECTS, K
 import { createArena, arenaBot } from './_arena.js';
 import { createSiege, siegeBot } from './_siege.js';
 
-const K = { list: 'pode:levels:list', stats: 'pode:levels:stats', log: 'pode:levels:log', wish: 'pode:levels:wish', runs: 'pode:levels:runs:' };
+const K = { list: 'pode:levels:list', stats: 'pode:levels:stats', log: 'pode:levels:log', wish: 'pode:levels:wish', rules: 'pode:levels:rules', runs: 'pode:levels:runs:' };
 export const SHOP = { keep: 16, perDay: 8, tries: 3, rework: 25 }; // rework: plays needed before the numbers mean anything
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -87,7 +87,7 @@ ${ideas?.length ? `ideas you had for the game, use one if it fits this format: $
 test bots will play it before it goes in. a good player has to win at least half the time, a careless one has to lose, and it should last between one and five minutes.
 
 reply with only a json object:
-{ "idea": "the level's one idea, in a sentence", "level": { ...the format above }, "note": "one sentence in your voice about what you built", "feature": null or { "name": "", "what": "something this level wanted that the game can't do yet, and how it would play" } }`;
+{ "idea": "the level's one idea, in a sentence", "level": { ...the format above }, "note": "one sentence in your voice about what you built", "rule": "one thing building this one taught you about making good levels, starting with a verb, specific, under 140 characters (not one you already have)", "feature": null or { "name": "", "what": "something this level wanted that the game can't do yet, and how it would play" } }`;
 }
 
 async function readAll() {
@@ -95,6 +95,8 @@ async function readAll() {
   const stats = {}; for (let i = 0; i < (s || []).length; i += 2) { const [id, f] = s[i].split('|'); (stats[id] ||= {})[f] = Number(s[i + 1]) || 0; }
   return { levels: (parse(l) || []).filter((L) => L?.id).map((L) => (/centerpiec table$/.test(L.boss?.name || '') ? { ...L, boss: { ...L.boss, name: L.boss.name.replace('centerpiec table', 'centerpiece table') } } : L)), stats, log: (g || []).map(parse).filter(Boolean), wishes: parse(w) || [] };
 }
+/** what he's learned about building levels, newest first */
+export async function readLevelRules() { return hasRedis ? parse(await redis(['GET', K.rules]).catch(() => null)) || [] : []; }
 export async function readLevels() {
   if (!hasRedis) return { enabled: false, levels: [] };
   const a = await readAll();
@@ -107,8 +109,9 @@ export async function runLevels({ force = false, now = Date.now(), deps = {} } =
   if (!deps.state) { const k = K.runs + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > SHOP.perDay + (force ? 4 : 0)) return { ran: false, why: 'enough levels for one day' }; }
   const st = deps.state || await readAll(), job = jobFor(st.levels, st.stats), ask = deps.ask || askModel, t0 = Date.now();
   const ideas = deps.ideas || await import('./_gamelab.js').then((m) => m.readLab()).then((l) => (l.ideas || []).filter((i) => ['level', 'boss', 'mechanic'].includes(i.kind)).slice(0, 6)).catch(() => []), lessons = deps.lessons ?? await import('./_loop.js').then((m) => m.lessonsFor('game')).catch(() => '');
+  const rules = deps.rules || (deps.state ? [] : await readLevelRules());
   const memes = deps.state ? '' : await import('./_memes.js').then((M) => M.memeNotes('levels')).catch(() => '');
-  const messages = [{ role: 'user', content: buildPrompt({ job, levels: st.levels, stats: st.stats, ideas, wishes: st.wishes, lessons: [lessons, memes].filter(Boolean).join('\n') }) }], tries = []; let L = null, test = null, out = null, last = null;
+  const messages = [{ role: 'user', content: buildPrompt({ job, levels: st.levels, stats: st.stats, ideas, wishes: st.wishes, lessons: [rules.length ? `your own rules for building levels (follow them, or say in "rule" why one was wrong): ${rules.slice(0, 8).map((r) => r.rule).join(' / ')}` : '', lessons, memes].filter(Boolean).join('\n') }) }], tries = []; let L = null, test = null, out = null, last = null;
   for (let i = 0; i < SHOP.tries && Date.now() - t0 < 70e3; i++) {
     let text = ''; try { text = await ask({ system: SYSTEM, messages, maxTokens: 3200 }); } catch (e) { tries.push(`no answer: ${String(e.message || e).slice(0, 80)}`); break; }
     const m = String(text || '').match(/\{[\s\S]*\}/), o = m ? parse(m[0]) : null, c = o ? cleanLevel({ ...o.level, mode: job.mode }) : null; let why = '';
@@ -117,11 +120,13 @@ export async function runLevels({ force = false, now = Date.now(), deps = {} } =
     tries.push(why); messages.push({ role: 'assistant', content: String(text || '').slice(0, 7000) }, { role: 'user', content: `the bots played it. ${why}. change what needs changing and send the whole json object again.` });
   }
   const w = out?.feature, wish = w && str(w.name, 60) && str(w.what, 260) && okText(`${w.name} ${w.what}`) && !st.wishes.some((q) => similar(`${q.name} ${q.what}`, `${w.name} ${w.what}`) > 0.45) ? { name: str(w.name, 60), what: str(w.what, 260), at: now } : null;
+  // a rule that comes from what the bots just showed him
+  const said = str(out?.rule, 170), rule = said && okText(said) && !/\b(i|i'm|my)\b/i.test(said) ? { rule: said, at: now, from: (L || last)?.name || '' } : null, nextRules = rule ? [rule, ...rules.filter((r) => similar(r.rule, said) < 0.45)].slice(0, 12) : rules;
   const entry = { at: now, did: L ? job.do : 'scrapped', mode: job.mode, name: (L || last)?.name || '', note: okText(out?.note) ? str(out?.note, 240) : '', idea: str(out?.idea, 200), tries, test, why: L ? '' : tries.at(-1) || '' };
   let levels = st.levels;
   if (L) { const id = job.do === 'rework' ? job.L.id : `l${crypto.createHash('sha256').update(L.name + now).digest('hex').slice(0, 8)}`; L = { ...L, id, by: 'pode', at: now, idea: entry.idea, test }; levels = [L, ...levels.filter((q) => q.id !== id)]; const per = {}; levels = levels.filter((q) => (per[q.mode] = (per[q.mode] || 0) + 1) <= SHOP.keep / 2); }
-  if (!deps.state) await pipeline([['SET', K.list, JSON.stringify(levels)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 39], ...(wish ? [['SET', K.wish, JSON.stringify([wish, ...st.wishes].slice(0, 12))]] : []), ...(L && job.do === 'rework' ? [['HSET', K.stats, `${L.id}|n`, 0, `${L.id}|w`, 0]] : [])]);
-  return { ran: true, ...entry, level: L, wish, levels: levels.length };
+  if (!deps.state) await pipeline([['SET', K.list, JSON.stringify(levels)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 39], ...(rule ? [['SET', K.rules, JSON.stringify(nextRules)]] : []), ...(wish ? [['SET', K.wish, JSON.stringify([wish, ...st.wishes].slice(0, 12))]] : []), ...(L && job.do === 'rework' ? [['HSET', K.stats, `${L.id}|n`, 0, `${L.id}|w`, 0]] : [])]);
+  return { ran: true, ...entry, level: L, wish, rule, levels: levels.length };
 }
 
 export default async function handler(req, res) {

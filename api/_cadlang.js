@@ -6,6 +6,13 @@ export const STATUS = ['trying', 'kept', 'retired'];
 const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const slug = (v) => str(v, 40).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
 
+const slug2 = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+/** no rule made, changed, kept or dropped in this long: this session looks back and settles one */
+export const REVIEW_MS = 8 * 3600e3;
+export const reviewDue = (l, now = Date.now()) => now - (Number(l?.at) || 0) > REVIEW_MS;
+export const REVIEW_PROMPT = `your rules haven't moved in hours of building, so look back this session. read your last sessions: what kept failing, what got refused, what worked
+twice? put at least one change in "language": coin a rule from something those sessions taught you, sharpen one that was too loose to help, keep one the numbers back,
+or retire one you no longer build by. it has to come from what really happened, and be specific enough to say no to a bad idea.`;
 export function cleanLang(l) {
   const seen = new Set(), principles = [];
   for (const p of (l && Array.isArray(l.principles) ? l.principles : [])) {
@@ -73,9 +80,10 @@ export function sessionScore(before, after) {
 export function creditLang(lang, ops, appliedIds, outcome, now = Date.now()) {
   const l = cleanLang(lang), ids = new Set(appliedIds), count = new Map();
   for (const op of Array.isArray(ops) ? ops : []) {
-    const id = slug(op?.lang), target = op?.op === 'add' ? op?.part?.id : op?.id;
-    if (!id || !ids.has(target)) continue;
-    count.set(id, (count.get(id) || 0) + 1);
+    const target = op?.part?.id || op?.id; if (!ids.has(target)) continue;
+    // tagged with the rule, or he names it in the change itself (he often writes it there and forgets the tag)
+    const said = slug2([op?.why, op?.name, op?.note, op?.part?.name, op?.part?.note, op?.set?.note, op?.set?.name].filter(Boolean).join(' ')), id = l.principles.some((p) => p.id === slug(op?.lang)) ? slug(op.lang) : l.principles.find((p) => p.status !== 'retired' && p.id.length > 5 && said.includes(p.id))?.id;
+    if (id) count.set(id, (count.get(id) || 0) + 1);
   }
   const used = [];
   for (const [id, n] of count) {
