@@ -114,4 +114,10 @@ assert(!C.checks(merged).some((c) => c.level === 'fail'), 'and it passes the eng
   const m = D.mend(toes); assert(K.printChecks(m).every((c) => c.level !== 'fail') && m.v === 4, 'and put right');
   const { gym } = await import(root + '/api/_gym.js'); const g = await gym(D.mend(C.cleanSpec(S.withShape(C.SEED)))); assert(g.tests.find((t) => t.name === 'push front').level === 'ok', 'his seat keeps him up when shoved from the front');
 }
+{ const ab = [{ done: true, missing: [] }, { done: false, next: true, missing: ['a battery that can give 23.5 A to walk (now 23 A, 0.5 A short)'] }, { done: false, missing: ['left shoulder roll joint with a motor', 'right shoulder roll joint with a motor'] }, { done: false, missing: ['a battery that can give 47 A to jump and slam at once (now 23 A, 24 A short)'] }];
+  const j = D.jobNow(ab, []); assert(j.id === 'battery' && j.gaps.length === 2, 'his session gets one job toward the powerbomb, with every gap it closes');
+  assert(D.jobNow(ab, [{ job: 'battery' }, { job: 'battery' }]).id === 'shoulder_roll' && D.jobNow([{ done: true, missing: [] }], []) === null, 'a job that beat him twice lets the next one go first'); }
+{ const a = C.applyOps(C.cleanSpec(C.SEED), [{ op: 'fit', id: 'battery', part: 'pack_3s_2200' }, { op: 'fit', id: 'battery', part: 'servo_30' }]); const b = a.spec.parts.find((p) => p.id === 'battery');
+  assert(b.max_current_a === 110 && b.mass_g === 172 && a.applied.length === 1 && a.rejected.length === 1, 'fitting a shelf part brings all its real numbers, and never the wrong kind of part');
+  assert(Object.values(C.SHELF).every((x) => /^https:/.test(x.source)), 'every shelf part has the page its numbers came from'); }
 process.exitCode = fail ? 1 : 0;

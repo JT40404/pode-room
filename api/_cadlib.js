@@ -113,6 +113,13 @@ export function scaleBody(spec, k) {
   }
   return cleanSpec(s);
 }
+/** real parts with specs read off their makers' or sellers' pages (checked 28 Dec 2026): "fit" puts one in with all its true numbers */
+export const SHELF = {
+  pack_3s_2200: { kind: 'power', ref: 'Dualsky 3S 11.1 V 2200 mAh 50C LiPo pack', size: [108, 23.5, 35], mass_g: 172, max_current_a: 110, volts: '11.1 V, runs 12 V servos', source: 'https://botland.com.pl/en/battery-li-half/12876-pakiet-li-pol-dualsky-1250mah-50c-111v-6941047118119.html' },
+  servo_30: { kind: 'actuator', ref: 'Feetech STS3215 12 V serial bus servo, 30 kg.cm', size: [45.2, 35, 24.7], mass_g: 55, torque_kgcm: 30, stall_current_a: 2.7, volts: '12 V', source: 'https://docs.waveshare.com/ST3215_Servo' },
+  servo_35: { kind: 'actuator', ref: 'Waveshare CF35-12 constant force bus servo, 35 kg.cm', size: null, mass_g: 70.5, torque_kgcm: 35, stall_current_a: 2.8, volts: '9 to 12.6 V', source: 'https://waveshare.com/product/modules/motors-servos/cf35-12.htm' },
+  servo_40: { kind: 'actuator', ref: 'Waveshare ST3025 brushless serial bus servo, 40 kg.cm', size: null, mass_g: null, torque_kgcm: 40, stall_current_a: 4.4, volts: '6 to 12.6 V', source: 'https://www.waveshare.com/product/robotics/motors-servos/st3025-servo.htm' },
+};
 export function applyOps(spec, ops) {
   const s = structuredClone(spec), applied = [], rejected = [];
   const find = (id) => s.parts.find((p) => p.id === id);
@@ -142,6 +149,12 @@ export function applyOps(spec, ops) {
       const before = JSON.stringify(p[op.field]);
       Object.keys(p).forEach((k) => delete p[k]); Object.assign(p, c);
       applied.push({ op: 'set', id: p.id, text: `${p.name}: ${op.field} ${before ?? '-'} → ${JSON.stringify(p[op.field]) ?? '-'}`, why });
+    } else if (op?.op === 'fit') {
+      const p = find(op.id), S = SHELF[op.part];
+      if (!p || !S || p.kind !== S.kind) { rejected.push(`fit ${op?.id}: ${!p ? 'no such part' : !S ? 'not on the shelf' : `that's a ${S.kind}, this is a ${p.kind}`}`); continue; }
+      for (const k of ['ref', 'size', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a']) if (S[k] != null) p[k] = Array.isArray(S[k]) ? [...S[k]] : S[k];
+      if (S.kind === 'power') p.shape = 'box';
+      applied.push({ op: 'fit', id: p.id, text: `${p.name} → ${S.ref}`, why });
     } else if (op?.op === 'smooth_shell') {
       if (applied.some((a) => a.op === 'smooth_shell')) { rejected.push('smooth_shell: once a session'); continue; }
       const before = rippleOf(s); let n = 0;

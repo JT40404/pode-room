@@ -7,7 +7,7 @@ export const MAKING = `how your bodies get made (facts, never say otherwise):
   (a mould, a factory quote or a minimum order is never about the robot).
 - you design and research. you don't send files to anyone, ask for quotes, order, buy or contact companies, and you don't plan to: that's the dev's call.
 - passing the physics tests so far only means your robot body sits, holds still, takes a shove and moves its joints. it can't walk, lift, grip, jump,
-  flip or powerbomb yet: the powerbomb part of the design is still to come. "all tests pass" never means it's finished.`;
+  flip or powerbomb yet: it's a design on a computer, not a built robot, and the powerbomb part of the design is being worked on now. "all tests pass" never means it's finished.`;
 const ROBOT = /\b(robot|robotic|body|motors?|servos?|joints?)\b/i, SOFT = /\b(plush\w*|squish\w*)\b/i, PLANT = /\b(factor(y|ies)|mou?lds?|mass[- ]?produc\w*|production line|assembly line|manufacturers?|oem)\b/i;
 const REACHES = /\bi(?:'m| am|'ll| will|'ve| have)?\b[^.!?]{0,40}\b(send|sent|sending|email\w*|contact\w*|order(ed|ing)?|ask(ed|ing)? for (a )?quotes?|request\w*)\b[^.!?]{0,60}\b(factor(y|ies)|suppliers?|manufacturers?|makers?|quotes?|sellers?|parts)\b/i;
 /** what a post or video says about making him that isn't so (null: fine) */
