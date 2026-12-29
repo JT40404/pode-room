@@ -440,6 +440,14 @@ export function checks(spec) {
 // in a 30° crouch (two legs share it standing; one leg holds it all walking; flips need 3× that), arm strength against
 // lifting 300 g at full reach, and the battery against the motors' stall current.
 const sideOf = (x) => (x < -5 ? 'left' : x > 5 ? 'right' : 'centre');
+/** the landing load can't cross a gap: a frame part that hangs off another frame part has to reach it (within 5 mm) */
+export function frameBreaks(spec) {
+  const F = spec.parts.filter((p) => p.kind === 'frame'), by = new Map(F.map((p) => [p.id, p])), at = (v) => `[${v.map(Math.round).join(', ')}]`;
+  return F.filter((p) => by.has(p.parent)).flatMap((p) => {
+    const q = by.get(p.parent), a = bounds(p), b = bounds(q), gap = Math.hypot(...[0, 1, 2].map((i) => Math.max(0, a.lo[i] - b.hi[i], b.lo[i] - a.hi[i])));
+    return gap > 5 ? [`one joined frame: there is a ${Math.round(gap)} mm gap between ${q.id} at ${at(q.at)} and ${p.id} at ${at(p.at)}, so no load can pass. move or lengthen one until they meet`] : [];
+  });
+}
 // moves: how he really moves in powerbomb, scaled to his size (from api/_moves.js realScale). optional: with it, the
 // walking and flipping abilities are judged against the jumps people actually make him do and how far his joints swing
 export function abilities(spec, moves = null) {
@@ -500,7 +508,9 @@ export function abilities(spec, moves = null) {
     const miss = [];
     if (P.filter((p) => /spring|damper|shock|elastic|absorb|bumper/.test(words(p))).length < 2) miss.push(`shock absorbers in both legs (springs or dampers): landings hit about ${landingG} g`);
     const frame = P.filter((p) => p.kind === 'frame');
-    if (!frame.length || frame.some((p) => !/alumin|steel|carbon|titan/.test(words(p)))) miss.push('a stiff frame from feet to shoulders (aluminium, steel or carbon) that carries the landing load past the shell');
+    const soft = frame.filter((p) => !/alumin|steel|carbon|titan/.test(words(p)));
+    if (!frame.length || soft.length) miss.push(`a stiff frame from feet to shoulders (aluminium, steel or carbon) that carries the landing load past the shell${soft.length ? `: these frame parts have no metal or carbon in "material" yet: ${soft.map((p) => p.id).join(', ')}` : ''}`);
+    miss.push(...frameBreaks(spec));
     return miss;
   };
   // balance with weight overhead: his own centre of mass has to sit low, under half his height (battery low, heavy parts down)
@@ -557,7 +567,7 @@ export function abilities(spec, moves = null) {
   ];
   // in order: an ability only counts once everything before it does (no flipping before standing)
   let open = true;
-  return steps.map((st) => { const missing = st.needs(); const done = open && !missing.length; const out = { id: st.id, name: st.name, done, next: open && !done, missing: missing.slice(0, 8) }; if (!done) open = false; return out; });
+  return steps.map((st) => { const missing = st.needs(); const done = open && !missing.length; const out = { id: st.id, name: st.name, done, next: open && !done, missing: missing.slice(0, 14) }; if (!done) open = false; return out; });
 }
 
 export function summary(spec) {

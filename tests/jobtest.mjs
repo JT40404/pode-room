@@ -1,0 +1,21 @@
+// his body sessions must get jobs he can finish: a gap no motor on the shelf can close is parked, and a gap says which part it means
+import * as C from '../api/_cadlib.js';
+import * as D from '../api/_cad.js';
+let p = 0, f = 0; const t = (n, ok) => { ok ? (p++, console.log('ok  ', n)) : (f++, console.log('FAIL', n)); };
+const jump = (sd, n) => `${sd} knee too weak to jump: needs ${n} kg·cm, motor gives 40`;
+const ab = [{ done: false, next: true, missing: [jump('left', 157), jump('right', 157), 'a stiff frame from feet to shoulders: x'] }];
+t('the strongest motor is read off the shelf', D.bestMotor() === 40);
+t('a jump no motor on the shelf can make is parked', D.parked(ab)?.gaps.length === 2 && /157/.test(D.parked(ab).text));
+t('and is not given as a job again', D.jobsFor(ab).map((j) => j.id).join() === 'landing');
+t('a gap a shelf motor can close is still a job', D.jobsFor([{ done: false, missing: [jump('left', 35)] }])[0].id === 'knees' && !D.parked([{ done: false, missing: [jump('left', 35)] }]));
+t('a knee that has to swing further is still a job', D.jobsFor([{ done: false, missing: ['left knee swing of 131° (x; it has 90°)'] }])[0].id === 'knees');
+t('with only parked gaps left, he makes the parts fit', D.jobNow([{ done: false, missing: [jump('left', 157)] }], [], ['a and b take up the same space']).id === 'fit');
+t('with nothing he can close there is no made-up job', D.jobNow([{ done: false, missing: [jump('left', 157)] }], []) === null);
+const box = (id, at, size, x = {}) => ({ id, name: id, kind: 'frame', shape: 'box', size, at, ...x });
+const spec = C.cleanSpec({ v: 1, parts: [box('plate', [0, 254, 0], [100, 5, 100], { material: 'aluminium' }), box('post', [0, 100, 0], [20, 175, 20], { material: 'aluminium', parent: 'plate' }), box('mount', [0, 100, 20], [20, 20, 20], { parent: 'post' })] });
+t('a gap in the frame is found and measured', /64 mm gap between plate .* and post/.test(C.frameBreaks(spec).join()) && C.frameBreaks(spec).length === 1);
+const miss = C.abilities(spec).flatMap((a) => a.missing).join(' ');
+t('the frame gap names the part with no metal', /no metal or carbon in "material" yet: mount/.test(miss) && !/yet: (?:[a-z_]+, )*plate/.test(miss));
+const e = (warn) => ({ progress: { looks: 91, can: 9, gaps: 2, warn } });
+t('clearing an overlap counts as progress, so he does not rest', D.stalled([e(8), e(11), e(11)]).n === 0 && D.stalled([e(11), e(11), e(11)]).n === 2);
+console.log(`job: ${p} passed, ${f} failed`); process.exit(f ? 1 : 0);

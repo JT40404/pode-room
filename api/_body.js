@@ -614,6 +614,13 @@ export async function readLab() {
   return { enabled: true, cost, ideas: (await ideas().catch(() => [])).slice(0, 20).map(({ id, at, text, from, via, status, why }) => ({ id, at, text, from, via, status, why })), sizes: parse(sizes), robotHeightCm: 33, parts: parse(parts), brain: parse(brain), oem: ownVariations(parse(oem)), self: selfObj, options: opts, picks: picks(opts), log: (log || []).map(parse).filter(Boolean), aside: (aside || []).map(parse).filter(Boolean), stats: st, tracks: Object.fromEntries(TRACK_IDS.filter((t) => !TRACKS[t].parts).map((t) => [t, TRACKS[t].name])), today: plan(), every: SESSION_MS, nextAt: sprintMs(Date.now()) ? (Math.floor(Date.now() / slotMs()) + 1) * slotMs() + 8 * 60000 : (slotIndex() + 1) * SESSION_MS + 21 * 60000, sprint: sprintMs(Date.now()) ? (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL)) : null };
 }
 
+/** what the design needs most from parts research: leg motors strong and fast enough to jump, when the shelf has none */
+export async function legGap(specRaw, agg) {
+  const { cleanSpec, abilities, summary } = await import('./_cadlib.js'), { parked, bestMotor } = await import('./_cad.js'), M = await import('./_moves.js');
+  const raw = parse(specRaw); if (!raw) return '';
+  const spec = cleanSpec(raw), moves = M.realScale(agg !== undefined ? agg : await M.readAgg().catch(() => null), summary(spec).size[1] || 320), k = parked(abilities(spec, moves));
+  return k ? `the biggest open question in your robot body, and it's a parts question: the legs can stand and walk but not jump. ${k.gaps.slice(0, 3).join('; ')}. no hobby servo you've found gives more than ${bestMotor()} kg.cm. spend one search on what small jumping robots really use (brushless motors with a low gear ratio, springs that store the push) and note torque, speed, weight and price from a real page.` : '';
+}
 export async function runSession({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis) return { ran: false, why: 'no redis' };
   const t0 = Date.now();
@@ -633,7 +640,9 @@ export async function runSession({ force = false, now = Date.now(), deps = {} } 
   const lastRun = (parse((await redis(['LINDEX', K.log, 0])) || 'null') || {}).at || 0;
   const voices = deps.voices || await recentVoices(lastRun).catch(() => []);
   // what his learning loop picked up, and what he's already searched on this track (so he doesn't redo it)
-  const lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor(p.track === 'brain' ? 'brain' : 'body')).catch(() => '');
+  let lessons = deps.lessons !== undefined ? deps.lessons : await import('./_loop.js').then((m) => m.lessonsFor(p.track === 'brain' ? 'brain' : 'body')).catch(() => '');
+  // the gap his design can't close with what's on the shelf goes to parts research, where it can be solved
+  if (TRACKS[p.track].parts) lessons = [await legGap(specRaw).catch(() => ''), lessons].filter(Boolean).join('\n');
   const past = [...new Set(((await redis(['LRANGE', K.log, 0, 23]).catch(() => [])) || []).map(parse).filter((e) => e && e.track === p.track).flatMap((e) => e.searches || []))].slice(0, 18);
   const [seen, found] = await Promise.allSettled([look(p, self, deps), scan(p, self, { ...deps, sizes: sizesAll, voices, oem: oemBrief, brain: brainDesign, lessons, past, focus, book, unpricedRoles })]);
   const out = { ran: true, date, plan: p };
