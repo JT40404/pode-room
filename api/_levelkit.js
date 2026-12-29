@@ -75,7 +75,7 @@ export function cleanLevel(raw) {
   const kinds = cleanKinds(raw.kinds), L = { mode, name, blurb: text(raw.blurb, 140), theme: pick(raw.theme, THEMES, mode === 'arena' ? 'showroom' : 'yard'), twist: pick(raw.twist, TWISTS[mode], 'none'), kinds };
   const b = raw.boss || {}, moves = [...new Set((Array.isArray(b.moves) ? b.moves : []).filter((m) => BOSS_MOVES[mode][m]))].slice(0, 4);
   L.boss = { name: text(b.name, 34, 'the glass table'), hp: 0, speed: r2(num(b.speed, 0.6, 1.6, 1)), moves: moves.length ? moves : Object.keys(BOSS_MOVES[mode]).slice(0, 2) };
-  if (!/table|glass/.test(L.boss.name)) L.boss.name = `${L.boss.name.slice(0, 24)} table`; // the big bad is always a glass table
+  if (!/table|glass/.test(L.boss.name)) L.boss.name = `${L.boss.name.length > 28 ? L.boss.name.slice(0, 28).replace(/\s+\S*$/, '') : L.boss.name} table`; // the big bad is always a glass table
   const groups = (g, top) => (Array.isArray(g) ? g : []).slice(0, 4).map((q) => ({ k: kindId(q?.k ?? q?.kind, kinds), n: Math.round(num(q?.n, 1, top, 3)) }));
   if (mode === 'arena') {
     L.size = r2(num(raw.size, 9, 15, 12)); L.boss.hp = Math.round(num(b.hp, 8, 36, 16));

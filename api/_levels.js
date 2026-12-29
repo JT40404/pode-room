@@ -93,7 +93,7 @@ reply with only a json object:
 async function readAll() {
   const [l, s, g, w] = await pipeline([['GET', K.list], ['HGETALL', K.stats], ['LRANGE', K.log, 0, 11], ['GET', K.wish]]);
   const stats = {}; for (let i = 0; i < (s || []).length; i += 2) { const [id, f] = s[i].split('|'); (stats[id] ||= {})[f] = Number(s[i + 1]) || 0; }
-  return { levels: (parse(l) || []).filter((L) => L?.id), stats, log: (g || []).map(parse).filter(Boolean), wishes: parse(w) || [] };
+  return { levels: (parse(l) || []).filter((L) => L?.id).map((L) => (/centerpiec table$/.test(L.boss?.name || '') ? { ...L, boss: { ...L.boss, name: L.boss.name.replace('centerpiec table', 'centerpiece table') } } : L)), stats, log: (g || []).map(parse).filter(Boolean), wishes: parse(w) || [] };
 }
 export async function readLevels() {
   if (!hasRedis) return { enabled: false, levels: [] };
