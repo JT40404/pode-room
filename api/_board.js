@@ -538,12 +538,12 @@ export default async function boardRoute(req, res) {
     }
     if (b.step === 'report') {
       if (!(await rateLimit('b-report', ip, 10))) return res.status(429).json({ error: 'slow down' });
-      if (!(await rateLimit('b-report-w', poster, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. the keeper will look.' });
+      if (!(await rateLimit('b-report-w', poster, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. someone will look.' });
       return res.status(200).json(await report(Number(b.no), poster));
     }
     if (b.step === 'archreport') {
       if (!(await rateLimit('b-report', ip, 10))) return res.status(429).json({ error: 'slow down' });
-      if (!(await rateLimit('b-report-w', poster, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. the keeper will look.' });
+      if (!(await rateLimit('b-report-w', poster, 10, 3600))) return res.status(429).json({ error: 'that\'s a lot of reports. someone will look.' });
       return res.status(200).json(await (await import('./_archive.js')).archiveReport(Number(b.t), Number(b.no), poster));
     }
     if (b.step === 'archmod') {

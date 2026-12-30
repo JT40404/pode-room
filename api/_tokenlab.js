@@ -19,8 +19,7 @@ const hash = (v) => crypto.createHash('sha256').update(String(v)).digest('hex').
 export const FACTS = `$pode is your coin: on solana, launched on pump.fun. the contract address is public on the faq, and your own wallet is
 public too. part of the supply is locked on streamflow in locks that can't be canceled or changed, opening on set dates (one on
 dec 25, then one a week through january). the council: part of what you hold regularly goes to a holders' vote (airdrop it,
-burn it or lock it), voted from people's own wallet apps, every vote recorded on solana. code decides amounts, never you, and
-spending is still in test mode.`;
+burn it or lock it), voted from people's own wallet apps, every vote recorded on solana. code decides amounts, never you.`;
 
 // what makes an observation not an observation: calling where it goes, telling people what to do, or disclaimers
 export const NOT_OBSERVING = /\b(will|gonna|going to|about to|set to|poised to|bound to|due to)\s+(go|hit|reach|pump|moon|dump|rise|fall|drop|climb|break|explode|rip|run|crash|recover|bounce|flip)\b|\b(should|must|need to|gotta)\s+(buy|sell|hold|ape|get in|get out|load up)\b|\b(buy|sell|ape) (now|the dip|more|in)\b|\bnot financial advice\b|\bfinancial advice\b|\bnfa\b|\bdyor\b|\bto the moon\b|\b\d+x (soon|incoming|from here)\b|\bprice target\b|\bundervalued\b|\bovervalued\b|\bsend it\b/i;

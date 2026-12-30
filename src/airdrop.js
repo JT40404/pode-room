@@ -36,7 +36,7 @@ export class Airdrop {
     const p = a?.params;
     const priced = a?.priceUsd ? ` · price locked at ${usd(a.priceUsd)} (${big(a.marketCapUsd)} mcap)` : '';
     $('#pd-round').textContent = a?.open
-      ? `round "${a.id}" is open · ${n(a.remaining)} ${s.symbol} left${a.remainingUsd ? ` (≈ ${usd(a.remainingUsd)})` : ''}${priced}${a.end ? ` · ends ${new Date(a.end).toLocaleString()}` : ''}${a.mode === 'dryrun' ? ' · test mode (nothing is sent)' : ''}`
+      ? `round "${a.id}" is open · ${n(a.remaining)} ${s.symbol} left${a.remainingUsd ? ` (≈ ${usd(a.remainingUsd)})` : ''}${priced}${a.end ? ` · ends ${new Date(a.end).toLocaleString()}` : ''}${a.mode === 'dryrun' ? ' · nothing is sent yet' : ''}`
       : 'no round is open right now. you can still check what a wallet would get.';
     if (p?.mode === 'tiers') {
       const ladder = p.payTiers.map((t) => `${big(t.mcap)} mcap → ${usd(t.usd)}`).join(' · ');
@@ -93,7 +93,7 @@ export class Airdrop {
     if (r.holdingSince) {
       rows.push(['holding since', `${new Date(r.holdingSince).toLocaleDateString()} (${n(r.days, 1)} days)`]);
       rows.push(['lowest balance in that time', `${n(r.minBalance)} ${sym}`]);
-      if (r.payTier) rows.push(['payout tier', `${big(r.marketCapUsd)} mcap → ${usd(r.payTier.usd)}`]);
+      if (r.payTier) rows.push(['share tier', `${big(r.marketCapUsd)} mcap → ${usd(r.payTier.usd)}`]);
       rows.push(['loyalty multiplier', `${r.multiplier}x`]);
       if (r.sizeBand) rows.push(['holding band', `${n(r.sizeBand.min)}+ → ${r.sizeBand.mult}x`]);
       rows.push(['rank', { og: 'OG', holder: 'holder', fresh: 'fresh' }[r.tier] || '—']);
@@ -113,7 +113,7 @@ export class Airdrop {
     amt.classList.toggle('no', !r.eligible);
     const notes = [];
     if (!r.eligible && r.reason) notes.push(r.reason);
-    if (r.nextTier) notes.push(`at ${big(r.nextTier.mcap)} market cap, payouts become ${usd(r.nextTier.usd)}.`);
+    if (r.nextTier) notes.push(`at ${big(r.nextTier.mcap)} market cap, each share becomes ${usd(r.nextTier.usd)}.`);
     if (r.estimate && r.eligible) notes.push('estimate at today\'s price. a round locks its own price when it opens.');
     if (r.truncated) notes.push('very active wallet: pode only counted the history he could see, so your real holding time may be longer.');
     if (r.alreadyClaimed) notes.push('this wallet already got this round\'s airdrop.');
@@ -134,7 +134,7 @@ export class Airdrop {
       if (r.ok) {
         const sym = this.chain.state?.symbol || 'pode';
         $('#pd-claim').hidden = true;
-        $('#pd-status').textContent = r.dryrun ? `test mode: pode would have sent ${n(r.amount)} ${sym}.` : `sent ${n(r.amount)} ${sym}.`;
+        $('#pd-status').textContent = r.dryrun ? `nothing was sent this time. your share would be ${n(r.amount)} ${sym}.` : `sent ${n(r.amount)} ${sym}.`;
         if (r.sig) this.ui.toast(`pode airdropped ${n(r.amount)} ${sym} to ${short(r0.wallet)}`, solscanTx(r.sig));
         this.agent.onAirdropClaim(r, short(r0.wallet));
       } else {

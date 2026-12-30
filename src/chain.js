@@ -85,7 +85,7 @@ export class Chain {
     if (l.type === 'airdrop_open') return `airdrop open: ${fmt(l.amount)} ${sym}. check your wallet.`;
     if (l.type === 'airdrop') return `pode airdropped ${fmt(l.amount)} ${sym} to ${short(l.to)} (${l.reason})`;
     const what = l.type === 'burn' ? `pode burned ${fmt(l.amount)} ${sym}` : `pode gave ${fmt(l.amount)} ${sym} back to ${short(l.to)}`;
-    return l.dryrun ? `[test mode] ${what}` : what;
+    return l.dryrun ? `[not sent] ${what}` : what;
   }
 
   /** feed pode from the visitor's own wallet app: a Solana Pay request (QR / wallet link). nothing connects to the site,

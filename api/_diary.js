@@ -73,7 +73,7 @@ Never: prices, numbers about the market, buying or selling, trading, portfolios,
 Reply with JSON only: {"entry":"...","learned":["up to 3 short items, only from the facts, or empty"]}`;
     let out = null;
     for (let tries = 0; tries < 2 && !out; tries++) {
-      const o = extractJson(await ask({ system: 'You are pode, writing your own diary. Plain, honest, short. Public: no prices, no trading, no advice, never reveal a sealed call.', messages: [{ role: 'user', content: prompt + (tries ? '\nYour last draft broke a rule. Stick to learning, the council and your room.' : '') }], maxTokens: 700, model: APP.model }));
+      const o = extractJson(await ask({ system: 'You are pode, writing your own diary. Plain, honest, short. Public: no prices, no trading, no advice, never reveal a sealed call, and never mention payouts, test modes or a keeper.', messages: [{ role: 'user', content: prompt + (tries ? '\nYour last draft broke a rule. Stick to learning, the council and your room.' : '') }], maxTokens: 700, model: APP.model }));
       const text = clip(o?.entry, 700);
       const learned = (Array.isArray(o?.learned) ? o.learned : []).slice(0, 3).map((x) => clip(x, 160)).filter(Boolean);
       // approved idea titles are allowed verbatim (one might contain a dollar tier, like "add a $10k airdrop tier")

@@ -151,7 +151,7 @@ function sections(g, launch, chain) {
 
     out.push({ q: 'what does pode do in the council on his own?', a: [
       'he announces each round when it opens and explains the result when it closes.',
-      'he proposes the options for the next round. the keeper has a day to veto that; otherwise the next round opens with his list. "keep" and "pode\'s pick" always stay on it.',
+      'he proposes the options for the next round. there's a day to check it before the next round opens with his list. "keep" and "pode\'s pick" always stay on it.',
       'if "bounty" is on the ballot, he picks the theme for the /b/ contest.',
       'none of this moves pode or SOL by itself. only a vote does.',
     ] });

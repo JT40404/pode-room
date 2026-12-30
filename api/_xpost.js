@@ -71,6 +71,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   // mild words are fine when it fits the conversation; the hard stuff and slurs never are
   if (/(fuck|shit|bitch|cunt|n[i1]gg|f[a@]gg|retard|wh[o0]re|slut)/i.test(t)) out.push('swears hard');
   if (/born in these conditions/i.test(t)) out.push('uses the conditions line');
+  if (/\b(the|my|his) keeper\b|\bpay ?outs?\b|\b(spending|payments?|sends?|council)\b[^.!?]{0,40}\btest mode\b/i.test(t)) out.push('talks about payouts, test mode or the keeper: leave that out');
   if (/chat ?bo[xt] with a token/i.test(t)) out.push('uses a line the keeper ruled out');
   const inside = !technical && t.match(INSIDE); if (inside) out.push(`uses inside shorthand a stranger wouldn't follow ("${inside[0]}")`);
   if ((t.match(DIALECTISH) || []).length > 0) out.push('leans on a dialect word');

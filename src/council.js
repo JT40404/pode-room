@@ -258,7 +258,7 @@ export class Council {
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
       el('ul', {},
-        el('li', { textContent: r?.liveRound ? `this round closes ${utcTime(r.endsAt)}. the next round opens when the keeper sets it.` : `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
+        el('li', { textContent: r?.liveRound ? `this round closes ${utcTime(r.endsAt)}. the next round opens after that.` : `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
         el('li', { textContent: `pode always keeps a little for himself (${c.keepPctSupply ?? 1}% of all pode). everything else he holds is what you vote on.` }),
         el('li', { textContent: 'people who hold pode vote from their wallet app. the more pode you hold, the more your vote counts.' }),
         el('li', { textContent: 'anyone can also vote here without a wallet. those votes make up a quarter of the result.' }),
@@ -284,8 +284,8 @@ export class Council {
     if (r?.ballotBy === 'pode') { box.append(el('p', { className: 'pd-small', textContent: `this round's options were picked by pode${r.ballotWhy ? `: "${r.ballotWhy}"` : '.'}` })); any = true; }
     if (d.next) {
       const when = utcTime(d.next.appliesAfter);
-      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: d.next.vetoed ? 'his proposed ballot (vetoed by the keeper): ' : 'his proposed ballot for the next round: ' }),
-        d.next.choices.map((k) => CHOICES[k]?.label || k).join(', '), d.next.why ? ` · "${d.next.why}"` : '', d.next.vetoed ? '' : ` · used from ${when} unless the keeper vetoes it`));
+      box.append(el('p', { className: 'pd-small' }, el('b', { textContent: d.next.vetoed ? 'his proposed ballot (not used): ' : 'his proposed ballot for the next round: ' }),
+        d.next.choices.map((k) => CHOICES[k]?.label || k).join(', '), d.next.why ? ` · "${d.next.why}"` : '', d.next.vetoed ? '' : ` · used from ${when} once it's checked`));
       if (s.admin && !d.next.vetoed) box.append(el('button', { type: 'button', className: 'cn-btn cn-quiet', textContent: 'veto his ballot', on: { click: async () => {
         try {
           const j = await api('/api/gov', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pode-session': this.brain.session || '' }, body: JSON.stringify({ step: 'ballotveto' }) });

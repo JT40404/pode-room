@@ -139,11 +139,11 @@ export class UI {
     }
     const pol = s.policy;
     if (pol?.style === 'judgment' && pol.mode !== 'off') {
-      $('#chain-policy').textContent = `pode decides at his bean council${pol.mode === 'dryrun' ? ' (test mode)' : ''}: he may give a little back to feeders or burn some. never more than you gave.`;
+      $('#chain-policy').textContent = `pode decides at his bean council: he may give a little back to feeders or burn some. never more than you gave.`;
       return;
     }
     $('#chain-policy').textContent = pol?.mode && pol.mode !== 'off'
-      ? `box rules${pol.mode === 'dryrun' ? ' (test mode)' : ''}: ${pol.burnPctOfFeed ? `burns ${pol.burnPctOfFeed}% of token beans` : ''}${pol.burnPctOfFeed && pol.rewardOneIn ? ' · ' : ''}${pol.rewardOneIn ? `1 in ${pol.rewardOneIn} feeders gets beans back` : ''}`
+      ? `box rules: ${pol.burnPctOfFeed ? `burns ${pol.burnPctOfFeed}% of token beans` : ''}${pol.burnPctOfFeed && pol.rewardOneIn ? ' · ' : ''}${pol.rewardOneIn ? `1 in ${pol.rewardOneIn} feeders gets beans back` : ''}`
       : '';
   }
 

@@ -1066,7 +1066,7 @@ export async function bountyAward(id, no, now = Date.now()) {
   const done = { ...rec, settled: true, settledAt: now, pending: undefined, winners: winners.map((w) => ({ no: w.no, place: w.place, pct: rec.split[w.place - 1], votes: w.worthy + w.holder, worthy: w.worthy, holder: w.holder })) };
   await redis(['SET', MK.bounty(id), JSON.stringify(done)]);
   await log({ type: 'bounty_done', round: id, winners: winners.length, amountRaw: paid.toString(), approvedBy: 'keeper' });
-  await enqueueMemo({ kind: 'bounty-done', round: id, text: `council ${id} bounty: ${winners.length ? winners.map((w) => `#${w.place} No.${w.no} (${w.worthy} worthy, ${w.holder} holder votes)`).join(', ') : 'no places awarded'}. approved by the keeper; prizes queued, anything unawarded returns to pode's pot.` });
+  await enqueueMemo({ kind: 'bounty-done', round: id, text: `council ${id} bounty: ${winners.length ? winners.map((w) => `#${w.place} No.${w.no} (${w.worthy} worthy, ${w.holder} holder votes)`).join(', ') : 'no places awarded'}. anything unawarded returns to pode's pot.` });
   return { ok: true, place, done: true, winners: winners.length };
 }
 
@@ -1106,7 +1106,7 @@ export async function carryOut(round, winner, now = Date.now()) {
     const miss = settingsMissing(winner);
     if (miss.length) {
       await addCarry(raw, `council round ${round.n}: ${CHOICE_WORD[winner]} won but ${miss.join(', ')} isn't set`);
-      return { done: false, type: winner, why: `the keeper hasn't set this option up yet (${miss.join(', ')}). the budget rolls into the next round.` };
+      return { done: false, type: winner, why: `this option isn't set up yet (${miss.join(', ')}). the budget rolls into the next round.` };
     }
   }
   if (winner === 'beanback') {

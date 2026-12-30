@@ -313,7 +313,7 @@ export async function topWorthy(n = 30, deps = {}) {
     const r = parse(recs[i]);
     const p = await currentPost(nos[i], r?.tid, deps).catch(() => null);
     if (!p || p.deleted) continue;
-    const status = r?.fp?.status === 'done' ? 'on solana' : r?.state === 'approved' ? 'approved' : r?.state === 'skipped' ? 'passed over' : 'waiting for the keeper';
+    const status = r?.fp?.status === 'done' ? 'on solana' : r?.state === 'approved' ? 'approved' : r?.state === 'skipped' ? 'passed over' : 'waiting to be checked';
     out.push({ no: Number(nos[i]), tid: Number(p.tid), votes: Number(scores[i]) || 0, archived: !!p.archived, status, sig: r?.fp?.sig || null, text: String(p.text || p.subject || '').replace(/\s+/g, ' ').slice(0, 70), thumb: p.hidden ? null : p.img?.thumb || null });
   }
   return out.sort((a, b) => b.votes - a.votes || a.no - b.no);

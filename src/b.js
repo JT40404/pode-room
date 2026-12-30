@@ -143,7 +143,7 @@ function renderForm() {
   const prize = el('input', { type: 'text', maxLength: 44, placeholder: 'your solana wallet address (optional)', autocomplete: 'off', spellcheck: false });
   const inContest = () => contest && !contest.settled && !contest.pending && Date.now() < contest.endsAt;
   const prizeNote = el('p', { className: 'note', id: 'prizenote' });
-  const setPrizeNote = () => { prizeNote.textContent = isReply && inContest() ? 'this thread is a council bounty: leave the wallet a prize should go to if your entry places. never shown on the board; only the keeper sees it.' : 'optional. never shown on the board; only the keeper sees it, for bounty prizes or posts picked from the votes.'; };
+  const setPrizeNote = () => { prizeNote.textContent = isReply && inContest() ? 'this thread is a council bounty: leave the wallet a prize should go to if your entry places. never shown on the board; only the dev sees it.' : 'optional. never shown on the board; only the dev sees it, for bounty prizes or posts picked from the votes.'; };
   setPrizeNote();
   const prizeRow = el('div', { className: 'row', id: 'prizerow' }, el('label', { textContent: 'wallet' }), el('div', {}, prize, prizeNote));
   const onchain = el('select', { className: 'onchain' },
@@ -157,7 +157,7 @@ function renderForm() {
     el('div', { className: 'row' }, el('label', { textContent: 'Comment' }), el('div', {}, text, preview)),
     el('div', { className: 'row' }, el('label', { textContent: 'File' }), el('div', {}, file, el('small', { className: 'ftypes', textContent: '(png, jpg, webp or gif · up to 12MB)' }), prev, fileNote)),
     prizeRow,
-    el('div', { className: 'row' }, el('label', { textContent: 'solana' }), el('div', {}, onchain, el('p', { className: 'note', textContent: 'ask for your post to be put on solana for good. the keeper approves each one. a fingerprint proves the post was never changed; a thumbnail puts a tiny copy of your image on chain 3 days after you post, if nobody reported it.' }))),
+    el('div', { className: 'row' }, el('label', { textContent: 'solana' }), el('div', {}, onchain, el('p', { className: 'note', textContent: 'ask for your post to be put on solana for good. each one is checked first. a fingerprint proves the post was never changed; a thumbnail puts a tiny copy of your image on chain 3 days after you post, if nobody reported it.' }))),
     me?.admin ? getPicker() : null,
     el('div', { className: 'sub' }, el('span', { className: 'hint', textContent: isReply ? '' : 'a new thread needs an image.' }), btn));
   const send = async (answer) => {
@@ -242,7 +242,7 @@ function actions(p, arch = false) {
   if (arch) {
     // archived posts: image reports still work, and the keeper can delete or unhide. nothing else
     if (!p.deleted && p.img && !p.hidden) box.append(link('report image', async () => {
-      if (!confirm(`report the image on No.${p.no}? images reported by three different people are hidden until the keeper looks. the words always stay up.`)) return;
+      if (!confirm(`report the image on No.${p.no}? images reported by three different people are hidden until they're checked. the words always stay up.`)) return;
       try { const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'archreport', t: p.tid, no: p.no }) }); toast(j.ok ? (j.hidden ? 'reported. the image is hidden for review now.' : j.already ? 'you already reported it.' : 'reported. thanks.') : (j.reason || 'didn\'t work')); if (j.hidden) await load(); } catch (e) { toast(e.message); }
     }));
     if (me?.admin) {
@@ -261,7 +261,7 @@ function actions(p, arch = false) {
     if (open) box.append(link('vote', () => voteQR(p.no)), ' ');
   }
   if (!p.deleted && p.img && !p.hidden) box.append(link('report image', async () => {
-    if (!confirm(`report the image on No.${p.no}? images reported by three different people are hidden until the keeper looks. the words always stay up.`)) return;
+    if (!confirm(`report the image on No.${p.no}? images reported by three different people are hidden until they're checked. the words always stay up.`)) return;
     try { const j = await api('/api/board', { method: 'POST', body: JSON.stringify({ step: 'report', no: p.no }) }); toast(j.ok ? (j.hidden ? 'reported. the image is hidden for review now.' : j.already ? 'you already reported it.' : 'reported. thanks.') : (j.reason || 'didn\'t work')); if (j.hidden) await load(); } catch (e) { toast(e.message); }
   }));
   if (me?.admin) {
@@ -351,7 +351,7 @@ async function loadArchive(main) {
   }
   const top = await api('/api/board?view=worthy').catch(() => ({ posts: [] }));
   const worthyBox = top.posts?.length ? el('details', { className: 'standings', open: true },
-    el('summary', {}, el('b', { textContent: 'most voted worthy' }), ' · ranked by [worthy?] votes, for the keeper to put on solana'),
+    el('summary', {}, el('b', { textContent: 'most voted worthy' }), ' · ranked by [worthy?] votes, first in line for solana'),
     el('ol', {}, ...top.posts.map((w) => el('li', {},
       el('a', { href: w.archived ? `/archive/?t=${w.tid}#p${w.no}` : `/?t=${w.tid}#p${w.no}`, textContent: `No.${w.no}` }),
       ` · ▲ ${w.votes} · `,
@@ -384,12 +384,12 @@ async function load() {
         contest.settled
           ? el('span', { textContent: ` · closed. ${contest.winners?.length ? contest.winners.map((w) => `#${w.place} No.${w.no} (${w.worthy != null ? `${w.worthy} worthy, ${w.holder} holder` : `${w.votes} votes`})`).join(', ') : 'no winners'}` })
           : contest.pending || Date.now() >= contest.endsAt
-            ? el('span', { textContent: ' · closed. the keeper is approving the places from the vote ranking.' })
+            ? el('span', { textContent: ' · closed. the places are being set from the vote ranking.' })
             : el('span', { textContent: ` · entries are replies (leave a prize wallet to get paid). anyone can vote with [worthy?]; holders can also vote with [vote]. closes ${new Date(contest.endsAt).toLocaleString()}` })) : null;
-      { const pn = document.getElementById('prizenote'); if (pn && contest && !contest.settled && !contest.pending && Date.now() < contest.endsAt) pn.textContent = 'this thread is a council bounty: leave the wallet a prize should go to if your entry places. never shown on the board; only the keeper sees it.'; }
+      { const pn = document.getElementById('prizenote'); if (pn && contest && !contest.settled && !contest.pending && Date.now() < contest.endsAt) pn.textContent = 'this thread is a council bounty: leave the wallet a prize should go to if your entry places. never shown on the board; only the dev sees it.'; }
       const ord = (n) => ['1st', '2nd', '3rd', '4th', '5th'][n - 1] || `#${n}`;
       const standings = contest?.standings?.length && !contest.settled ? el('div', { className: 'standings' },
-        el('b', { textContent: contest.pending || Date.now() >= contest.endsAt ? 'final ranking (the keeper approves the places from this)' : 'standings right now' }),
+        el('b', { textContent: contest.pending || Date.now() >= contest.endsAt ? 'final ranking' : 'standings right now' }),
         el('ol', {}, ...contest.standings.slice(0, 10).map((e) => el('li', {}, el('a', { href: `#p${e.no}`, textContent: `No.${e.no}` }), ` · ▲ ${e.worthy} worthy · ${e.holder} holder vote${e.holder === 1 ? '' : 's'}`))),
         el('p', { className: 'hint', textContent: 'ranked by worthy votes, then holder votes, then the earlier entry.' })) : null;
       main.replaceChildren(el('p', { className: 'hint' }, el('a', { href: '/', textContent: '[back to /b/]' }), t.locked ? ' · this thread is locked' : ''),
@@ -420,9 +420,9 @@ const worthyVoted = () => { try { return new Set(JSON.parse(localStorage.getItem
 function worthyLink(p) {
   let n = p.chain?.votes || 0;
   const mine = worthyVoted().has(p.no);
-  const a = el('a', { className: 'worthy' + (mine ? ' on' : ''), title: 'vote that this post is worth putting on solana. the keeper sees the most-voted posts first.' });
+  const a = el('a', { className: 'worthy' + (mine ? ' on' : ''), title: 'vote that this post is worth putting on solana. the most-voted posts are looked at first.' });
   const paint = (voted) => { a.textContent = voted ? `[▲ ${n} worthy]` : `[worthy?${n ? ` ▲ ${n}` : ''}]`; a.classList.toggle('on', voted); };
-  if (p.entry) a.title = 'vote for this entry. worthy votes rank the bounty; the keeper approves the places from the ranking.';
+  if (p.entry) a.title = 'vote for this entry. worthy votes rank the bounty.';
   paint(mine);
   a.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -434,7 +434,7 @@ function worthyLink(p) {
       const v = worthyVoted(); v.add(p.no);
       try { localStorage.setItem(WORTHY_KEY, JSON.stringify([...v].slice(-500))); } catch { /* fine */ }
       paint(true);
-      toast(j.already ? 'you already voted for this one' : 'voted. the keeper sees the most-voted posts first.');
+      toast(j.already ? 'you already voted for this one' : 'voted. the most-voted posts are looked at first.');
     } catch (err) { toast(err.message); }
   });
   return a;
