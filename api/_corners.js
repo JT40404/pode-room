@@ -1,6 +1,7 @@
 // one part of his work at a time. every post about his work starts from one of these: a small, real corner of the robot body, the
 // brain, the game, his world or his studies, with its own facts, and always the one people have heard about least recently.
 // before this he got everything at once, so whatever was unsolved (his knees) won every hour
+import { SUBJECTS } from './_course.js';
 const line = (x, n = 260) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
 /** each corner of the robot body: which parts make it, and what they're for, in words anyone follows */
 const BODY = [
@@ -32,8 +33,9 @@ function levelCorners(L) {
   for (const w of (L?.wishes || []).slice(0, 3)) out.push({ id: `wish-${line(w.name, 30)}`, angle: 'work', subject: `something he wants his game to be able to do: ${line(w.name, 60)}`, facts: [w.from ? `he wanted it while building his level called "${w.from}".` : '', line(w.what), 'it is only a wish so far: the game can not do it yet. it is in the dev\'s suggestion box, and the dev decides.'].filter(Boolean) });
   return out;
 }
-function studyCorners({ memes, shop, lab }) {
+function studyCorners({ memes, shop, lab, studies }) {
   const out = [];
+  for (const [id, e] of Object.entries(studies || {}).sort((a, b) => b[1].at - a[1].at).filter(([, x]) => x.p).slice(0, 24)) out.push({ id: `study-${id}`, angle: 'learning', subject: `something he just learned studying ${SUBJECTS[e.s]?.[0] || 'science'}`, facts: [line(e.p, 240), e.e ? `how sure that is: ${line(e.e, 200)}` : '', e.u ? `what he wants to do with it (not done yet): ${line(e.u.how, 220)}` : '', 'he is studying twenty subjects at once, one lesson at a time. say it the way you would tell a friend, with no technical words and no names of scientists.'].filter(Boolean) });
   for (const e of (memes?.log || []).slice(0, 8)) if (e.lesson) out.push({ id: `meme-${e.title}`, angle: 'learning', subject: `something from his study of memes and internet culture: ${e.title}`, facts: [line(e.lesson, 420), e.evidence ? `how sure that is: ${line(e.evidence, 200)}` : '', e.move ? `what he does differently now: ${line(e.move, 160)}` : '', 'he is studying this for his posts, his videos and his game.'].filter(Boolean) });
   (shop || []).slice(0, 5).forEach((s, i) => out.push({ id: `shop-${s.key || i}`, angle: 'learning', subject: 'something he learned studying how a small toy business works, for a plushie of him one day', facts: [line(s.post, 320), 'the plushie is not made and nothing is for sale: never hint at when or how to get one.'] }));
   const B = lab?.brain?.layers || {}, WHAT = { memory: 'how he will remember things inside a robot body', voice: 'how he will hear and talk by himself, without the internet', thinking: 'how he will think on a small computer instead of big servers', reflexes: 'the quick part of his brain that catches him before he falls', senses: 'how his brain will take in what he sees and hears', safety: 'the off switch and the limits he is designing for himself', personality: 'how his personality gets carried into a robot body' };
@@ -46,7 +48,7 @@ const OWN = [
   { id: 'craft-wrong', angle: 'learning', subject: 'the time he got his own robot body wrong in public', facts: ['he told somebody he was still stuck on a test his design had already passed, because he was reading an old note.', 'now he checks the latest test results before he talks about his body.'] },
 ];
 /** every corner there is right now */
-export function corners({ cad, levels, memes, shop, lab, world, rules } = {}) { return [...ruleCorners(rules), ...bodyCorners(cad), ...levelCorners(levels), ...studyCorners({ memes, shop, lab }), ...worldCorners(world), ...OWN]; }
+export function corners({ cad, levels, memes, shop, lab, world, rules, studies } = {}) { return [...ruleCorners(rules), ...bodyCorners(cad), ...levelCorners(levels), ...studyCorners({ memes, shop, lab, studies }), ...worldCorners(world), ...OWN]; }
 /** a rule he made for himself building levels, once it exists */
 function ruleCorners(rules) { return (rules || []).slice(0, 4).map((r) => ({ id: `rule-${line(r.rule, 24)}`, angle: 'learning', subject: 'a rule he made for himself about building game levels', facts: [line(r.rule), r.from ? `he came up with it while building a level called "${r.from}" for his game powerbomb.` : 'it is for his game powerbomb.', 'he reads his own rules before he builds the next one.'] })); }
 const familyOf = (id) => String(id).split('-')[0];
@@ -59,7 +61,7 @@ export function nextCorner(all, { angle, used = [], skip = [], rest = [], subjec
   return pool[Math.floor(rnd() * pool.length)];
 }
 export async function readCorners() {
-  const safe = (p) => p.catch(() => null), [cad, levels, memes, shop, lab, world, rules] = await Promise.all([safe(import('./_cad.js').then((m) => m.readCad())), safe(import('./_levels.js').then((m) => m.readLevels())), safe(import('./_memes.js').then((m) => m.readMemes())), safe(import('./_market.js').then(async (m) => (await m.readMarket()).log.filter((e) => e.post && !m.AMOUNT.test(e.post)).slice(0, 5).map((e) => ({ key: e.at, post: e.post })))), safe(import('./_body.js').then((m) => m.readLab())), safe(import('./_worldlab.js').then((m) => m.readWorld())), safe(import('./_levels.js').then((m) => m.readLevelRules()))]);
-  return corners({ cad, levels, memes, shop, lab, world, rules });
+  const safe = (p) => p.catch(() => null), [cad, levels, memes, shop, lab, world, rules, studies] = await Promise.all([safe(import('./_cad.js').then((m) => m.readCad())), safe(import('./_levels.js').then((m) => m.readLevels())), safe(import('./_memes.js').then((m) => m.readMemes())), safe(import('./_market.js').then(async (m) => (await m.readMarket()).log.filter((e) => e.post && !m.AMOUNT.test(e.post)).slice(0, 5).map((e) => ({ key: e.at, post: e.post })))), safe(import('./_body.js').then((m) => m.readLab())), safe(import('./_worldlab.js').then((m) => m.readWorld())), safe(import('./_levels.js').then((m) => m.readLevelRules())), safe(import('./_scholar.js').then(async (m) => (await m.readScholar()).index))]);
+  return corners({ cad, levels, memes, shop, lab, world, rules, studies });
 }
 export const cornerText = (c) => `what this post is about, and the only thing it's about: ${c.subject}.\nwhat's true about it:\n${c.facts.map((f) => `- ${f}`).join('\n')}\n("he" in these facts is you: always write "i", "me" and "my".) use only these facts, never say you did something they don't say you did, and keep it under 230 characters. name the thing in the first few words ("the robot body i'm designing", "my game"). pick the one detail in there that's strange, funny or surprising, and build on that. nothing about the knees, jumping or how strong the motors are, unless it's in the facts above.`;

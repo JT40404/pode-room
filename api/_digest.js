@@ -6,7 +6,7 @@
 // no part has to report in, and a part never reads its own lines back (that's just an echo). what's "underneath" stays there.
 import { hasRedis, redis, pipeline } from './_lib.js';
 
-const SKIP = new Set(['deep']), LATELY_SKIP = new Set(['deep', 'self', 'lessons', 'business', 'memes']);
+const SKIP = new Set(['deep']), LATELY_SKIP = new Set(['deep', 'self', 'lessons', 'business', 'memes', 'studies']);
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const SECRET = /\b(annex|backrooms?|shadow pode|evil pode|piano|the door)\b/i;
 const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();
@@ -24,14 +24,15 @@ const ECHO = { cad: /^designing my body/, levels: /^building levels/, game: /^bu
 /** everything his parts know that isn't in a ring of the mind map: the level workshop, the studies, the learning loop */
 async function extras() {
   const get = (p, d) => p.catch(() => d);
-  const [L, M, B, S] = await Promise.all([
+  const [L, M, B, S, C] = await Promise.all([
     get(import('./_levels.js').then((m) => m.readLevels()), null), get(import('./_memes.js').then((m) => m.readMemes()), null),
-    get(import('./_market.js').then((m) => m.learnedLines()), []), get(import('./_loop.js').then((m) => m.readLessons()), []),
+    get(import('./_market.js').then((m) => m.learnedLines()), []), get(import('./_loop.js').then((m) => m.readLessons()), []), get(import('./_scholar.js').then((m) => m.scholarLines()), []),
   ]);
   return [
     { k: 'levels', label: 'your level workshop', t: [...(L?.log || []).slice(0, 4).map((e) => `${e.name}: ${e.note}${e.why ? ` (the bots: ${e.why})` : ''}`), ...(L?.wishes || []).slice(0, 4).map((w) => `the game can't do this yet, ${w.name}: ${w.what}`)] },
     { k: 'memes', label: 'your study of memes and internet culture', t: (M?.log || []).slice(0, 10).map((e) => `${e.title}: ${e.lesson}`) },
     { k: 'business', label: 'your study of running a small toy business (nothing is made or for sale yet)', t: B },
+    { k: 'studies', label: 'your study of the sciences', t: C },
     { k: 'lessons', label: 'what you learned from the board, your room and players', t: S.map((l) => l.text) },
   ].filter((s) => s.t.length);
 }

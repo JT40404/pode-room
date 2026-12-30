@@ -148,7 +148,7 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
     race(import('./_tokenlab.js').then((m) => m.readToken()).catch(() => null)),
     race(import('./_checkup.js').then((m) => m.readCheckup()).catch(() => null)),
     race(import('./_outside.js').then((m) => m.readOutside(2)).catch(() => [])),
-    race(Promise.all([import('./_memes.js').then((m) => m.readMemes()).then((m) => m.log.slice(0, 2).map((e) => ({ subject: `studying memes, ${e.title}`, hook: e.lesson }))).catch(() => []), import('./_content.js').then((m) => m.readBank()).catch(() => [])]).then((x) => x.flat())),
+    race(Promise.all([import('./_memes.js').then((m) => m.readMemes()).then((m) => m.log.slice(0, 2).map((e) => ({ subject: `studying memes, ${e.title}`, hook: e.lesson }))).catch(() => []), import('./_scholar.js').then((m) => m.scholarLines()).then((l) => l.slice(0, 2).map((t) => ({ subject: 'studying', hook: t }))).catch(() => []), import('./_topics.js').then((m) => m.readTopics()).then((b) => b.topics.slice(0, 6).map((t) => ({ subject: `his own topic, ${t.name}`, hook: t.pitch }))).catch(() => []), import('./_content.js').then((m) => m.readBank()).catch(() => [])]).then((x) => x.flat())),
     race(import('./_myrules.js').then((m) => m.readRules()).catch(() => [])),
   ]);
   let abilities = [];

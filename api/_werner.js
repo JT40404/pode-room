@@ -174,10 +174,11 @@ pode wrote two drafts for his X account. pick the one a stranger scrolling past 
 about him: they should be able to say what he's working on and what happened. a general saying or a wise thought that could be
 anyone's is never the clearer one, however easy it reads. you don't rewrite or improve them; you only choose. if neither would make sense to a stranger, say so.
 answer with only JSON: {"pick":1 or 2 or 0 for neither,"why":"one short plain sentence"}`;
-export async function pickPost(drafts, { ask = askModel } = {}) {
+export const PICK_OPEN = PICK_SYSTEM.replace("they should be able to say what he's working on and what happened.", "they should be able to say what it's about and what his take on it is. it doesn't have to be about his work.");
+export async function pickPost(drafts, { ask = askModel, open = false } = {}) {
   const c = drafts.filter(Boolean);
   if (c.length < 2) return { pick: c.length ? 0 : -1, why: 'only one draft' };
-  const raw = await ask({ system: PICK_SYSTEM, maxTokens: 200, messages: [{ role: 'user', content: `draft 1: ${c[0]}\n\ndraft 2: ${c[1]}` }] }).catch(() => null);
+  const raw = await ask({ system: open ? PICK_OPEN : PICK_SYSTEM, maxTokens: 200, messages: [{ role: 'user', content: `draft 1: ${c[0]}\n\ndraft 2: ${c[1]}` }] }).catch(() => null);
   const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
   const n = Number(j?.pick);
   const why = clean(j?.why, 160);

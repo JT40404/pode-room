@@ -365,7 +365,7 @@ export async function gather(deps = {}, since = 0, beliefs = []) {
   // what people outside said in their own words (X now; anything else that lands in heard too): where his new words come from
   const outside = heard.map((h) => String(h.said || '')).join(' \n ').replace(/@\w+/g, ' ').replace(/https?:\S+/g, ' ').slice(0, 4000);
   // what the level workshop and his studies know that isn't in a ring
-  if (hasRedis && !deps.mind) { const D = await import('./_digest.js'), P = (await race(D.pool().catch(() => []))) || []; for (const s of P) if (['levels', 'memes', 'business'].includes(s.k)) parts.push(`${s.label}: ${s.t.slice(0, 5).join(' / ')}`); await redis(['HSET', D.LINKS, 'grow', JSON.stringify({ at: Date.now(), lately: parts.length, from: [], on: [`${parts.join('').length} letters to read`] })]).catch(() => {}); }
+  if (hasRedis && !deps.mind) { const D = await import('./_digest.js'), P = (await race(D.pool().catch(() => []))) || []; for (const s of P) if (['levels', 'memes', 'business', 'studies'].includes(s.k)) parts.push(`${s.label}: ${s.t.slice(0, 5).join(' / ')}`); await redis(['HSET', D.LINKS, 'grow', JSON.stringify({ at: Date.now(), lately: parts.length, from: [], on: [`${parts.join('').length} letters to read`] })]).catch(() => {}); }
   return { material: fairShare(parts, 22000), key: hash({ k: key, d: dg }), evidence, outside };
 }
 

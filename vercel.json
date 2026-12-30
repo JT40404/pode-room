@@ -245,6 +245,14 @@
       "schedule": "7 9 29 2 *"
     },
     {
+      "path": "/api/practice?job=topics&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=topics&show=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=world&dump=1",
       "schedule": "7 9 29 2 *"
     },
@@ -274,6 +282,18 @@
     },
     {
       "path": "/api/practice?job=market&force=1&review=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=scholar",
+      "schedule": "3 */2 * * *"
+    },
+    {
+      "path": "/api/practice?job=scholar&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=scholar&show=1",
       "schedule": "7 9 29 2 *"
     }
   ],
