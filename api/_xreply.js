@@ -207,6 +207,11 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
   const backlog = ((await redis(['LRANGE', K.todo, 0, 49])) || []).map((x) => parse(x)).filter(Boolean);
   const ids = new Set(backlog.map((m) => m.id));
   mentions = [...backlog, ...mentions.filter((m) => !ids.has(m.id))];
+  // anyone who asked him to stop is left alone for good, before anything else happens with what they wrote (even on a full day)
+  const Out = await import('./_optout.js');
+  if (await redis(['SET', 'pode:x:optout:past', '1', 'NX'])) for (const h of ((await redis(['LRANGE', HEARD, 0, -1])) || []).map(parse).filter(Boolean).reverse()) { const p = { author: h.id, username: h.from, text: h.said, at: h.at }; if (Out.wantsOut(h.said)) await Out.mute(p); else if (Out.wantsIn(h.said)) await Out.unmute(p); }
+  const sifted = await Out.sift(mentions); mentions = sifted.keep;
+  if (sifted.stopped.length) for (const d of await X.drafts()) if (d.kind === 'reply' && ['pending', 'approved', 'held'].includes(d.status) && (await Out.isOut({ username: d.to?.username, author: d.to?.author }))) await X.setDraft(d.id, { status: 'rejected', rejectedAt: now, error: 'they asked him to stop' });
   if ((await repliedToday(now)) >= replyDaily()) { await redis(['DEL', K.todo]); return { replies: 'enough today' }; }
   const seen = new Set((await redis(['LRANGE', K.seen, 0, 199])) || []);
   const answered = new Set((await X.drafts()).filter((d) => d.kind === 'reply' && d.to?.id && d.status !== 'rejected').map((d) => d.to.id));
@@ -236,7 +241,7 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     const why = [];
     if (!r.ok || why.length) { skipped++; reasons.push(`@${m.username}: ${r.ok ? why.join('; ') : r.reason}`); continue; }
     const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', text: X.tidy(r.text), technical: r.technical, about: `reply to @${m.username || 'someone'}`,
-      to: { id: m.id, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
+      to: { id: m.id, author: m.author, username: m.username, text: m.text.slice(0, 400) }, at: now, status: 'pending' };
     // a picture to go with it: his character sheet, or a doodle he drew, rendered to an image (at most a few a day)
     if (r.draw && Number((await redis(['GET', IMG.key(ctDay(now))])) || 0) < IMG.daily) {
       const pic = await picture(r.draw, deps).catch(() => null);
@@ -248,5 +253,5 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
     if (replyMode() === 'auto') await X.publish(d.id, { now, ...deps });
   }
   await redis(['LTRIM', K.seen, 0, 199]);
-  return { replies: 'ran', read: mentions.length, queued, skipped, later: later.length, reasons: reasons.slice(0, 8) };
+  return { replies: 'ran', read: mentions.length, queued, skipped, ...(sifted.stopped.length ? { stopped: sifted.stopped.length } : {}), later: later.length, reasons: reasons.slice(0, 8) };
 }

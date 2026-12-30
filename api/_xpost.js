@@ -817,6 +817,7 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
   const why = checkDraft(d, list.filter((x) => x.status === 'posted' && x.id !== id && x.kind !== 'reply').map((x) => x.text)).filter((w) => !/same subject/.test(w));
   if (why.length) return { ok: false, reason: `can't post it: ${why.join('; ')}` };
   const R = d.kind === 'reply' ? await import('./_xreply.js') : null;
+  if (R && d.to?.username && (await import('./_optout.js').then((O) => O.isOut({ username: d.to.username, author: d.to.author })))) { await update(id, () => ({ status: 'rejected', rejectedAt: now, error: 'they asked him to stop' })); return { ok: false, reason: 'they asked him to stop' }; }
   if (R && (await R.repliedToday(now)) >= R.replyDaily()) return { ok: false, reason: `already ${R.replyDaily()} replies today` };
   if (!R && (await postedToday(now)) >= dailyMax()) return { ok: false, reason: `already ${dailyMax()} posts today` };
   try {

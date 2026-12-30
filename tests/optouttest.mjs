@@ -1,0 +1,21 @@
+// who gets left alone: a small in-memory redis stands in for the real one
+import http from 'node:http';
+const H = {}; const srv = http.createServer((q, r) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => { const run = ([c, k, ...a]) => { const h = (H[k] ||= {}); if (c === 'HSET') { for (let i = 0; i < a.length; i += 2) h[a[i]] = a[i + 1]; return 1; } if (c === 'HDEL') { a.forEach((f) => delete h[f]); return 1; } if (c === 'HMGET') return a.map((f) => h[f] ?? null); return null; }; const j = JSON.parse(b || '[]'); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(Array.isArray(j[0]) ? j.map((x) => ({ result: run(x) })) : { result: run(j) })); }); });
+await new Promise((ok) => srv.listen(0, ok)); const url = `http://127.0.0.1:${srv.address().port}`;
+for (const k of ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']) process.env[k] = url; for (const k of ['KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN']) process.env[k] = 'test';
+const O = await import('../api/_optout.js'), { readFileSync } = await import('node:fs');
+let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : bad++; console.log(`${c ? 'ok' : 'FAIL'} ${n}`); };
+const YES = ['@podetoken stop', 'STOP.', 'stop!!!', 'please stop', '@podetoken stop replying to me', 'stop tagging me bro', 'leave me alone', 'can you leave me alone pls', "don't reply to me", 'dont message me', 'unsubscribe', 'opt out', 'quit spamming', 'stop talking to me', 'no more replies please', "i don't want replies from you", 'go away', 'do not ever reply to me', 'never tag me again', 'stop with the replies'];
+const NO = ["don't stop", 'never stop building', 'how do you stop the hungry guys', 'why did you stop posting', "can't stop laughing", 'gm pode', 'does the robot stop when pushed', 'the glass table stops everyone', 'add an emergency stop button', 'stop the guys with salt towers', "don't reply to scammers", 'when will you stop talking about knees', 'you should stop talking about knees and build arms', 'i love your replies', 'dont stop replying', 'leave the garden alone'];
+const y = YES.filter((s) => !O.wantsOut(s)), n = NO.filter((s) => O.wantsOut(s)); t(`asking him to stop is heard ${y}`, !y.length); t(`talk that only has the word in it is not ${n}`, !n.length);
+t('and asking him to start again', O.wantsIn('@podetoken start') && O.wantsIn('you can reply again') && !O.wantsIn('start with the arms'));
+const A = (id, text, at, author = '1', username = 'Ann') => ({ id, text, at, author, username });
+let r = await O.sift([A('a', 'nice legs', 1), A('b', 'stop', 2), A('c', 'gm', 1, '2', 'bob')]);
+t('the one who said stop gets nothing, not even for what they wrote before it', r.keep.map((m) => m.id).join() === 'c' && r.stopped.length === 1);
+r = await O.sift([A('d', 'is he taller now?', 5)]); t('later comments stay unanswered', !r.keep.length);
+t('it holds by name and by account, if they rename', (await O.isOut({ username: '@ann' })) && (await O.isOut({ author: '1', username: 'newname' })) && !(await O.isOut({ username: 'bob' })));
+r = await O.sift([A('e', 'start', 6)]); t('they can ask him back', r.keep.length === 1 && !(await O.isOut({ author: '1', username: 'ann' })));
+const src = (f) => readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8'), R = src('_xreply.js');
+t('checked before he takes in, answers or counts anything', R.indexOf('Out.sift(mentions)') > 0 && R.indexOf('Out.sift(mentions)') < R.indexOf("'LPUSH', HEARD") && R.indexOf('Out.sift(mentions)') < R.indexOf('await writeReply(m,'));
+t('and again right before a reply is sent', /isOut\([\s\S]{0,400}await send\(|isOut\([\s\S]*await send\(/.test(src('_xpost.js')));
+srv.close(); console.log(`${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
