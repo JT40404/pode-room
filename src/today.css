@@ -9,6 +9,7 @@
 .td-pick .td-plain { margin: 0 0 8px; font-size: 15px; }
 .td-pick blockquote { margin: 0 0 6px; padding: 6px 10px; background: #fffaf0; border-left: 3px solid #e3d2b0; font-size: 13.5px; color: #4a3a30; }
 .td-pick blockquote::before { content: "in pode's own words: "; font-weight: bold; color: #789922; }
+html:lang(zh-CN) .td-pick blockquote::before { content: "pode 原话："; }
 .td-src { font-size: 12.5px; }
 .td-aside summary, .td-past summary { cursor: pointer; font-weight: bold; padding: 9px 0; font-size: 14px; }
 .td-aside li { font-size: 13.5px; margin: 4px 0; color: #4a3a30; }

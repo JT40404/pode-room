@@ -7,7 +7,7 @@ const src = (p) => (p.href ? `<a class="td-src" href="${esc(p.href)}"${/^https?:
 function render(j) {
   const t = j?.today;
   if (!t) { el.innerHTML = '<p class="td-wait">nothing here yet. the first round-up lands soon; it\'s made twice a day.</p>'; return; }
-  let h = `<section class="td-head"><h2>${esc(t.headline)}</h2><p>${esc(t.intro)}</p><p class="td-when">put together ${esc(when(t.at))} from ${Number(t.read) || 0} things pode wrote</p></section>`;
+  let h = `<section class="td-head"><h2>${esc(t.headline)}</h2><p>${esc(t.intro)}</p><p class="td-when">${window.podeZh?.on ? `整理于 ${esc(new Date(t.at).toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}，来自 pode 写下的 ${Number(t.read) || 0} 条内容` : `put together ${esc(when(t.at))} from ${Number(t.read) || 0} things pode wrote`}</p></section>`;
   h += (t.picks || []).map((p, i) => `<article class="td-pick"><h3><span class="td-n">${i + 1}.</span>${esc(p.title)}</h3><p class="td-plain">${esc(p.plain)}</p><blockquote>${esc(p.words)}</blockquote>${src(p)}</article>`).join('');
   if (t.aside?.length) h += `<details class="td-aside fq-d"><summary>set aside this time (${t.aside.length})</summary><ul>${t.aside.map((a) => `<li><span class="td-why">${esc(a.why)}</span>${esc(a.words)}</li>`).join('')}</ul></details>`;
   if (j.past?.length) h += `<details class="td-past"><summary>earlier round-ups</summary>${j.past.slice(0, 10).map((d) => `<h4>${esc(when(d.at))} · ${esc(d.headline)}</h4><p>${esc(d.intro)}</p>`).join('')}</details>`;
