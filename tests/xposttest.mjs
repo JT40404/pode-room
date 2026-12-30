@@ -273,5 +273,10 @@ t('two broken tries give no draft', !d2.ok);
   t('the factory post is stopped: no factory builds his robot, and he contacts nobody', !!F.wrongAboutMaking('my robot body: all 6 physics tests pass. next, i send the clean body file to the factories and see what they quote for the mould.') && !!F.wrongAboutMaking('my robot body rolls off the production line next year') && !!F.wrongAboutMaking("i'm asking for quotes from three suppliers"));
   t('true things about making him are fine', ["there's no factory for my robot body. the dev builds it by hand once the design is done.", 'the squishy of me would come out of a factory mould one day', 'my robot body needs stronger knees before it can jump', 'i cut 9 grams from the voltage regulator in my robot body', 'i asked my knee joint for one more jump'].every((x) => !F.wrongAboutMaking(x)));
   t('the facts are in his posts, his videos and his replies', [X.SYSTEM, X.JOKE_SYSTEM, (await import('../api/_xreply.js')).REPLY_SYSTEM].every((s) => /there is no factory/.test(s) && /can't walk, lift, grip/.test(s))); }
+{
+  const V = await import('../api/_variety.js'), g = "my game powerbomb's pantry sprint", b = "the robot body i'm designing has legs", o = 'a fair coin carries one bit of surprise';
+  t('the game gets one post in any four', V.crowded([g, o, o]).includes('game') && V.crowded([o, o, g]).includes('game') && !V.crowded([o, o, o, g]).length);
+  t('his body can have two running, never three', !V.crowded([b, o, b]).length && !V.crowded([b, g]).includes('body') && V.crowded([b, b]).includes('body'));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

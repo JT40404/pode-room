@@ -10,6 +10,12 @@ export const SUBJECTS = {
 };
 export const REST = { ms: 22 * 3600e3, posts: 8 };
 export const subjectsOf = (t) => Object.entries(SUBJECTS).filter(([, r]) => r.test(String(t || ''))).map(([k]) => k);
+/** the big theme of a post. a feed that stays on one looks like it's all he does, so the game gets one post in any four, and
+ * his robot body never gets three running */
+const GAME = /\b(powerbomb|my game|game levels?|hungry guys?|tower defen[cs]e)\b/i, BODY = /\b(robot body|robot brain|my (body|legs?|knees?|hips?|ankles?|shell|motors?|battery|neck|shoulders?))\b/i;
+export const themeOf = (t) => (GAME.test(String(t || '')) ? 'game' : BODY.test(String(t || '')) ? 'body' : 'other');
+/** the themes that have had enough for now, from his last posts (texts, newest first) */
+export function crowded(texts = []) { const T = texts.slice(0, 3).map(themeOf), out = []; if (T.includes('game')) out.push('game'); if (T.length >= 2 && T[0] === 'body' && T[1] === 'body') out.push('body'); return out; }
 /** what he told people about in the last day (posts: [{ text, lines, at }], newest first) */
 export function resting(posts = [], now = Date.now()) {
   const out = new Set(); posts.filter((p, i) => i < REST.posts || now - (p.at || 0) < REST.ms).filter((p) => now - (p.at || now) < 3 * REST.ms).slice(0, 26).forEach((p) => { for (const s of subjectsOf(p.text)) out.add(s); }); return [...out];
