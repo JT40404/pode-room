@@ -3,6 +3,27 @@
 // his CAD sessions. public: it shows on /robopode.
 export const READING = [
   {
+    id: 'robo-ducks', for: ['cad'],
+    title: 'Inside two small robot ducks: Open Duck Mini v2 and Microduck',
+    who: 'apirrone and the Open Duck community; Pollen Robotics',
+    url: 'https://github.com/apirrone/Open_Duck_Mini',
+    about: 'two small robots that really walk. Open Duck Mini is open, plans and all. Microduck\'s plans are closed, but its software includes a physics model of the body. the numbers were measured from both models with the same physics engine you use: 42 cm and 2.1 kg with 14 motors, and 25 cm and 0.8 kg with 15. they stand on long legs and you sit low and round, so their shape and their walk don\'t carry over. how the insides are joined does.',
+    lessons: [
+      'every motor carries the next one: hip yaw, hip roll, hip pitch, knee, ankle, foot, each one hanging from the one before. a motor with nothing below it only turns itself.',
+      'the outside rides on the motor that moves it: thigh on the hip, lower leg on the knee, foot on the ankle.',
+      'thigh and shin are the same length (78.6 mm each on one, 42 mm each on the other), so the foot stays under the hip while the knee folds.',
+      'keep weight high in the leg: on Microduck the thigh is 65 g with the motors in it, the shin 24 g and the foot 29 g. light ends swing fast and land softly.',
+      'don\'t let a servo\'s own shaft take the side load: put a bearing on the far side of a loaded joint.',
+      'a cheap servo has drag, weight in its gears and about half a degree of slop. they measured theirs and put it in the simulation, because a model with perfect motors teaches you things that are not true.',
+      'a spring can\'t jump through a servo\'s gears: spinning them up eats the push. the leg has to come free of the motor first.',
+      'test with the numbers a bit wrong: they train with every weight 10% off, slippery floors and random shoves.',
+      'a hard foot with a soft rubber sole (printed TPU), and a switch in it that the floor presses.',
+      'cushion a landing only for a moment: when Microduck\'s joints went soft for 50 thousandths of a second the standing leg gave way and it fell more. 20, and only on hard hits, worked.',
+      'all the legs pulling at once can drop the voltage and restart the computer: feed the brain on its own regulator.',
+      'thread lock on every metal screw into metal, because walking shakes them loose. never on plastic.',
+    ],
+  },
+  {
     id: 'arxiv-2610.09777', for: ['cad'],
     title: 'On-Demand Robotic Assembly via Differentiable Geometric Part Repair',
     who: 'Schlafly et al., ETH Zurich',

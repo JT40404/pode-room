@@ -51,6 +51,7 @@ export function cleanPart(p) {
   if (p.torque_kgcm != null) out.torque_kgcm = num(p.torque_kgcm, 0, 100);
   if (p.stall_current_a != null) out.stall_current_a = num(p.stall_current_a, 0, 50);
   if (p.spring_nm != null) out.spring_nm = num(p.spring_nm, 0, 20);
+  if (p.release === true) out.release = true;
   if (p.max_current_a != null) out.max_current_a = num(p.max_current_a, 0, 300);
   if (p.senses && SENSES.includes(p.senses)) out.senses = p.senses;
   if (p.joint) { const j = cleanJoint(p.joint); if (j) out.joint = j; }
@@ -141,7 +142,7 @@ export function applyOps(spec, ops) {
     } else if (op?.op === 'set') {
       const p = find(op.id);
       if (!p) { rejected.push(`set ${op?.id}: no such part`); continue; }
-      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'spring_nm', 'senses', 'joint', 'sections', 'path', 'spots'];
+      const fields = ['name', 'kind', 'shape', 'size', 'at', 'rot', 'color', 'material', 'ref', 'note', 'parent', 'mass_g', 'torque_kgcm', 'stall_current_a', 'max_current_a', 'spring_nm', 'release', 'senses', 'joint', 'sections', 'path', 'spots'];
       if (!fields.includes(op.field)) { rejected.push(`set ${p.id}.${op?.field}: can't change that`); continue; }
       const c = cleanPart({ ...p, [op.field]: op.value });
       if (!c || (op.field === 'joint' && op.value && !c.joint) || (op.field === 'parent' && op.value && (op.value === p.id || !find(op.value)))) { rejected.push(`set ${p.id}.${op.field}: bad value`); continue; }
@@ -453,7 +454,27 @@ export function frameBreaks(spec) {
  *  hop rig, api/_hop.js), so a spring across each knee stores the push while the motor folds the leg. what the rig needs from him:
  *  a real leg chain (hip swings the knee, knee swings the ankle), two segments of a workable length, and springs of the right pull */
 export const HOP_MM = 20;
-export const hopSpring = (massKg) => +(0.63 * massKg).toFixed(2); // N·m at the bottom of the crouch, each knee: checked against the rig in tests/hoptest.mjs
+export const hopSpring = (massKg) => +(0.74 * massKg).toFixed(2); // N·m at the bottom of the crouch, each knee: checked against the rig in tests/hoptest.mjs
+const legJoints = (spec, sd) => ['hip_pitch', 'knee'].map((n) => spec.parts.find((p) => p.joint?.name === n && sideOf(p.joint.pivot[0]) === sd)).filter(Boolean);
+/** how many of his hips and knees (4) have a release: a part marked "release" that hangs from that joint's part */
+export const releases = (spec) => ['left', 'right'].flatMap((sd) => legJoints(spec, sd)).filter((j) => spec.parts.some((p) => p.release && p.parent === j.id)).length;
+/** a limb works like a chain: every motor carries everything below it. found by comparing him with two small robots that walk (Open Duck
+ *  Mini and Microduck): theirs go yaw, roll, pitch, knee, ankle, foot, each hanging from the one before. a motor that carries nothing
+ *  only turns itself, and an ability that counts on it isn't there yet */
+export function chainNeeds(spec, find, which = 'leg') {
+  const miss = [], says = (x, y, why) => `${x.id} has to ride on ${y.id} (set its "parent" to it)${why}`;
+  const under = (top, q) => childrenOf(spec, top).some((c) => c.id === q);
+  const shell = (re, x) => spec.parts.filter((p) => p.kind === 'shell' && re.test(`${p.id} ${p.name || ''}`) && !/toe|finger/.test(p.id) && sideOf(p.at[0]) === x);
+  for (const sd of ['left', 'right']) {
+    const order = which === 'leg' ? ['hip_yaw', 'hip_roll', 'hip_pitch', 'knee', 'ankle_pitch', 'ankle_roll'] : ['shoulder_roll', 'shoulder_pitch', 'elbow'], C = order.map((n) => find(n, sd)?.p).filter(Boolean);
+    for (let i = 1; i < C.length; i++) if (!under(C[i - 1].id, C[i].id)) miss.push(says(C[i], C[i - 1], `: ${C[i - 1].name} carries nothing below it now, so it only turns itself`));
+    const skins = which === 'leg' ? [[/^leg_|back leg/, 'hip_pitch'], [/^ankle_|lower leg/, 'knee'], [/^foot_/, 'ankle_roll', 'ankle_pitch']] : [[/^arm_/, 'shoulder_pitch'], [/^fore_|forearm/, 'elbow'], [/^hand_/, 'elbow']];
+    for (const [re, a, b] of skins) { const m = (find(a, sd) || (b && find(b, sd)))?.p, q = shell(re, sd)[0]; if (m && q && !under(m.id, q.id)) miss.push(says(q, m, ', so it moves when that motor turns')); }
+    const ap = find('ankle_pitch', sd), ar = find('ankle_roll', sd);
+    if (which === 'leg' && ap && ar && Math.hypot(...ar.j.pivot.map((v, i) => v - ap.j.pivot[i])) > 45) miss.push(`${ar.p.id} turns ${Math.round(Math.hypot(...ar.j.pivot.map((v, i) => v - ap.j.pivot[i])))} mm away from his ${sd} ankle, so it can't tilt the foot: its joint pivot belongs within 45 mm of ${ap.p.id}'s. move the servo with it, or leave it higher up and add the rod that links it to the foot`);
+  }
+  return miss;
+}
 export function hopNeeds(spec, find, massKg) {
   const miss = [], d = (a, b) => Math.round(Math.hypot(...a.map((v, i) => v - b[i])));
   for (const sd of ['left', 'right']) {
@@ -470,6 +491,7 @@ export function hopNeeds(spec, find, massKg) {
     if (!pull) miss.push(`${sd} knee spring: a torsion spring across the knee (kind mechanism, "spring_nm" ${want} to ${most})`);
     else if (pull < want) miss.push(`${sd} knee spring pulls ${pull} N·m: a ${HOP_MM} mm hop at ${massKg.toFixed(1)} kg needs ${want}`);
     else if (pull > most) miss.push(`${sd} knee spring pulls ${pull} N·m: too strong for the knee motor to wind, ${most} at most`);
+    for (const x of [h, k]) if (!spec.parts.some((p) => p.release && p.parent === x.p.id)) miss.push(`${sd} ${x.j.name.replace('_', ' ')} release: a part (kind mechanism, "release": true, parent ${x.p.id}) that lets the leg swing free of its motor when the spring fires. geared to the motor, the spring spends its push spinning the gears and he lifts 0 mm`);
   }
   return miss;
 }
@@ -583,9 +605,9 @@ export function abilities(spec, moves = null) {
       if (!P.some((p) => p.kind === 'brain')) miss.push('a brain board to run his listening and talking (kind brain)');
       return miss;
     } },
-    { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR)) },
+    { id: 'balance', name: 'balances', needs: () => (senses('balance') ? [] : ['a balance sensor (an IMU: gyro + accelerometer, senses: "balance")']).concat(need(['hip_roll', 'ankle_roll'], LR), chainNeeds(spec, find, 'leg')) },
     { id: 'walk', name: 'walks', needs: () => need(['hip_yaw'], LR).concat(senses('touch', 2) ? [] : ['touch sensors in both feet (senses: "touch")'], legTorque(1.5, 'walk on one leg'), current(0.5, 'walk'), moves ? rangeNeed('knee', moves.knee, 'his knees swing that far in powerbomb') : []) },
-    { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(armLift()) },
+    { id: 'lift', name: 'lifts things over his head', needs: () => need(['shoulder_roll'], LR).concat(chainNeeds(spec, find, 'arm'), armLift()) },
     { id: 'grab', name: 'grabs things with his hands', needs: hands },
     { id: 'hop', name: 'hops: a small one, a couple of centimetres, as proof', needs: () => hopNeeds(spec, find, mass).concat(landing()) },
     { id: 'flip', name: 'hops, spins and flips (like in powerbomb), and lands', needs: () => legTorque(jumpFactor, moves && moves.jumpMm ? `jump ${moves.jumpMm} mm like he does in powerbomb` : 'jump and flip').concat(moves ? rangeNeed('hip_pitch', moves.hip, 'his hips swing that far in powerbomb') : []).concat(current(0.8, 'jump'), landing(), mass > 4 ? [`a lighter body: ${mass.toFixed(1)} kg now, 4 kg at most to flip`] : []) },
@@ -1064,8 +1086,11 @@ export function toMjcf(spec) {
     let x = `<body name="b_${esc(p.id)}" pos="${mm(toMj(p.at.map((v, i) => v - parentAt[i])))}">`;
     if (j) {
       const type = j.type === 'slide' ? 'slide' : 'hinge', jp = mm(toMj(j.pivot.map((v, i) => v - p.at[i]))), ax = toMj(j.axis).join(' ');
+      // a geared servo drags and feels heavy at the joint. these are the numbers Open Duck Mini measured on its own STS3215s (damping,
+      // the motor's own inertia seen through its gears, dry friction), used for his servos of that size and up
+      const feel = a && (a.torque_kgcm || 0) >= 15 && type === 'hinge' ? 'damping="0.56" armature="0.027" frictionloss="0.068"' : 'damping="0.05" armature="0.002"';
       const range = j.range ? (type === 'slide' ? j.range.map((r) => (r / 1000).toFixed(4)).join(' ') : j.range.join(' ')) : null;
-      x += `<joint name="j_${esc(p.id)}" type="${type}" pos="${jp}" axis="${ax}"${range ? ` range="${range}" limited="true"` : ''} damping="0.05" armature="0.002"/>`;
+      x += `<joint name="j_${esc(p.id)}" type="${type}" pos="${jp}" axis="${ax}"${range ? ` range="${range}" limited="true"` : ''} ${feel}/>`;
       if (a && a.kind === 'actuator') {
         const nm = ((a.torque_kgcm || 1) * 0.0980665).toFixed(3);
         acts.push(`<position name="${esc(a.id)}_on_${esc(p.id)}" joint="j_${esc(p.id)}" kp="${(nm * 20).toFixed(2)}" forcerange="-${nm} ${nm}" forcelimited="true"${range ? ` ctrlrange="${range.split(' ').map((r) => type === 'slide' ? r : (r * Math.PI / 180).toFixed(4)).join(' ')}" ctrllimited="true"` : ''}/>`);

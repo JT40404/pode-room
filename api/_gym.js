@@ -3,7 +3,7 @@
 // recover from a shove, are his motors maxed out just holding still, and can each joint really reach its range under
 // gravity without tipping him over. the numbers come from the simulation, not from pode, and go back into his next
 // CAD session. a simulation is not a real robot: it's a first check, the same way the robotics people use theirs.
-import { toMjcf, SHELF, HOP_MM } from './_cadlib.js';
+import { toMjcf, SHELF, HOP_MM, releases } from './_cadlib.js';
 import { hop } from './_hop.js';
 
 let mjP = null;
@@ -74,8 +74,10 @@ export async function gym(spec, { mj: given } = {}) {
   const knees = spec.parts.filter((p) => p.joint?.name === 'knee').map((p) => by.get(p.joint.actuator)).filter((a) => a?.torque_kgcm);
   if (knees.length >= 2) {
     const mo = knees.reduce((a, b) => (b.torque_kgcm < a.torque_kgcm ? b : a)), shelf = Object.values(SHELF).find((x) => x.torque_kgcm === mo.torque_kgcm), pull = (l) => spec.parts.filter((p) => p.spring_nm > 0 && (l ? p.at[0] < 0 : p.at[0] > 0)).reduce((n, p) => n + p.spring_nm, 0), spring = Math.min(pull(true), pull(false));
-    const h = await hop({ massKg: weight / 9.81, torqueKgcm: mo.torque_kgcm, rpm: shelf?.rpm || 45, springNm: spring }, { mj }).catch(() => null);
-    if (h?.ok) T('hop', h.hopMm >= HOP_MM ? 'ok' : 'warn', spring ? `on a simulated test stand (a guide rail holds him upright) he hops ${h.hopMm} mm with his knee springs` : `on a simulated test stand his motors alone lift him ${h.hopMm} mm: strong enough, but too slow. springs across the knees store the push`, { mm: h.hopMm, spring });
+    const free = releases(spec) === 4; // both hips and both knees let go of their motors for the push
+    const h = await hop({ massKg: weight / 9.81, torqueKgcm: mo.torque_kgcm, rpm: shelf?.rpm || 45, springNm: spring, free }, { mj }).catch(() => null);
+    if (h?.ok) T('hop', h.hopMm >= HOP_MM ? 'ok' : 'warn', spring && !free ? `on a simulated test stand he lifts ${h.hopMm} mm: his knee springs have the push, but every hip and knee is still geared to its motor, and spinning those gears up eats it. each needs a release that lets the leg swing free`
+      : spring ? `on a simulated test stand (a guide rail holds him upright) he hops ${h.hopMm} mm with his knee springs, with a release at each hip and knee` : `on a simulated test stand his motors alone lift him ${h.hopMm} mm: strong enough, but too slow. springs across the knees store the push`, { mm: h.hopMm, spring });
   }
   out.score = out.tests.reduce((s, t) => s + (t.level === 'ok' ? 1 : t.level === 'warn' ? 0.4 : 0), 0) / (out.tests.length || 1);
   return out;
