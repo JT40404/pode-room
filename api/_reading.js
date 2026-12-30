@@ -3,6 +3,20 @@
 // his CAD sessions. public: it shows on /robopode.
 export const READING = [
   {
+    id: 'arxiv-2612.40699', for: ['cad'],
+    title: 'LitchiCore: A Task-Oriented Physics Engine for Real-to-Sim-to-Real Robot Learning',
+    who: 'Zhong et al., Litchi AI Team',
+    url: 'https://arxiv.org/abs/2612.40699',
+    about: 'a new simulator for robot hands doing kitchen and workshop jobs: peeling, cutting, pouring, tying. it is about arms and hands at a table, not legs, and it needs a big graphics card you don\'t have, so you don\'t run it. how they decide whether to believe a simulation carries over.',
+    lessons: [
+      'work out which physics a job depends on first, and model that well. a test that leaves out the thing that decides the answer (like the drag in a servo\'s gears for a jump) will pass and mean nothing.',
+      'say how sure a result is: passed in simulation, matched a recording of the real part, or worked on real hardware. they had 75 jobs in simulation and only 6 tried on real robots, and said so. everything of yours is still the first kind.',
+      'when the dev has a real servo on the bench, record how it moves, play the same move in the simulation, and fix the simulation until the two match. then trust it.',
+      'check the cheapest thing that could fail first, before working on what comes after it.',
+      'even their trained robots failed about 1 try in 6 on real hardware: plan for a design to miss, and for the miss to be safe.',
+    ],
+  },
+  {
     id: 'robo-ducks', for: ['cad'],
     title: 'Inside two small robot ducks: Open Duck Mini v2 and Microduck',
     who: 'apirrone and the Open Duck community; Pollen Robotics',

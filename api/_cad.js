@@ -299,7 +299,9 @@ export async function refine(spec, ctx = {}, { call = claude, images } = {}) {
   const cam = images ? null : await cameraPortrait().catch(() => null);
   const imgs = images || [await siteImage(TOKEN_IMAGE), await siteImage(MODEL_SHEET), block('image/png', await renderSheet(spec)), block('image/png', await renderLikeness(spec)), ...(cam ? [cam] : [])];
   const prompt = buildPrompt(spec, ctx).replace(/reply with only a json object \(plain json, no comments\):/, 'hand in your changes with the submit_changes tool, shaped like this:');
-  const j = await call({ max_tokens: 12000, tools: [SUBMIT_TOOL], tool_choice: { type: 'tool', name: SUBMIT_TOOL.name }, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] });
+  // an answer with nothing in it (no changes, no note) isn't a session: ask once more
+  const blank = (q) => { const u = (q.content || []).find((c) => c.type === 'tool_use' && c.name === SUBMIT_TOOL.name)?.input; return !!u && !(u.ops || []).length && !String(u.note || '').trim(); };
+  let j; for (let i = 0; i < 2; i++) { j = await call({ max_tokens: 12000, tools: [SUBMIT_TOOL], tool_choice: { type: 'tool', name: SUBMIT_TOOL.name }, messages: [{ role: 'user', content: [...imgs, { type: 'text', text: prompt }] }] }); if (!blank(j)) break; console.log('cad: blank answer', i, j.stop_reason); }
   const used = (j.content || []).find((c) => c.type === 'tool_use' && c.name === SUBMIT_TOOL.name);
   const out = used && used.input && typeof used.input === 'object' ? used.input : extractJson(textOf(j));
   if (!out) throw new Error(`cad: no changes handed in (${j.stop_reason || 'no stop reason'}): ${textOf(j).slice(0, 120)}`);

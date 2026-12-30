@@ -16,4 +16,6 @@ const g = await hop({ massKg: 2.9, springNm: 2.2 }), r = await hop({ massKg: 2.9
 t(`a spring can't jump through geared motors (${g.hopMm} mm) but can once they let go (${r.hopMm} mm)`, g.hopMm < 5 && r.hopMm >= C.HOP_MM);
 t('a big servo drags in his physics model, a tiny one hardly', /damping="0.56"/.test(C.toMjcf(make(true))));
 t('the study is in his reading, for his body', READING.some((q) => q.id === 'robo-ducks' && q.for.includes('cad') && q.lessons.length > 8));
+{ let n = 0; const ans = (input) => ({ content: [{ type: 'tool_use', name: 'submit_changes', input }] }), call = async () => (++n === 1 ? ans({}) : ans({ ops: [{ op: 'set', id: 'hip_roll_l', field: 'parent', value: 'hip_yaw_l' }], note: 'joined' }));
+  const q = await D.refine(make(false), {}, { call, images: [] }); t('a blank answer is asked again, not logged as a session', n === 2 && q.applied.length === 1); }
 process.exit(f ? 1 : 0);
