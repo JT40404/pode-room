@@ -1,7 +1,8 @@
 // watch him being tested. his gym (api/_gym.js) is run once more with a camera on it: every test, the way the physics engine worked
 // it out, written down 25 times a second as where his body is and how far each joint has turned. /gym/ plays it back on his 3D model.
 // nothing here is animated by hand, and the filmed run gives the same results as the one he works from.
-import { gym } from './_gym.js';
+import { gym, RULES } from './_gym.js';
+export { RULES };
 import { toMjcf } from './_cadlib.js';
 
 export const FPS = 25, HOP_FPS = 500;

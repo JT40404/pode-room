@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cleanSpec } from '../api/_cadlib.js';
-import { frames } from '../api/_gymfilm.js';
+import { frames, RULES } from '../api/_gymfilm.js';
 import { bodyRig, setJoint } from './bodyrig.js';
 
 const $ = (id) => document.getElementById(id), MARK = { ok: '✓', warn: '⚠', fail: '✗' }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -117,7 +117,7 @@ async function show(v, { fresh = false } = {}) {
   for (const b of $('vers').children) b.classList.toggle('on', Number(b.dataset.v) === v);
   $('ver').textContent = `version ${v}${v === cad.now ? ', the newest' : ''}`; $('name').textContent = `running version ${v} through his tests…`; $('line').textContent = 'the first time takes a few seconds.'; story(v);
   if (R) { world.visible = true; stand.g.visible = false; ring.parent?.remove(ring); putBody(cleanSpec(spec)); }
-  const f = await fetch(`/api/body?film=${v}`).then((r) => (r.ok ? r.json() : null)).catch(() => null); if (me !== busy) return;
+  const f = await fetch(`/api/body?film=${v}&r=${RULES}`).then((r) => (r.ok ? r.json() : null)).catch(() => null); if (me !== busy) return;
   if (!f?.ok || !f.clips?.length) { film = null; $('name').textContent = "couldn't run his tests just now"; $('line').textContent = f?.error || 'try again in a minute.'; $('tests').textContent = ''; return; }
   film = f; $('engine').textContent = f.engine || 'MuJoCo'; lists(); start(list[0]); if (fresh) { const n = $('fresh'); n.textContent = `pode just finished version ${v}. testing it now.`; n.hidden = false; setTimeout(() => { n.hidden = true; }, 6000); }
   if (calm) { t = secs(clip); done(); }
