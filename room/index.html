@@ -9,6 +9,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <meta name="application-name" content="podechan">
     <meta charset="UTF-8" />
+<script src="/js/zh.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>pode abode ♪</title>
     <meta name="claude:search" content="An interactive 3D diorama of a small cozy box room where a chubby, glowing green spotted pode named pode lives on his own. Visitors poke him, drop beans on the wooden floor for him to eat with his tongue, and chat with him in a speech bubble. Cel-shaded, pixel-art toggle, imageboard-style cream and maroon UI. Like a virtual pet or tamagotchi room." />
@@ -43,6 +44,7 @@
     </div>
 
     <div id="sidecol">
+    <button id="btn-spirits" type="button" title="his spirits: tell each loop of his mind which thoughts matter" aria-label="his spirits: tell each loop of his mind which thoughts matter"><img class="sb-ico" src="/icons/sb-spirit.svg" alt="" width="22" height="22"></button>
     <details id="chainbox" hidden>
       <summary title="pode on solana" aria-label="pode on solana"><img class="sb-ico" src="/icons/sb-chain.svg" alt="" width="22" height="22"><span class="sb-name">pode on solana</span></summary>
       <div class="cb-row">wallet <a id="pode-addr" target="_blank" rel="noopener"></a> <button id="copy-addr" type="button">copy</button></div>
@@ -115,7 +117,7 @@
     </div>
     <div id="toasts" aria-live="polite"></div>
 
-    <div id="bubble" aria-live="polite"><span id="bubble-text"></span></div>
+    <div id="bubble" aria-live="polite"><span id="bubble-text" data-nozh></span></div>
     <div id="emote" aria-hidden="true"></div>
 
     <div id="dock">

@@ -11,6 +11,7 @@ import { Outside } from './outside.js';
 import { XmasRoom, isDecember } from './xmasroom.js';
 import { Annex } from './annex.js';
 import { PodeWorld } from './podeworld.js';
+import { Spirits } from './spirits.js';
 import { Agent } from './agent.js';
 import { Brain, World } from './brain.js';
 import { Chain } from './chain.js';
@@ -97,7 +98,7 @@ scene.add(pode.root);
 // everything pode has built on the land around his room (his world sessions decide what goes there)
 const lab = new Lab(scene, CANON_LOOK); room.lab = lab; // his test bench, under a hatch in the floor
 const podeWorld = new PodeWorld(scene, { env: { sky: outside.sky, sun, hemi, renderer, outside } });
-fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); podeWorld.setLook(look); lab.setLook(look); });
+fetchLook().then((look) => { if (look !== CANON_LOOK) pode.rebuild(look); podeWorld.setLook(look); lab.setLook(look); spirits.setLook(look); });
 
 const ui = new UI();
 const sound = new Sound();
@@ -244,7 +245,7 @@ const fp = new FirstPerson({
   keepOut: (x, z) => x > -HALF - 0.45 && x < -HALF + 0.3 && z > -HALF - 0.45 && z < HALF + 0.45,
   onPick: ({ x, y }) => {
     const hit = pickAt({ clientX: x, clientY: y });
-    if (hit?.kind === 'world') { sound.boop(); worldCard.show(hit.info); } else worldCard.hide();
+    if (hit?.kind === 'spirit') { worldCard.hide(); spirits.open(hit.k); } else if (hit?.kind === 'world') { spirits.close(); sound.boop(); worldCard.show(hit.info); } else worldCard.hide();
   },
   onChange: (on) => {
     pode.root.visible = !on;
@@ -270,7 +271,18 @@ function walkAsPode() {
   if (fp.savedExplore) { fp.saved.p.copy(fp.savedExplore.p); fp.savedExplore = null; camera.lookAt(controls.target); fp.saved.q.copy(camera.quaternion); }
 }
 walkBtn?.addEventListener('click', (e) => { e.currentTarget.blur(); walkAsPode(); });
-podeWorld.onBuilt = () => fp.on && fp.refresh();
+podeWorld.onBuilt = () => { if (fp.on) fp.refresh(); spirits?.place(); };
+// the spirits: a ghost of him for each loop of his mind, at the shrine that stands for it. visiting one brings you to it
+const spirits = new Spirits({
+  scene, camera, world: podeWorld, look: CANON_LOOK, sound: () => sound.boop(),
+  visit: (at) => {
+    worldCard.hide(); ui.hideHint();
+    if (fp.on) { fp.pos.set(at.x + 0.2, at.y, at.z + 3.6); fp.pos.y = fp.groundAt(fp.pos.x, fp.pos.z, at.y + 3); fp.yaw = 0; fp.pitch = 0; return; }
+    if (focusSaved || glide) return; if (!explore) setExplore(true); if (!explore) return;
+    const wide = innerWidth > 760, t = at.clone().add(new THREE.Vector3(wide ? 1.5 : 0.8, wide ? 1.0 : -0.75, 0)); // on a phone the card has the lower half, so the shrine sits in the upper one
+    glideTo(t.clone().add(new THREE.Vector3(wide ? 0.5 : 0.2, wide ? 1.3 : 2.5, wide ? 6.2 : 8.4)), t, 1.6, () => { controls.enabled = true; });
+  },
+});
 window.addEventListener('pode:find', () => { if (!explore) setExplore(true); setTimeout(findPode, 50); });
 addEventListener('keydown', (e) => {
   if (/input|textarea/i.test(document.activeElement?.tagName || '')) return;
@@ -322,11 +334,12 @@ function pickAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor, podeWorld.group, lab.group], true);
+  const hits = raycaster.intersectObjects([pode.root, room.plant, room.laptop, room.doorway, room.floor, podeWorld.group, lab.group, spirits.group], true);
   for (const h of hits) {
     let o = h.object;
     { let q = o; while (q && q !== lab.group) q = q.parent; if (q) return { kind: 'world', h, info: { ...lab.info(), mesh: lab.rig } }; }
-    const wi = podeWorld.infoFor(o); if (wi) return { kind: 'world', h, info: wi };
+    if (o.userData.spirit) return { kind: 'spirit', h, k: o.userData.spirit };
+    const wi = podeWorld.infoFor(o); if (wi) return wi.spirit ? { kind: 'spirit', h, k: wi.spirit } : { kind: 'world', h, info: wi };
     while (o) {
       if (o === pode.root) return { kind: 'pode', h };
       if (o === room.plant) return { kind: 'plant', h };
@@ -363,7 +376,9 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   if (!hit) return;
   ui.hideHint();
   if (hit.kind !== 'world') worldCard.hide();
+  if (hit.kind === 'spirit') { spirits.open(hit.k); return; }
   if (hit.kind === 'world') {
+    spirits.close();
     sound.boop();
     worldCard.show(hit.info);
   } else if (hit.kind === 'pode') {
@@ -423,8 +438,8 @@ window.addEventListener('pointermove', (ev) => {
   if (fp.on || ev.pointerType !== 'mouse' || performance.now() - hoverAt < 120) return; hoverAt = performance.now();
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); raycaster.setFromCamera(ndc, camera);
-  const h = raycaster.intersectObject(podeWorld.group, true)[0];
-  renderer.domElement.style.cursor = h && podeWorld.infoFor(h.object) ? 'pointer' : '';
+  const h = raycaster.intersectObjects([podeWorld.group, spirits.group], true)[0];
+  renderer.domElement.style.cursor = h && (h.object.userData.spirit || podeWorld.infoFor(h.object)) ? 'pointer' : '';
 }, { passive: true });
 // his eyes follow your cursor: a point along the ray from the camera through the mouse
 const cursorWorld = new THREE.Vector3();
@@ -612,7 +627,7 @@ function frame() {
     if (out > 0) camera.rotateX(out * 0.22);
   }
   outside.update(dt, camera);
-  podeWorld.update(dt, t); lab.update(dt);
+  podeWorld.update(dt, t); spirits.update(dt, t); lab.update(dt);
   xmasRoom?.update(dt, camera);
   annex.update(dt, camera);
   watchFrame(dt);
@@ -644,4 +659,4 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // handy for debugging from the console
-window.pode = { lab, agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk, fp };
+window.pode = { spirits, lab, agent, pode, room, outside, podeWorld, annex, brain, chain, scene, camera, renderer, frame, helpdesk, fp };

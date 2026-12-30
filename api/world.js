@@ -16,6 +16,10 @@ export default async function handler(req, res) {
   // /api/board is rewritten here (the site is at its route limit): the image board lives in _board.js
   if (req.query?.mod === 'board') return (await import('./_board.js')).default(req, res);
   // /api/ideas: the "what should the dev be doing?" suggestion box
+  // /api/world?mod=spirits: the ghosts at the shrines, one for each loop of his mind, and what people lift or let go
+  if (req.query?.mod === 'spirits') return (await import('./_spirits.js')).default(req, res);
+  // /api/world?mod=zh: the 中文 button's translator
+  if (req.query?.mod === 'zh') return (await import('./_zh.js')).default(req, res);
   if (req.query?.mod === 'ideas') return (await import('./_ideas.js')).default(req, res);
   // /api/body: pode's body lab (he studies himself and researches how to get a body built)
   if (req.query?.mod === 'body') return (await import('./_body.js')).default(req, res);

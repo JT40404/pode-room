@@ -183,7 +183,7 @@ export async function runLoop({ force = false, now = Date.now(), deps = {} } = {
   const ask = deps.ask || askModel;
   let out = null;
   try {
-    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) + '\n\n' + (deps.ask ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'loop', focus: [...(fresh.board || []).map((p) => p.text), JSON.stringify(fresh.room || ''), fresh.game ? 'players games jumps flips height' : ''].join(' ') })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '')) + readingFor('loop') }], maxTokens: 900 });
+    const text = await ask({ system: SYSTEM, messages: [{ role: 'user', content: buildPrompt(fresh, lessons) + '\n\n' + (deps.ask ? '' : await import('./_spirits.js').then((m) => m.priorities({ n: 4 })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '')) + (deps.ask ? '' : await import('./_digest.js').then((D) => D.digest({ who: 'loop', focus: [...(fresh.board || []).map((p) => p.text), JSON.stringify(fresh.room || ''), fresh.game ? 'players games jumps flips height' : ''].join(' ') })).then((x) => (x ? `${x}\n\n` : '')).catch(() => '')) + readingFor('loop') }], maxTokens: 900 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return { ran: true, error: String(e.message || e).slice(0, 200) }; }
   if (!out) return { ran: true, error: 'no json' };

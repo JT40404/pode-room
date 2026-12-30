@@ -19,6 +19,13 @@ export class UI {
   }
 
   say(text, seconds = 4, thought = false, signed = false, announce = false) {
+    // reading in chinese: his line is translated whole before it's typed out
+    const n = (this.saying = (this.saying || 0) + 1);
+    if (window.podeZh?.on) { window.podeZh.wait(text).then((t) => { if (n === this.saying) this.type(t, seconds, thought, signed, announce); }); this.bubbleUntil = performance.now() + 3000; return; }
+    this.type(text, seconds, thought, signed, announce);
+  }
+
+  type(text, seconds, thought, signed, announce) {
     clearInterval(this.typing);
     this.bubble.classList.toggle('announce', !!announce);
     this.bubble.classList.toggle('thought', !!thought);

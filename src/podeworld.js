@@ -24,13 +24,13 @@ function geom(shape, [w, h, d]) {
     default: return new THREE.BoxGeometry(w, h, d);
   }
 }
-function labelSprite(text) {
+export function labelSprite(text) {
   const tex = canvasTexture(512, 128, (c) => {
     c.clearRect(0, 0, 512, 128);
     c.fillStyle = 'rgba(255,253,243,0.92)'; c.strokeStyle = '#2a2a2a'; c.lineWidth = 6;
     c.beginPath(); c.roundRect(8, 16, 496, 96, 22); c.fill(); c.stroke();
     c.fillStyle = '#2a2a2a'; c.font = 'bold 44px ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(text.slice(0, 22), 256, 66);
+    c.fillText((window.podeZh?.t(text) || text).slice(0, 22), 256, 66);
   }, { nearest: false });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
   s.scale.set(2.4, 0.6, 1);
@@ -122,7 +122,7 @@ export class PodeWorld {
       const K = this.heightK ?? 1, R = Math.max(0.5, ...(pl.parts || []).map((q) => Math.hypot(q.at[0], q.at[2]) + Math.max(q.size[0], q.size[2] || q.size[0]) / 2));
       let base = landHeight(x, z);
       for (let i = 0; i < 12; i++) for (const f of [0.5, 1]) { const a = (i / 12) * Math.PI * 2; base = Math.max(base, landHeight(x + Math.cos(a) * R * f, z + Math.sin(a) * R * f)); }
-      g.position.set(x, GROUND_Y + base * K, z); g.rotation.y = (pl.rot || 0) * D2R; g.name = pl.name;
+      g.position.set(x, GROUND_Y + base * K, z); g.rotation.y = (pl.rot || 0) * D2R; g.name = pl.name; g.userData.placed = pl;
       const labels = [];
       for (const q of pl.parts || []) {
         const col = new THREE.Color(q.color);
@@ -169,7 +169,7 @@ export class PodeWorld {
     const w = o?.userData?.world; if (!w || !this.data) return null;
     const pl = (this.data.places || []).find((p) => p.id === w.place); if (!pl) return null;
     const q = (pl.parts || []).find((p) => p.id === w.part) || null;
-    return { place: pl.name, placeAbout: pl.about || '', piece: q?.label || '', about: q?.about || '', show: pl.show, mesh: o };
+    return { spirit: pl.spirit || '', place: pl.name, placeAbout: pl.about || '', piece: q?.label || '', about: q?.about || '', show: pl.show, mesh: o };
   }
   // water in the ponds he digs
   waters(L) {

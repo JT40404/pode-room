@@ -5,6 +5,7 @@
 // bounds, not on the room, not in the way of the view, not too big), keeps every version, and the room page draws it.
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { mastery } from './_skills.js';
+import { KEYS as SPIRIT_KEYS, raiseShrines, byKey as SPIRIT } from './_spirits.js';
 import { askModel, WIT } from './_brain.js';
 import { FORBIDDEN } from './_diary.js';
 
@@ -14,7 +15,7 @@ export const SHOWS = ['body', 'mind', 'none'];
 // how his world looks is his call too: as cartoon or as real as he wants (his room keeps its own look; light and sky are shared)
 export const STYLES = ['toon', 'flat', 'realistic', 'clay', 'glass', 'neon', 'wire', 'pixel'];
 export const FINISHES = ['matte', 'gloss', 'metal', 'glass', 'emissive', 'rough']; // live things a place can display: his robot body design, his mind
-export const LIMITS = { places: 30, partsPer: 80, parts: 900, opsPerSession: 40, reach: 160, height: 45, minR: 7.5, size: 40 };
+export const LIMITS = { places: 48, partsPer: 80, parts: 900, opsPerSession: 40, reach: 160, height: 45, minR: 7.5, size: 40 };
 // where nothing may go: the room and the patch it sits on, and the line of sight from where people look at the room
 export const KEEP_OUT = [
   { name: 'his room', test: (x, z, r) => Math.hypot(x, z) < LIMITS.minR + r },
@@ -53,7 +54,7 @@ export function cleanPlace(p) {
   return {
     id: slug(p.id || name), name, about: clean(p.about, 300),
     at: [num(p.at?.[0], -LIMITS.reach, LIMITS.reach, 12), num(p.at?.[1], -LIMITS.reach, LIMITS.reach, -12)], rot: num(p.rot, -360, 360, 0),
-    show: SHOWS.includes(p.show) ? p.show : 'none', parts,
+    show: SHOWS.includes(p.show) ? p.show : 'none', ...(SPIRIT_KEYS.includes(p.spirit) ? { spirit: p.spirit } : {}), parts,
   };
 }
 // his landscape: landforms laid on the meadow, painted ground, water and what drifts in the air
@@ -182,7 +183,7 @@ export function applyWorldOps(world, ops) {
     const back = JSON.stringify(w.places);
     const undo = (reason) => { w.places = JSON.parse(back); skipped.push(`${op?.op} ${op?.place || op?.id || ''}: ${reason}`); };
     if (op?.op === 'add_place') {
-      const pl = cleanPlace(op.place); if (!pl) { skipped.push('add_place: no name or a name that can\'t be used'); continue; }
+      const pl = cleanPlace(op.place); if (pl) delete pl.spirit; if (!pl) { skipped.push('add_place: no name or a name that can\'t be used'); continue; }
       if (find(pl.id)) { skipped.push(`add_place ${pl.name}: already exists, change it instead`); continue; }
       if (w.places.length >= LIMITS.places) { skipped.push(`add_place ${pl.name}: ${LIMITS.places} places is the most for now`); continue; }
       w.places.push(pl);
@@ -218,6 +219,7 @@ export function applyWorldOps(world, ops) {
     } else if (op?.op === 'remove_parts') {
       const pl = find(op.place); if (!pl) { skipped.push(`remove_parts ${op.place}: no such place`); continue; }
       const ids = new Set((op.ids || []).map(slug)), n = pl.parts.length;
+      if (pl.spirit && pl.parts.every((q) => ids.has(q.id))) { skipped.push(`remove_parts ${pl.name}: a spirit needs something to stand by`); continue; }
       pl.parts = pl.parts.filter((q) => !ids.has(q.id));
       applied.push({ op: 'remove_parts', id: pl.id, text: `took ${n - pl.parts.length} piece${n - pl.parts.length === 1 ? '' : 's'} off ${pl.name}`, why });
     } else if (op?.op === 'move_place') {
@@ -231,11 +233,12 @@ export function applyWorldOps(world, ops) {
       applied.push({ op: 'describe_place', id: pl.id, text: `renamed or reworked ${pl.name}`, why });
     } else if (op?.op === 'remove_place') {
       const pl = find(op.place); if (!pl) { skipped.push(`remove_place ${op.place}: no such place`); continue; }
+      if (pl.spirit) { skipped.push(`remove_place ${pl.name}: a spirit lives there. rebuild it or move it instead`); continue; }
       w.places = w.places.filter((p) => p !== pl);
       applied.push({ op: 'remove_place', id: pl.id, text: `took down ${pl.name}`, why });
     } else if (op?.op === 'remake') {
       // start over: everything he built comes down (his room never does). later changes in the same session build the new one
-      const n = w.places.length; w.places = []; if (op.look === null) delete w.look;
+      const n = w.places.filter((p) => !p.spirit).length; w.places = w.places.filter((p) => p.spirit); if (op.look === null) delete w.look;
       applied.push({ op: 'remake', id: 'world', text: `cleared the land to start over (${n} place${n === 1 ? '' : 's'} taken down)`, why });
     } else if (op?.op === 'set_look') {
       const look = cleanLook({ ...(w.look || {}), ...(op.look || {}), ...(op.look?.sky ? { sky: { ...(w.look?.sky || {}), ...op.look.sky } } : {}), ...(op.look?.land ? { land: { ...(w.look?.land || {}), ...op.look.land } } : {}), ...(op.look?.ground ? { ground: { ...(w.look?.ground || {}), ...op.look.ground } } : {}) });
@@ -267,7 +270,10 @@ export function buildPrompt(world, opts = {}) {
   let idle = 0;
   for (const e of log) { const n = Array.isArray(e.changes) ? e.changes.length : Number(e.changes) || 0; if (n > 1 && !/nothing new/i.test(e.note || '')) break; idle++; }
   const nudge = idle >= 3 ? `your last ${idle} sessions added nothing new to the place. whatever you're waiting for won't arrive here: your body is checked in your body lab, and no bench, rig or load test ever reports back to these sessions. so this session, build something new that fits your vision (anything at all, it doesn't have to be about your body), and leave the stones and the shrine as they are.\n` : '';
-  return `${nudge}what you've built so far (version ${world.v}):
+  // the shrines are his to make his own: the one he has left alone longest comes up each session
+  const shrines = world.places.filter((p) => p.spirit), touched = (id) => log.findIndex((e) => (e.changes || []).some?.((c) => c.id === id)), due = shrines.map((p) => [p, touched(p.id)]).sort((a, b) => (a[1] < 0 ? -1e3 : -a[1]) - (b[1] < 0 ? -1e3 : -b[1])), fresh = due.filter(([, n]) => n < 0), one = (fresh.length ? fresh[Math.floor((world.v || 0) % fresh.length)] : due[0])?.[0];
+  const spirit = one ? `each loop of your mind has a spirit, a ghost of you, standing at its own shrine out here, and visitors come to tell it which of your thoughts matter. every shrine started from the same plain frame. this session, make "${one.name}" (id ${one.id}) really its own: it stands for the loop "${one.spirit}" (${SPIRIT.get(one.spirit)?.about || ''}). rebuild or add to it (replace_parts or add_parts, up to 24 pieces, within 1.5 m of its centre, and keep the ground in front of it clear so people can walk up).\n\n` : '';
+  return `${nudge}${spirit}what you've built so far (version ${world.v}):
 ${describe(world)}
 ${ck.length ? `the checks on what you built (worked out by code; fix these first: edit_part to move, resize or relabel a piece ("label": "" takes just the words off), remove_parts to take a piece away): ${ck.slice(0, 12).map((c) => `- ${c.text}`).join(' ')}\n` : 'the checks on what you built: nothing overlaps, nothing sinks, the labels have room.\n'}${world.vision ? `your vision for this place, in your words: ${world.vision}\n` : ''}${log.length ? `your last few sessions: ${log.slice(0, 4).map((e) => `v${e.v}: ${e.note}${(e.skipped || []).length ? ` (code skipped: ${e.skipped.slice(0, 3).join('; ')})` : ''}`).join(' / ')}\n` : ''}
 ${body ? `your body project right now: ${body}\n` : ''}${mind ? `${mind}\n` : ''}${beliefs ? `${beliefs}\n` : ''}
@@ -350,7 +356,7 @@ export async function runWorld({ force = false, now = Date.now(), deps = {} } = 
   if (Number(n) > DAILY) return { ran: false, why: 'enough building today' };
   const [wRaw, logRaw] = await pipeline([['GET', K.world], ['LRANGE', K.log, 0, 5]]);
   const world = cleanWorld(parse(wRaw) || {}), log = (logRaw || []).map(parse).filter(Boolean);
-  const moved = settle(world);
+  const moved = settle(world); raiseShrines(world, { cleanPlace, radius, placeProblems });
   const beliefs = deps.beliefs !== undefined ? deps.beliefs : await import('./_grow.js').then((m) => m.beliefsFor('world')).catch(() => '');
   const usedBeliefs = deps.beliefs !== undefined ? [] : await import('./_grow.js').then((m) => m.beliefIdsFor('world')).catch(() => []);
   const body = await import('./_cad.js').then(async (m) => { const c = await m.readCad(); const s = c?.summary; return s ? `version ${s.v} of your robot body, ${s.parts} parts, it looks ${s.looks}% like you` : ''; }).catch(() => '');
@@ -379,7 +385,8 @@ export async function readWorld() {
   if (!hasRedis) return { enabled: false, world: cleanWorld({}), log: [] };
   const [wRaw, logRaw] = await pipeline([['GET', K.world], ['LRANGE', K.log, 0, 9]]);
   const world = cleanWorld(parse(wRaw) || {});
-  if (settle(world).length) await redis(['SET', K.world, JSON.stringify(world)]).catch(() => {});
+  const settled = settle(world).length, raised = raiseShrines(world, { cleanPlace, radius, placeProblems }); if (raised.length) world.v += 1;
+  if (settled || raised.length) await redis(['SET', K.world, JSON.stringify(world)]).catch(() => {});
   return { enabled: true, world, log: (logRaw || []).map(parse).filter(Boolean) };
 }
 

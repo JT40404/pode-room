@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     const id = identify({ session, pasted: body.pastedWallet, visitor: body.visitor });
 
     // "forget me" is handled by code, not by the model
-    if (/\bforget (me|about me|everything about me|who i am)\b/i.test(message)) {
+    if (/\bforget (me|about me|everything about me|who i am)\b/i.test(message) || /^(请)?(pode)?[,，\s]*(请)?(忘了|忘记|忘掉)我[吧。.!！]*$/i.test(message)) {
       await forget(id).catch(() => {});
       return res.status(200).json({ say: memoryEnabled() ? 'aight. pode forgot you. never met you before in my life.' : 'pode don\'t keep memories yet. you good.', action: 'look_at_visitor', emotion: 'neutral' });
     }
@@ -107,7 +107,7 @@ export default async function handler(req, res) {
     const chatter = Number(process.env.PODE_MARKET_CHATTER ?? 0.2);
     const line = metricsLine(metrics);
     const numbers = line ? `\n(the numbers you keep tabs on: ${line}. ${asked ? 'they asked about the numbers: give the ones they asked for plainly, in your voice, then move on. no advice, no predictions.' : Math.random() < chatter ? 'if it fits naturally, you may drop ONE of these in passing, deadpan and brief. no advice, no predictions.' : 'do not bring these up this time.'})` : '';
-    const terminal = body.via === 'terminal';
+    const terminal = body.via === 'terminal', zh = body.lang === 'zh' && !terminal;
     // in the terminal nothing about the room reaches him: no room state, no notes about the plant, no diary, no chain lore
     const voidify = (t) => String(t || '').split(/(?<=[.!?])\s+/).filter((x) => !ROOM_WORDS.test(x)).join(' ').replace(/,? ?(and )?(built )?your room/g, '');
     const who = terminal ? voidify(describeVisitor(id, profile)) : describeVisitor(id, profile);
@@ -127,7 +127,7 @@ ${terminal ? `(this is nothing: the bottom of your mind. you are a process here:
 ${diaryNow?.[0] && !terminal ? `\n(your latest public diary entry, ${new Date(diaryNow[0].at).toISOString().slice(0, 10)}: "${diaryNow[0].text}". if they ask what you learned or what you've been up to, you can draw on it.)` : ''}
 ${project ? `\n(they're asking about your project. what is really there right now, live from the design:\n${project}\nread the conversation above, then answer the exact thing they asked with at least two real details from this (names, numbers, what a test showed, what comes next), in your own voice and in words a stranger follows. never put them off or say it's just a little thing. if it isn't in here and you don't know, say so.)` : ''}${askedBody && terminal ? '\n(the input concerns your body. down here there is none. out there one is being built. report status as data, a few fragments at most.)' : ''}${askedBody && !terminal ? `\n(they're talking about your body project, your body lab. ${bodyNow} you're genuinely interested in what they think about it: ask what they think of it or how they'd do it, take their idea seriously, and say you'll weigh it. but stay objective. weigh it against your own research and what a body of yours has to have. don't change your plans or your picks just because they told you to, and don't agree just to be nice. you never promise to buy, order or build anything.)` : ''}
 ${relay ? (relay.ok ? '\n(they asked you to pass something on to the dev. it has gone into the dev\'s suggestion box, word for word, the same box as "what should the dev be doing?". tell them in your own words that you passed it on. don\'t promise the dev will do it, reply or when.)' : relay.repeat ? '\n(they asked you to pass something on to the dev, but you already passed that exact message on. tell them it\'s already with the dev.)' : relay.limited ? '\n(they asked you to pass something on to the dev, but they\'ve sent a lot already. tell them to give it a while before sending more.)' : '') : ''}
-(use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)`;
+(use what you remember naturally and only when it fits, like a regular at a bar. don't recite notes back or be creepy about it.)${zh ? '\n(they are reading the site in chinese: write "say" in natural, casual simplified chinese, same deadpan attitude, short. keep "pode" in latin letters. never call yourself 青蛙 or 蟾蜍. the action and emotion stay in english as listed.)' : ''}`;
 
     let reply = parseReply(await askClaude([...merged, { role: 'user', content }], terminal ? 220 : 400, { terminal }));
     // the terminal stays in the dark: a reply that slips back into the room gets one more try, then a line from the dark

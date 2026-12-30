@@ -161,6 +161,8 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   // his older thoughts stay on the web too: what each stream used to say (current first, then what came before), so the web
   // keeps growing as he does instead of only ever showing his latest few
   if (withBeliefs) out.s = await withHistory(out.s).catch(() => out.s);
+  // thoughts people at the shrines let go leave the map
+  if (withBeliefs) out.s = await import('./_spirits.js').then(async (m) => m.apply(out.s, await m.weighed(), { similar: (await import('./_loop.js')).similar })).catch(() => out.s);
   if (withBeliefs) await redis(['SET', 'pode:mindmap', JSON.stringify(out), 'EX', 600]).then(() => redis(['SET', 'pode:mind:last', JSON.stringify({ s: out.s, at: out.at }), 'EX', 259200])).catch(() => {});
   return out;
 }

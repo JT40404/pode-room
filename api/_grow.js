@@ -449,12 +449,14 @@ export async function runGrowth({ force = false, now = Date.now(), deps = {} } =
   const [n] = await pipeline([['INCR', K.passes + date], ['EXPIRE', K.passes + date, 172800]]);
   if (Number(n) > pace(now).daily) return { ran: false, why: 'enough cycles today' };
   let out = null;
+  // what people told his spirits in pode abode
+  const Sp = deps.ask ? null : await import('./_spirits.js').catch(() => null), W = Sp ? await Sp.weighed().catch(() => ({})) : {}, told = Sp ? Sp.lines(W) : '';
   try {
-    const text = await (deps.ask || askModel)({ system: `${SYSTEM}\n\n${mastery('mind', 'listening')}`, messages: [{ role: 'user', content: buildPrompt(material, beliefs, evidence, concepts, recent, voice, outside) }], maxTokens: 3200 });
+    const text = await (deps.ask || askModel)({ system: `${SYSTEM}\n\n${mastery('mind', 'listening')}`, messages: [{ role: 'user', content: `${told ? `${told}\n\n` : ''}${buildPrompt(material, beliefs, evidence, concepts, recent, voice, outside)}` }], maxTokens: 3200 });
     const m = String(text || '').match(/\{[\s\S]*\}/); out = m ? parse(m[0]) : null;
   } catch (e) { return failed(now, String(e.message || e).slice(0, 200)); }
   if (!out) return failed(now, 'no json in his reply');
-  const { beliefs: grown, done } = applyCycle(beliefs, out, now, evidence);
+  const { beliefs: grown, done } = applyCycle(Sp ? Sp.weighBeliefs(beliefs, W, { similar, strong: GROW.strong }) : beliefs, out, now, evidence);
   const { beliefs: next, concepts: open, done: cd } = applyConcepts(concepts, out, grown, now);
   const entry = { at: now, growth: clean(out.growth, 260), ...done, ...cd, beliefs: next.length, concepts: open.length };
   await pipeline([

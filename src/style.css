@@ -558,3 +558,22 @@ body.exploring #lift { display: flex; }
 #lift button { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,243,176,.55); background: rgba(20,16,10,.55); color: #fff3b0; font-size: 20px; line-height: 1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #lift button:active { background: rgba(255,243,176,.55); color: #1a140a; }
 @media (max-height: 480px) { #lift { bottom: calc(14px + env(safe-area-inset-bottom)); } }
+
+/* the spirits: one ghost pode for each loop of his mind */
+#btn-spirits { pointer-events: auto; width: 34px; height: 34px; box-sizing: border-box; padding: 0; display: grid; place-items: center; background: var(--cream); border: 2px solid var(--maroon); cursor: pointer; box-shadow: 2px 2px 0 rgba(128,0,0,.35); }
+#btn-spirits:hover { background: var(--tan); }
+#spirit { position: fixed; z-index: 41; right: 16px; top: 50%; transform: translateY(-50%); width: min(400px, calc(100vw - 24px)); max-height: min(76vh, 640px); display: flex; flex-direction: column; background: rgba(8,14,18,.95); color: #dfe9ec; border: 1px solid var(--tint, #4a5a5f); border-radius: 12px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, "Noto Sans SC", "Microsoft YaHei", monospace; box-shadow: 0 0 34px -8px var(--tint, #000); }
+#spirit[hidden] { display: none; }
+#spirit header { padding: 12px 40px 8px 14px; } #spirit header h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--tint); } #spirit header p { margin: 3px 0 0; color: #b9c7cb; font-size: 12.5px; }
+#spirit .x { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; background: none; border: 0; color: #9ab; font: 18px ui-monospace, monospace; cursor: pointer; }
+#spirit .ask { padding: 0 14px 6px; font-size: 12px; color: #8fa0a5; }
+#spirit ul { list-style: none; margin: 0; padding: 0 10px 4px; overflow-y: auto; overscroll-behavior: contain; flex: 1; min-height: 60px; }
+#spirit li { padding: 9px 6px; border-top: 1px solid #1d2a2e; } #spirit li.lifted { box-shadow: inset 3px 0 0 var(--tint); padding-left: 11px; } #spirit li.gone { opacity: .62; }
+#spirit li p { margin: 0 0 6px; overflow-wrap: anywhere; } #spirit li .st { font-size: 11.5px; color: var(--tint); margin-left: 4px; }
+#spirit .v { font: inherit; font-size: 12.5px; background: rgba(255,255,255,.04); color: #c9d4d8; border: 1px solid #2f4147; border-radius: 7px; padding: 5px 10px; margin-right: 6px; cursor: pointer; min-height: 32px; }
+#spirit .v:hover { border-color: var(--tint); } #spirit .v[aria-pressed="true"] { background: var(--tint); color: #0a1014; border-color: var(--tint); font-weight: 700; } #spirit .v:disabled { opacity: .5; }
+#spirit footer { padding: 8px 12px 11px; border-top: 1px solid #1d2a2e; display: flex; align-items: center; gap: 8px; } #spirit footer .dots { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+#spirit .dots button { width: 14px; height: 14px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; opacity: .45; } #spirit .dots button[aria-current="true"] { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
+#spirit .nav { font: 18px ui-monospace, monospace; background: none; color: #dfe9ec; border: 1px solid #2f4147; border-radius: 7px; width: 36px; height: 34px; cursor: pointer; }
+#spirit :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (max-width: 760px) { #btn-spirits { width: 32px; height: 32px; } #spirit { left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; width: auto; max-height: 52vh; } #spirit .dots button { width: 13px; height: 13px; } body.at-spirit #dock, body.at-spirit #lift { display: none !important; } }

@@ -15,6 +15,7 @@ stage.innerHTML = `
     <p>your browser can't show pode's 3D room, but you can still talk to him.</p>
   </div>`;
 $('#status').textContent = 'pode is here';
+const zhb = $('#zhbtn'); if (zhb) { zhb.className = 'zf'; document.body.prepend(zhb); }
 $('#toggles')?.remove();
 $('#hint')?.remove();
 
@@ -22,7 +23,7 @@ const bubble = $('#bubble');
 const text = $('#bubble-text');
 let hideT;
 function say(s, secs = 8) {
-  text.textContent = s;
+  text.textContent = s; if (window.podeZh?.on) window.podeZh.wait(s).then((t) => { if (text.textContent === s) text.textContent = t; });
   bubble.classList.add('show');
   clearTimeout(hideT);
   hideT = setTimeout(() => bubble.classList.remove('show'), secs * 1000);

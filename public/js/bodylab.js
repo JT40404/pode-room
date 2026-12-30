@@ -216,7 +216,7 @@
   // keeping your place on the page and whatever you had open
   function stamp(j) { return j && j.enabled ? [(j.log && j.log[0] && j.log[0].at) || 0, j.oem && j.oem.updated, j.brain && j.brain.updated, (j.options || []).length].join('|') : ''; }
   function redraw(j) {
-    var open = Array.prototype.map.call(body.querySelectorAll('details[open] > summary'), function (s) { return s.textContent; });
+    var open = Array.prototype.map.call(body.querySelectorAll('details[open] > summary'), function (s) { return window.podeZh ? window.podeZh.en(s) : s.textContent; });
     var y = window.scrollY; data = j; draw();
     Array.prototype.forEach.call(body.querySelectorAll('details > summary'), function (s) { if (open.indexOf(s.textContent) >= 0) s.parentNode.open = true; });
     window.scrollTo(0, y);

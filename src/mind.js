@@ -174,7 +174,8 @@ function caption(A, now, n) {
   if (!A) return;
   const since = (now - lastSwap) / 1000;
   $('lab').textContent = `${A.label}${fresh.has(A.text) ? ' · new' : ''}`; $('lab').style.color = COLOR[A.k] || '#ccc';
-  $('txt').textContent = calm || instant ? A.text : A.text.slice(0, Math.floor(since * TYPE));
+  const full = window.podeZh?.on ? window.podeZh.t(A.text) : A.text;
+  const typed = calm || instant ? full : full.slice(0, Math.floor(since * TYPE)); if ($('txt').textContent !== typed) $('txt').textContent = typed;
   const pos = $('pos'); if (pos) pos.textContent = `${i0 + 1} / ${n}`;
   const pk = $('peek'); if (pk && !capOpen) pk.textContent = A.label;
 }

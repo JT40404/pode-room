@@ -45,7 +45,10 @@ export async function pool({ quick = false } = {}) {
   const [more, body] = await Promise.all([extras().catch(() => []), import('./_facts.js').then(async (F) => ({ old: F.oldNews, ...(await F.bodyNow()) })).catch(() => null)]);
   // a note his body's own tests have overtaken is never passed on
   const fine = (t) => t && !SECRET.test(t) && !(body && body.old(t, body.tests || []));
-  return [...(m?.s || []), ...more].filter((s) => !SKIP.has(s.k)).map((s) => ({ k: s.k, label: s.label, t: (s.t || []).map(tidy).filter(fine) })).filter((s) => s.t.length);
+  // what people at the shrines let go of stops here: no part of him reads it
+  const Sp = await import('./_spirits.js').catch(() => null), W = Sp ? await Sp.weighed().catch(() => ({})) : {}, up = new Set(Object.values(W).filter((t) => Sp.standing(t) === 'lifted').map((t) => tidy(t.text)));
+  const said = Sp ? Sp.apply(m?.s || [], W, { similar: (await import('./_loop.js')).similar }) : m?.s || [];
+  return [...said, ...more].filter((s) => !SKIP.has(s.k)).map((s) => ({ k: s.k, label: s.label, t: (s.t || []).map(tidy).filter(fine), up })).filter((s) => s.t.length);
 }
 
 /* ------------------------------------------------------------ what bears on the job in front of a part */
@@ -61,14 +64,14 @@ export const words = (t) => new Set(tidy(t).toLowerCase().split(/[^a-z']+/).filt
 export function relevant(streams, focus, { exclude = [], n = 6, per = 2, least = 2, not = [] } = {}) {
   const F = words(focus); if (!F.size) return [];
   const ex = new Set(exclude), seen = new Set(not), all = [];
-  for (const s of streams) for (const t of s.t) all.push({ k: s.k, label: s.label, t, w: words(t) });
+  for (const s of streams) for (const t of s.t) all.push({ k: s.k, label: s.label, t, w: words(t), up: !!s.up?.has?.(t) });
   const df = new Map(); for (const l of all) for (const w of l.w) df.set(w, (df.get(w) || 0) + 1);
   // a long focus shares words with everything by chance, so it takes more of them; a word that's in every other line proves nothing
   const need = Math.min(F.size > 60 ? least + 1 : least, F.size), common = Math.max(4, all.length * 0.12), got = [];
   for (const l of all) {
     if (ex.has(l.k) || seen.has(l.t)) continue;
     const hit = [...l.w].filter((w) => F.has(w) && df.get(w) <= common); if (hit.length < need) continue;
-    const score = hit.reduce((a, w) => a + Math.log(1 + all.length / df.get(w)), 0) / Math.sqrt(4 + l.w.size);
+    const score = hit.reduce((a, w) => a + Math.log(1 + all.length / df.get(w)), 0) / Math.sqrt(4 + l.w.size) * (l.up ? 1.6 : 1);
     got.push({ ...l, hit, score });
   }
   got.sort((a, b) => b.score - a.score);
@@ -91,7 +94,8 @@ export async function digestLines({ who = '', exclude = OWN[who] || [], focus = 
   if (ECHO[who]) P = P.map((s) => ({ ...s, t: s.t.filter((t) => !ECHO[who].test(t)) })).filter((s) => s.t.length);
   const ex = new Set(exclude), now = [], used = [];
   if (lately) {
-    for (const s of P) { if (LATELY_SKIP.has(s.k) || ex.has(s.k)) continue; used.push(s.t[0]); now.push(`[${s.label}] ${cut(s.t[0], 170)}`); }
+    // his newest, not the one people lifted: that one would sit here for weeks
+    for (const s of P) { if (LATELY_SKIP.has(s.k) || ex.has(s.k)) continue; const first = s.t.find((t) => !s.up?.has?.(t)) || s.t[0]; used.push(first); now.push(`[${s.label}] ${cut(first, 170)}`); }
     if (!ex.has('x') && hasRedis) {
       const d = ((await redis(['LRANGE', 'pode:x:drafts', 0, 20]).catch(() => [])) || []).map(parse).find((x) => x?.status === 'posted' && x.kind !== 'reply');
       if (d?.text) now.push(`[your latest post on X] ${cut(tidy(d.text), 170)}`);
