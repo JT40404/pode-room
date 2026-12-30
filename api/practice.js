@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     // ?job=loop: his learning loop (board, trading activity, room, powerbomb): only spends a model call when something's new
     // ?job=game: his game lab (studies how powerbomb plays, proposes tuning, brainstorms gameplay): only when there's enough new to look at
     if (req.query?.job === 'memes') { const r = await (await import('./_memes.js')).runMemes({ force }); console.log('memes', JSON.stringify(r).slice(0, 2500)); return res.status(200).json(await touch(r)); }
-    // ?job=scholar: his study of twenty subjects, a lesson and a test every two hours. show=1 prints where he stands
+    // ?job=scholar: his study of twenty subjects, a lesson and a test once a day (slowed to save credit). show=1 prints where he stands
     if (req.query?.job === 'scholar') { const C = await import('./_scholar.js'); if (req.query?.show) { const { state, index } = await C.readScholar(); console.log('scholar state', JSON.stringify(state)); for (const l of C.levels(index)) console.log('scholar level |', l.name, `| ${l.done}/${l.of} | tested ${l.tested} | ${l.avg ?? '-'} | ${l.level}`); return res.status(200).json({ ok: true }); } const r = await touch(await C.runScholar({ force })); console.log('scholar', JSON.stringify(r).slice(0, 3600)); return res.status(200).json(r); }
     if (req.query?.job === 'level') { const r = await (await import('./_levels.js')).runLevels({ force }); console.log('level', JSON.stringify({ ...r, level: r.level && { ...r.level, spots: undefined } }).slice(0, 3000)); return res.status(200).json(await touch(r)); }
     if (req.query?.job === 'game') return res.status(200).json(await touch(await (await import('./_gamelab.js')).runGameLab({ force })));

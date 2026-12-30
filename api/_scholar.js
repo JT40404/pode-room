@@ -10,7 +10,7 @@ import { MAKING } from './_facts.js';
 import { OFF } from './_topics.js';
 import { SUBJECTS, KEYS, DEPTH } from './_course.js';
 
-export const S = { gapMs: 2 * 3600e3, searches: 4, perDay: 26, pass: 7, restMs: 20 * 3600e3 };
+export const S = { gapMs: 24 * 3600e3, searches: 4, perDay: 26, pass: 7, restMs: 20 * 3600e3 };
 const K = { state: 'pode:scholar:state', notes: 'pode:scholar:notes', index: 'pode:scholar:index', ran: 'pode:scholar:ran:', runs: 'pode:scholar:runs:' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const str = (v, n) => { const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; return t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, '')}…` : t; };

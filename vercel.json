@@ -286,7 +286,7 @@
     },
     {
       "path": "/api/practice?job=scholar",
-      "schedule": "3 */2 * * *"
+      "schedule": "3 14 * * *"
     },
     {
       "path": "/api/practice?job=scholar&force=1",
