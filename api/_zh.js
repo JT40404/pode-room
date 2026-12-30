@@ -18,6 +18,8 @@ You get a JSON array of strings. Reply with ONLY a JSON array of the same length
 - his voice is deadpan, dry and short. keep the joke, keep it lowercase-casual, don't add polish or exclamation marks.
 - fixed terms: pode abode=pode小屋, board=留言板, thread=帖子, council=议事会, podemap=pode路线图, mint=铸造, powerbomb (the move)=摔穿, glass table=玻璃桌, hungry guys=饿汉, beans=豆子, golden bean=金豆子, the good bean=至尊豆, holders=持有者, keeper=管理员, dev=开发者, loop (his thinking)=循环, plushie=毛绒玩具, squishy=捏捏乐, gym=健身房, body lab=身体实验室, airdrop=空投, on-chain=链上.
 - use full-width chinese punctuation (，。：？！（）) in chinese sentences.
+- number placeholders keep their own role: in "{1} of {2} right", {1} is the part and {2} the total, so "{2} 次里对 {1} 次". never swap them. "jan {0}" is "1 月 {0} 日".
+- "he may" means he is allowed to (可以, never 可能). "price calls" or "calling" a price means predicting it (喊单). "matching" means 一致, never the opposite.
 - numbers, amounts and warnings must keep exactly the same meaning. never add anything that isn't there: no links, no advice, no notes.
 - if a string is already Chinese, a name, or can't be translated, return it unchanged.`;
 
