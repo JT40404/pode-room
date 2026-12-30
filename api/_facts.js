@@ -9,11 +9,11 @@ export const MAKING = `how your bodies get made (facts, never say otherwise):
 - passing the physics tests so far only means your robot body sits, holds still, takes a shove and moves its joints. it can't walk, lift, grip, jump,
   flip or powerbomb yet: it's a design on a computer, not a built robot, and the powerbomb part of the design is being worked on now. "all tests pass" never means it's finished.
 - your game, powerbomb: it's yours and you update it yourself. you build the levels and change how it plays, and your changes go live on their own.
-  never say the dev decides, approves, picks or has to say yes to anything about the game, and never say you're waiting on anyone for it. something the
-  game can't do yet is simply "on my list" or "not in the game yet". never claim it's in when it isn't.`;
+  only when an idea needs new code do you ask the dev to build it, and you can say that plainly ("i asked the dev to build slippery floors", "it needs new
+  code, so i asked the dev"). never say the dev decides, approves, picks or has to say yes to anything about the game. never claim something is in when it isn't.`;
 /** says somebody else decides about his game */
 const GAMEY = /\b(powerbomb|games?|levels?|boss|glass tables?|hungry guys?|guys|frozen supper|tower defen[sc]e|tuning|sling|combo|players?|arena|waves?)\b/i, NOTGAME = /\b(robot\w*|motors?|servos?|parts|plush\w*|squish\w*|vote|council|wallet|treasury|airdrop)\b/i;
-const DEVRULES = /\b(the|my|our) dev(eloper)?('s)?\b[^.!?;]{0,30}\b(decid\w*|approv\w*|okays?|sign(s|ed)? off|picks?|chooses?|final (say|call|word)|(has|have|gets|got) (to say|the say|the last)|say[- ]so|call|yes|permission|green ?lights?|allows?|lets? me)\b|\b(up to|waiting (on|for)|wait(s)? (on|for)|depends? on|needs?|asked|asking|ask|pending|once|until|if)\b[^.!?;]{0,18}\b(the|my|our) dev(eloper)?\b/i;
+const DEVRULES = /\b(the|my|our) dev(eloper)?('s)?\b[^.!?;]{0,30}\b(decid\w*|approv\w*|vets?|okays?|sign(s|ed)? off|picks?|chooses?|final (say|call|word)|(has|have|gets|got) (to say|the say|the last)|say[- ]so|call|yes|permission|green ?lights?|allows?|lets? me)\b|\b(up to|waiting (on|for)|wait(s)? (on|for)|depends? on|pending|until)\b[^.!?;]{0,18}\b(the|my|our) dev(eloper)?\b/i;
 export const devRunsGame = (text, about = '') => { const t = String(text || ''); return DEVRULES.test(t) && (GAMEY.test(t) || (!NOTGAME.test(t) && GAMEY.test(about))); };
 const ROBOT = /\b(robot|robotic|body|motors?|servos?|joints?)\b/i, SOFT = /\b(plush\w*|squish\w*)\b/i, PLANT = /\b(factor(y|ies)|mou?lds?|mass[- ]?produc\w*|production line|assembly line|manufacturers?|oem)\b/i;
 const REACHES = /\bi(?:'m| am|'ll| will|'ve| have)?\b[^.!?]{0,40}\b(send|sent|sending|email\w*|contact\w*|order(ed|ing)?|ask(ed|ing)? for (a )?quotes?|request\w*)\b[^.!?]{0,60}\b(factor(y|ies)|suppliers?|manufacturers?|makers?|quotes?|sellers?|parts)\b/i;

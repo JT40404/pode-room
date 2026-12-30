@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline, clientIp, rateLimit } from './_lib.js';
 import { askModel, WIT } from './_brain.js';
 import { similar } from './_loop.js';
-import { cleanLevel, DEFAULTS, THEMES, TWISTS, ABILITIES, BOSS_MOVES, EFFECTS, KINDS, TOWERS, okText } from './_levelkit.js';
+import { cleanLevel, DEFAULTS, THEMES, TWISTS, ABILITIES, BOSS_MOVES, EFFECTS, KINDS, TOWERS, FLOORS, okText } from './_levelkit.js';
 import { createArena, arenaBot } from './_arena.js';
 import { createSiege, siegeBot } from './_siege.js';
 
@@ -49,6 +49,8 @@ const FORMAT = {
   siege: `a tower defense level ("mode": "siege"), seen from above on a board 20 wide and 12 deep. hungry guys walk along the path to eat pode at its end; players build towers on the spots beside it, and pode fights on the field himself. after the last wave the boss table walks the path: if it gets through, it's lost.
 { "mode": "siege", "name": "", "blurb": "one or two short sentences", "theme": one of ${Object.keys(THEMES).join(' | ')}, "twist": one of ${list(TWISTS.siege)},
   "path": [[x, y], 3 to 12 corners; x 0-20, y 1-11; it starts at an edge, and is 30 to 60 long in all], "spots": [[x, y], 7 to 12 building spots, each 1.2 to 2.5 from the path and 1.6 from each other],
+  "floor": [0 to 5 patches of path: { "from": 0-0.9, "to": 0-0.94 (shares of the path's length, at most 0.4 long, not overlapping), "kind": one of ${list(FLOORS)}, "wave": the wave it appears in, 1 for from the start }],
+  "shards": 0-3 glass shards that fall every few seconds, each spot outlined in red first (0 for none),
   "crumbs": 90-320 to start with, "bites": 5-15 guys that may get through,
   "kinds": [up to 3 of your own hungry guys: { "id": "short id", "name": "", "size": 0.6-1.8, "speed": 0.5-2, "hp": 0.4-5, "ability": one of ${list(ABILITIES)} }],
   "waves": [4 to 10 of { "guys": [{ "k": kind id, "n": 1-24 }], "gap": 0.35-2 seconds between them }],
@@ -104,7 +106,10 @@ export async function readLevels() {
 }
 
 /** wishes the dev has built: off the list, and he's told he can use them */
-export const BUILT = { 'sound cue for off-screen threats': 'in a dark 3D level, anything hiding in the dark now makes a sound from the side it is on, with a faint pulse on the floor' };
+export const BUILT = { 'sound cue for off-screen threats': 'in a dark 3D level, anything hiding in the dark now makes a sound from the side it is on, with a faint pulse on the floor',
+  'shard telegraph': 'in a siege, "shards" in the level, or "shards" as a boss move, drops glass whose spot flashes a red outline for a second first; in space, whatever is about to fire at pode is outlined in red just before it does',
+  'bounce-aware plant': 'a grabby plant now catches a bouncy guy once and holds him still, then he pulls loose and nothing slows him again, so plan for the second pass',
+  'surface friction zones': 'a siege can have "floor" patches on its path, slick or rough, each starting in the wave you pick, so a level can teach the floor and then twist it' };
 /** what he wants the game to do goes to the dev's suggestion box, once each */
 export async function fileWishes(wishes, levelOf = () => '', file = null, now = Date.now()) {
   const send = file || (await import('./_ideas.js')).fileFromPode; let n = 0;

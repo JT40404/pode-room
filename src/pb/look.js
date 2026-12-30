@@ -711,6 +711,9 @@ export function buildSpaceLook(scene, origin) {
     });
   }
   const tableMeshes = new Map();
+  // a red outline closes in on whatever is about to fire, so its glass can be dodged on purpose
+  const TELL = 0.42, tells = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); m.visible = false; m.renderOrder = 5; root.add(m); return m; });
+  function syncTells(S) { let n = 0; const put = (x, y, r, c) => { const m = tells[n++]; if (!m) return; const u = 1 - c / TELL; m.visible = true; m.position.set(x, y, 0.9); m.scale.setScalar(r * (1.6 - 0.6 * u)); m.material.opacity = 0.35 + 0.65 * u; }; for (const tb of S.tables) if (tb.hp > 0 && tb.cool > 0 && tb.cool < TELL && ['aim', 'spread', 'ring', 'burst'].includes(tb.pattern)) put(tb.x, tb.y, tb.minion ? 0.8 : 1.35, tb.cool); const b = S.boss; if (b && b.hp > 0 && b.cool > 0 && b.cool < TELL) put(b.x - (b.monster ? 2 : 0), b.y, b.monster ? 1.2 : 2.1, b.cool); for (; n < tells.length; n++) tells[n].visible = false; }
   let bossMesh = null;
   // glass shards: one instanced mesh, glowing so they read against space
   const MAXB = 700;
@@ -735,7 +738,7 @@ export function buildSpaceLook(scene, origin) {
       const hurt = 1 - tb.hp / tb.max; m.children[0].material.opacity = 0.5 - hurt * 0.25;
     }
     for (const [id, m] of tableMeshes) if (!live.has(id)) { root.remove(m); tableMeshes.delete(id); }
-    syncStrikes(S);
+    syncStrikes(S); syncTells(S);
     { const f = S.flail || 0, w = S.wind || 0, r = 1.0 + 0.9 * f + 0.3 * w;
       whirl.visible = f > 0.05 && S.guy && S.guy.mode === 'held';
       if (whirl.visible) {
@@ -791,7 +794,7 @@ export function buildSpaceLook(scene, origin) {
     tp.setXYZ(0, S.pode.x, S.pode.y, 0.2); tp.setXYZ(1, S.guy.x, S.guy.y, 0.2); tp.needsUpdate = true;
     tether.material.opacity = S.guy.mode === 'held' ? 0.85 : 0.4;
   }
-  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } if (twinMesh) { root.remove(twinMesh); twinMesh = null; } shard.count = 0; for (const m of boltMeshes) m.w.visible = m.b.visible = false; }
+  function clear() { for (const [, m] of tableMeshes) root.remove(m); tableMeshes.clear(); if (bossMesh) { root.remove(bossMesh); bossMesh = null; } if (twinMesh) { root.remove(twinMesh); twinMesh = null; } shard.count = 0; for (const m of tells) m.visible = false; for (const m of boltMeshes) m.w.visible = m.b.visible = false; }
   return { root, sync, clear };
 }
 

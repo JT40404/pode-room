@@ -15,8 +15,8 @@ export const TWISTS = {
   arena: { none: 'nothing special', ice: 'the floor is ice: pode slides', lowgrav: 'low gravity: huge floaty jumps', wind: 'a wind that pushes him about and keeps turning', dark: 'the lights are out: only what is near pode shows, and what is hiding is heard (a hiss for a guy, a chime for glass, from the side it is on)' },
   siege: { none: 'nothing special', rush: 'the guys walk faster but drop more crumbs', night: 'it is dark: every tower sees less far', ice: 'the path is icy: guys slide faster, slows work better', feast: 'more guys than usual, each a bit weaker' },
 };
-export const ABILITIES = { none: 'just hungry', charge: 'sprints at pode in bursts', splits: 'breaks into two small ones when he goes down', armored: 'shrugs off light hits: spins only shove him, beans do half', bouncy: 'springs back up once, and plants cannot slow him' };
-export const BOSS_MOVES = { arena: { stomp: 'a shockwave along the floor: jump it', rain: 'glass rains on marked circles', charge: 'rushes at pode, then has to catch its breath', babies: 'little walking tables' }, siege: { babies: 'drops little tables', shield: 'shuts out the bean cannons for a moment', stun: 'rattles the nearest tower so it stops' } };
+export const ABILITIES = { none: 'just hungry', charge: 'sprints at pode in bursts', splits: 'breaks into two small ones when he goes down', armored: 'shrugs off light hits: spins only shove him, beans do half', bouncy: 'springs back up once. a grabby plant (or anything that slows) catches him one time and holds him still for a moment, then he pulls loose and nothing slows him again' };
+export const BOSS_MOVES = { arena: { stomp: 'a shockwave along the floor: jump it', rain: 'glass rains on marked circles', charge: 'rushes at pode, then has to catch its breath', babies: 'little walking tables' }, siege: { babies: 'drops little tables', shield: 'shuts out the bean cannons for a moment', stun: 'rattles the nearest tower so it stops', shards: 'throws glass shards: each spot flashes a red outline for a second before one lands. pode can step out of it; a tower it hits stops for a bit' } };
 export const EFFECTS = { none: 'plain damage', slow: 'slows', splash: 'hits everyone close to the target', glass: 'triple damage to glass', stun: 'stops a guy for half a second now and then' };
 export const KINDS = {
   eater: { id: 'eater', name: 'hungry guy', size: 1, speed: 1, hp: 1, ability: 'none' },
@@ -60,6 +60,9 @@ export const kindsOf = (L) => ({ ...KINDS, ...Object.fromEntries((L.kinds || [])
 /** every tower a siege offers, by id */
 export const towersOf = (L) => (L.special ? { ...TOWERS, special: L.special } : TOWERS);
 
+/** what a patch of the path can be */
+export const FLOORS = { slick: 'slick: guys slide over it much faster', rough: 'rough: guys wade through it slowly' };
+export const GRIP = { slick: 1.5, rough: 0.62 };
 /** how far a point is from the path */
 export function pathDist(path, x, y) {
   let best = 1e9;
@@ -93,6 +96,10 @@ export function cleanLevel(raw) {
     L.spots = spots; if (spots.length < 5) return null;
     L.waves = (Array.isArray(raw.waves) ? raw.waves : []).slice(0, 10).map((w) => { const g = groups(w?.guys, 24); return { guys: g.length ? g : [{ k: 'eater', n: 6 }], gap: r2(num(w?.gap, 0.35, 2, 0.9)) }; });
     if (L.waves.length < 4) return null;
+    // patches of floor along the path, as shares of its length, each from a wave on. they never overlap, and never cover the last bit before pode
+    L.floor = []; for (const q of (Array.isArray(raw.floor) ? raw.floor : []).slice(0, 5)) { const kind = FLOORS[q?.kind] ? q.kind : null, a = r2(num(q?.from, 0, 0.9, 0)), z = r2(num(q?.to, 0, 0.94, 0)); if (!kind || (z - a) * pathLen(path) < 1.2 || z - a > 0.4 || L.floor.some((o) => a < o.to && z > o.from)) continue; L.floor.push({ kind, from: a, to: z, wave: Math.round(num(q.wave, 1, L.waves.length, 1)) }); }
+    if (!L.floor.length) delete L.floor;
+    const sh = Math.round(num(raw.shards, 0, 3, 0)); if (sh) L.shards = sh;
     const s = raw.special, sn = text(s?.name, 26);
     if (sn) { // his own tower: what it costs follows from what it does, so none is a bargain or a dud
       const T = { id: 'special', name: sn, dmg: r2(num(s.dmg, 1, 30, 8)), rate: r2(num(s.rate, 0.4, 3, 1)), range: r2(num(s.range, 1.8, 5.5, 3)), effect: pick(s.effect, EFFECTS, 'none'), color: THEMES[L.theme].accent, note: text(s.note, 90) };

@@ -57,7 +57,7 @@
     if (L.length) s += '<ul class="pl-ideas">' + L.map(function (l) { return '<li><div class="pl-ih"><b>' + esc(l.name) + '</b><span class="pl-tag">' + (l.mode === 'arena' ? '3D' : 'tower defense') + '</span><span class="pl-small">' + (l.plays ? l.plays + ' play' + (l.plays === 1 ? '' : 's') + ', ' + pct(l.wins / l.plays) + ' won' : 'new') + '</span></div><p>' + esc(l.blurb) + '</p><p class="pl-small">last table: ' + esc(l.boss && l.boss.name) + (l.kinds && l.kinds.length ? ' · guys he made up: ' + l.kinds.map(function (k) { return esc(k.name); }).join(', ') : '') + (l.special ? ' · his tower: ' + esc(l.special.name) : '') + '</p>' + (keeper ? '<div class="pl-btns"><button data-lvdrop="' + esc(l.id) + '">take it out of the game</button></div>' : '') + '</li>'; }).join('') + '</ul>';
     else s += '<p class="pl-wait">his first one is on the way.</p>';
     var g = (lv.log || [])[0]; if (g && g.note) s += '<p class="pl-small">' + (g.did === 'scrapped' ? 'the last one didn\'t make it past the bots (' + esc(g.why) + '). ' : '') + '“' + esc(g.note) + '”</p>';
-    if ((lv.wishes || []).length) s += '<p class="pl-small"><b>features he wants to add:</b> ' + lv.wishes.map(function (w) { return esc(w.name) + ': ' + esc(w.what); }).join(' · ') + '</p>';
+    if ((lv.wishes || []).length) s += '<p class="pl-small"><b>new code he\'s asked the dev for:</b> ' + lv.wishes.map(function (w) { return esc(w.name) + ': ' + esc(w.what); }).join(' · ') + '</p>';
     return s;
   }
   fetch('/api/levels').then(function (r) { return r.json(); }).then(function (j) { lv = j; if (data) draw(); }).catch(function () {});
