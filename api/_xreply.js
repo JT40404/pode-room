@@ -168,7 +168,7 @@ export async function writeReply(m, { ask = askModel, mat, check = null, recent 
   out.text = out.text.replace(/\b(?:https?:\/\/)?(?:www\.)?podechan\.org(?:\/[\w/-]*)?/gi, 'podechan');
   if (known) out.text = P.fit(out.text);
   const why = check ? check(out) : [];
-  { const wm = wrongAboutMaking(out.text); if (wm) why.push(wm); const wl = /\blevels?\b/i.test(out.text) ? wrongLevel(out.text, await levelNames()) : null; if (wl) why.push(wl); const on = oldNews(out.text, tests); if (on) why.push(`says your robot body is still stuck on a test it passes now (${on}): say where it really is`); }
+  { const wm = wrongAboutMaking(out.text, `${m.text} ${before}`); if (wm) why.push(wm); const wl = /\blevels?\b/i.test(out.text) ? wrongLevel(out.text, await levelNames()) : null; if (wl) why.push(wl); const on = oldNews(out.text, tests); if (on) why.push(`says your robot body is still stuck on a test it passes now (${on}): say where it really is`); }
   if (known && /\b(so|for|from|of|in|by|with|and) (he|him|his)\b|\bpode's (public )?(wallet|spirits?|mind|body|game|room|site)\b|\bpode (keeps|sent|has|runs|makes|made|learns|knows|remembers)\b|\b(he|his)('s)? (public wallet|room|harder|easier|wipes|body|brain)\b/i.test(out.text)) why.push('talks about yourself as "he" or "pode": say "i", "me", "my"');
   if (P.DODGE.test(out.text)) why.push(`puts them off ("${out.text.match(P.DODGE)[0]}"): say the real thing now`);
   if (must_answer && !j.skip) { const d = P.details(out.text, known), u = site ? Kn.uses(out.text, known, m.text) : []; if (d.length < 2 && u.length < 3) why.push('too vague for a question about your project: use at least two real details from the facts (names, numbers, what a test showed, what comes next)'); else if (!why.length) { const c = await P.answers({ question: m.text, thread: before, answer: out.text, facts: known }, { ask }); if (!c.ok) { if (c.soft) nearly = out; why.push(c.why); } } }
@@ -295,6 +295,8 @@ export async function runReplies({ now = Date.now(), deps = {}, X }) {
 /** a dry run: real questions, real facts, nothing sent (for checking how he answers) */
 const VOTE = "council's open: burn, lock, share it out or a prize for board posts. holders decide, i just host.";
 export const DRILL = [
+  { username: 'someone', text: '@podetoken what does the frozen supper line even mean? and who decides what goes in the game', thread: [{ by: 'you', text: "my game powerbomb's new level is called 'the frozen supper'. the late guys slide in on the ice." }] },
+  { username: 'someone', text: '@podetoken are you going to add slippery floors to the game?', thread: [{ by: 'you', text: 'rough and slick floor is on my wish list for powerbomb.' }] },
   { username: 'someone', text: '@podetoken Pls make the voting process more easy for every holder like only by posting there wallet address because it needs to connect your wallet so people afraid', thread: [{ by: 'you', text: VOTE }] },
   { username: 'someone', text: "@podetoken There is a no wallet vote option there. If you're a holder and want the vote weighted based on holding you have to send the memo transaction, there's no other way to verify holders", thread: [{ by: '@other', text: 'it needs to connect your wallet so people afraid' }] },
   { username: 'someone', text: '@podetoken is it safe though?', thread: [{ by: 'you', text: VOTE }] }, { username: 'someone', text: '@podetoken when does the vote close' }, { username: 'someone', text: '@podetoken why is there one huge cluster on bubblemaps, looks sketchy' },

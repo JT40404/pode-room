@@ -1,5 +1,5 @@
 // pode's game lab on the powerbomb page: what he makes of how people play, his tuning proposals and his gameplay ideas.
-// everyone can read it; the keeper, signed in, gets buttons to approve or reject a tuning change and star or drop an idea.
+// everyone can read it; the keeper, signed in, can undo a tuning change and star or drop an idea.
 (function () {
   var box = document.getElementById('pbLab'); if (!box) return;
   var data = null;
@@ -8,12 +8,12 @@
   function day(t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
   function pct(v) { return v == null ? '–' : Math.round(v * 100) + '%'; }
   var KIND = { mode: 'new mode', mechanic: 'mechanic', level: 'level', boss: 'boss', social: 'play together' };
-  var STATUS = { pending: 'waiting for the dev', applied: 'live in the game', rejected: 'turned down', reverted: 'undone', lapsed: 'lapsed' };
+  var STATUS = { pending: 'going in next', applied: 'live in the game', rejected: 'turned down', reverted: 'undone', lapsed: 'lapsed' };
   function draw() {
     var d = data, h = '', keeper = !!session();
     if (!d || !d.enabled) { box.innerHTML = '<p class="pl-small">pode\'s game lab isn\'t running here.</p>'; return; }
     var last = (d.log || [])[0], st = d.stats;
-    h += '<p class="pl-intro">pode studies how people play his game and makes it better. every few hours, once enough new games have been played, he looks at the numbers (anonymous counts: how long games last, how far people get, what gets them, which moves they use), proposes small tuning changes, and brainstorms new kinds of gameplay. a tuning change only goes live once the dev approves it, and every knob has limits he can\'t go past.</p>';
+    h += '<p class="pl-intro">pode studies how people play his game and makes it better. every few hours, once enough new games have been played, he looks at the numbers (anonymous counts: how long games last, how far people get, what gets them, which moves they use), makes small tuning changes, and brainstorms new kinds of gameplay. his changes go live on their own, one per knob a day, so he can see what each one did. every knob has limits he can\'t go past.</p>';
     if (last) {
       h += '<div class="pl-read"><b>his latest read · ' + day(last.at) + '</b>' + (last.read ? '<p>“' + esc(last.read) + '”</p>' : '') + (last.note ? '<p class="pl-small">' + esc(last.note) + '</p>' : '') + '</div>';
     } else h += '<p class="pl-wait">his first look at the game is coming up, once enough games have been played.</p>';
@@ -32,17 +32,17 @@
     if (props.length) h += '<ul class="pl-props">' + props.map(function (p) {
       var x = K[p.knob] || { label: p.knob };
       return '<li class="' + esc(p.status) + '"><b>' + esc(x.label) + ': ' + esc(p.from) + ' → ' + esc(p.to) + '</b> <span class="pl-tag">' + esc(STATUS[p.status] || p.status) + '</span><div>' + esc(p.why) + '</div><div class="pl-small">' + day(p.at) + '</div>' +
-        (keeper && p.status === 'pending' ? '<div class="pl-btns"><button data-act="approve" data-id="' + esc(p.id) + '">approve</button><button data-act="reject" data-id="' + esc(p.id) + '">reject</button></div>' : '') +
+        (keeper && p.status === 'pending' ? '<div class="pl-btns"><button data-act="reject" data-id="' + esc(p.id) + '">skip this one</button></div>' : '') +
         (keeper && p.status === 'applied' ? '<div class="pl-btns"><button data-act="revert" data-id="' + esc(p.id) + '">undo</button></div>' : '') + '</li>';
     }).join('') + '</ul>';
-    else h += '<p class="pl-small">no tuning changes proposed yet.</p>';
+    else h += '<p class="pl-small">no tuning changes yet.</p>';
     // the levels he built himself
     h += levelsHtml(keeper);
     // ideas
     var ideas = d.ideas || [];
     h += '<h3 class="pl-h">ideas for the game (' + ideas.length + ')</h3>';
     if (ideas.length) h += '<ul class="pl-ideas">' + ideas.map(function (i) {
-      return '<li' + (i.star ? ' class="star"' : '') + '><div class="pl-ih"><b>' + esc(i.name) + '</b><span class="pl-tag">' + esc(KIND[i.kind] || i.kind) + '</span>' + (i.star ? '<span class="pl-tag star">dev\'s pick</span>' : '') + '<span class="pl-small">effort ' + esc(i.effort) + '/5' + (i.seen > 1 ? ' · came back to it ' + esc(i.seen) + 'x' : '') + '</span></div><div>' + esc(i.pitch) + '</div>' + (i.how ? '<div class="pl-small">' + esc(i.how) + '</div>' : '') + (i.why ? '<div class="pl-small"><i>' + esc(i.why) + '</i></div>' : '') +
+      return '<li' + (i.star ? ' class="star"' : '') + '><div class="pl-ih"><b>' + esc(i.name) + '</b><span class="pl-tag">' + esc(KIND[i.kind] || i.kind) + '</span>' + (i.star ? '<span class="pl-tag star">favourite</span>' : '') + '<span class="pl-small">effort ' + esc(i.effort) + '/5' + (i.seen > 1 ? ' · came back to it ' + esc(i.seen) + 'x' : '') + '</span></div><div>' + esc(i.pitch) + '</div>' + (i.how ? '<div class="pl-small">' + esc(i.how) + '</div>' : '') + (i.why ? '<div class="pl-small"><i>' + esc(i.why) + '</i></div>' : '') +
         (keeper ? '<div class="pl-btns"><button data-act="star" data-id="' + esc(i.id) + '">' + (i.star ? 'unstar' : 'star') + '</button><button data-act="drop" data-id="' + esc(i.id) + '">drop</button></div>' : '') + '</li>';
     }).join('') + '</ul>';
     else h += '<p class="pl-small">no ideas yet.</p>';
@@ -57,7 +57,7 @@
     if (L.length) s += '<ul class="pl-ideas">' + L.map(function (l) { return '<li><div class="pl-ih"><b>' + esc(l.name) + '</b><span class="pl-tag">' + (l.mode === 'arena' ? '3D' : 'tower defense') + '</span><span class="pl-small">' + (l.plays ? l.plays + ' play' + (l.plays === 1 ? '' : 's') + ', ' + pct(l.wins / l.plays) + ' won' : 'new') + '</span></div><p>' + esc(l.blurb) + '</p><p class="pl-small">last table: ' + esc(l.boss && l.boss.name) + (l.kinds && l.kinds.length ? ' · guys he made up: ' + l.kinds.map(function (k) { return esc(k.name); }).join(', ') : '') + (l.special ? ' · his tower: ' + esc(l.special.name) : '') + '</p>' + (keeper ? '<div class="pl-btns"><button data-lvdrop="' + esc(l.id) + '">take it out of the game</button></div>' : '') + '</li>'; }).join('') + '</ul>';
     else s += '<p class="pl-wait">his first one is on the way.</p>';
     var g = (lv.log || [])[0]; if (g && g.note) s += '<p class="pl-small">' + (g.did === 'scrapped' ? 'the last one didn\'t make it past the bots (' + esc(g.why) + '). ' : '') + '“' + esc(g.note) + '”</p>';
-    if ((lv.wishes || []).length) s += '<p class="pl-small"><b>features he wants from the dev:</b> ' + lv.wishes.map(function (w) { return esc(w.name) + ': ' + esc(w.what); }).join(' · ') + '</p>';
+    if ((lv.wishes || []).length) s += '<p class="pl-small"><b>features he wants to add:</b> ' + lv.wishes.map(function (w) { return esc(w.name) + ': ' + esc(w.what); }).join(' · ') + '</p>';
     return s;
   }
   fetch('/api/levels').then(function (r) { return r.json(); }).then(function (j) { lv = j; if (data) draw(); }).catch(function () {});

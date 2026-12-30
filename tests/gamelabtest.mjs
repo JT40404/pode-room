@@ -1,4 +1,4 @@
-import { clampKnob, cleanTune, applyLab, decide, buildPrompt, SYSTEM, KNOBS, LAB, runGameLab } from '../api/_gamelab.js';
+import { clampKnob, cleanTune, applyLab, goLive, decide, buildPrompt, SYSTEM, KNOBS, LAB, runGameLab } from '../api/_gamelab.js';
 import { cleanPlay, playStats } from '../api/_moves.js';
 let pass = 0, fail = 0;
 const t = (name, ok) => { if (ok) { pass++; console.log('ok', name); } else { fail++; console.log('FAIL', name); } };
@@ -33,5 +33,13 @@ let called = 0;
 process.env.UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL || '';
 const g = await runGameLab({ deps: { agg: { total: 3, play: st }, ask: async () => { called++; return '{}'; } } });
 t('no redis or no new games: no model call', called === 0 && g.ran === false);
+// his changes go in by themselves
+const now = 10 * 86400e3, W = (id, knob, from, to, status, at, decided) => ({ id, knob, from, to, why: 'x', status, at, ...(decided ? { decided } : {}) });
+let gl = goLive({ tune: { perfectWindow: 0.5 }, props: [W('a', 'perfectWindow', 0.5, 0.55, 'pending', now - 5), W('b', 'perfectWindow', 0.45, 0.5, 'applied', 1, now - 2 * 86400e3)] }, { games: 20 }, now);
+t('a waiting change goes live on its own', gl.tune.perfectWindow === 0.55 && gl.props[0].status === 'applied' && gl.live.length === 1 && gl.props[0].before.games === 20);
+gl = goLive({ props: [W('a', 'perfectWindow', 0.5, 0.55, 'pending', now - 5), W('b', 'perfectWindow', 0.45, 0.5, 'applied', 1, now - 3600e3)] }, null, now);
+t('but the last one gets a day to show what it did', !gl.live.length && gl.props[0].status === 'pending');
+gl = goLive({ props: [W('a', 'perfectWindow', 0.45, 99, 'pending', 1)] }, null, now); t('never past its limits', gl.tune.perfectWindow === KNOBS.perfectWindow.max);
+t('his prompt says it is his call', /it's your game and your call/.test(SYSTEM));
 console.log(`gamelabtest ${pass} passed${fail ? `, ${fail} failed` : ''}`);
 if (fail) process.exit(1);

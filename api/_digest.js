@@ -5,6 +5,8 @@
 //              share, rare words counting most). nothing relevant means nothing is handed over
 // no part has to report in, and a part never reads its own lines back (that's just an echo). what's "underneath" stays there.
 import { hasRedis, redis, pipeline } from './_lib.js';
+import { devRunsGame } from './_facts.js';
+const devRuns = (t) => devRunsGame(t); // an old note that says someone else runs his game
 
 const SKIP = new Set(['deep']), LATELY_SKIP = new Set(['deep', 'self', 'lessons', 'business', 'memes', 'studies']);
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
@@ -44,7 +46,7 @@ export async function pool({ quick = false } = {}) {
   if (!m?.s) m = await import('./_mindmap.js').then((x) => x.mindmap()).catch(() => null) || parse(last);
   const [more, body] = await Promise.all([extras().catch(() => []), import('./_facts.js').then(async (F) => ({ old: F.oldNews, ...(await F.bodyNow()) })).catch(() => null)]);
   // a note his body's own tests have overtaken is never passed on
-  const fine = (t) => t && !SECRET.test(t) && !(body && body.old(t, body.tests || []));
+  const fine = (t) => t && !SECRET.test(t) && !devRuns(t) && !(body && body.old(t, body.tests || []));
   // what people at the shrines let go of stops here: no part of him reads it
   const Sp = await import('./_spirits.js').catch(() => null), W = Sp ? await Sp.weighed().catch(() => ({})) : {}, up = new Set(Object.values(W).filter((t) => Sp.standing(t) === 'lifted').map((t) => tidy(t.text)));
   const said = Sp ? Sp.apply(m?.s || [], W, { similar: (await import('./_loop.js')).similar }) : m?.s || [];

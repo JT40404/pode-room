@@ -2,7 +2,7 @@
 // or too easy. a level is data (api/_levelkit.js), so he can make up layouts, waves, his own kinds of hungry guy, his own tower,
 // twists and boss tables, but nothing outside what the game can play. every one is played by test bots first (api/_arena.js,
 // api/_siege.js): it goes in the game only if a good player can win it and a careless one can't walk through it. if it fails
-// he's told exactly how, and tries again. things the game can't do yet go down as features for the dev
+// he's told exactly how, and tries again. things the game can't do yet go on his list of features to add
 //   GET /api/levels            the levels that are live, plus how he's getting on
 //   POST /api/levels           { id, won, wave, secs, hits }  anonymous counts from a finished level
 //   POST (keeper) { drop: id } take one out
@@ -83,7 +83,7 @@ the built-in kinds of guy: ${Object.values(KINDS).map((k) => `${k.id} (${k.name}
 the built-in level, about the right difficulty: ${JSON.stringify({ ...ex, id: undefined, by: undefined, kinds: undefined })}
 
 ${job.do === 'new' && levels.length ? `already used lately, so pick others: themes ${[...new Set(levels.slice(0, 4).map((L) => L.theme))].join(', ')}; twists ${[...new Set(levels.slice(0, 4).map((L) => L.twist))].filter((t) => t !== 'none').join(', ') || 'none'}; words ${[...new Set(levels.slice(0, 6).flatMap((L) => L.name.split(' ')).filter((w) => w.length > 3))].join(', ')}.\n` : ''}your levels so far (make something different): ${same.length ? same.map((L) => brief(L, stats[L.id])).join(' / ') : 'none yet, this is the first.'}
-${ideas?.length ? `ideas you had for the game, use one if it fits this format: ${ideas.map((i) => `${i.name}: ${i.pitch}`).join(' / ')}\n` : ''}${lessons ? `${lessons}\n` : ''}${wishes?.length ? `features you've already asked the dev for: ${wishes.filter((w) => !BUILT[w.name]).map((w) => w.name).join('; ')}\n` : ''}features you asked for that the dev built: ${Object.values(BUILT).join('; ')}\n
+${ideas?.length ? `ideas you had for the game, use one if it fits this format: ${ideas.map((i) => `${i.name}: ${i.pitch}`).join(' / ')}\n` : ''}${lessons ? `${lessons}\n` : ''}${wishes?.length ? `features you want that the game can't do yet (already on your list): ${wishes.filter((w) => !BUILT[w.name]).map((w) => w.name).join('; ')}\n` : ''}features you wanted that are in the game now: ${Object.values(BUILT).join('; ')}\n
 test bots will play it before it goes in. a good player has to win at least half the time, a careless one has to lose, and it should last between one and five minutes.
 
 reply with only a json object:
