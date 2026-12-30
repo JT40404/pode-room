@@ -9,6 +9,8 @@ import { layout, COLOR, BECOMING, becoming } from './thoughtcode.js';
 
 const hashOf = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
 const col = (k) => new THREE.Color(k === 'deep' ? '#ffd98a' : COLOR[k] || '#888888');
+// the threads: the same colours at full strength, so they can be seen without being many
+const vivid = (k) => { const c = col(k), h = c.getHSL({}); return h.s < 0.05 ? c : c.setHSL(h.h, 1, Math.min(0.62, Math.max(0.5, h.l))); };
 const HOME = new THREE.Vector3(0, 3, 17);
 
 function glowTex() {
@@ -28,7 +30,7 @@ function textSprite(text, color, px = 30) {
 const pointsMat = (tex) => new THREE.ShaderMaterial({
   uniforms: { tex: { value: tex }, k: { value: 300 } }, transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true, // laid over each other, never added up: a crowd of lights stays coloured instead of turning into one white mass
   vertexShader: 'attribute float size; attribute float alpha; varying vec3 vC; varying float vA; uniform float k; void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * k / max(0.3, -mv.z); gl_Position = projectionMatrix * mv; }',
-  fragmentShader: 'uniform sampler2D tex; varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0, dot = 1.0 - smoothstep(0.30, 0.42, d), halo = pow(max(0.0, 1.0 - d), 2.5) * 0.22; gl_FragColor = vec4(mix(vC, vec3(1.0), dot * 0.18), max(dot, halo) * vA); }',
+  fragmentShader: 'uniform sampler2D tex; varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0, dot = 1.0 - smoothstep(0.30, 0.42, d), halo = pow(max(0.0, 1.0 - d), 2.0) * 0.42; vec3 c = pow(vC / max(max(vC.r, max(vC.g, vC.b)), 0.001), vec3(0.84)); gl_FragColor = vec4(mix(c, vec3(1.0), dot * 0.07), max(dot, halo) * vA); }',
 });
 
 export const webglOk = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
@@ -76,7 +78,7 @@ export class Mind3D {
     this.tilt = st.map((S) => { const h = hashOf(S.k); return new THREE.Quaternion().setFromEuler(new THREE.Euler(((h % 1000) / 1000 - 0.5) * 1.6, ((h >> 10) % 1000) / 1000 * Math.PI, ((h >> 20) % 1000) / 1000 * 0.6)); });
     st.forEach((S, si) => {
       const pts = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * this.ringR(si), 0, Math.sin(a) * this.ringR(si)).applyQuaternion(this.tilt[si])); }
-      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: col(S.k), transparent: true, opacity: 0.22, dashSize: 0.15, gapSize: 0.45, depthWrite: false }));
+      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: vivid(S.k), transparent: true, opacity: 0.42, dashSize: 0.15, gapSize: 0.45, depthWrite: false }));
       ring.computeLineDistances(); root.add(ring);
     });
     // the words
@@ -86,20 +88,20 @@ export class Mind3D {
     this.pos = new Float32Array(N * 3);
     this.from = was.size ? new Float32Array(L.nodes.flatMap((n) => was.get(`${st[n.si]?.k}:${n.w}`) || [0, 0, 0])) : null; this.glide = 0;
     const g = new THREE.BufferGeometry(), colors = new Float32Array(N * 3), sizes = new Float32Array(N), alpha = new Float32Array(N);
-    L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = (0.2 + Math.sqrt(Math.min(n.f, 16)) * 0.15) * (0.55 + 0.45 * thin); alpha[i] = 0.75 + Math.min(0.25, n.f * 0.05); });
+    L.nodes.forEach((n, i) => { const c = col(st[n.si].k); colors.set([c.r, c.g, c.b], i * 3); sizes[i] = (0.2 + Math.sqrt(Math.min(n.f, 16)) * 0.15) * (0.64 + 0.36 * thin); alpha[i] = 0.92 + Math.min(0.08, n.f * 0.02); });
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('size', new THREE.BufferAttribute(sizes, 1)); g.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
     this.sizes0 = sizes.slice(); this.mat = pointsMat(this.tex); if (this.h) this.mat.uniforms.k.value = this.h * 0.9 / Math.tan((this.camera.fov * Math.PI) / 360) / 2; this.points = new THREE.Points(g, this.mat); root.add(this.points);
     // every thought as a thread through its words
     const segs = []; L.chains.forEach((ch, ci) => { for (let k = 1; k < ch.path.length; k++) segs.push([this.idx.get(ch.path[k - 1]), this.idx.get(ch.path[k]), ch.k]); });
     this.segs = segs; const lp = new Float32Array(segs.length * 6), lc = new Float32Array(segs.length * 6);
-    segs.forEach(([, , k], i) => { const c = col(k); lc.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6); });
+    segs.forEach(([, , k], i) => { const c = vivid(k); lc.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6); });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
-    this.lineA = 0.26 * Math.min(1, Math.sqrt(160 / Math.max(1, segs.length))); this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.lineA, depthWrite: false })); root.add(this.lines);
+    this.lineA = 0.36 * Math.min(1, Math.sqrt(160 / Math.max(1, segs.length))); this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.lineA, depthWrite: false })); root.add(this.lines);
     // threads across streams: a word more than one stream thinks about, curving in toward the core and out to the others' rings
     const cross = []; L.nodes.forEach((n, i) => { for (const si of n.streams) if (si !== n.si) cross.push([i, si]); });
-    this.cross = cross.slice(0, 400); this.crossA = 0.3 * Math.min(1, Math.sqrt(60 / Math.max(1, this.cross.length))); const cp = new Float32Array(this.cross.length * 16 * 6), cc = new Float32Array(this.cross.length * 16 * 6);
-    this.cross.forEach(([, si], i) => { const c = col(st[si].k); for (let j = 0; j < 16; j++) { const dim = (u) => 1 - 0.75 * Math.sin(u * Math.PI), a = dim(j / 16), b = dim((j + 1) / 16); cc.set([c.r * a, c.g * a, c.b * a, c.r * b, c.g * b, c.b * b], (i * 16 + j) * 6); } }); // faint in the middle of the bend
+    this.cross = cross.slice(0, 400); this.crossA = 0.4 * Math.min(1, Math.sqrt(60 / Math.max(1, this.cross.length))); const cp = new Float32Array(this.cross.length * 16 * 6), cc = new Float32Array(this.cross.length * 16 * 6);
+    this.cross.forEach(([, si], i) => { const c = vivid(st[si].k); for (let j = 0; j < 16; j++) { const dim = (u) => 1 - 0.75 * Math.sin(u * Math.PI), a = dim(j / 16), b = dim((j + 1) / 16); cc.set([c.r * a, c.g * a, c.b * a, c.r * b, c.g * b, c.b * b], (i * 16 + j) * 6); } }); // faint in the middle of the bend
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
     this.crossLines = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.crossA, depthWrite: false })); root.add(this.crossLines);
     // the lit thought, bright, tied to the core
@@ -111,7 +113,7 @@ export class Mind3D {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3)); sg.setAttribute('size', new THREE.BufferAttribute(ss, 1)); sg.setAttribute('alpha', new THREE.BufferAttribute(sa, 1));
     this.sparks = new THREE.Points(sg, this.mat); root.add(this.sparks);
     // the words he comes back to most, written next to their lights
-    this.labels = L.nodes.map((n, i) => [n, i]).filter(([n]) => n.f >= 4 && !inner(n.si)).slice(0, 70).map(([n, i]) => { const s = textSprite(n.w, COLOR[st[n.si].k] || '#aaa', 30); s.material.opacity = 0.55; root.add(s); return { s, i }; });
+    this.labels = L.nodes.map((n, i) => [n, i]).filter(([n]) => n.f >= 4 && !inner(n.si)).slice(0, 70).map(([n, i]) => { const s = textSprite(n.w, COLOR[st[n.si].k] || '#aaa', 30); s.material.opacity = 0.68; root.add(s); return { s, i }; });
     this.litLabels = [];
     // his core
     const core = this.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: 0xffe14d, transparent: true, opacity: 0.35, depthWrite: false })); core.scale.setScalar(1); root.add(core);
