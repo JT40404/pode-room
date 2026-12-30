@@ -936,12 +936,13 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
 export const checkDraft = (d, recent = []) => problems(d.text, recent, { reply: d.kind === 'reply', technical: d.kind === 'reply' && !!d.technical, subject: !['numbers', 'update'].includes(d.angle) });
 export async function queue(d) { await saveAll([d, ...(await drafts())]); }
 /** the keeper asked him to correct a reply that was wrong: once, right under it, and only while the correction is still true */
-export const CORRECTION = { wrong: /4 bits to think with/i, text: "correction: my robot brain won't have 4 bits to think with. that's half of one letter. 4-bit is how its ai model gets squeezed to fit a small computer: every number in it is stored in 4 bits instead of 16. nothing is built yet, so how fast it answers is still a guess." };
+export const CORRECTION = { wrong: /connecting a wallet does feel scary/i, vote: true, text: `correcting myself: voting never connects your wallet, and you don't post an address. tap the council button in pode abode, then "vote here (no wallet)". if you hold $pode, scan the code and approve one 0.000001 SOL send instead, and your vote counts by how much you hold.` };
 export async function correctNow({ now = Date.now(), deps = {} } = {}) {
   const list = await drafts(), bad = list.find((d) => d.status === 'posted' && d.tweet && CORRECTION.wrong.test(d.text)); if (!bad) return { ok: false, reason: 'the wrong reply is not in his list' };
   if (list.some((d) => d.corrects === bad.id && d.status !== 'rejected')) return { ok: false, reason: 'already corrected' };
+  if (CORRECTION.vote) { const G = deps.gov || await import('./_gov.js'), r = await G.current().catch(() => null); if (!r || r.status !== 'voting' || r.endsAt <= now) return { ok: false, reason: 'no vote is open any more' }; }
   const t = CORRECTION.test ? (deps.tests || (await bodyNow()).tests).find((x) => x.name === CORRECTION.test) : null; if (CORRECTION.test && (!t || t.level === 'fail')) return { ok: false, reason: 'the test does not pass right now' };
-  const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', corrects: bad.id, text: CORRECTION.text, about: `correcting his own ${bad.kind}`, to: { id: bad.tweet, username: '', text: bad.text }, at: now, status: 'approved', approvedAt: now };
+  const d = { id: crypto.randomBytes(6).toString('hex'), kind: 'reply', corrects: bad.id, text: CORRECTION.text, about: `correcting his own ${bad.kind}`, technical: true, to: bad.to?.id ? bad.to : { id: bad.tweet, username: '', text: bad.text }, at: now, status: 'approved', approvedAt: now };
   await queue(d); return { ...(t ? { test: t.text } : {}), ...(await publish(d.id, { now, ...deps.publish })) };
 }
 export async function approveLater(id, now = Date.now()) { await update(id, () => ({ status: 'approved', approvedAt: now })); }
