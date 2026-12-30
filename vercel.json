@@ -295,6 +295,10 @@
     {
       "path": "/api/practice?job=scholar&show=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=xr&drill=1",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [

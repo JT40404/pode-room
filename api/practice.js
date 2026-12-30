@@ -55,6 +55,7 @@ export default async function handler(req, res) {
     if (req.query?.job === 'checkup') return res.status(200).json(await touch(await (await import('./_checkup.js')).runCheckup({ force })));
     // ?job=x: pode writes a post for his X account (it waits for the keeper unless X_POST_MODE=auto)
     if (req.query?.job === 'director') { const out = await (await import('./_werner.js')).runDirector({ force }).catch((e) => ({ ran: false, why: String(e?.message || e).slice(0, 200) })); console.log('director', JSON.stringify(out).slice(0, 400)); return res.status(200).json(await touch(out)); }
+    if (req.query?.job === 'xr' && req.query?.drill) { const o = await (await import('./_xreply.js')).drill({ X: await import('./_xpost.js') }); for (const q of o) console.log('x qa', JSON.stringify(q)); return res.status(200).json({ ok: true }); }
     if (req.query?.job === 'xr') { const r = await (await import('./_xpost.js')).runQuickReplies(); await record('xr', r); if (r.sent || r.queued) console.log('x quick', JSON.stringify(r).slice(0, 400)); return res.status(200).json(r); }
     // read only: what the vague-post check says about his last posts
     if (req.query?.job === 'x' && req.query?.judge) { const X = await import('./_xpost.js'); for (const d of (await X.drafts()).filter((q) => q.status === 'posted' && q.kind !== 'reply').slice(0, 10)) { const r = await X.factCheck(d.text, d.text); console.log('judge', !X.aboutHim(d.text) ? 'NOT ABOUT HIM' : r.vague ? `VAGUE (${r.why})` : 'clear', '|', d.text.slice(0, 110)); } return res.status(200).json({ ok: true }); }
