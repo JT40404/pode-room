@@ -490,7 +490,7 @@ export function hopNeeds(spec, find, massKg) {
     const springs = spec.parts.filter((p) => p.spring_nm > 0 && sideOf(p.at[0]) === sd), pull = springs.reduce((n, p) => n + p.spring_nm, 0), want = hopSpring(massKg), most = +((k.act.torque_kgcm || 0) * 0.0980665 * 0.67).toFixed(2);
     if (!pull) miss.push(`${sd} knee spring: a torsion spring across the knee (kind mechanism, "spring_nm" ${want} to ${most})`);
     else if (pull < want) miss.push(`${sd} knee spring pulls ${pull} N·m: a ${HOP_MM} mm hop at ${massKg.toFixed(1)} kg needs ${want}`);
-    else if (pull > most) miss.push(`${sd} knee spring pulls ${pull} N·m: too strong for the knee motor to wind, ${most} at most`);
+    else if (pull > most) miss.push(`${sd} knee spring pulls ${pull} N·m: too strong for the knee motor to wind, ${most} at most for all the springs on that knee together (${springs.length} there now: ${springs.map((p) => `${p.id} ${p.spring_nm}`).join(', ')})`);
     for (const x of [h, k]) if (!spec.parts.some((p) => p.release && p.parent === x.p.id)) miss.push(`${sd} ${x.j.name.replace('_', ' ')} release: a part (kind mechanism, "release": true, parent ${x.p.id}) that lets the leg swing free of its motor when the spring fires. geared to the motor, the spring spends its push spinning the gears and he lifts 0 mm`);
   }
   return miss;

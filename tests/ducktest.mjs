@@ -18,4 +18,7 @@ t('a big servo drags in his physics model, a tiny one hardly', /damping="0.56"/.
 t('the study is in his reading, for his body', READING.some((q) => q.id === 'robo-ducks' && q.for.includes('cad') && q.lessons.length > 8));
 { let n = 0; const ans = (input) => ({ content: [{ type: 'tool_use', name: 'submit_changes', input }] }), call = async () => (++n === 1 ? ans({}) : ans({ ops: [{ op: 'set', id: 'hip_roll_l', field: 'parent', value: 'hip_yaw_l' }], note: 'joined' }));
   const q = await D.refine(make(false), {}, { call, images: [] }); t('a blank answer is asked again, not logged as a session', n === 2 && q.applied.length === 1); }
+{ const ids = (m) => D.jobsFor([{ id: 'hop', done: false, missing: [m] }]).map((j) => j.id);
+  t('springs too strong: he is told to take some off, never to add another', ids('left knee spring pulls 10 N·m: too strong for the knee motor to wind, 2.63 at most for all the springs on that knee together (4 there now: a 2.6, b 2.6)').join() === 'hop_spring_less');
+  t('no spring yet, or too weak: he is told to add one', ids('left knee spring: a torsion spring across the knee (kind mechanism, "spring_nm" 2 to 2.63)').join() === 'hop_spring' && ids('left knee spring pulls 1 N·m: a 20 mm hop at 2.9 kg needs 2.2').join() === 'hop_spring'); }
 process.exit(f ? 1 : 0);
