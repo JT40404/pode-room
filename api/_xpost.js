@@ -60,6 +60,8 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   if (/https?:\/\/|www\.|\.(com|org|io|xyz|fun)\b/i.test(t)) out.push('has a link');
   if (/@\w/.test(t)) out.push('mentions an account');
   if (/#\w/.test(t)) out.push('has a hashtag');
+  // who runs the account is in his bio; a post only says it when the dev writes a comment asking for it (replies may answer honestly)
+  if (!reply && /\b(automated|bot) account\b|\baccount (is )?(run|managed|operated) by\b|\bbot (run |made |operated )?by\b/i.test(t)) out.push('has a line about who runs the account: that is in the bio already');
   // 4-bit is how a model's numbers are stored, not how much brain he has
   if (/\b(\d+|four|eight) bits? (to think|of (brain|thought|mind))|\bbrain has (\d+|four|eight) bits?\b/i.test(t) && !/correction/i.test(t)) out.push('gets 4-bit wrong: it is how small the ai model\'s numbers are stored so it fits a small computer, not how much he can think with');
   if (/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(t)) out.push('has a wallet or contract address');

@@ -278,5 +278,9 @@ t('two broken tries give no draft', !d2.ok);
   t('the game gets one post in any four', V.crowded([g, o, o]).includes('game') && V.crowded([o, o, g]).includes('game') && !V.crowded([o, o, o, g]).length);
   t('his body can have two running, never three', !V.crowded([b, o, b]).length && !V.crowded([b, g]).includes('body') && V.crowded([b, b]).includes('body'));
 }
+{
+  const line = 'my robot body has two new ankles today. automated account, run by the dev';
+  t('posts never carry a line about who runs the account, replies may say it', X.problems(line).some((w) => /who runs/.test(w)) && !X.problems(line, [], { reply: true }).some((w) => /who runs/.test(w)) && !X.problems('the bots that play-test my game levels lost again today').some((w) => /who runs/.test(w)));
+}
 console.log(`${n - bad} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
