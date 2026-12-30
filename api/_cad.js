@@ -340,7 +340,7 @@ export function normalize(spec) {
 }
 
 import { readingForCad, READING } from './_reading.js';
-import { gymForCad } from './_gym.js';
+import { gymForCad, RULES as GYM_RULES } from './_gym.js';
 // the physics test for a version (never breaks a session: if the simulator fails, there is just no result)
 async function gymOf(spec, deps = {}) { if (deps.gym === null) return null; try { return await (deps.gym || (await import('./_gym.js')).gym)(spec); } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 160) }; } }
 export async function readCad() {
@@ -349,7 +349,7 @@ export async function readCad() {
   const cur = keepShape(parse(spec) ? cleanSpec(parse(spec)) : cleanSpec(withShape(SEED)), parse(spec));
   const moves = realScale(await readAgg().catch(() => null), summary(cur).size[1] || 320);
   let gymNow = parse(gymRaw);
-  if (!gymNow || gymNow.v !== cur.v) { gymNow = await gymOf(cur); if (gymNow) { gymNow.v = cur.v; gymNow.at = Date.now(); await redis(['SET', K.gym, JSON.stringify(gymNow)]).catch(() => {}); } }
+  if (!gymNow || gymNow.v !== cur.v || (gymNow.ok && gymNow.rules !== GYM_RULES)) { gymNow = await gymOf(cur); if (gymNow) { gymNow.v = cur.v; gymNow.at = Date.now(); await redis(['SET', K.gym, JSON.stringify(gymNow)]).catch(() => {}); } }
   return { enabled: true, gym: gymNow, lang: cleanLang(parse(lang)), moves, spec: cur, summary: summary(cur), checks: checks(cur), print: printChecks(cur), versions: (specs || []).map(parse).filter(Boolean), reading: READING, log: (log || []).map(parse).filter(Boolean), started: !!spec };
 }
 

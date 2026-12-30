@@ -692,6 +692,15 @@ export default async function handler(req, res) {
   try {
     // ?shape=1: his approved outside, the shape his room and the game draw him with (light: no history)
     if (req.method === 'GET' && req.query?.shape) { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json((await (await import('./_cad.js')).readShape()) || { parts: [] }); }
+    // ?film=<version>: his physics tests on that version, filmed (only versions that are still kept; the same version always gives the
+    // same film, so it's worked out once and then served from the edge)
+    if (req.method === 'GET' && req.query?.film) {
+      const v = Number(req.query.film), { cleanSpec } = await import('./_cadlib.js'), cad = await (await import('./_cad.js')).readCad();
+      const raw = cad.enabled && (cad.spec.v === v ? cad.spec : (cad.versions || []).find((q) => q.v === v));
+      if (!raw) return res.status(404).json({ error: 'that version is not kept anymore' });
+      const film = await (await import('./_gymfilm.js')).filmOf(cleanSpec(raw));
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=2592000'); return res.status(200).json(film);
+    }
     // ?cad=1: his CAD model, every version of it, and what he changed each session
     if (req.method === 'GET' && req.query?.tidy) { const c = await import('./_cad.js'), L = await import('./_cadlib.js'); const cad = await c.readCad(); const t = L.tidy(cad.spec); const ab = (s) => L.abilities(s).filter((a) => a.done).map((a) => a.id); return res.status(200).json({ notes: t.notes, abilities: [ab(cad.spec), ab(t.spec)], looks: [L.likeness(cad.spec).score, L.likeness(t.spec).score], checks: L.checks(t.spec).filter((x) => x.level !== 'ok').map((x) => x.text) }); }
     if (req.method === 'GET') return res.status(200).json(req.query?.cad ? await (await import('./_cad.js')).readCad() : await readLab());

@@ -22,7 +22,7 @@ export function rigXml({ massKg, leg = HOP.leg, free = false }) {
 }
 /** one hop. torqueKgcm and rpm are one motor's stall torque and top speed; springNm is each knee spring's pull at the bottom of the crouch.
  * free: hips and knees let go of their motors for the push, so only the springs push */
-export async function hop({ massKg, torqueKgcm = 40, rpm = 85, springNm = 0, leg = HOP.leg, free = false }, { mj: given } = {}) {
+export async function hop({ massKg, torqueKgcm = 40, rpm = 85, springNm = 0, leg = HOP.leg, free = false }, { mj: given, film = null } = {}) {
   const mj = given || (await import('@mujoco/mujoco').then((m) => m.default()));
   const m = mj.MjModel.from_xml_string(rigXml({ massKg, leg, free })), d = new mj.MjData(m), c = rad(HOP.crouch), top = rad(HOP.tall), stall = torqueKgcm * NM, w0 = (rpm * 2 * Math.PI) / 60;
   // joints in order: rail, hip_l, knee_l, hip_r, knee_r
@@ -31,7 +31,9 @@ export async function hop({ massKg, torqueKgcm = 40, rpm = 85, springNm = 0, leg
   // his feet in the crouch, and how high they get. the motors push while he's folded, then stop at nearly straight
   const footId = [3, 5].map((b) => b), footZ = () => Math.min(...footId.map((b) => { const p = d.xpos.slice(3 * b, 3 * b + 3), q = d.xmat.slice(9 * b, 9 * b + 9); return p[2] - q[8] * (leg / 1000) - 0.008; }));
   let air = 0, t = 0, up = 0, v = 0, off = false;
+  film?.start({ test: 'hop', goal: HOP.target, leg });
   for (let k = 0; k < 2400; k++) {
+    if (film && k % 4 === 0) film.hopFrame(d);
     for (const h of [1, 3]) {
       const a = d.qpos[h], wh = -d.qvel[h], wk = d.qvel[h + 1], push = a > top;
       const motor = (w) => (push && !free ? stall * Math.max(0, Math.min(1, 1 - w / w0)) * HOP.useful : 0);
