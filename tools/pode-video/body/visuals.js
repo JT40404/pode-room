@@ -34,7 +34,7 @@ export function createVisuals(cx, W, H, MEDIA) {
   const glass = (x, y, w, h) => { box(x - w / 2, y - h / 2, w, h, 8, 'rgba(190,235,250,.85)', '#4a7a8c', 5); cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(x - w * 0.3, y + h * 0.25); cx.lineTo(x - w * 0.02, y - h * 0.28); cx.moveTo(x - w * 0.12, y + h * 0.28); cx.lineTo(x + w * 0.16, y - h * 0.25); cx.stroke(); };
   const DRAW = {
     level(v, u, t) {
-      const L = v.level, y0 = 190; put(`"${L.name}"`, W / 2, 92, W - 120, { size: 56, max: 1, w: 900 }); put(L.mode === 'siege' ? 'a level in his game, seen from above' : 'a 3D level in his game, seen from above', W / 2, 148, W - 120, { size: 32, max: 1, color: '#6b3a22' });
+      const L = v.level, y0 = 190; put(`"${L.name}"`, W / 2, 92, W - 120, { size: 56, max: 1, w: 900 }); put(L.mode === 'siege' ? 'a level in my game, seen from above' : 'a 3D level in my game, seen from above', W / 2, 148, W - 120, { size: 32, max: 1, color: '#6b3a22' });
       if (L.mode === 'siege') {
         const k = 48, X = (x) => 60 + x * k, Y = (y) => y0 + y * k; cx.save(); box(60, y0, 20 * k, 12 * k, 14, L.look.floor, INK, 6); cx.clip(); cx.fillStyle = L.look.floor2; for (let i = 0; i < 20; i++) for (let j = 0; j < 12; j++) if ((i + j) % 2) cx.fillRect(X(i), Y(j), k, k);
         const seg = []; let len = 0; for (let i = 1; i < L.path.length; i++) { const [a, b] = [L.path[i - 1], L.path[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); seg.push({ a, b, l, at: len }); len += l; }

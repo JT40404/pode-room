@@ -5,10 +5,10 @@
 import { THEMES } from './_levelkit.js';
 /** the parts of his robot body a video can light up: what people call it, and which parts of the design it is */
 export const PARTS = {
-  eyes: ['his eyes', /^(eye_[lr]|pupil_|eye_servo|vision_cam)/], microphones: ['microphones', /^mic_/], voice: ['speaker and amplifier', /^(speaker|audio_amp)/], balance: ['balance chip', /^imu/],
+  eyes: ['my eyes', /^(eye_[lr]|pupil_|eye_servo|vision_cam)/], microphones: ['microphones', /^mic_/], voice: ['speaker and amplifier', /^(speaker|audio_amp)/], balance: ['balance chip', /^imu/],
   neck: ['neck motor', /^neck_/], shoulders: ['shoulder motors', /^shoulder/], elbows: ['elbow motors', /^elbow/], hands: ['hands', /^(hand_|finger_|grip_)/], hips: ['hip motors', /^hip_.*(pitch|roll|yaw)/], knees: ['knee motors', /^knee_[lr]$/],
   ankles: ['ankle motors', /^ankle_[lr]_/], feet: ['feet', /^(foot_|toe_|touch_foot)/], floor_sensors: ['touch sensors under the feet', /^touch_foot/], battery: ['battery', /^battery/], computer: ['computer', /^(brain|driver)$/], skeleton: ['metal frame', /^(spine|base|frame)/],
-  springs: ['springs and dampers', /^(shock_|knee_[lr]_spring)/], motors: ['every motor', null], insides: ['everything inside', null], shell: ['the printed shell', null], spots: ['his spots', null],
+  springs: ['springs and dampers', /^(shock_|knee_[lr]_spring)/], motors: ['every motor', null], insides: ['everything inside', null], shell: ['the printed shell', null], spots: ['my spots', null],
 };
 export const TESTS = { sit: 'sitting still', hold: 'holding a pose', 'push side': 'a push from the side', 'push front': 'a push from the front', reach: 'moving every joint all the way', moving: 'moving one joint' };
 export const PAGES = { abode: ['pode abode, his room', '/abode/'], mind: ['his mind, live', '/mind/'], board: ['the board', '/'], gym: ["pode's gym", '/gym/'], robopode: ['his robot body page', '/robopode/'], game: ['powerbomb, his game', '/powerbomb/'], podemap: ['the podemap', '/podemap/'], today: ["what he's been up to", '/today/'], paint: ['pode paint', '/paint/'] };
@@ -30,7 +30,7 @@ export const partsIn = (spec) => Object.keys(PARTS).filter((k) => !PARTS[k][1] |
 /** the numbers a text has, plain: "3,298 grams" and "3298" are the same one; small counts in words count too */
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20, thirty: 30 };
 export const numbersIn = (t) => { const s = String(t || '').toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1'); return new Set([...(s.match(/\d+(\.\d+)?/g) || []).map(Number), ...(s.match(/[a-z]+/g) || []).filter((w) => WORDS[w]).map((w) => WORDS[w])]); };
-const say = (v, n) => { let t = String(v || '').replace(/[@#$]\S*|https?:\/\/\S+|[<>{}`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); if (t.length > n) { const c = t.slice(0, n + 1).replace(/\s+\S*$/, ''); t = c.length > 3 ? c.replace(/[,.;:]+$/, '') : t.slice(0, n); } return t; };
+const say = (v, n) => { let t = String(v || '').replace(/[@#$]\S*|https?:\/\/\S+|[<>{}`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); if (t.length > n) { const c = t.slice(0, n + 1).replace(/\s+\S*$/, ''); t = c.length > 3 ? c.replace(/([,.;:]|\s+(a|an|the|of|in|on|at|to|for|and|or|with|by|my|its?|that|front|from))+$/, '').replace(/\s+(in|on|at)$/, '') : t.slice(0, n); } return t; };
 const slimLevel = (L) => ({ name: L.name, mode: L.mode, look: THEMES[L.theme] || THEMES.yard, boss: L.boss?.name || 'the glass table', ...(L.mode === 'siege' ? { path: L.path, spots: L.spots, floor: L.floor || [] } : { size: L.size, blocks: L.blocks || [], tables: Math.max(1, ...(L.waves || []).map((w) => w.tables || 1)) }), kinds: (L.kinds || []).map((k) => ({ name: k.name, size: k.size })) });
 /**
  * his visuals, checked. raw: what he wrote; lines: what he says; truth: the post and its facts, which every number on screen must
@@ -53,7 +53,7 @@ export function cleanVisuals(raw, { lines = [], truth = '', levels = [], tests =
       Object.assign(v, { title: say(q.title, 44), unit: say(q.unit, 12), items, key: items.map((x) => x.name).join() }); delete v.text; if (!v.title) { bad(i, 'has bars with no title'); continue; }
     }
     if (show === 'number') { const value = say(q.value, 14); if (!/\d/.test(value) || ![...numbersIn(value)].every((n) => known.has(n))) { bad(i, `has a number that isn't in the post or its facts (${value})`); continue; } if (!text) { bad(i, "doesn't say what the number is"); continue; } v.value = value; v.key = value; }
-    if (show === 'steps') { const steps = (Array.isArray(q.steps) ? q.steps : []).map((s) => say(s, 46)).filter(Boolean).slice(0, 5); if (steps.length < 2) { bad(i, 'has fewer than two steps'); continue; } Object.assign(v, { title: say(q.title, 44), steps, key: steps.join() }); delete v.text; }
+    if (show === 'steps') { const steps = (Array.isArray(q.steps) ? q.steps : []).map((s) => say(s, 58)).filter(Boolean).slice(0, 5); if (steps.length < 2) { bad(i, 'has fewer than two steps'); continue; } Object.assign(v, { title: say(q.title, 44), steps, key: steps.join() }); delete v.text; }
     if (show === 'compare') { const s = (x) => ({ name: say(x?.name, 26), text: say(x?.text, 70) }), l = s(q.left), r = s(q.right); if (!l.name || !r.name || !l.text || !r.text) { bad(i, 'needs a name and a few words on both sides'); continue; } Object.assign(v, { left: l, right: r, key: l.name + r.name }); delete v.text; }
     if (show === 'drawing') {
       if (++drawings > 3) { bad(i, 'is a fourth drawing: three at most'); continue; } v.title = say(q.title, 44);

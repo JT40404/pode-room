@@ -381,7 +381,7 @@ window.frame = (t0) => {
 
   if (S3) { cam.updateMatrixWorld(); const a = ease((t0 - S3.t0 - 0.55) / 0.35);
     if (S3.show === 'test') { V2.plate('physics test', S3.name); V2.stamp(S3.pass, ease((su - 0.62) / 0.08)); }
-    else if (wholeBody(S3)) V2.plate(S3.text || 'the outside of his robot body', S3.name);
+    else if (wholeBody(S3)) V2.plate(S3.text || 'the outside of my robot body', S3.name);
     else { const P2 = tips.map((q) => { q.o.updateWorldMatrix(true, false); const w = new THREE.Box3().setFromObject(q.o).getCenter(new THREE.Vector3()).project(cam); return [(w.x + 1) / 2 * W, (1 - w.y) / 2 * H]; }).sort((m, n) => m[1] - n[1]); const [x, y] = P2[0] || [W / 2, H / 2]; for (const q of P2.slice(0, 8)) { cx.save(); cx.globalAlpha = a; cx.beginPath(); cx.arc(q[0], q[1], 34 + Math.sin(t0 * 5) * 4, 0, 7); cx.strokeStyle = '#ffd21c'; cx.lineWidth = 6; if (P2.length < 9 && S3.part !== 'insides') cx.stroke(); cx.restore(); } V2.pin(S3.name, S3.text || '', x, y - (S3.part === 'insides' ? 0 : 34), W / 2, 110, a); } }
   const sb = SUBS.find((q) => t0 >= q.t0 && t0 < q.t1), busy = !cut && (edit(t0, 'letterbox') || edit(t0, 'news') || fz?.text || zp?.text); if (sb && !busy) V2.subtitle(sb.text, cut && !!S && !S3);
   if (!cut && !S) for (const s of sparkC) { const a = Math.max(0, Math.sin(t * 2.2 + s.ph)); if (a > 0.1) star(s.x, s.y, s.sz * a, a * 0.9); }
