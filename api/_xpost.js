@@ -4,7 +4,7 @@
 //
 // keys (Vercel env, set by the keeper, never in the repo): X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
 // X_POST_MODE: approve (the default once the keys are there) · auto · off
-// posts go out every hour and a half, each with a video (X.slotMs; the job runs at :11 and :41). X_DAILY_MAX: an optional daily cap (none by default). quiet hours: nothing goes out between midnight and 8 AM Central.
+// posts go out every hour and a half, each with a video (X.slotMs; the job runs at :11 and :41). X_DAILY_MAX: an optional daily cap (none by default). he posts around the clock (the keeper, dec 30: never stop for slow hours).
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import { GAME, GAME_HELP, cleanClip } from './_clips.js';
@@ -41,9 +41,9 @@ export function mode() {
   if (!keysSet()) return 'off';
   return m === 'auto' ? 'auto' : 'approve';
 }
-// no daily limit unless the keeper sets one: the 2-hour spacing is what paces him
+// no daily limit unless the keeper sets one: the 90-minute spacing is what paces him
 const dailyMax = () => (process.env.X_DAILY_MAX ? Math.max(0, Number(process.env.X_DAILY_MAX)) : Infinity);
-// quiet hours are off for now (the keeper wants to see how posting around the clock goes): X_QUIET=on brings back midnight to 8 AM Central
+// quiet hours are off for good (the keeper, dec 30: do not stop posts during slow hours): X_QUIET=on brings back midnight to 8 AM Central
 export const quiet = (t = Date.now()) => String(process.env.X_QUIET || '').toLowerCase() === 'on' && ctHour(t) < 8;
 
 /* ------------------------------------------------------------ the checks every post must pass (worked out by code) */
@@ -1143,7 +1143,7 @@ export async function xDesk() {
   }
   const list = await drafts();
   const pending = list.filter((d) => d.status === 'pending' || d.status === 'approved' || d.status === 'held');
-  const blocks = [{ t: 'p', tone: 'note', text: `mode: ${m}${m === 'approve' ? ' (nothing posts until you approve it)' : m === 'auto' ? ' (posts go out on their own after the checks)' : ''} · ${dailyMax()} a day at most · nothing goes out between midnight and 8 AM Central.` }];
+  const blocks = [{ t: 'p', tone: 'note', text: `mode: ${m}${m === 'approve' ? ' (nothing posts until you approve it)' : m === 'auto' ? ' (posts go out on their own after the checks)' : ''} · ${dailyMax()} a day at most · ${String(process.env.X_QUIET || '').toLowerCase() === 'on' ? 'quiet from midnight to 8 AM Central' : 'around the clock'}.` }];
   if (!pending.length) blocks.push({ t: 'p', tone: 'dim', text: 'no drafts waiting. he writes one every few hours.' });
   for (const d of pending) {
     blocks.push({ t: 'h', text: `${d.status === 'approved' ? 'approved, goes out after 8 AM' : d.status === 'held' ? 'held by the director' : d.kind === 'reply' ? 'reply' : 'draft'} · ${new Date(d.at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` });
