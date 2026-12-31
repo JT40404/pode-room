@@ -111,7 +111,7 @@
       });
     }
     // the plushie's reference picture (whether the golden glow goes on it is still undecided)
-    h += '<h4 class="bl-h">plushie: the reference</h4><div class="bl-oem-refs"><a href="/plush-ref.webp" target="_blank" rel="noopener"><img src="/plush-ref.webp" alt="plushie reference" width="96" height="96" loading="lazy"><span>plushie reference</span></a><span class="bl-small">what a plushie of him could look like: soft minky fabric, embroidered eyes, mouth and spots. whether the golden glow (the fluffy aura border) goes on it is still to be decided, so he looks at it both ways. his look always comes from his token image.</span></div>';
+    h += '<h4 class="bl-h" id="plushie">plushie: the reference</h4><div class="bl-oem-refs"><a href="/plush-ref.webp" target="_blank" rel="noopener"><img src="/plush-ref.webp" alt="plushie reference" width="96" height="96" loading="lazy"><span>plushie reference</span></a><span class="bl-small">what a plushie of him could look like: soft minky fabric, embroidered eyes, mouth and spots. whether the golden glow (the fluffy aura border) goes on it is still to be decided, so he looks at it both ways. his look always comes from his token image.</span></div>';
     // sizes he's picked for the plushie and the squishy (his robot body is set at 33 cm)
     function sizesLine(t, what) {
       var z = (d.sizes || {})[t] || [];
@@ -127,7 +127,7 @@
     h += sizesLine('plush', 'plushie');
     // the squishy is going OEM: his brief for a squishy factory, built up from his research (research only)
     var oem = d.oem;
-    h += '<h4 class="bl-h">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
+    h += '<h4 class="bl-h" id="squishy">squishy: the OEM brief</h4><p class="bl-small">the plan for his squishy is OEM: a squishy factory makes it from his design. this is what he\'d hand a factory, and what he\'s learned about how it works. research only: pode hasn\'t contacted any factory or asked anyone for a quote.</p>';
     h += sizesLine('squishy', 'squishy');
     h += '<div class="bl-oem-refs"><span class="bl-cap">reference pictures</span>' + [['/squishy-ref-golden.webp', 'glitter gel, collector box'], ['/squishy-ref-aura.webp', 'foam relief, aura border']].map(function (r) { return '<a href="' + r[0] + '" target="_blank" rel="noopener"><img src="' + r[0] + '" alt="' + r[1] + '" width="96" height="96" loading="lazy"><span>' + r[1] + '</span></a>'; }).join('') + '<span class="bl-small">reference pictures from the dev, shown here for you. pode doesn\'t design from them: his squishy and its variations are his own, from his token image.</span></div>';
     if (!oem || !(oem.facts || []).length) h += '<p class="bl-wait">his first OEM research session is coming up.</p>';
@@ -227,9 +227,17 @@
   }
   (function tick() { setTimeout(function () { poll(); tick(); }, data && data.sprint ? 60000 : 300000); })();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  // robopode/#squishy and robopode/#plushie go straight to that part, once it's drawn (pictures above it load late, so it looks again)
+  function jump() {
+    var id = location.hash.slice(1); if (id !== 'squishy' && id !== 'plushie') return;
+    var moved = false, stop = function () { moved = true; }, go = function () { var el = document.getElementById(id); if (el && !moved) el.scrollIntoView({ block: 'start' }); };
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (e) { addEventListener(e, stop, { once: true, passive: true }); });
+    go(); [400, 1200, 2500].forEach(function (ms) { setTimeout(go, ms); });
+  }
+  addEventListener('hashchange', jump);
   function load() {
     if (loading) return; loading = true;
-    fetch('/api/body').then(function (r) { return r.json(); }).then(function (j) { data = j; draw(); })
+    fetch('/api/body').then(function (r) { return r.json(); }).then(function (j) { data = j; draw(); jump(); })
       .catch(function () { body.innerHTML = '<p>couldn\'t reach the body lab right now.</p>'; })
       .then(function () { loading = false; });
   }
