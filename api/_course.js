@@ -263,3 +263,22 @@ export const SUBJECTS = {
     'illusions, visual prostheses and machine vision: what a robot\'s eyes can borrow']],
 };
 export const KEYS = Object.keys(SUBJECTS), DEPTH = 12;
+/* ------------------------------------------------------------ and one the dev handed him (dec 30): the language he could one day program
+ * his own robot body in. it runs beside the twenty, one lesson in every five, and each lesson reads the real chapter of the language's own guide */
+SUBJECTS.dyno = ['programming his own robot body, in the robot language Dyno', [
+  'why robots need their own checks: what a wrong number does to a motor, and what a compiler can catch before anything moves',
+  'numbers with units and types with limits: degrees, metres and seconds that can\'t be mixed, and an elbow that can\'t be told to turn 400 degrees',
+  'motors and sensors: a motor\'s range, its rules and its "off" value, and a sensor reading that is too old to trust',
+  'a servo joint, line by line: turning to an angle, slowing near it, stopping at either end, going still when the sensor goes quiet',
+  'time: every 10ms, within 2s or else, and loops that must never be late',
+  'several jobs at once: balance a thousand times a second, plan slower, report once a second, in one program',
+  'values that may be missing, and errors: what a robot does when there is no answer',
+  'where things are: frames for the body, the camera and the hand, and why a point in one is not a point in another',
+  'rules that must always hold: writing down what must never happen, and having every order of events tried',
+  'tests without a robot: saying what the sensors read, checking what the motors got, and breaking one sensor at a time',
+  'the simulator: running the same program against MuJoCo, the physics his own body tests already use, before any hardware',
+  'a first program for his own body: one ankle holding him upright, with its limits, its off value, its tests, and what still has to be proven on real parts']];
+export const EXTRA = ['dyno'];
+/** the guide it's taught from, and which chapters each lesson reads */
+export const GUIDE = { dyno: { url: 'https://raw.githubusercontent.com/dyno-lang/dyno/main/docs/guide.md', page: 'https://github.com/dyno-lang/dyno', chapters: [['Writing Dyno', 'The rules on one page'], ['Numbers and units', 'Limits'], ['Motors and sensors'], ['Motors and sensors', 'The C side'], ['Time'], ['Time', 'Choices and loops'], ['Values that may be missing, and errors'], ['Frames, points and vectors'], ['Rules that must always hold'], ['Tests'], ['Against a simulator'], ['The rules on one page', 'A whole program']],
+  note: 'it is early and changes fast. its own makers say: the servo drivers have never run on a real servo, one real arm has moved slowly on two days, and it checks only the rules somebody wrote down. nothing of yours runs in it yet: you are learning it on paper, and the dev would be the one to install and run it.' } };

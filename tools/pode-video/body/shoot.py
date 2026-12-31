@@ -75,8 +75,15 @@ for V in J.get('visuals') or []:
         V['svgFile'] = f'draw{i}.svg'; open(os.path.join(work, V['svgFile']), 'w').write(sv)
     visuals.append(V)
 for i, text in enumerate(lines):
-    ws = text.split(); a, b = LEAD + times[i][0], LEAD + times[i][1]; n = max(1, round(len(ws) / 11)); size = -(-len(ws) // n)
-    for k in range(0, len(ws), size): subs.append({'text': ' '.join(ws[k:k + size]), 't0': round(a + (b - a) * k / len(ws) - 0.05, 3), 't1': round(a + (b - a) * min(1, (k + size) / len(ws)) + (0.14 if k + size >= len(ws) else -0.05), 3)})
+    # short pieces, broken where he'd breathe: after a comma or a full stop when there's one, never leaving a word or two on its own
+    ws = text.split(); a, b = LEAD + times[i][0], LEAD + times[i][1]; k = 0
+    while k < len(ws):
+        left = len(ws) - k; n = left
+        if left > 13:
+            stops = [q for q in range(4, 13) if ws[k + q - 1][-1] in ',.;:!?' and left - q >= 3]
+            n = stops[-1] if stops else (left + 1) // 2 if left <= 24 else 11
+        end = k + n >= len(ws)
+        subs.append({'text': ' '.join(ws[k:k + n]), 't0': round(a + (b - a) * k / len(ws) - 0.05, 3), 't1': round(b + 0.14 if end else a + (b - a) * (k + n) / len(ws) - 0.05, 3)}); k += n
 LOOK = J.get('look') if J.get('look') in ('vhs', 'black_and_white', 'film', 'night_vision', 'deep_fry', 'blueprint') else 'normal'
 MUSIC = 'none'  # the keeper turned music off; music() stays for later
 

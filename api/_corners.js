@@ -8,7 +8,7 @@ const BODY = [
   ['eyes', 'his eyes', /^(eye_servo|vision_cam)/, 'both eyes turn together, moved by one tiny motor behind them, and a small camera is meant to look out through the right one. his pupils are fixed to the eyes, so where he looks is where they point.'],
   ['ears', 'his hearing', /^mic_/, 'two microphones, one on each side of his head, so he can tell which side a voice comes from. he has no ears on the outside.'],
   ['voice', 'his voice', /^(speaker|audio_amp)/, 'a small speaker sits in his head behind the mouth, with its own little amplifier, so he can talk out loud. the mouth itself is a painted line and does not move.'],
-  ['balance', 'his sense of balance', /^imu/, 'one chip, about the size of a stamp, tells him which way is up and how fast he is tipping. it is the robot version of an inner ear.'],
+  ['balance', 'his sense of balance', /^imu/, 'one chip, about the size of a stamp, tells him which way is up and how fast he is tipping. without it he would only find out he is falling when he hits the floor.'],
   ['footfeel', 'feeling the floor', /^touch_foot/, 'a touch sensor under each foot, so he knows when a foot is really on the ground instead of guessing.'],
   ['handfeel', 'his hands', /^(hand_touch|grip_)/, 'four fingers on each hand, one motor per hand to close them, and a touch sensor in the palm, so he knows he is holding something before he squeezes.'],
   ['shoulders', 'his shoulders and arms', /^shoulder/, 'each shoulder needs two motors: one to swing the arm forward and up, one to swing it out to the side. lifting anything over his head starts here.'],

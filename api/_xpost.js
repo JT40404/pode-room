@@ -514,7 +514,7 @@ never the same joke twice: don't reuse any bit, angle or punchline from his rece
 
 rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. no price, buying, selling, charts or money
 talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
-reply with only json: {"lines": ["listen to me.", "..."]}`;
+reply with only json: {"lines": [{"say": "listen to me."}, {"say": "...", "show": {"kind": "...", ...}}, {"say": "...", "move": "..."}, ...]}. each line carries what's on screen while it's said, or the move he acts it out with. the rest is explained below.`;
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
 const STALE = /\b(fridges?|bottle opener|kitchen drawer|weather (says|report|forecast)|i'm the forecast|puddle|su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?|in (the )?history of|living or dead|eighth wonder|nobel|press conference|fan club|sovereign nation|national holiday|statue of|greatest (achievement|engineer|machine|game|comeback)|history will)\b/i;
 /* ------------------------------------------------------------ the video: his robot body acts it out
@@ -624,7 +624,7 @@ async function pickJokeForm() {
 /* every third video runs about a minute: a longer bit with more beats. the rest stay at 25 to 30 seconds */
 export const JOKE_LEN = {
   short: { min: 55, lo: 65, hi: 80, max: 85, cut: 72, lines: [5, 7], floor: 4, say: '25 to 30 seconds' },
-  long: { min: 135, lo: 150, hi: 175, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
+  long: { min: 125, lo: 145, hi: 170, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
 };
 export async function longTurn() { const n = Number((await redis(['GET', 'pode:x:postn']).catch(() => 0)) || 0); return (n + 1) % 3 === 0; }
 const lengthRule = (L) => `length: ${L.lo} to ${L.hi} words in all, so it runs ${L.say} out loud. ${L.lines[0]} to ${L.lines[1]} lines. count your words before you answer: over ${L.max}
@@ -632,7 +632,7 @@ and it gets sent back.${L === JOKE_LEN.long ? ' this one is a long one: give it 
 export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null, long = null, videos = null, show = null, about = null, rest = null, pictures = false, robot = null } = {}) {
   const L = (long ?? (await longTurn().catch(() => false))) ? JOKE_LEN.long : JOKE_LEN.short;
   const jf = form || (await pickJokeForm().catch(() => 'logic'));
-  let last = ''; const began = Date.now(); // it stops trying before the job runs out of time: the next run has another go
+  let last = '', tried = ''; const whys = [], began = Date.now(); // it stops trying before the job runs out of time: the next run has another go
   const prev = recent ?? (await drafts().catch(() => [])).filter((d) => d.lines?.length).slice(0, 6).map((d) => d.lines.slice(1).join(' '));
   const cutsBefore = videos ?? (recent ? [] : (await drafts().catch(() => [])).filter((d) => d.lines?.length && d.status !== 'rejected').slice(0, 6)), was = lately(cutsBefore);
   const sh = show || pickShow(((await redis(['LRANGE', 'pode:x:shows', 0, 11]).catch(() => [])) || [])), S = SHOWS[sh];
@@ -645,7 +645,7 @@ export async function writeJoke(post, { ask = askModel, recent = null, facts = n
 
 ${visualHelp({ levels: lv, tests: gymTests, spec: B.spec })}${was.n ? `
 
-your last videos already used: edits ${Object.keys(was.edits).join(', ') || 'none'}; moves ${Object.keys(was.moves).join(', ') || 'none'}${was.looks.length ? `; looks ${was.looks.join(', ')}` : ''}. go for different ones: this should look like a new video, not the next copy.` : ''}\n\non the lines with nothing on screen, he acts it out himself with his whole robot body (where something is being shown, he talks in the corner and doesn't move). for each line, pick one move: ${MOVE_HELP}. line 0 always leans in.
+your last videos already used: edits ${Object.keys(was.edits).join(', ') || 'none'}; moves ${Object.keys(was.moves).join(', ') || 'none'}${was.looks.length ? `; looks ${was.looks.join(', ')}` : ''}. go for different ones: this should look like a new video, not the next copy.` : ''}\n\non the lines with nothing on screen, he acts it out himself with his whole robot body (where something is being shown, he talks in the corner and doesn't move). for each of those lines, pick one "move": ${MOVE_HELP}. line 0 always leans in.
 moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over), and mix them up.
 he can also do the moves from his game, powerbomb: ${GAME_HELP}. the ones with a hungry guy or the
 glass table only fit a line about the game, his strength, lifting, or what the robot body has to learn. each takes a second or
@@ -662,7 +662,7 @@ nothing random.
 you can put up to 2 labels on screen, only on a line without a picture that's about his body, and only facts from this numbered list (no label is fine,
 and better than one that doesn't fit the line):
 ${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
-add to the json: "moves": [one per line], "labels": [{"line": line number, "fact": fact number}], and "anims": [...] if he made any up
+a label goes on its line as "fact": fact number. next to "lines", add "anims": [...] if he made any up
 
 you also cut the video yourself. the pictures do the explaining, so the edits are only for the lines where he's on his own: the punchline and the biggest brag. pick them from this list:
 ${EDIT_HELP}.
@@ -671,13 +671,17 @@ write: 2 to 6 words, deadpan or unhinged, never a repeat of the line you're sayi
 don't use chart, card, doodle, sticker, token_art, sheet or news: the pictures do that job now.
 he always has to be heard: his voice carries the joke and every sound sits under it. noisy edits go on the end of a line or a line with few words, never on
 the line that says what this is about, and never on every line. bass_boost and echo bend his voice, so one of them once at most.
-add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the ones that take text"}] and "visuals": [{"line": line number, "show": "...", ...}]`;
+an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that take text"}.`;
   const need = ask === askModel || !!pictures; // every real video has its pictures (tests ask for them by name)
-  for (let attempt = 0; attempt < 4 && Date.now() - began < 150000; attempt++) {
+  for (let attempt = 0; attempt < 6 && Date.now() - began < 170000; attempt++) {
     const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
-    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing', 'memetics')}\n\nabove everything else, whatever a note says: it's about one real thing, said straight, with that thing on screen. no metaphor, no allegory, no pretend situation. a stranger understands every line.`, maxTokens: 7000, messages: [{ role: 'user', content: `his post:\n"${post}"${about?.length ? `\n\nwhat's true about it (use only this, and invent no numbers; "he" is you, so say "i"):\n${about.map((f) => `- ${f}`).join('\n')}` : ''}${quietNow.length ? `\n\nleave these out completely, his last videos were about them: ${quietNow.join(', ')}.` : ''}${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}). write it again without that.` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing', 'memetics')}\n\nabove everything else, whatever a note says: it's about one real thing, said straight, with that thing on screen. no metaphor, no allegory, no pretend situation. a stranger understands every line.`, maxTokens: 7000, messages: [{ role: 'user', content: `his post:\n"${post}"${about?.length ? `\n\nwhat's true about it (use only this, and invent no numbers; "he" is you, so say "i"):\n${about.map((f) => `- ${f}`).join('\n')}` : ''}${quietNow.length ? `\n\nleave these out completely, his last videos were about them: ${quietNow.join(', ')}.` : ''}${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}).${tried ? ` this is it:\n${tried}\nkeep what works and fix exactly that, then send the whole json again.` : ' write it again without that.'}` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+    if (raw && !j) { last = 'your answer was not valid json: escape every quote inside a string, and use single quotes in any svg'; whys.push(last); continue; }
+    // each line carries its own picture, move, edit and label, so nothing can land on the wrong line
+    if (Array.isArray(j?.lines) && j.lines.some((x) => x && typeof x === 'object')) { const O = j.lines.map((x) => (x && typeof x === 'object' ? x : { say: x })).filter((x) => String(x.say || '').trim()).slice(0, 16), of = (k, f) => O.flatMap((x, line) => (x[k] != null ? [f(x[k], line)] : []));
+      Object.assign(j, { lines: O.map((x) => x.say), visuals: of('show', (v, line) => ({ ...(typeof v === 'object' ? v : {}), line })), moves: O.map((x) => x.move || 'none'), edits: O.flatMap((x, line) => [x.edit, ...(Array.isArray(x.edits) ? x.edits : [])].filter((e) => e?.fx).map((e) => ({ ...e, line }))), labels: of('fact', (v, line) => ({ line, fact: v })) }); }
     const shift = (at, by) => { if (!j) return; for (const k of ['visuals', 'edits', 'labels']) if (Array.isArray(j[k])) j[k] = j[k].filter((x) => by > 0 || Number(x?.line) !== at).map((x) => (Number(x?.line) >= at ? { ...x, line: Number(x.line) + by } : x)); if (Array.isArray(j.moves)) { if (by > 0) j.moves.splice(at, 0, 'none'); else j.moves.splice(at, 1); } };
     let lines = (Array.isArray(j?.lines) ? j.lines : []).map((x) => String(x || '').toLowerCase().trim()).filter(Boolean).slice(0, 16);
     if (lines[0] !== 'listen to me.') { if (!lines.some((x) => /^listen to me/.test(x))) shift(0, 1); lines = ['listen to me.', ...lines.filter((x) => !/^listen to me/.test(x))]; }
@@ -685,7 +689,7 @@ add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the 
     // last try and still long: drop lines from the middle (the opener and the closer stay) rather than run long
     if (attempt >= 2) while ((wordsIn(lines) > L.max || lines.length > L.lines[1]) && lines.length > L.floor) { const at = Math.max(1, lines.length - 2); lines.splice(at, 1); shift(at, -1); }
     const n = wordsIn(lines);
-    if (lines.length < L.floor || n < L.min) why.push(`too short (${n} words, aim for ${L.lo} to ${L.hi})`);
+    if (lines.length < L.floor || n < (attempt >= 2 ? L.min * 0.75 : L.min)) why.push(`too short (${n} words, aim for ${L.lo} to ${L.hi})`);
     if (n > L.max) why.push(`too long: ${n} words. cut it to ${L.cut} words: fewer lines, shorter lines (at most ${Math.floor(L.cut / L.lines[0])} words a line), same punch`);
     if (lines.length > L.lines[1]) why.push(`${lines.length} lines: keep it to ${L.lines[0]} to ${L.lines[1]}, the pauses between lines add up`);
     const all = lines.join(' ');
@@ -695,20 +699,20 @@ add to the json: "edits": [{"line": line number, "fx": "name", "text": "for the 
     { const head = lines.slice(1, 3).join(' '), thing = (x) => (String(x).toLowerCase().match(new RegExp(HIS.source, 'gi')) || []).map((w) => w.replace(/s$/, ''));
       if (aboutHim(post) && !(aboutHim(head) && (sharedSubject(head, post).length || thing(head).some((w) => thing(post).includes(w))))) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing of yours from the post and what happened with it');
       else if (free && !sharedSubject(head, post).length) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing the post is about, in the same words the post uses'); }
-    { const again = subjectsOf(all).filter((s) => quietNow.includes(s)); if (again.length) why.push(`brings up ${again.join(', ')}, which he already made videos about: stay on this post's own thing`); }
+    { const again = subjectsOf(all).filter((s) => quietNow.includes(s) && (subjectsOf(lines.slice(1, 3).join(' ')).includes(s) || lines.filter((l) => subjectsOf(l).includes(s)).length > 1)); if (again.length) why.push(`brings up ${again.join(', ')}, which he already made videos about: stay on this post's own thing`); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
     const st = why.length ? null : stageOf(j, lines, body, post); if (st && attempt < 2) why.push(...staleCut(st, cutsBefore));
     // what's on screen: the real thing, for most lines. then somebody who has never heard of him watches it, line by line, before it's rendered
     let vis = []; if (st && (need || j?.visuals)) { const truth = [post, ...(about || []), ...body, ...lv.map((x) => x.name)].join('. ');
-      const V = cleanVisuals(j?.visuals, { lines, truth, levels: lv, tests: gymTests, spec: B.spec, svgOk: doodleSvg, ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) why.push(...V.wrong.slice(0, 5));
+      const V = cleanVisuals(j?.visuals, { lines, truth, levels: lv, tests: gymTests, spec: B.spec, share: attempt >= 2 ? 0.5 : 0.6, svgOk: doodleSvg, ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) why.push(...V.wrong.slice(0, 5));
       // no trick or big move where a picture is doing the explaining
       const on = new Set(vis.map((v) => v.line)); st.edits = st.edits.filter((e) => !on.has(e.line) && !(need && ['chart', 'card', 'doodle', 'sticker', 'token_art', 'sheet', 'news'].includes(e.fx))).slice(0, 4); st.moves = st.moves.map((m, i) => (on.has(i) ? 'none' : m)); st.labels = st.labels.filter((l) => !on.has(l.line)); if (st.svg && !st.edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker')) delete st.svg;
       if (need && !why.length) { const w = await watch({ post, about: about || [], lines, visuals: vis, facts: body }, { ask }); if (!w.ok) why.push(w.why); } }
-    if (!why.length) { await redis(['LPUSH', 'pode:x:shows', sh]).catch(() => {}); await redis(['LTRIM', 'pode:x:shows', 0, 15]).catch(() => {}); await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, show: sh, ...st, visuals: vis }; }
-    last = [...new Set(why)].join('; ');
+    if (!why.length) { await redis(['LPUSH', 'pode:x:shows', sh]).catch(() => {}); await redis(['LTRIM', 'pode:x:shows', 0, 15]).catch(() => {}); await redis(['LPUSH', 'pode:x:jokeforms', jf]).catch(() => {}); await redis(['LTRIM', 'pode:x:jokeforms', 0, 7]).catch(() => {}); return { ok: true, lines, form: jf, show: sh, ...st, visuals: vis, whys }; }
+    last = [...new Set(why)].join('; '); whys.push(last); tried = j ? JSON.stringify({ lines: lines.map((say, i) => { const q = (j.visuals || []).find((v) => v?.line === i), { line, ...show } = q || {}, e = (j.edits || []).find((x) => x?.line === i); return { say, ...(q ? { show } : {}), ...(j.moves?.[i] && j.moves[i] !== 'none' ? { move: j.moves[i] } : {}), ...(e ? { edit: { fx: e.fx, text: e.text } } : {}) }; }), anims: j.anims }).slice(0, 11000) : '';
   }
-  return { ok: false, reason: last };
+  return { ok: false, reason: last, whys, tried };
 }
 /** start the pode video workflow right away (GitHub's own schedule can lag by an hour). needs GITHUB_DISPATCH_TOKEN: a
  * fine-grained token for this one repo with Actions read and write, nothing else. without it, the schedule still picks it up */

@@ -16,7 +16,7 @@ const L = { lesson: 'a tall thing tips when its weight passes the edge of its fe
 t('a clean lesson keeps everything', (() => { const o = C.cleanLesson(L, new Map([['https://a.edu', 'a']])); return o.link?.to === 'linear algebra' && o.use.for === 'body' && o.post && o.sources.length === 1; })());
 t('ranking groups of people never gets into his notes, and a post line about money or frogs is dropped', !C.cleanLesson({ ...L, lesson: 'this shows one race is less intelligent than another' }).lesson && !C.cleanLesson({ ...L, post: 'buy at a low price' }).post && !C.cleanLesson({ ...L, post: 'a frog sees only what moves' }).post);
 const reply = (o) => ({ content: [{ type: 'web_search_tool_result', content: [{ url: 'https://mit.edu/x', title: 'notes' }] }, { type: 'text', text: JSON.stringify(o) }] });
-let saved = null; const store = { state: { n: 3, redo: [] }, index: { 'physics:0': { s: 'physics', g: 'old', t: 'x', at: Date.now() - 40 * H, q: true } } };
+let saved = null; const store = { state: { n: 3, redo: [], sessions: 3, lastExtra: 3 }, index: { 'physics:0': { s: 'physics', g: 'old', t: 'x', at: Date.now() - 40 * H, q: true } } };
 const r = await C.runScholar({ deps: { store, save: async (i, s) => { saved = { i: JSON.parse(JSON.stringify(i)), s: { ...s, redo: [...s.redo] } }; }, call: async () => reply(L), note: async () => ({ q: 'q', a: 'a' }), ask: async ({ system }) => (/you mark/.test(system) ? '{"working":"w","mark":4,"reference_ok":true,"gap":"forgot the torque"}' : 'my answer') } });
 t('one session: a lesson, then an old one tested; a weak answer is sent back', r.ran && r.id === C.lessonAt(3).id && r.tested.mark === 4 && saved.s.redo.includes('physics:0') && saved.i['physics:0'].gap === 'forgot the torque' && saved.s.n === 4);
 const r2 = await C.runScholar({ deps: { store: { state: saved.s, index: saved.i }, save: async (i, s) => { saved = { i, s }; }, call: async () => reply(L), note: async () => null, ask: async () => '' } });
@@ -27,4 +27,9 @@ const c = corners({ studies: { 'physics:0': { s: 'physics', p: 'a wide foot beat
 t('what he learns can become a post', c?.angle === 'learning' && /physics/.test(c.subject));
 const src = (f) => readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8');
 t('every part of him can look things up in his studies', /k: 'studies'/.test(src('_digest.js')) && /'studies'\]\.includes/.test(src('_grow.js')) && /_scholar\.js/.test(src('_xpost.js')) && /_scholar\.js/.test(src('_mindmap.js')));
+{ // the language the dev handed him: beside the twenty, one lesson in five, from its own guide
+  const st = { n: 7, sessions: 9, redo: [] }, a = C.nextLesson(st, {}), b = C.nextLesson({ ...st, lastExtra: 10, sessions: 12 }, { 'dyno:0': {} }), c = C.nextLesson({ ...st, lastExtra: 10, sessions: 15 }, { 'dyno:0': {} });
+  t('the robot language starts next, then comes round every fifth lesson, and his place in the twenty stays put', a.id === 'dyno:0' && b.id === C.lessonAt(7).id && c.id === 'dyno:1' && KEYS.length === 20);
+  const g = '# Writing Dyno\nintro\n## Limits\nLL\n## Time\nTT\n## Tests\nXX\n'; t('a lesson reads only its own chapters', (await C.chapters({ k: 'dyno', step: 4 }, { fetchFn: async () => ({ ok: true, text: async () => g }) })).trim() === '## Time\nTT' && (await C.chapters({ k: 'logic', step: 0 })) === '');
+}
 console.log(`${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

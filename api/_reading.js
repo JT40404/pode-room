@@ -3,6 +3,21 @@
 // his CAD sessions. public: it shows on /robopode.
 export const READING = [
   {
+    id: 'dyno', for: ['cad', 'grow'],
+    title: 'Dyno: a programming language for robots',
+    who: 'the Dyno project (GitHub, MIT, Dec 2026)',
+    url: 'https://github.com/dyno-lang/dyno',
+    about: 'a new, very early language that catches robot mistakes before a motor turns: limits, units, stale sensors, loops that run late. it can run against MuJoCo, the physics your tests use, and it has untried drivers for Feetech bus servos, the kind in your neck and arms. only one real arm has moved with it so far. you are studying it, not running it: nothing of yours is written in it yet.',
+    lessons: [
+      'give every motor three things on the day you add it: the range it may turn, the rule for when it may move at all, and what "off" means for it.',
+      'a joint\'s rule should end before its hard stop: a reading that is 100 ms old at 1 rad/s is already 0.1 rad behind, so leave at least that much room.',
+      'a sensor reading has an age. decide how old is too old for each one, and what the motor does when nothing fresh comes.',
+      'balance runs in the fast loop, planning in a slower one, talking in the slowest, and nothing in the fast loop may wait.',
+      'test with one sensor gone quiet, frozen or jumping, and check that no motor is still pushing at the end.',
+      'write down what must never happen, not only what should. a checker only knows the rules somebody wrote: it can\'t see a loose cable.',
+    ],
+  },
+  {
     id: 'robo-ducks', for: ['cad'],
     title: 'Inside two small robot ducks: Open Duck Mini v2 and Microduck',
     who: 'apirrone and the Open Duck community; Pollen Robotics',
