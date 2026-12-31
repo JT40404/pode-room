@@ -153,6 +153,10 @@
       "schedule": "7 9 29 2 *"
     },
     {
+      "path": "/api/practice?job=x&force=1&vidtest=token",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=x&force=1&vidtest=work",
       "schedule": "7 9 29 2 *"
     },

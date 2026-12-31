@@ -80,7 +80,7 @@ t('two broken tries give no draft', !d2.ok);
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env);
 }
 { // joke videos: "listen to me." first, the joke, nothing about price
-  const ok = await X.writeJoke('i added a wind chime', { ask: async (o) => { t('the joke prompt has the format, a structure and the comedy study', /listen to me\./.test(o.system) && /study this/.test(o.system) && !/STRUCTURE/.test(o.system) && /never the post itself/.test(o.system)); return '{"lines":["i put up a wind chime, and i want everyone to know it is the finest piece of engineering since the wheel!","the wheel called to apologize for being second best!","three brass tubes, hung by me personally, the greatest hanging of tubes in recorded history!","i have scheduled a press conference for it, and the press is the chime itself, and it agrees with everything i say!","next week i am announcing a holiday in my own honor, and you are all invited to clap!"]}'; }, recent: [] });
+  const ok = await X.writeJoke('i added a wind chime', { ask: async (o) => { t('the joke prompt has the format, its one rule and how jokes work', /listen to me\./.test(o.system) && /study this/.test(o.system) && !/STRUCTURE/.test(o.system) && /THE ONE RULE/.test(o.system)); return '{"lines":["i put up a wind chime, and i want everyone to know it is the finest piece of engineering since the wheel!","the wheel called to apologize for being second best!","three brass tubes, hung by me personally, the greatest hanging of tubes in recorded history!","i have scheduled a press conference for it, and the press is the chime itself, and it agrees with everything i say!","next week i am announcing a holiday in my own honor, and you are all invited to clap!"]}'; }, recent: [] });
   t('a joke always opens with "listen to me." and runs 25 to 30 seconds', ok.ok && ok.lines[0] === 'listen to me.' && ok.lines.length >= 5 && ok.lines.join(' ').split(/\s+/).length <= 95);
   {
     const line = (k) => `beat ${k}: the chime rings again and i take notes like a scientist`;
@@ -229,7 +229,7 @@ t('two broken tries give no draft', !d2.ok);
   t('every part of him has a master playbook', keys.every((k) => S.SKILLS[k]?.craft?.length > 120));
   t('a playbook says his rules come first', /rules still come first/.test(S.mastery('comedy')));
   const fs = await import('node:fs');
-  const uses = { '_xpost.js': ["mastery('writing'", "mastery('comedy'"], '_xreply.js': ["mastery('conversation'"], '_worldlab.js': ["mastery('world')"], '_grow.js': ["mastery('mind'"], '_tokenlab.js': ["mastery('community'"], '_body.js': ["mastery('research'"], '_outside.js': ["mastery('listening')"], '_content.js': ["mastery('content'"] };
+  const uses = { '_xpost.js': ["mastery('writing'", "mastery('editing'"], '_xreply.js': ["mastery('conversation'"], '_worldlab.js': ["mastery('world')"], '_grow.js': ["mastery('mind'"], '_tokenlab.js': ["mastery('community'"], '_body.js': ["mastery('research'"], '_outside.js': ["mastery('listening')"], '_content.js': ["mastery('content'"] };
   t('each part reads its own playbook', Object.entries(uses).every(([f, ws]) => ws.every((w) => fs.readFileSync(new URL(`../api/${f}`, import.meta.url), 'utf8').includes(w))));
   t('body design, the game and chat get theirs through his lessons', S.FOR.cad.includes('robotics') && S.FOR.game.includes('game') && S.FOR.room.includes('conversation'));
 }

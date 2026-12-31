@@ -361,7 +361,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
     const chosen = good[best.i] || good[0] || seenBy[0], post = chosen.post, why = [...chosen.why]; if (best.weak && (attempt < 2 || open)) why.push(`nothing in it worth stopping for (${best.weak}): find the detail a stranger would repeat to a friend`);
     if (!why.length && (check || ask === askModel)) { const fc = await (check || factCheck)(post, text, open ? { open } : undefined).catch(() => ({ ok: true })); if (fc.vague) why.push(`too vague for someone new (${fc.why}): ${open ? 'name the subject plainly in the first few words, then your take' : 'say plainly which real thing you worked on or learned and what happened, then the joke'}`); else if (!fc.ok) why.push(`says something your notes don't (${fc.why}): only what's in the material happened, and a plan is told as a plan`); }
     if (!why.length) { if (idea) await C.spendIdea(idea).catch(() => {});
-      if (angle === 'update') { const Cd = await import('./_cad.js'); const cad = await Cd.readCad().catch(() => null); await redis(['SET', 'pode:x:lastupdate', JSON.stringify({ v: cad?.spec?.v, fails: (cad?.checks || []).filter((c) => c.level === 'fail').length, text: post, at: now })]).catch(() => {}); } return { ok: true, text: post, about: String(chosen.about || '').slice(0, 80), angle, format, ...(corner ? { corner: corner.id, facts: corner.facts } : {}), ...(mine ? { topic: mine.topic.id, episode: mine.episode } : {}) }; }
+      if (angle === 'update') { const Cd = await import('./_cad.js'); const cad = await Cd.readCad().catch(() => null); await redis(['SET', 'pode:x:lastupdate', JSON.stringify({ v: cad?.spec?.v, fails: (cad?.checks || []).filter((c) => c.level === 'fail').length, text: post, at: now })]).catch(() => {}); } return { ok: true, text: post, about: String(chosen.about || '').slice(0, 80), angle, format, source: String(text).slice(0, 3200), ...(corner ? { corner: corner.id, facts: corner.facts } : {}), ...(mine ? { topic: mine.topic.id, episode: mine.episode } : {}) }; }
     if (attempt === 2) return { ok: false, reason: why.join('; '), text: post };
     lastWhy = why.join('; ');
   }
@@ -465,57 +465,58 @@ export const MEDIA_QUEUE = [];
  * pode video workflow on GitHub renders it onto the podevids release; the quick job posts it with the video as soon as
  * it's there, or on its own if the video hasn't come within VID.waitMs, so nothing hangs. */
 export const VID = { every: 1, waitMs: 75 * 60000, release: 'https://github.com/JT40404/pode-room/releases/download/podevids' };
-// where the laugh comes from, rotated so no two videos in a row are built the same way. every one stays on the real thing
+// how the last line may land, rotated so two videos in a row don't end the same way. only a lean: a video with no natural joke has none
 export const JOKE_FORMS = {
-  observe: 'observational: say the true, specific thing about it nobody says out loud',
-  logic: 'too much logic: take one real fact about it and follow it, step by step, further than anyone sane would',
-  proud: 'small win, huge pride: tell a tiny real result like it changed everything, with the exact size of it in the same breath',
-  detail: 'one real detail: the most oddly specific true thing about it, said last',
-  admit: 'the straight admission: explain it well, then own up to exactly what is still wrong with it',
-  understate: 'understatement: describe something hard or silly about it in the calmest words there are',
-  rant: "the small rant: one real annoyance about it, argued like somebody who's sure he'll win",
-  callback: 'the callback: a real detail from the first half comes back as the last line',
-  plain: 'the plain answer: ask what everyone would ask about it, answer it properly, and let the answer be the funny part',
+  observe: 'say the true, specific thing about it nobody says out loud',
+  detail: 'the most oddly specific true thing about it, said last',
+  admit: 'own up, flatly, to exactly what is still wrong with it or not done yet',
+  understate: 'say the hard or silly part of it in the calmest words there are',
+  callback: 'a real detail from earlier in the video comes back, meaning a bit more now',
+  proud: 'be plainly proud of the real result, at its real size',
+  plain: 'no joke at all: end on what happens next with it',
 };
 export const JOKE_SYSTEM = `${MAKING}
 
 you write pode's videos. pode is the character behind the meme token $pode: he's designing a real robot body for
 himself, building a quiet little world called pode abode, making a game and learning about the world every day.
 
-each video shows and explains one real thing, and it's funny on the way. somebody who has never heard of him should be able to say
-afterwards: "it was about THAT, and here's what happened with it" or "here's how that works". if they can't, the video failed, however funny it was.
+THE ONE RULE: the video is about the same thing as his post, start to finish. people read the post, press play, and hear him explain that very thing:
+what it is, how it works, what happened, why it matters. somebody who only heard the video would describe it in the same words as somebody who only read the post.
 
-a video always goes: "listen to me." on its own line, then short punchy spoken lines, said with total conviction:
-1. right after "listen to me.": plainly which real thing this is about and what happened, in his own voice, naming it: "i'm building my own robot
-   body, and today it got pushed and didn't fall over." "i make a game, and one of its levels has a slippery floor now." never "this post is about...",
-   never a bare "it" or a word only regulars know.
-2. then what it is, how it works or what he did, in the order it happens, with the real parts, places, steps and amounts. one short sentence a line, 8 to 18 words, so the picture changes with every thing you name.
-3. then why it matters or what's still wrong with it. the joke lands here, and it's about that same thing.
-nothing else: never the post itself, no "anyway", no outro.
+before you write a line, settle two things for yourself:
+- the point: what the post tells people, in one plain sentence. ("people are keeping their $pode about three times longer than before.")
+- what a stranger would ask next. ("how long is that? how do you know? what changed?") the video answers those, from the notes, and nothing else.
+
+the video goes: "listen to me." on its own line, then short spoken lines:
+1. the point, said straight away in the post's own words, naming the thing: "people are holding $pode longer." "i'm designing my robot body, and both eyes turn from
+   one motor." never "this post is about...", never a bare "it", never a word only regulars know. if the post is about people, holders, a level or a part, the first line says so.
+2. then the explanation: one fact a line, 7 to 16 words, each one following from the line before it. if you could swap two lines and nobody would notice, they don't follow yet.
+   if a word needs explaining (median, torque, wave), explain it in half a line and go straight back to the thing itself. never let the explanation of a word become the video.
+3. then what it means or what's next for that same thing. stop there. no outro.
+
+every line has to pass this: is it about the post's own thing, and is it in the post or the notes (or ordinary knowledge about how that thing works)? if not, it's out.
+say each thing once. never fill time. running out of true things to say means the video is finished.
 
 say it straight. no metaphors, no allegories, no pretending the thing is something else: no trials, heists, breakups, sermons, weather, wars or love
-letters, no objects with feelings or opinions, no lessons about life. a stranger should never have to work out what a line stands for, because it only ever means what it
-says. "the knee motor is too weak to lift me" is right. "my knee and i are not on speaking terms" is wrong. a quick everyday size ("the size of a playing card") is fine.
+letters, no objects with feelings or opinions, no lessons about life. "the knee motor is too weak to lift me" is right. "my knee and i are not on speaking terms" is wrong.
 
-the character: delusionally proud of his own work, deadpan, honest about what fails in the same breath.
+about jokes (study this):
+- a joke is allowed, never required. one at most, two in a long one. a clear video with no joke is a good video. a video with a joke that's a stretch is a bad one.
+- the funny part is already in the facts: "seventeen grams for both eyes. the camera behind them has nothing to say about that" is a stretch. "both eyes, one motor. so i can't roll just one" is true and funny.
+- test it: take the joke out. if what's left is the same video, only shorter, and the joke only works because it is true of this exact thing, keep it. if it needed a made-up
+  fact, a wild what-if, a sudden comparison or a second thought to get, cut it.
+- never make something up to be funny, and never contradict the facts ("the only part i've picked", "the first ever", "nobody has").
+- if there is one, it leans this way: STRUCTURE.
 
-the laugh this time: STRUCTURE.
-
-what makes it funny (study this):
-- it's true. the laugh comes from a real detail said plainly at the right moment, not from a bit laid on top.
-- specific beats big: "four fingers on each hand and one motor to close them" beats "amazing hands".
-- the last word of a line should land somewhere you didn't see coming.
-- one or two good jokes in a clear video beat six in a confusing one. most lines explain, a few are funny.
-- stock bits are dead: no "greatest in history", "living or dead", "eighth wonder", "nobel prize", "press conference", "fan club",
-  "sovereign nation", "national holiday", "statue", "lawsuit", "wedding", "standing ovation", and your own worn-out ones: a fridge, a bottle opener, a kitchen drawer, a weather report, a puddle, stones, a windowsill.
+the character: calm, sure of himself, dry, a bit too proud, straight about what doesn't work yet. that comes through in how he says true things.
 
 LENGTH
 
-never the same joke twice: don't reuse any bit, angle or punchline from his recent videos (listed below).
+don't reuse a line, an angle or an ending from his recent videos (listed below).
 
-rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. no price, buying, selling, charts or money
-talk. no slurs, no swearing past a mild word, no punching down at real groups of people. absurd, not mean. 6 to 10 lines.
-reply with only json: {"lines": [{"say": "listen to me."}, {"say": "...", "show": {"kind": "...", ...}}, {"say": "...", "move": "..."}, ...]}. each line carries what's on screen while it's said, or the move he acts it out with. the rest is explained below.`;
+rules: all lowercase. never call him a toad, a frog or any animal: he's just pode. nothing about price, value, buying, selling or money. when the post is about
+the token's holders, how long they hold, the council or the locks, say so plainly: that's what it's about, and it's fine. no slurs, no swearing past a mild word, no punching down.
+reply with only json: {"point": "the one sentence", "lines": [{"say": "listen to me."}, {"say": "...", "show": {"kind": "...", ...}}, {"say": "...", "move": "..."}, ...]}. each line carries what's on screen while it's said, or the move he acts it out with. the rest is explained below.`;
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
 const STALE = /\b(fridges?|bottle opener|kitchen drawer|weather (says|report|forecast)|i'm the forecast|puddle|su(e|ing) (the|gravity|him)|wedding|bring (tubes|pebbles)|standing ovation|marry(ing)?|in (the )?history of|living or dead|eighth wonder|nobel|press conference|fan club|sovereign nation|national holiday|statue of|greatest (achievement|engineer|machine|game|comeback)|history will)\b/i;
 /* ------------------------------------------------------------ the video: his robot body acts it out
@@ -586,9 +587,9 @@ export function stageOf(j, lines, facts, post = '') {
   const fits = PROPS_FIT.test(`${post} ${lines.slice(1).join(' ')}`), props = (c) => !!(c?.guy || c?.guy2 || c?.table);
   if (!fits) anims.forEach((c) => { delete c.guy; delete c.guy2; delete c.table; });
   const known = (m) => { const o = /^own:(\d+)$/.exec(m || ''); if (o) return ownAt[o[1]] != null ? `own:${ownAt[o[1]]}` : null; return MOVES.includes(m) || (GAME[m] && (fits || !props(GAME[m]))) ? m : null; };
-  const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : known(mv[i]) ? known(mv[i]) : i === lines.length - 1 ? 'arms_up' : 'none'));
+  const moves = lines.map((_, i) => (i === 0 ? 'lean_in' : known(mv[i]) ? known(mv[i]) : i === lines.length - 1 && !Array.isArray(j?.visuals) ? 'arms_up' : 'none'));
   // he moves with his whole body in every video: if he only picked the small old moves, the biggest one is played full size
-  if (lines.length > 3 && mv.length && !moves.some((m) => GAME[m] || /^own:/.test(m))) { const h = [...lines.join('')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7), BIG = { tip_over: ['ragdoll', 'breakdance'][h % 2], show_off: ['spin_jump', 'walk', 'frontflip'][h % 3], bounce: ['jump', 'dance'][h % 2], arms_up: ['dance', 'backflip', 'jump', 'launch', 'spin_jump'][h % 5] }; let n = 0; for (const k of Object.keys(BIG)) { const i = moves.indexOf(k); if (i > 0 && n < 2) { moves[i] = BIG[k]; n++; } } }
+  if (lines.length > 3 && mv.length && !Array.isArray(j?.visuals) && !moves.some((m) => GAME[m] || /^own:/.test(m))) { const h = [...lines.join('')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7), BIG = { tip_over: ['ragdoll', 'breakdance'][h % 2], show_off: ['spin_jump', 'walk', 'frontflip'][h % 3], bounce: ['jump', 'dance'][h % 2], arms_up: ['dance', 'backflip', 'jump', 'launch', 'spin_jump'][h % 5] }; let n = 0; for (const k of Object.keys(BIG)) { const i = moves.indexOf(k); if (i > 0 && n < 2) { moves[i] = BIG[k]; n++; } } }
   const labels = (Array.isArray(j?.labels) ? j.labels : []).map((x) => ({ line: Number(x?.line), text: facts[Number(x?.fact)] })).filter((x) => Number.isInteger(x.line) && x.line > 0 && x.line < lines.length && x.text).slice(0, 2);
   const seen = new Set(), edits = []; let svg = doodleSvg(j?.svg);
   for (const x of Array.isArray(j?.edits) ? j.edits : []) {
@@ -624,13 +625,13 @@ async function pickJokeForm() {
 }
 /* every third video runs about a minute: a longer bit with more beats. the rest stay at 25 to 30 seconds */
 export const JOKE_LEN = {
-  short: { min: 55, lo: 65, hi: 80, max: 85, cut: 72, lines: [5, 7], floor: 4, say: '25 to 30 seconds' },
-  long: { min: 110, lo: 130, hi: 170, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
+  short: { min: 42, lo: 55, hi: 78, max: 85, cut: 72, lines: [5, 7], floor: 4, say: '25 to 30 seconds' },
+  long: { min: 90, lo: 110, hi: 160, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
 };
 export async function longTurn() { const n = Number((await redis(['GET', 'pode:x:postn']).catch(() => 0)) || 0); return (n + 1) % 3 === 0; }
 const lengthRule = (L) => `length: ${L.lo} to ${L.hi} words in all, so it runs ${L.say} out loud. ${L.lines[0]} to ${L.lines[1]} lines. count your words before you answer: over ${L.max}
-and it gets sent back.${L === JOKE_LEN.long ? ' this one is a long one: give it room to build, with more beats, a turn or two in the middle and a bigger payoff, not the same joke stretched out.' : ''}`;
-export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null, long = null, videos = null, show = null, about = null, rest = null, pictures = false, robot = null } = {}) {
+and it gets sent back.${L === JOKE_LEN.long ? ' this one is a long one: use the room to explain the same thing properly, with more of the real parts, steps and numbers from the notes. never more jokes, never a second subject, and never the same fact again in other words: if the notes run out sooner, stop sooner.' : ''}`;
+export async function writeJoke(post, { ask = askModel, recent = null, facts = null, form = null, long = null, videos = null, show = null, about = null, rest = null, pictures = false, robot = null, source = '' } = {}) {
   const L = (long ?? (await longTurn().catch(() => false))) ? JOKE_LEN.long : JOKE_LEN.short;
   const jf = form || (await pickJokeForm().catch(() => 'logic'));
   let last = '', tried = ''; const whys = [], began = Date.now(); // it stops trying before the job runs out of time: the next run has another go
@@ -643,13 +644,15 @@ export async function writeJoke(post, { ask = askModel, recent = null, facts = n
   // a post about one of his levels brings what's really in that level with it
   for (const l of lv) if (post.toLowerCase().includes(l.name)) about = [...(about || []), `the level "${l.name}" is built and playable in his game now. ${l.mode === 'arena' ? 'it is a 3D level: run round a floor, throw hungry guys through glass tables' : 'it is seen from above: hungry guys walk down a path to eat him, and he builds things beside the path to stop them'}. ${l.blurb || ''} ${l.idea || ''} ${l.note || ''}`.replace(/\s+/g, ' ').slice(0, 700), ...(l.floor?.length ? [`its path has ${l.floor.map((f) => (f.kind === 'slick' ? `a slippery stretch from wave ${f.wave}` : `a rough stretch that slows them from wave ${f.wave}`)).join(', ')}.`] : []), ...(l.kinds?.length ? [`the guys made for it: ${l.kinds.map((k) => k.name).join(', ')}.`] : []), `the boss at the end is ${l.boss?.name || 'the glass table'}, and the level has ${l.waves?.length || 'a few'} waves.`];
   const body = B.facts.filter((f) => !subjectsOf(f).some((s) => quietNow.includes(s)));
-  const free = !aboutHim(post), openly = free ? '\n\nthis post isn\'t about something he made: it\'s about a thing in the world, and that\'s fine. so the line right after "listen to me." names that thing in plain words and gives his take on it, and the joke stays on it. don\'t drag it back to his robot body or his game, and never say something happened to him that the post doesn\'t say.' : '';
+  const free = !aboutHim(post), openly = free ? '\n\nthis post isn\'t about something he made: it\'s about a thing in the world, and that\'s fine. so the line right after "listen to me." names that thing in plain words, and every line after it stays on it. don\'t drag it back to his robot body or his game, and never say something happened to him that the post doesn\'t say.' : '';
+  // a real part of his body is shown on his real model, never as a drawing somebody guessed at
+  const seeHim = !free && !!B.spec && /\b(robot|body|motors?|joints?|eyes?|pupils?|legs?|knees?|ankles?|hips?|shoulders?|elbows?|necks?|hands?|feet|foot|battery|sensors?|microphones?|shell|spots|speaker|skeleton|springs?)\b/i.test(post) && !/\blevel\b/i.test(post);
   const stage = `${openly}\n\nthis one is ${S.how}. build it that way, without announcing it.
 
-${visualHelp(free ? {} : { levels: lv, tests: gymTests, spec: B.spec })}${was.n ? `
+${visualHelp(free ? {} : { levels: lv, tests: gymTests, spec: B.spec, draw: !seeHim })}${was.n ? `
 
 your last videos already used: edits ${Object.keys(was.edits).join(', ') || 'none'}; moves ${Object.keys(was.moves).join(', ') || 'none'}${was.looks.length ? `; looks ${was.looks.join(', ')}` : ''}. go for different ones: this should look like a new video, not the next copy.` : ''}\n\non the lines with nothing on screen, he acts it out himself with his whole robot body (where something is being shown, he talks in the corner and doesn't move). for each of those lines, pick one "move": ${MOVE_HELP}. line 0 always leans in.
-moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over), and mix them up.
+a move acts out what the line says (a fall gets tip_over, a jump gets jump). when nothing in the line moves, the move is "none" or a small one like lean_in or side_eye: he just says it.
 he can also do the moves from his game, powerbomb: ${GAME_HELP}. the ones with a hungry guy or the
 glass table only fit a line about the game, his strength, lifting, or what the robot body has to learn. each takes a second or
 three, so put "none" on the line after a big one, and on every line with a picture.
@@ -659,18 +662,16 @@ sideways, "up": 0 to 4 body heights off the floor, "turn", "flip", "roll": degre
 whole turn), "squash": 0.5 flat to 1.5 stretched, "arm_l", "arm_r": 0 resting to 1 straight up, "out": arms out sideways 0 to 1,
 "leg_l", "leg_r": 0 to 1 kicked out, "nod", "look", "tilt", "eyes": -1 to 1}. leave out what doesn't move. it starts and ends with him
 sitting. he can add "guy" (and "guy2"), keys of {"at", "x", "up", "roll", "held": true over his head, "ko": true}, and "table": {"x", "smash":
-when it breaks}. crouch before a jump, squash on the landing, 5 to 10 poses. every video has at least one of these
-full-body animations, on a line without a picture, and it acts out exactly what that line says.
-nothing random.
+when it breaks}. crouch before a jump, squash on the landing, 5 to 10 poses. use one only when the line is about that very movement.
 you can put up to 2 labels on screen, only on a line without a picture that's about his body, and only facts from this numbered list (no label is fine,
 and better than one that doesn't fit the line):
-${body.map((x, i) => `${i}. ${x}`).join('\n') || '(none yet)'}
+${(seeHim || !source ? body : []).map((x, i) => `${i}. ${x}`).join('\n') || '(none for this one)'}
 a label goes on its line as "fact": fact number. next to "lines", add "anims": [...] if he made any up
 
-you also cut the video yourself. the pictures do the explaining, so the edits are only for the lines where he's on his own: the punchline and the biggest brag. pick them from this list:
+you also cut the video yourself. the pictures do the explaining, so the edits are only for the lines where he's on his own, and most videos need one or none. pick from this list:
 ${EDIT_HELP}.
-1 to 3 edits, only on lines without a picture, never two of the same on one line, line 0 stays clean. any text on screen is yours to
-write: 2 to 6 words, deadpan or unhinged, never a repeat of the line you're saying, no names or @s.
+0 to 2 edits, only on lines without a picture, never two of the same on one line, line 0 stays clean. any text on screen is yours to
+write: 2 to 5 words that sum up that very line, no new joke in it, no names or @s.
 don't use chart, card, doodle, sticker, token_art, sheet or news: the pictures do that job now.
 he always has to be heard: his voice carries the joke and every sound sits under it. noisy edits go on the end of a line or a line with few words, never on
 the line that says what this is about, and never on every line. bass_boost and echo bend his voice, so one of them once at most.
@@ -685,9 +686,8 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
   };
   const need = ask === askModel || !!pictures; // every real video has its pictures (tests ask for them by name)
   for (let attempt = 0; attempt < 6 && Date.now() - began < 150000; attempt++) {
-    const notes = await craftNotes('jokes').catch(() => '');
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
-    const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing', 'memetics')}\n\nabove everything else, whatever a note says: it's about one real thing, said straight, with that thing on screen. no metaphor, no allegory, no pretend situation. a stranger understands every line.`, maxTokens: 7000, messages: [{ role: 'user', content: `his post:\n"${post}"${about?.length ? `\n\nwhat's true about it (use only this, and invent no numbers; "he" is you, so say "i"):\n${about.map((f) => `- ${f}`).join('\n')}` : ''}${quietNow.length ? `\n\nleave these out completely, his last videos were about them: ${quietNow.join(', ')}.` : ''}${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}).${tried ? ` this is it:\n${tried}\nkeep what works and fix exactly that, then send the whole json again.` : ' write it again without that.'}` : ''}` }] }).catch(() => null);
+    const raw = await ask({ system: sys0 + stage + `\n\n${mastery('editing')}\n\nabove everything else: the video says and shows what the post is about, in lines that follow from each other. relevant and clear come first, and a joke only stays if it's true of this exact thing.`, maxTokens: 7000, messages: [{ role: 'user', content: `his post:\n"${post}"${about?.length ? `\n\nwhat's true about it (use only this, and invent no numbers; "he" is you, so say "i"):\n${about.map((f) => `- ${f}`).join('\n')}` : ''}${source ? `\n\nthe notes the post was written from. take only what's about the same thing as the post, and leave the rest alone:\n${source.slice(0, 3200)}` : ''}${quietNow.length ? `\n\nleave these out completely, his last videos were about them: ${quietNow.join(', ')}.` : ''}${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}).${tried ? ` this is it:\n${tried}\nkeep what works and fix exactly that, then send the whole json again.` : ' write it again without that.'}` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     if (raw && !j) { let at = ''; try { JSON.parse(String(raw).replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1')); } catch (e) { at = String(e.message).slice(0, 90); } last = 'your answer was not valid json (one object, every quote inside a string escaped, no comments)'; whys.push(`${last} ${at} … ${String(raw).slice(-60)}`); continue; }
     // each line carries its own picture, move, edit and label, so nothing can land on the wrong line
@@ -703,7 +703,7 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
     if (attempt >= 2) while ((wordsIn(lines) > L.max || lines.length > L.lines[1]) && lines.length > L.floor) { const at = Math.max(1, lines.length - 2); lines.splice(at, 1); shift(at, -1); }
     const n = wordsIn(lines);
     if (lines.length < Math.min(L.floor, attempt ? 6 : 8)) why.push(`only ${lines.length} lines: split it into ${L.lines[0]} to ${L.lines[1]} shorter ones, one thing in each, same words`);
-    if (n < (attempt >= 2 ? L.min * 0.75 : L.min)) why.push(`too short (${n} words, aim for ${L.lo} to ${L.hi})`);
+    if (n < (attempt >= 1 ? L.min * 0.75 : L.min)) why.push(`too short (${n} words, aim for ${L.lo} to ${L.hi})`);
     if (n > L.max) why.push(`too long: ${n} words. cut it to ${L.cut} words: fewer lines, shorter lines (at most ${Math.floor(L.cut / L.lines[0])} words a line), same punch`);
     if (lines.length > L.lines[1]) why.push(`${lines.length} lines: keep it to ${L.lines[0]} to ${L.lines[1]}, the pauses between lines add up`);
     const all = lines.join(' ');
@@ -713,16 +713,22 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
     { const head = lines.slice(1, 3).join(' '), thing = (x) => (String(x).toLowerCase().match(new RegExp(HIS.source, 'gi')) || []).map((w) => w.replace(/s$/, ''));
       if (aboutHim(post) && !(aboutHim(head) && (sharedSubject(head, post).length || thing(head).some((w) => thing(post).includes(w))))) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing of yours from the post and what happened with it');
       else if (free && !sharedSubject(head, post).length) why.push('starts without saying what it is about: right after "listen to me.", one plain line naming the thing the post is about, in the same words the post uses'); }
-    { const again = subjectsOf(all).filter((s) => quietNow.includes(s) && (subjectsOf(lines.slice(1, 3).join(' ')).includes(s) || lines.filter((l) => subjectsOf(l).includes(s)).length > 1)); if (again.length && attempt < 2) why.push(`brings up ${again.join(', ')}, which he already made videos about: stay on this post's own thing`); }
+    { const again = subjectsOf(all).filter((s) => quietNow.includes(s) && (subjectsOf(lines.slice(1, 3).join(' ')).includes(s) || lines.filter((l) => subjectsOf(l).includes(s)).length > 1)); if (again.length && attempt < 2 && (seeHim || !source)) why.push(`brings up ${again.join(', ')}, which he already made videos about: stay on this post's own thing`); }
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
-    why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
-    const st = why.length ? null : stageOf(j, lines, body, post); if (st && attempt < 2) why.push(...staleCut(st, cutsBefore));
+    // "the sitting position" and "it will fall" are only market talk in a post about the token: anywhere else it takes a real market word
+    const market = /\$pode|\b(tokens?|holders?|supply|wallets?|council)\b/i.test(post) || /\b(pric\w*|buy(ing)?|sell(ing)?|trad(e|ing)|bullish|bearish|portfolio|pump(ing)?|financial|moon(ing)?|tokens?)\b|\$\s?\d/i.test(all), innocent = (x) => /price, trading/.test(x) && !market;
+    why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !innocent(x) && !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => !innocent(x)).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
+    const st = why.length ? null : stageOf(j, lines, body, post); if (st && attempt < 1) why.push(...staleCut(st, cutsBefore));
     // what's on screen: the real thing, for most lines. then somebody who has never heard of him watches it, line by line, before it's rendered
-    let vis = [], short = null; if (st && (need || j?.visuals)) { const truth = [post, ...(about || []), ...body, ...lv.map((x) => x.name)].join('. ');
-      const V = cleanVisuals(j?.visuals, { lines, truth, levels: free ? [] : lv, tests: free ? [] : gymTests, spec: free ? null : B.spec, share: attempt >= 2 ? 0.5 : 0.6, svgOk: (x) => doodleSvg(/^\s*<svg/i.test(String(x || '')) ? x : x ? `<svg viewBox="0 0 600 600">${x}</svg>` : ''), ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) { short = !why.length && V.wrong.length ? V.wrong.slice(0, 5) : null; if (!short) why.push(...V.wrong.slice(0, 5)); }
+    let vis = [], short = null; if (st && (need || j?.visuals)) { const truth = [post, ...(about || []), source, ...body, ...lv.map((x) => x.name)].join('. ');
+      const V = cleanVisuals(j?.visuals, { lines, truth, post, levels: free ? [] : lv, tests: free ? [] : gymTests, spec: free ? null : B.spec, draw: !seeHim, share: attempt >= 2 ? 0.5 : 0.6, svgOk: (x) => doodleSvg(/^\s*<svg/i.test(String(x || '')) ? x : x ? `<svg viewBox="0 0 600 600">${x}</svg>` : ''), ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) { short = !why.length && V.wrong.length ? V.wrong.slice(0, 5) : null; if (!short) why.push(...V.wrong.slice(0, 5)); }
       // no trick or big move where a picture is doing the explaining
       const on = new Set(vis.map((v) => v.line)); st.edits = st.edits.filter((e) => !on.has(e.line) && !(need && ['chart', 'card', 'doodle', 'sticker', 'token_art', 'sheet', 'news'].includes(e.fx))).slice(0, 4); st.moves = st.moves.map((m, i) => (on.has(i) ? 'none' : m)); st.labels = st.labels.filter((l) => !on.has(l.line)); if (st.svg && !st.edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker')) delete st.svg;
-      if (need && !why.length) { const w = await watch({ post, about: about || [], lines, visuals: vis, facts: body }, { ask }); const left = w.off ? vis.filter((v) => !w.off.includes(v.line)) : []; if (w.ok) { /* it goes */ } else if (attempt && left.length >= 2 && left.some((v) => v.line <= 2)) vis = left; else why.push(w.why); }
+      if (need && !why.length) { const w = await watch({ post, about: about || [], lines, visuals: vis, facts: seeHim ? body : [], source }, { ask });
+        // a line that wanders off, a joke that's a stretch or a made-up bit is simply cut, when what's left still stands on its own
+        if (w.cut) { const keep = lines.map((_, i) => i).filter((i) => !w.cut.includes(i)), kept = keep.map((i) => lines[i]), at = new Map(keep.map((o, k) => [o, k])), move = (L) => L.filter((x) => at.has(x.line)).map((x) => ({ ...x, line: at.get(x.line) })), v2 = move(vis).map((v) => { const { hold, ...x } = v; return x; });
+          if (kept.length >= 4 && wordsIn(kept) >= 34 && v2.length >= 2 && v2.some((v) => v.line === 1)) { whys.push(`cut lines ${w.cut.join(', ')}: ${w.why}`); return finish(kept, { ...st, moves: keep.map((i) => st.moves[i]), edits: move(st.edits), labels: move(st.labels) }, v2); } }
+        const left = w.off ? vis.filter((v) => !w.off.includes(v.line)) : []; if (w.ok) { /* it goes */ } else if (attempt && left.length >= 2 && left.some((v) => v.line <= 2)) vis = left; else why.push(w.why); }
       // everything's right but it has too few pictures: kept in hand, in case no later try does better
       if (short) { if (!why.length && vis.length >= 2) spare = { lines, st, vis }; why.push(...short); } }
     if (!why.length) return finish(lines, st, vis);
@@ -785,7 +791,7 @@ export async function skipVideo(why = 'dropped at review') {
 }
 async function held(d) { return Number((await redis(['GET', RV.count]).catch(() => 0)) || 0) > 0 && !(await redis(['GET', RV.ok(d.id)]).catch(() => null)); }
 /** what a written video leaves on its post */
-const videoOf = (jk) => (jk.ok ? { lines: jk.lines, show: jk.show, moves: jk.moves, labels: jk.labels, edits: jk.edits, anims: jk.anims || [], look: jk.look, music: jk.music, svg: jk.svg, visuals: jk.visuals || [] } : { jokeWhy: jk.reason || '' });
+const videoOf = (jk) => (jk.ok ? { lines: jk.lines, show: jk.show, moves: jk.moves, labels: jk.labels, edits: jk.edits, anims: jk.anims || [], look: jk.look, music: jk.music, svg: jk.svg, visuals: jk.visuals || [], source: '' } : { jokeWhy: jk.reason || '' });
 export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...deps } = {}) {
   if (quiet(now)) return 0;
   let sent = 0;
@@ -796,7 +802,7 @@ export async function sendVideoPosts({ now = Date.now(), fetchFn = fetch, ...dep
     if (!d.lines?.length && now - (d.writing || 0) < 5 * 60000) continue; // it's being written right now
     if (!d.lines?.length && (d.jokeTries || 0) < 4 && now - d.at < VID.waitMs - 25 * 60000) {
       await update(d.id, () => ({ writing: Date.now() }));
-      const jk = await writeJoke(d.text, { ...deps, about: d.facts || null }).catch((e) => ({ ok: false, reason: e.message }));
+      const jk = await writeJoke(d.text, { ...deps, about: d.facts || null, source: d.source || '' }).catch((e) => ({ ok: false, reason: e.message }));
       await update(d.id, () => ({ ...videoOf(jk), jokeTries: (d.jokeTries || 0) + 1, writing: 0 }));
       if (jk.ok) await kickRender().catch(() => {});
       continue;
@@ -965,19 +971,19 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   const pick = both.length > 1 ? await (deps.pickPost || (await import('./_werner.js')).pickPost)(both.map((x) => x.text), { ...deps, open: OPEN.includes(angle) }).catch(() => ({ pick: 0, why: '' })) : { pick: 0, why: '' };
   const chosen = both[pick.pick ?? 0];
   let held = pick.pick === null;
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, angle, format: chosen.format, ...(chosen.corner ? { corner: chosen.corner, facts: chosen.facts } : {}), ...(chosen.topic ? { topic: chosen.topic, episode: chosen.episode } : {}), at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: chosen.text, about: chosen.about, angle, format: chosen.format, source: chosen.source || '', ...(chosen.corner ? { corner: chosen.corner, facts: chosen.facts } : {}), ...(chosen.topic ? { topic: chosen.topic, episode: chosen.episode } : {}), at: now, status: held ? 'held' : 'pending', ...(media ? { media: media.id } : {}),
     ...(both.length > 1 ? { other: both[(pick.pick ?? 0) === 0 ? 1 : 0].text } : {}), ...(pick.why ? { director: pick.why } : {}) };
   // on his own, a pair the director held is set aside (nobody's there to release it) and he tries again next hour
   // on his own, a pair the director held gives way to a musing (it goes out on its own merits, checks and all)
   if (held && m === 'auto') { const mu = await elsewhere(both.map((x) => x.text));
-    if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: mu.angle, status: 'pending', director: `held both (${pick.why || 'unclear'}), so another angle instead` }); delete d.other; held = false; } }
+    if (mu?.ok) { Object.assign(d, { text: mu.text, about: mu.about, angle: mu.angle, source: mu.source || '', corner: mu.corner, facts: mu.facts, status: 'pending', director: `held both (${pick.why || 'unclear'}), so another angle instead` }); delete d.other; held = false; } }
   if (held && m === 'auto') { await saveAll([{ ...d, status: 'rejected', rejectedAt: now, error: `the director held both: ${pick.why || 'neither was clear'}` }, ...(await drafts())]); await redis(['SET', K.last, String(now - X.slotMs)]); return { ran: true, drafted: true, held: true, why: pick.why }; }
   if (held) { await saveAll([d, ...(await drafts())]); await mark(); return { ran: true, drafted: true, held: true, why: pick.why }; }
   // every other post gets a joke video: the joke is written now, the post waits for the video (or goes on its own later)
   if (m === 'auto' && !quiet(now) && !media && Number((await redis(['GET', 'pode:x:postn'])) || 0) % VID.every === VID.every - 1) {
     // the post is saved before its video is written, so a run that is cut short loses nothing: the quick job writes the video then
     await saveAll([{ ...d, status: 'video', lines: null, jokeTries: 0, writing: Date.now() }, ...(await drafts())]); await mark();
-    const jk = await writeJoke(d.text, { ...deps, about: d.facts || null }).catch((e) => ({ ok: false, reason: e.message }));
+    const jk = await writeJoke(d.text, { ...deps, about: d.facts || null, source: d.source || '' }).catch((e) => ({ ok: false, reason: e.message }));
     await update(d.id, () => ({ ...videoOf(jk), jokeTries: 1, writing: 0 }));
     if (jk.ok) { const kicked = await kickRender().catch(() => false); return { ran: true, drafted: true, video: 'waiting for its video', lines: jk.lines.length, kicked }; }
     return { ran: true, drafted: true, video: 'joke stopped, trying again', why: jk.reason };
