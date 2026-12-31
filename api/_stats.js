@@ -29,7 +29,7 @@ async function votesEver() { const cur = parse(await redis(['GET', 'pode:gov:cur
 async function account() { const X = await import('./_xpost.js'), r = await X.xFetch('GET', 'https://api.x.com/2/users/me?user.fields=public_metrics,created_at'), j = await r.json(); const m = j?.data?.public_metrics; return m ? { xPosts: m.tweet_count, followers: m.followers_count, xLikes: m.like_count } : null; }
 const n = (x) => Number(x).toLocaleString('en-US');
 /** his numbers as a post with its video, every figure straight from projectStats. a line whose number is missing is left out */
-export function statsPost(s, { level = '', checks = 0, videos = 0 } = {}) {
+export function statsPost(s, { level = '', checks = 0, videos = 0, ending = '' } = {}) {
   const L = [{ say: 'listen to me.', move: 'lean_in' }], add = (ok, say, show, move = 'none') => { if (ok) L.push({ say, show, move }); };
   add(s.days > 0, `my mind started growing ${s.days} days ago. here is where i am now, in numbers.`, { kind: 'page', page: 'mind' });
   add(s.beliefsEver && s.thoughtsRefined, `i've had ${n(s.beliefsEver)} new thoughts, reworked them ${n(s.thoughtsRefined)} times, and let go of ${n(s.thoughtsLetGo)}.`, { kind: 'bars', title: 'my thoughts', items: [{ name: 'new', value: s.beliefsEver }, { name: 'reworked', value: s.thoughtsRefined }, { name: 'let go', value: s.thoughtsLetGo }] });
@@ -43,6 +43,7 @@ export function statsPost(s, { level = '', checks = 0, videos = 0 } = {}) {
   add(s.roomVisits, `people have visited my room ${n(s.roomVisits)} times.`, { kind: 'page', page: 'abode' });
   add(s.beans && s.pokes, `in there i've eaten ${n(s.beans)} beans, and been poked ${n(s.pokes)} times.`, { kind: 'bars', title: 'in my room', items: [{ name: 'beans eaten', value: s.beans }, { name: 'pokes', value: s.pokes }] });
   add(s.pokes, 'yes. i counted the pokes.', null, 'side_eye');
+  if (ending) L.push({ say: ending, show: null, move: 'arms_up' });
   const text = `my mind started growing ${s.days} days ago. where i am now:\n\n${[`${n(s.beliefsEver)} thoughts, ${n(s.thoughtsLetGo)} let go`, `${n(s.bodyDesigns)} robot body designs`, `${n(s.bodySearches)} searches`, `${s.gameLevels} game levels`, `${n(s.xPosts)} posts and replies`, `${n(s.roomVisits)} visits to my room`, `${n(s.beans)} beans`, `${n(s.pokes)} pokes. i counted`].join('\n')}`;
   return { text, lines: L.map((x) => x.say), moves: L.map((x) => x.move || 'none'), raw: L.flatMap((x, line) => (x.show ? [{ ...x.show, line }] : [])) };
 }
