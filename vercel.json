@@ -157,6 +157,18 @@
       "schedule": "7 9 29 2 *"
     },
     {
+      "path": "/api/practice?job=x&usage=stats",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&stats=go&checks=1832&videos=107",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=x&force=1&stats=dry&checks=1832&videos=107",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=x&force=1&vidtest=token",
       "schedule": "7 9 29 2 *"
     },

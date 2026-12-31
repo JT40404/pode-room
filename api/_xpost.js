@@ -779,6 +779,16 @@ export async function postOneOff({ now = Date.now() } = {}) {
   if (r.ok) { await redis(['SET', 'pode:x:oneoff:done', String(r.tweet)]); await redis(['INCR', 'pode:x:postn']); await redis(['SET', K.last, String(now)]); }
   return r;
 }
+/** the keeper asked (dec 31): his next post is his numbers, all of them, counted. it takes the slot, and its video starts right away */
+export async function postStats({ dry = false, now = Date.now(), checks = 0, videos = 0 } = {}) {
+  const S = await import('./_stats.js'), V = await import('./_visuals.js'), s = await S.projectStats(now), b = await bodyFacts(), levels = (await import('./_levels.js').then((m) => m.readLevels()).catch(() => null))?.levels || [];
+  const p = S.statsPost(s, { checks, videos, level: levels[0]?.name || '' }), { visuals, wrong } = V.cleanVisuals(p.raw, { lines: p.lines, truth: p.lines.join(' '), post: p.text, levels, tests: b.tests || [], spec: b.spec, share: 0.5 });
+  const d = { id: crypto.randomBytes(6).toString('hex'), text: p.text, about: 'his numbers, all counted', angle: 'numbers', at: now, status: 'video', lines: p.lines, moves: p.moves, labels: [], edits: [], anims: [], look: 'normal', music: 'none', svg: '', visuals, jokeTries: 1 };
+  const why = checkDraft(d), out = { text: d.text, lines: d.lines, words: d.lines.join(' ').split(/\s+/).length, pics: visuals.map((v) => `${v.line} ${v.show}`), wrong, why };
+  if (dry || why.length || p.lines.length < 8) return { ...out, saved: false };
+  await saveAll([d, ...(await drafts())]); await redis(['SET', K.last, String(now)]);
+  return { ...out, saved: true, id: d.id, kicked: await kickRender().catch(() => false) };
+}
 /* ------------------------------------------------------------ review hold
  * while the keeper wants to see videos first (pode:x:vidreview = how many more to hold), a video post waits, however long,
  * until its video is looked at and released (pode:x:vidok:<id>). nothing goes out without the video while it's held. */
