@@ -69,6 +69,8 @@ for V in J.get('visuals') or []:
     i = V.get('line')
     if not (isinstance(i, int) and 0 < i < len(times)): continue
     V = {**V, 't0': round(start(i), 3), 't1': round(start(i + 1) if i + 1 < len(times) else LEAD + times[i][1] + 0.7, 3)}
+    if V.get('hold') and visuals and visuals[-1]['line'] == i - 1:  # the same picture on two lines running just stays up
+        visuals[-1]['t1'] = V['t1']; visuals[-1]['line'] = i; continue
     if V.get('svg'):
         sv = V.pop('svg'); sv = sv if 'xmlns=' in sv else sv.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"', 1)
         sv = sv if 'width=' in sv.split('>')[0] else sv.replace('<svg', '<svg width="1200" height="1200"', 1)

@@ -9,8 +9,11 @@ const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; }
 const line = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, n);
 /** what none of his own topics may be about, whatever he comes up with */
 export const OFF = /\b(prices?|pump(ed|ing)?|moon(ing)?|buy(ing)?|sell(ing)?|market cap|trading|invest\w*|payouts?|keeper|politic\w*|elections?|president|government|wars?|religio\w*|racis\w*|suicid\w*|self.harm|rape|murder\w*|terror\w*|cancer|diagnos\w*|medication|diets?|nude|sex\w*|toads?|frogs?|backrooms?|annex)\b/i;
-export async function readTopics() { const b = hasRedis ? parse(await redis(['GET', T.key]).catch(() => null)) : null; return b?.topics ? b : { topics: [], gone: [] }; }
-const save = (b) => redis(['SET', T.key, JSON.stringify(b)]);
+export async function readTopics() { const b = hasRedis ? parse(await redis(['GET', T.key]).catch(() => null)) : null; if (!b?.topics) return { topics: [], gone: [], v: 3 };
+  // (dec 30) the first book was mostly moods and habits ("why i'm never boring", "weather and light"), which is where the vague posts came
+  // from. he closed it and starts a new one, where every topic is something people can see
+  return b.v === 3 ? b : { v: 3, topics: [], gone: [...b.topics.map((t) => ({ name: t.name, why: 'nothing in it to show', at: Date.now() })), ...(b.gone || [])].slice(0, 20) }; }
+const save = (b) => redis(['SET', T.key, JSON.stringify({ ...b, v: 3 })]);
 const words = (t) => new Set((line(t, 400).match(/[a-z]{4,}/g) || []).map((w) => w.replace(/(ing|ed|es|s)$/, '')));
 const same = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 2 || (n >= 1 && Math.min(A.size, B.size) <= 2); };
 
@@ -19,12 +22,13 @@ you live on podechan.org, you're designing your own robot body, you make a game,
 these topics are yours. nobody picks them for you. a good one:
 - is about something real that a stranger already knows or gets in one line: a thing, a place, a habit, a question, a bit of how the world works.
 - is something YOU have a real reason to care about: what you make, what you've learned, what people tell you, or being new here. say that reason.
+- a stranger could see: a thing, a machine, a place, a material, an animal, a body part, a food, a tool. a topic with nothing in it to point at (a mood, a habit of yours, "being new", counting for its own sake) gets dropped.
 - has many episodes in it. if it's one joke, it isn't a topic.
 - is different from your other topics, and from your body tests and game levels: those already get their own posts.
 grow the book:
 - "grow": for topics worth keeping, write the next episodes: one line each, saying exactly what that post is about (a specific thing and your take on it), going further than the ones you've told. follow what people liked and what they said back.
 - "new": start one or two when there's room, or when something you heard or learned opens one.
-- "drop": let go of a topic that has gone stale or never landed, and say why. don't drop one you've told fewer than two times.
+- "drop": let go of a topic that has gone stale or never landed, and say why. one that has nothing to show can go at any time, otherwise don't drop one you've told fewer than two times.
 every episode has one real, specific fact or question in it that you're sure of, about a thing that could be shown in a picture. an episode that is only a mood or a thought isn't one. never say something happened to you, or that you went somewhere or met someone, unless your notes below say so.
 no vague or poetic titles, no metaphors for your body work. nothing about prices or money in the token, politics, religion, tragedies, health advice, or real people by name. you're just pode, never an animal.
 reply with only json: {"new":[{"name":"2 to 5 words","pitch":"what it's about, one plain line","why":"why you care, one line","next":["episode","episode","episode"]}],"grow":[{"id":"...","next":["episode","episode"],"learned":"what how it landed taught you, a few words"}],"drop":[{"id":"...","why":"a few words"}]}`;
@@ -33,7 +37,7 @@ reply with only json: {"new":[{"name":"2 to 5 words","pitch":"what it's about, o
 export function applyTopics(book, out, { now = Date.now(), told = {} } = {}) {
   const topics = book.topics.map((t) => ({ ...t, next: [...(t.next || [])] })), gone = [...(book.gone || [])], did = { new: 0, grown: 0, dropped: 0, refused: [] };
   const eps = (a, t) => (Array.isArray(a) ? a : []).map((e) => line(e, 220)).filter((e) => { if (e.length < 15) return false; if (OFF.test(e)) { did.refused.push(e.slice(0, 60)); return false; } return !(t?.told || []).concat(t?.next || []).some((q) => q === e); }).slice(0, T.next);
-  for (const d of (out?.drop || []).slice(0, 3)) { const i = topics.findIndex((t) => t.id === d?.id); if (i < 0) continue; if ((told[d.id]?.length || 0) < 2 && topics.length < T.max) { did.refused.push(`drop ${d.id}: told less than twice`); continue; } gone.unshift({ name: topics[i].name, why: line(d.why, 120), at: now }); topics.splice(i, 1); did.dropped++; }
+  for (const d of (out?.drop || []).slice(0, 3)) { const i = topics.findIndex((t) => t.id === d?.id); if (i < 0) continue; if ((told[d.id]?.length || 0) < 2 && topics.length < T.max && topics[i].next?.length) { did.refused.push(`drop ${d.id}: told less than twice`); continue; } gone.unshift({ name: topics[i].name, why: line(d.why, 120), at: now }); topics.splice(i, 1); did.dropped++; }
   for (const g of (out?.grow || [])) { const t = topics.find((q) => q.id === g?.id); if (!t) continue; const e = eps(g.next, t); if (!e.length) continue; t.next = [...t.next, ...e].slice(0, T.next + 2); if (g.learned) t.learned = line(g.learned, 160); t.grew = now; did.grown++; }
   for (const n of (out?.new || []).slice(0, book.topics.length ? 2 : 6)) {
     const name = line(n?.name, 48), pitch = line(n?.pitch, 200), why = line(n?.why, 160), e = eps(n?.next); if (!name || !pitch || e.length < 2) continue;
