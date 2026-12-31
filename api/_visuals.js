@@ -121,7 +121,7 @@ work in this order, and reply with only a json object:
  "literal": true or false, "clear": true or false, "why": "the exact line and what's wrong with it, one short sentence"}
 same is false when the video ends up about something else than the post, even something close: a post about people holding longer whose video explains what a median is, without ever saying people hold longer, is false.
 stretch: be hard on jokes. a joke is fine only when it's plainly true of this exact thing and gets there in one step. a dry, true remark is fine. an ending that's there because videos need an ending is a stretch.
-untrue: ordinary, correct knowledge about how something in the world works is fine even if the facts don't list it, and so is an opinion or a rough everyday size. he has no hands and no built body, so a line where he physically did something out in the world is untrue. describing his level, page or part as it works is fine.
+untrue: when a line says how something in the world works, check it against how it really works: a wrong cause, direction or order is untrue, even if the post says the same. ordinary, correct knowledge is fine even if the facts don't list it, and so is an opinion or a rough everyday size. he has no hands and no built body, so a line where he physically did something out in the world is untrue. describing his level, page or part as it works is fine.
 mismatched: a picture that would fit the line before or after it better is a mismatch. pode on his own never is.
 literal is false when the explanation runs through a metaphor, an allegory or a pretend situation.
 clear is false when someone new couldn't say, after watching, what the thing is and what happened with it or how it works.
