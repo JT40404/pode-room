@@ -290,6 +290,7 @@ export function terminalPrompt() {
 // pode's replies are short and quick; extended thinking would eat the whole token budget
 // before he says anything, so it's switched off (with a fallback if the API won't take that).
 let thinkingFlagOk = true;
+import { meter } from './_saver.js';
 export const AI_DAILY_CALLS = Number(process.env.PODE_AI_DAILY_CALLS || 4000);
 export async function askModel({ system, messages, maxTokens = 400, model = MODEL }) {
   // a hard ceiling on model calls per day, shared by every route, so nobody can run up the bill
@@ -319,7 +320,7 @@ export async function askModel({ system, messages, maxTokens = 400, model = MODE
     if (/thinking/i.test(t)) { thinkingFlagOk = false; r = await call(false, max * 2); } else throw new Error(`anthropic 400: ${t.slice(0, 200)}`);
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  let j = await r.json();
+  let j = await r.json(); await meter(model, j.usage);
   let text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
   if (j.stop_reason === 'max_tokens') {
     // it ran out mid-thought or mid-reply (a cut-off reply is as useless as none): one retry with a bigger budget

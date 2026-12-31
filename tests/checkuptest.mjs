@@ -1,3 +1,4 @@
+process.env.PODE_SAVER = 'off'; // these check the normal pace
 // pode's checkup: he looks over his own systems for anything broken, stuck or stale, and files what only the dev can fix
 import * as C from '../api/_checkup.js';
 import { streamsFrom } from '../api/_mindmap.js';

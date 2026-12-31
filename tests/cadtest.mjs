@@ -1,3 +1,4 @@
+process.env.PODE_SAVER = 'off'; // these check the normal pace
 // pode's mechanical body CAD: the model, the engineering checks, the daily refinement, the CAD file and the page
 const root = (await import('node:path')).resolve(process.argv[2] || decodeURIComponent(new URL('..', import.meta.url).pathname));
 let fail = 0;

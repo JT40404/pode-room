@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import { MAKING, bodyNow, oldNews } from './_facts.js';
 import { mastery } from './_skills.js';
+import { saverOn, meter } from './_saver.js';
 import { sprintPace, refreshPace } from './_activity.js';
 import { brainPrompt, BRAIN_JSON, cleanBrainOut, mergeBrain } from './_brainlab.js';
 import { ROLES, roleSheet, focusRoles, partsPrompt, PARTS_JSON, cleanPartsOut, mergeParts } from './_partslab.js';
@@ -116,7 +117,7 @@ const TRACK_IDS = Object.keys(TRACKS);
 // the 3D model gets a third of the sessions; robotics (research and the parts book) gets the most of the rest, then brain, plushie and squishy
 export const ROTATION = ['digital', 'parts', 'robot', 'digital', 'parts', 'brain', 'digital', 'parts', 'robot', 'digital', 'plush', 'squishy'];
 export const dayIndex = (t = Date.now()) => Math.floor(t / 86400000);
-const sprintMs = (t) => { const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0; return u > t ? Math.min(SESSION_MS, Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 * sprintPace().factor) : 0; };
+const sprintMs = (t) => { if (saverOn()) return 0; const u = (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0; return u > t ? Math.min(SESSION_MS, Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 * sprintPace().factor) : 0; };
 // one session a slot: every 2 hours, or every few minutes during a sprint (see api/_cad.js)
 export const slotIndex = (t = Date.now()) => Math.floor(t / (sprintMs(t) || SESSION_MS)) + (sprintMs(t) ? 1e7 + sprintPace().factor * 1e6 : 0);
 export const slotMs = (t = Date.now()) => sprintMs(t) || SESSION_MS;
@@ -222,7 +223,7 @@ export async function claude(body) {
     r = await send({ ...body, max_tokens: body.max_tokens * 2 });
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = await r.json();
+  const j = await r.json(); await meter(j.model || BODY_MODEL, j.usage);
   // cut off at the token limit: a half reply has no usable json, so ask once more with more room
   if (j.stop_reason === 'max_tokens' && !body.retried) return claude({ ...body, max_tokens: Math.min(12000, Math.round(body.max_tokens * 1.7)), retried: true });
   return j;

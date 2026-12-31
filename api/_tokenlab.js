@@ -22,6 +22,7 @@ dec 25, then one a week through january). the council: part of what you hold reg
 burn it or lock it), voted from people's own wallet apps, every vote recorded on solana. code decides amounts, never you.`;
 
 // what makes an observation not an observation: calling where it goes, telling people what to do, or disclaimers
+import { meter } from './_saver.js';
 export const NOT_OBSERVING = /\b(will|gonna|going to|about to|set to|poised to|bound to|due to)\s+(go|hit|reach|pump|moon|dump|rise|fall|drop|climb|break|explode|rip|run|crash|recover|bounce|flip)\b|\b(should|must|need to|gotta)\s+(buy|sell|hold|ape|get in|get out|load up)\b|\b(buy|sell|ape) (now|the dip|more|in)\b|\bnot financial advice\b|\bfinancial advice\b|\bnfa\b|\bdyor\b|\bto the moon\b|\b\d+x (soon|incoming|from here)\b|\bprice target\b|\bundervalued\b|\bovervalued\b|\bsend it\b/i;
 export const line = (t, n = 300) => {
   const s = String(t ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -110,7 +111,7 @@ async function look(system, prompt) {
   let r = await send({ max_tokens: 3000, thinking: { type: 'disabled' } });
   if (!r.ok && r.status === 400) { const t = await r.text(); if (!/thinking/i.test(t)) throw new Error(`anthropic 400: ${t.slice(0, 200)}`); r = await send({ max_tokens: 6000 }); }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  let j = await r.json();
+  let j = await r.json(); await meter(j.model || process.env.PODE_BODY_MODEL || MODEL, j.usage);
   if (j.stop_reason === 'max_tokens') { const r2 = await send({ max_tokens: 6000 }); if (r2.ok) j = await r2.json(); }
   return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), stop: j.stop_reason };
 }

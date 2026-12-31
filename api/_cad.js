@@ -12,6 +12,7 @@ import { readAgg, realScale } from './_moves.js';
 import { withShape, outerParts, rebase, SHAPE_BASE, SHAPE_PARTS } from './_podeshape.js';
 import { printChecks, PRINT } from './_skin.js';
 import { notHim } from './_body.js';
+import { saverOn, meter } from './_saver.js';
 import { sprintPace, refreshPace } from './_activity.js';
 import { rippleOf, pupilTrouble, SEED, cleanSpec, applyOps, checks, summary, abilities, likeness, likenessHints, measuresText, tidy, likenessSvg, project, BED_MM, SHELF, LIMITS, TARGET_H, heightOf, KINDS, SHAPES, JOINT_NAMES, SENSES } from './_cadlib.js';
 
@@ -25,7 +26,7 @@ export const CAD_MS = 2 * 3600000;
 // a sprint: for a while the keeper can run his body work near-continuously (PODE_BODY_SPRINT_UNTIL, an ISO time, or
 // PODE_BODY_SPRINT=on for no end date;
 // PODE_BODY_SPRINT_MIN minutes a session, 10 by default). when it ends, it's back to every 2 hours on its own.
-export const sprintUntil = () => (process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0;
+export const sprintUntil = () => (saverOn() ? 0 : process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0;
 export const sprintOn = (t = Date.now()) => sprintUntil() > t;
 // the sprint paces itself by the community: full speed when the site is busy, slower when it's quiet (api/_activity.js)
 export const bodyMs = (t = Date.now()) => (sprintOn(t) ? Math.min(CAD_MS, Math.max(5, Number(process.env.PODE_BODY_SPRINT_MIN) || 10) * 60000 * sprintPace().factor) : CAD_MS);
@@ -61,7 +62,7 @@ async function claude(body) {
     r = await send({ ...body, max_tokens: body.max_tokens * 2 });
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = await r.json();
+  const j = await r.json(); await meter(j.model || CAD_MODEL, j.usage);
   // cut off at the token limit: a half reply has no usable json, so ask once more with more room
   if (j.stop_reason === 'max_tokens' && !body.retried) return claude({ ...body, max_tokens: Math.min(14000, Math.round(body.max_tokens * 1.7)), retried: true });
   return j;

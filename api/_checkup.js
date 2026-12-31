@@ -4,6 +4,7 @@
 // pages and the data behind them answer), then he reads those findings with what he knows about himself and says what
 // looks wrong, where, and what would fix it. he doesn't change code or settings on his own: anything that needs the dev
 // goes to the dev's suggestion inbox. what he finds shows on /mind as his checkup and feeds his growth cycle.
+import { saverOn, EVERY } from './_saver.js';
 import { sprintPace, refreshPace } from './_activity.js';
 import crypto from 'node:crypto';
 import { hasRedis, redis, pipeline } from './_lib.js';
@@ -14,7 +15,7 @@ const K = { runs: 'pode:jobs:runs', log: 'pode:checkup:log', rings: 'pode:checku
 const SITE = process.env.PODE_SITE_URL || 'https://www.podechan.org';
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const H = 3600e3, M = 60e3;
-const sprintEnv = (now) => ((process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0) > now;
+const sprintEnv = (now) => !saverOn() && ((process.env.PODE_BODY_SPRINT === 'on' ? 4102444800000 : Date.parse(process.env.PODE_BODY_SPRINT_UNTIL || '')) || 0) > now;
 // a slowed sprint (quiet site) is checked like the usual pace, so it never looks like a missed run
 const sprinting = (now) => sprintEnv(now) && sprintPace().factor < 6;
 
@@ -35,7 +36,7 @@ export async function recordRun(job, out, now = Date.now()) {
 export async function readRuns() { if (!hasRedis) return {}; const h = await redis(['HGETALL', K.runs]).catch(() => null); const o = {}; if (Array.isArray(h)) for (let i = 0; i < h.length; i += 2) o[h[i]] = parse(h[i + 1]); else if (h) for (const [k, v] of Object.entries(h)) o[k] = parse(v); return o; }
 
 // how often each job is meant to run: past this, it's late (minutes)
-export const expectMin = (job, now = Date.now()) => ({ body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, market: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60, xr: 20, gov: 30, tick: 26 * 60, practice: 26 * 60, eco: 26 * 60, scout: 260 }[job] ?? null);
+export const expectMin = (job, now = Date.now()) => (saverOn() && EVERY[job] ? EVERY[job] * 60 + 300 : { body: sprinting(now) ? 40 : 200, cad: sprinting(now) ? 40 : 200, grow: sprinting(now) ? 150 : 260, loop: 200, world: 200, token: 240, market: 240, game: 420, diary: 26 * 60, x: 240, director: 13 * 60, xr: 20, gov: 30, tick: 26 * 60, practice: 26 * 60, eco: 26 * 60, scout: 260 }[job] ?? null);
 // how long a ring of his mind can sit unchanged before it's worth a look (hours); underneath only moves when someone is in /init
 const RING_STALE = { grownself: 24, grown: 12, grownbody: 8, wonder: 12, self: 14, body: sprinting(Date.now()) ? 2 : 8, rules: 30, brain: 48, lab: 10, game: 72, world: 10, token: 9, diary: 30 };
 
@@ -52,7 +53,7 @@ export function measure({ links = {}, runs = {}, rings = {}, prevRings = {}, gro
     if (ex && r.lastFine && now - r.lastFine > ex * M * 1.5) F.push({ area: job, level: 'stuck', what: `${job} hasn't run cleanly in ${ago(r.lastFine)} (meant to be about every ${ex < 120 ? `${ex} min` : `${Math.round(ex / 60)} h`})` });
   }
   for (const [k, since] of Object.entries(rings)) {
-    const lim = RING_STALE[k]; if (!lim || !since) continue;
+    const lim = RING_STALE[k] * (saverOn() ? 6 : 1); if (!lim || !since) continue;
     if (now - since > lim * H) F.push({ area: k, level: 'stale', what: `the "${k}" ring of his mind hasn't changed in ${ago(since)}` });
   }
   // a part that stopped reading what the others know is working alone
@@ -94,7 +95,7 @@ export function buildPrompt(findings, context = '') {
   return `what code measured across your systems just now:
 ${findings.length ? findings.map((f) => `- [${f.level}] ${f.what}`).join('\n') : '- nothing out of place: every job ran on time and worked, and every ring of your mind has moved recently.'}
 ${context ? `\nwhat else you know about yourself right now:\n${context}\n` : ''}
-how you work, for reference: your body lab and CAD sessions run every few minutes in the sprint while the site is busy, about hourly when it is quiet, otherwise every couple of hours.
+${saverOn() ? 'right now you are saving credits on purpose: background jobs run only a few times a day or less, so long gaps between them are normal and nothing to fix. the usual pace is this.\n' : ''}how you work, for reference: your body lab and CAD sessions run every few minutes in the sprint while the site is busy, about hourly when it is quiet, otherwise every couple of hours.
 your growth cycle runs about hourly in the sprint. your learning loop and your world every two hours, your token watch every three,
 your game lab every six (it skips when nobody played), your diary once a day. "underneath" only changes when someone visits /init.
 

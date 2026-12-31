@@ -5,6 +5,7 @@ import { runPractice } from './_practice.js';
 import { runEco } from './_eco.js';
 import { runScout } from './_scout.js';
 import { writeDiary } from './_diary.js';
+import { turn, giveBack } from './_saver.js';
 
 export default async function handler(req, res) {
   if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
@@ -14,11 +15,14 @@ export default async function handler(req, res) {
     // every job's run is recorded for his checkup (when, whether it did anything, whether it worked, why not)
     const record = async (job, out) => { await import('./_checkup.js').then((c) => c.recordRun(job, out)).catch(() => {}); };
     const touch = async (out) => {
-      const job = req.query?.job;
+      const job = req.query?.job; if (out?.ran === false && req.query?.force !== '1') await giveBack(job);
       if (job) { await record(job, out); if (job === 'loop' && out?.grow) await record('grow', out.grow); }
       if (MIND.includes(job) && out?.ran !== false) await import('./_mindmap.js').then((m) => m.touchMind()).catch(() => {});
       return out;
     };
+    // saving credits: a scheduled background job waits for its turn (looking at something, or forcing a run, never does)
+    if (req.query?.job && req.query?.force !== '1' && !req.query?.show && !req.query?.dump && !(await turn(req.query.job))) return res.status(200).json({ ran: false, why: 'saving credits: not its turn yet' });
+    if (req.query?.job === 'x' && req.query?.usage) { const { redis } = await import('./_lib.js'); for (const b of [0, 1, 2]) { const d = new Date(Date.now() - b * 864e5).toISOString().slice(0, 10); console.log('ai use', d, JSON.stringify(await redis(['HGETALL', `pode:ai:use:${d}`])), 'calls', await redis(['GET', `pode:ai:calls:${d}`])); } return res.status(200).json({ ok: true }); }
     // ?job=eco: the ecosystem desk (market read + two paper books), on its own cron so each run stays short
     if (req.query?.job === 'eco') return res.status(200).json(await touch(await runEco()));
     // ?job=scout: the scout book (small coins pode finds himself), every 4 hours
