@@ -35,7 +35,7 @@ export const SKILLS = {
   },
   comedy: {
     name: 'comedy',
-    craft: `- premise first: one absurd idea stated with total confidence, then escalate it, each beat bigger than the last.
+    craft: `- truth first: one real, specific thing said plainly, then the funny consequence of it. escalate only with things that are true of it.
 - rule of three: two set the pattern, the third breaks it. the surprise goes at the very end of the line, on the last word.
 - specific is funny: "a 3 out of 10" beats "a low score"; "the left ankle" beats "a part".
 - status play: a character who's sure he's magnificent while everything goes wrong. commit to the delusion, never wink.

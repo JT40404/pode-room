@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Said, readTime, holdable } from './said.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -16,9 +17,22 @@ export class UI {
     this.emoteUntil = 0;
     this.typing = null;
     this._v = new THREE.Vector3();
+    this.said = new Said(); this.hold = holdable(this.bubbleText); this.answer = null; this.answering = false; this.next = null;
   }
 
+  /** the next time he says this, it's his answer to the visitor: it stays up long enough to read, and his own mumbling waits for it */
+  expect(text) { this.answer = text; }
+
   say(text, seconds = 4, thought = false, signed = false, announce = false) {
+    const answer = !!text && text === this.answer; if (answer) this.answer = null;
+    this.said.add('pode', text, { thought, answer });
+    // somebody's reading: whatever he says next waits until they're done (only the latest is kept, the rest are in the history)
+    if (!answer && this.bubble.classList.contains('show') && (this.hold.held || (this.answering && performance.now() < this.bubbleUntil))) { this.next = { at: performance.now(), args: [text, seconds, thought, signed, announce] }; return; }
+    this.next = null; this.show(answer, text, seconds, thought, signed, announce);
+  }
+
+  show(answer, text, seconds, thought, signed, announce) {
+    this.answering = answer;
     // reading in chinese: his line is translated whole before it's typed out
     const n = (this.saying = (this.saying || 0) + 1);
     if (window.podeZh?.on) { window.podeZh.wait(text).then((t) => { if (n === this.saying) this.type(t, seconds, thought, signed, announce); }); this.bubbleUntil = performance.now() + 3000; return; }
@@ -39,7 +53,7 @@ export class UI {
       this.bubbleText.textContent = chars.slice(0, i).join('');
       if (i >= chars.length) clearInterval(this.typing);
     }, 28);
-    this.bubbleUntil = performance.now() + seconds * 1000 + chars.length * 28;
+    this.bubbleUntil = performance.now() + Math.max(seconds, readTime(text, this.answering)) * 1000 + chars.length * 28;
   }
 
   emote(sym, seconds = 2) {
@@ -207,12 +221,17 @@ export class UI {
 
   update(camera, headWorld, w, h) {
     const now = performance.now();
-    if (now > this.bubbleUntil) this.bubble.classList.remove('show');
+    // the mouse is on it (or it was tapped): it stays, and for a moment after, so it never vanishes under somebody's eyes
+    const held = this.hold.held && this.bubble.classList.contains('show'); if (held) this.bubbleUntil = Math.max(this.bubbleUntil, now + 1500);
+    if (now > this.bubbleUntil) {
+      const n = this.next; this.next = null; this.answering = false;
+      if (n && now - n.at < 20000) this.show(false, ...n.args); else this.bubble.classList.remove('show');
+    }
     if (now > this.emoteUntil) this.emoteEl.classList.remove('show');
     const v = this._v.copy(headWorld).project(camera);
     const x = (v.x * 0.5 + 0.5) * w;
     const y = (-v.y * 0.5 + 0.5) * h;
-    this.bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - 18)}px)`;
+    if (!held) this.bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - 18)}px)`; // and it holds still while it's being read
     this.emoteEl.style.transform = `translate(${Math.round(x + 46)}px, ${Math.round(y - 4)}px)`;
   }
 }

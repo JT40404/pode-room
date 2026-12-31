@@ -115,7 +115,7 @@ chain.init().then((ok) => {
   new Council({ ui, agent, identity, brain, openAirdrop: () => airdrop.open() });
 });
 const helpdesk = new HelpDesk({
-  speak: (text, secs) => ui.say(text, secs),
+  speak: (text, secs) => { ui.expect(text); ui.say(text, secs); },
   desk: { open: () => agent.deskOpen(), close: () => agent.deskClose(), type: (l) => agent.deskType(l) },
   toast: (t) => ui.toast(t),
   onLaunched: (d) => agent.onLaunched(d),
@@ -481,7 +481,7 @@ ui.form.addEventListener('submit', async (ev) => {
   const msg = ui.input.value.trim().slice(0, 500);
   if (!msg) return;
   ui.input.value = '';
-  ui.hideHint();
+  ui.hideHint(); ui.said.add('you', msg);
   if (helpdesk.wantsText) { helpdesk.answer(msg); ui.input.focus(); return; }
   const addr = msg.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
   // (the token inspector is off for now)
@@ -492,6 +492,7 @@ ui.form.addEventListener('submit', async (ev) => {
     offlineNoted = true;
     ui.toast('pode\'s brain is offline right now, so he\'s using his phrasebook. (site owner: add ANTHROPIC_API_KEY in vercel.)');
   }
+  ui.expect(reply.say);
   if (reply.action === 'launch_coin') helpdesk.open(reply.launch || {}, reply.say);
   else agent.onReply(reply, chain.verify(reply.signed));
   nextThink = clock.elapsedTime + rand(30, 50);

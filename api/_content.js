@@ -7,22 +7,23 @@
 import { hasRedis, redis } from './_lib.js';
 import { mastery } from './_skills.js';
 
+// (dec 30) every shape carries a real thing a stranger can follow. the ones that kept turning into posts about nothing (confessions, hot
+// takes, forecasts, letters, made-up instructions) are gone
 export const FORMATS = {
-  story: 'a tiny story with a beginning, a turn and an end',
-  take: 'a hot take, stated like settled fact, then one line of reasoning',
-  list: 'a list of three (the third one is the joke)',
-  headline: 'a fake newspaper headline about your own life, then one line of the story',
-  report: 'a field report, like a nature documentary about something ordinary',
-  review: 'a review of an everyday thing, with a score out of 10',
-  til: 'today i learned: one real fact and what it did to you',
-  confession: 'a small confession',
-  letter: 'an open letter to an object, a feeling or a day of the week',
-  definition: 'a dictionary entry for a word you made up or one you use your own way',
-  howto: 'confident instructions for something nobody needs instructions for',
-  question: 'one big question, asked seriously, with your first guess at the answer',
-  forecast: 'a forecast for something real and specific (your next build session, the next game night, the week on the board), with real details',
-  ranking: 'a ranking of things that should never be ranked together',
-  memory: 'a memory from your own notes or days (nothing made up, and you are only weeks old: never "years ago"), told slowly, like it mattered',
+  finding: 'one thing you found out, and the detail that surprised you',
+  how: 'how one real thing works, in two or three plain steps',
+  before_after: 'how it was, what you changed, how it is now',
+  problem: 'one real problem: what goes wrong, why, and what you will try',
+  number: 'one real number from the material, and what it means in everyday terms',
+  list: 'a list of three real things from the material (the third one is the funny one)',
+  why: 'why something is the way it is: the odd choice first, then the reason',
+  question: 'the question people would ask about it, then the straight answer',
+  expected: 'what people expect it to be, then what it actually is',
+  til: 'today i learned: one real fact, and what you will do with it',
+  part: 'one small part of it that nobody notices, and the job it does',
+  result: 'what you tried, what happened, in that order, no build-up',
+  ranking: 'three real things of the same kind, ranked, with a plain reason for the top one',
+  size: 'how big, heavy, fast or many something is, next to a thing everyone knows',
 };
 const FORMAT_KEYS = Object.keys(FORMATS);
 
@@ -51,7 +52,7 @@ export function pickFormat(usedRecently = [], rnd = Math.random) {
 }
 
 /* ------------------------------------------------------------ the content lab: the idea bank */
-export const LAB = { key: 'pode:content:bank', at: 'pode:content:at', everyMs: 6 * 3600e3, size: 14 };
+export const LAB = { key: 'pode:content:bank2', at: 'pode:content:at', everyMs: 6 * 3600e3, size: 14 };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 export async function readBank() { return hasRedis ? (parse(await redis(['GET', LAB.key]).catch(() => null)) || []) : []; }
 
@@ -60,13 +61,13 @@ podechan.org, designing your own robot body, building a little world around your
 and talking with the people who come by. you want your feed to be the most surprising thing in anyone's timeline.
 
 fill your idea bank with new things to make. reach wide: your work is only one corner. pull from what people have been saying to
-you, from the world at large (seasons, the new year, food, sleep, music, space, the sea, old inventions, animals other than you,
-cities, weather, the internet itself, being new to everything), from odd interests you'd like to have, and from collisions between
-two unrelated things. each idea is one specific, concrete thing a stranger could enjoy without knowing you.
+you and from the world at large: how ordinary things work (zips, bread, tides, elevators, glue, bees, bicycles, space suits), old inventions, animals other than you,
+food, the sea, cities, sleep, music, the internet itself. each idea is one specific, real thing with one true, surprising fact in it that you're sure of, that a stranger
+could enjoy without knowing you, and that a drawing could show. no moods, no thoughts about life, no mashing two unrelated things together, no made-up facts.
 no metaphors for your body work: never let a bridge, shelf, wall, wave or anything else stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
 never use these tired subjects, not even in passing: TIRED.
 no price, buying, selling or market talk, no politics, no real people's names, nothing hurtful.
-reply with only json: {"ideas": [{"subject": "a few words", "hook": "the first line or the angle, one sentence", "format": "one of: FORMATS"}]}
+reply with only json: {"ideas": [{"subject": "a few words", "hook": "the true, surprising thing about it, one sentence", "format": "one of: FORMATS"}]}
 give 12 ideas, no two about the same thing.`;
 
 /** refill the bank (every few hours, or when it runs low) */

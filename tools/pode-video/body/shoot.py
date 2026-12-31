@@ -62,6 +62,21 @@ for E in J.get('edits') or []:
     a, b = LEAD + times[i][0], LEAD + times[i][1]
     t0, t1 = {'zoom_punch': (b - 0.85, b + 0.35), 'flash': (a - 0.05, a + 0.4), 'freeze': (b - 0.1, b + 1.1), 'airhorn': (a - 0.05, a + 1.1), 'spin': (a, min(b, a + 1.6))}.get(fx, (a - 0.1, b + 0.25))
     edits.append({'fx': fx, 't0': round(max(0, t0), 3), 't1': round(min(DUR, t1), 3), 'text': str(E.get('text') or '')[:44], 'dir': str(E.get('dir') or 'up')})
+# what's on screen for each line, from just before he says it to just before the next one, and the words themselves
+visuals, subs = [], []
+start = lambda i: LEAD + times[i][0] - 0.15
+for V in J.get('visuals') or []:
+    i = V.get('line')
+    if not (isinstance(i, int) and 0 < i < len(times)): continue
+    V = {**V, 't0': round(start(i), 3), 't1': round(start(i + 1) if i + 1 < len(times) else LEAD + times[i][1] + 0.7, 3)}
+    if V.get('svg'):
+        sv = V.pop('svg'); sv = sv if 'xmlns=' in sv else sv.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+        sv = sv if 'width=' in sv.split('>')[0] else sv.replace('<svg', '<svg width="1200" height="1200"', 1)
+        V['svgFile'] = f'draw{i}.svg'; open(os.path.join(work, V['svgFile']), 'w').write(sv)
+    visuals.append(V)
+for i, text in enumerate(lines):
+    ws = text.split(); a, b = LEAD + times[i][0], LEAD + times[i][1]; n = max(1, round(len(ws) / 11)); size = -(-len(ws) // n)
+    for k in range(0, len(ws), size): subs.append({'text': ' '.join(ws[k:k + size]), 't0': round(a + (b - a) * k / len(ws) - 0.05, 3), 't1': round(a + (b - a) * min(1, (k + size) / len(ws)) + (0.14 if k + size >= len(ws) else -0.05), 3)})
 LOOK = J.get('look') if J.get('look') in ('vhs', 'black_and_white', 'film', 'night_vision', 'deep_fry', 'blueprint') else 'normal'
 MUSIC = 'none'  # the keeper turned music off; music() stays for later
 
@@ -172,7 +187,7 @@ def blend(voice, fx, under=14.0):
 said, mix = mix, blend(mix, fxs)
 mixed = os.path.join(work, 'mixed.wav'); sf.write(mixed, mix.astype(np.float32), sr)
 
-S = {'anims': J.get('anims') or [], 'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
+S = {'visuals': visuals, 'subs': subs, 'anims': J.get('anims') or [], 'look': LOOK, 'media': {'art': os.path.exists(os.path.join(work, 'art.png')), 'sheet': os.path.exists(os.path.join(work, 'sheet.webp')), 'doodle': bool(J.get('svg'))}, 'edits': edits, 'beats': beats, 'env': [round(x, 3) for x in e.tolist()], 'fps': FPS, 'tag': J.get('tag', ''), 'labels': labels}
 
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=work))
 srv.RequestHandlerClass.log_message = lambda *a: None
@@ -182,6 +197,17 @@ chrome = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/google-chrome-sta
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=chrome, args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        # the pages of his site he talks about, photographed now, as they are today (a page that won't load is drawn as its name)
+        for V in [v for v in visuals if v.get('show') == 'page']:
+            shot = os.path.join(work, f"shot_{V['page']}.jpg")
+            if os.path.exists(shot): continue
+            try:
+                sp = await b.new_page(viewport={'width': 1200, 'height': 760}); await sp.goto(os.environ.get('PODE_SITE', 'https://www.podechan.org') + V['path'], timeout=45000, wait_until='domcontentloaded')
+                await sp.wait_for_timeout(9000 if V['page'] in ('abode', 'mind', 'game', 'gym', 'robopode') else 4000); await sp.screenshot(path=shot, type='jpeg', quality=90, timeout=60000)
+            except Exception as x: print('no picture of', V['page'], str(x)[:120])
+            finally:
+                try: await sp.close()
+                except Exception: pass
         pg = await b.new_page(viewport={'width': 1080, 'height': 1080})
         errs = []; pg.on('pageerror', lambda x: errs.append(str(x)[:300]))
         await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/page.html'); await pg.evaluate('window.ready'); await pg.evaluate('(o) => window.setup(o)', S); await pg.wait_for_timeout(300)

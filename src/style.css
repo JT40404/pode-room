@@ -78,6 +78,7 @@ html, body { touch-action: pan-x pan-y; }
 #bubble.thought #bubble-text { font-style: italic; color: #6b4a2a; border-style: dashed; border-radius: 14px; }
 #bubble.thought #bubble-text::after { border-radius: 50%; width: 9px; height: 9px; bottom: -14px; border: 2px dashed var(--ink); }
 #bubble.show { opacity: 1; }
+#bubble.show #bubble-text { pointer-events: auto; cursor: default; } /* the mouse on it (or a tap) keeps it open */
 #bubble.announce #bubble-text { border: 3px double var(--maroon); font-weight: bold; background: #fff7d6; max-width: min(360px, 80vw); }
 
 #emote {
@@ -577,3 +578,20 @@ body.exploring #lift { display: flex; }
 #spirit .nav { font: 18px ui-monospace, monospace; background: none; color: #dfe9ec; border: 1px solid #2f4147; border-radius: 7px; width: 36px; height: 34px; cursor: pointer; }
 #spirit :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 @media (max-width: 760px) { #btn-spirits { width: 32px; height: 32px; } #spirit { left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; width: auto; max-height: 52vh; } #spirit .dots button { width: 13px; height: 13px; } body.at-spirit #dock, body.at-spirit #lift { display: none !important; } }
+
+/* chat history: the side button and what's been said this visit */
+#btn-said { position: relative; pointer-events: auto; width: 34px; height: 34px; box-sizing: border-box; padding: 0; display: grid; place-items: center; background: var(--cream); border: 2px solid var(--maroon); cursor: pointer; box-shadow: 2px 2px 0 rgba(128,0,0,.35); }
+#btn-said:hover, #btn-said[aria-expanded="true"] { background: var(--tan); }
+#btn-said .n { position: absolute; right: 0; top: 0; min-width: 15px; height: 15px; box-sizing: border-box; padding: 0 3px; background: var(--maroon); color: #fff; font: bold 11px/15px sans-serif; text-align: center; } #btn-said .n[hidden] { display: none; }
+#said { position: fixed; z-index: 42; right: 62px; top: 74px; width: min(350px, calc(100vw - 80px)); height: min(60vh, 520px); display: flex; flex-direction: column; background: var(--cream); color: var(--maroon); border: 2px solid var(--maroon); box-shadow: 3px 3px 0 rgba(0,0,0,.35); font-size: 14px; line-height: 1.4; }
+#said[hidden] { display: none; }
+#said header { display: flex; align-items: center; justify-content: space-between; background: var(--tan); border-bottom: 1px solid var(--maroon); padding: 2px 2px 2px 10px; } #said h2 { margin: 0; font-size: 14px; }
+#said .x { width: 34px; height: 32px; background: none; border: 0; color: var(--maroon); font-size: 20px; line-height: 1; cursor: pointer; }
+#said .none { margin: 14px 12px; } #said .none[hidden] { display: none; }
+#said ol { list-style: none; margin: 0; padding: 4px 12px; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+#said li { padding: 7px 0; border-bottom: 1px dotted rgba(128,0,0,.35); overflow-wrap: anywhere; } #said li:last-child { border-bottom: 0; }
+#said li b { color: #117743; } #said li.you b { color: var(--maroon); } #said li time { margin-left: 6px; font-size: 11.5px; color: #7a5a44; } #said li span { display: block; color: #2b1a10; user-select: text; } #said li.th span { font-style: italic; color: #6b4a2a; }
+#said footer { border-top: 1px solid rgba(128,0,0,.35); padding: 5px 12px; font-size: 11.5px; color: #7a5a44; }
+#said :focus-visible, #btn-said:focus-visible { outline: 2px solid #1a4fd0; outline-offset: 1px; }
+@media (max-width: 760px) { #btn-said { width: 32px; height: 32px; } #said { left: 8px; right: 8px; top: auto; bottom: calc(var(--dock-h, 110px) + 8px); width: auto; height: min(46vh, 420px); } }
+body.walking #said { display: none; }

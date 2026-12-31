@@ -4,6 +4,7 @@ import { Brain } from './brain.js';
 import { visitorId } from './identity.js';
 import { HelpDesk } from './helpdesk.js';
 import { safeStorage } from './util.js';
+import { Said, readTime, holdable } from './said.js';
 
 const $ = (s) => document.querySelector(s);
 document.body.classList.add('no3d');
@@ -21,12 +22,15 @@ $('#hint')?.remove();
 
 const bubble = $('#bubble');
 const text = $('#bubble-text');
+const said = new Said(), hold = holdable(text);
 let hideT;
+const hide = () => { if (hold.held) hideT = setTimeout(hide, 1500); else bubble.classList.remove('show'); };
 function say(s, secs = 8) {
+  said.add('pode', s, { answer: true });
   text.textContent = s; if (window.podeZh?.on) window.podeZh.wait(s).then((t) => { if (text.textContent === s) text.textContent = t; });
   bubble.classList.add('show');
   clearTimeout(hideT);
-  hideT = setTimeout(() => bubble.classList.remove('show'), secs * 1000);
+  hideT = setTimeout(hide, Math.max(secs, readTime(s, true)) * 1000);
 }
 
 const brain = new Brain();
@@ -42,6 +46,7 @@ form.addEventListener('submit', async (ev) => {
   const msg = input.value.trim().slice(0, 500);
   if (!msg) return;
   input.value = '';
+  said.add('you', msg);
   if (helpdesk.wantsText) { helpdesk.answer(msg); input.focus(); return; }
   input.disabled = true;
   say('…', 30);

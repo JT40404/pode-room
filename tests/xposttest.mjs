@@ -121,7 +121,7 @@ t('two broken tries give no draft', !d2.ok);
   t('craft notes cover posts, joke videos, replies and drawings', X.CRAFT.media.join() === 'posts,jokes,replies,drawings');
   t('a craft note is a lesson, not a finished post', X.isLesson('name whose thing it is in the first line ("my robot body")') && !X.isLesson('the couch cushion gave me one bounce today and i logged it') && !X.isLesson('the second morning he came up shorter, and he blamed the carpet'));
   t('he practises humour and context every four hours', X.CRAFT.everyMs === 4 * 3600e3 && /practise both/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
-  t('the craft review runs only in an hour with no post to write', /an hour with no post to write is the hour he looks back/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
+  t('the craft review runs only in a run with no post to write', /a run with no post to write is the one where he looks back/.test(await (await import('node:fs/promises')).readFile(new URL('../api/_xpost.js', import.meta.url), 'utf8')));
 }
 { // any "mode" ask gets turned down for pode mode, and is never skipped
   const R = await import('../api/_xreply.js'); let sys = '', calls = 0;
@@ -255,8 +255,8 @@ t('two broken tries give no draft', !d2.ok);
 {
   const src = (await import('node:fs')).readFileSync(new URL('../api/_xpost.js', import.meta.url), 'utf8');
   const vj = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
-  t('one post every clock hour: a late post or a redraft never makes the next hour skip', /Math\.floor\(last \/ 3600000\) === Math\.floor\(now \/ 3600000\)/.test(src) && !/X\.gapMs/.test(src));
-  t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \['own', FALLBACK, 'work', 'update', 'numbers'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 4);
+  t('one post every hour and a half: a late post or a redraft never makes the next one skip', /Math\.floor\(last \/ X\.slotMs\) === Math\.floor\(now \/ X\.slotMs\)/.test(src) && X.X.slotMs === 90 * 60000);
+  t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \['own', FALLBACK, 'work', 'update', 'numbers'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 3);
   t('a made-up encounter is caught, his real work is not', ['yesterday i told a stranger i was boring. they said no', 'a girl at the bus stop gave her umbrella to a man', "my neighbor asked to borrow it"].every((x) => X.ENCOUNTER.test(x)) && !["the recliner boss tilts before it swivels, so the guys under the footrest come out on the tilt", "my robot body still tips forward on every front push", '155 people hold $pode'].some((x) => X.ENCOUNTER.test(x)));
   {
     let k = 0; const posts = ['the left ankle took the whole load and held, the hip is next', 'next i load the left ankle and write the number down, nothing measured yet'];

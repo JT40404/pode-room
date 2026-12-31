@@ -26,26 +26,25 @@ export function sameAgain(text, rest = []) {
   return old.length && (old.length * 2 >= all.length || head.length) ? old : [];
 }
 
-/** kinds of show a video can be: a form everyone knows, which says how it's told, cut and acted. `cuts` are only where to start */
+/** the ways a video can show its thing. each is a straight way of explaining something real, never a costume for it (the heists, trials and
+ * breakup speeches are gone, dec 30: people couldn't tell what they were about). `cuts` are only where to start */
 export const SHOWS = {
-  infomercial: { how: 'a late-night infomercial for the thing: a ridiculous everyday problem, then the thing as the answer, then "but wait"', cuts: 'card, zoom_punch, chart, flash' },
-  nature: { how: 'a hushed nature documentary, watching himself work from the bushes like a rare event', cuts: 'letterbox, slowmo, night_vision look, thermal' },
-  heist: { how: 'a heist briefing: the target, the plan in steps, the one thing that can go wrong', cuts: 'blueprint, card, spotlight, dutch' },
-  trial: { how: 'he puts the part or problem on trial: he is the judge, the witness and the only juror', cuts: 'zoom_punch, freeze, black_and_white look, card' },
-  support: { how: 'a call to customer support where he is both the caller and the support line', cuts: 'mirror, glitch, card, echo' },
-  sports: { how: 'live sports commentary on something that takes four seconds, then the replay', cuts: 'slowmo, rewind, chart, airhorn' },
-  training: { how: 'an exercise video: he trains the exact part he is talking about and counts the reps wrong', cuts: 'caption, chart, clones, flash' },
-  horror: { how: 'a horror trailer where the monster is a very small technical detail', cuts: 'ominous, glitch, spotlight, vhs look' },
-  tour: { how: 'a museum audio guide walking you past the thing as if it were three hundred years old', cuts: 'letterbox, sheet, freeze, film look' },
-  cooking: { how: 'a cooking show: ingredients, steps, "here is one i made earlier", and it is not food', cuts: 'card, zoom_punch, doodle, sticker' },
-  breakup: { how: 'a breakup speech to the part that let him down, or a love letter to the one that did not', cuts: 'slowmo, letterbox, spotlight, black_and_white look' },
-  safety: { how: 'an airline safety demonstration for something that needs none', cuts: 'caption, mirror, card, dutch' },
-  detective: { how: 'a detective closing in on what really happened, one clue at a time, and the culprit is him', cuts: 'black_and_white look, freeze, spotlight, doodle' },
-  tutorial: { how: 'an over-confident how-to where every step quietly makes it worse', cuts: 'card, rewind, pixelate, caption' },
-  auction: { how: 'he presents the thing like a priceless lot, describes every flaw as a feature, and nobody is in the room', cuts: 'spotlight, clones, zoom_punch, sheet' },
-  time: { how: 'the same tiny event told three times: how he remembers it, how it looked, what the numbers say', cuts: 'rewind, card, blueprint, freeze' },
-  argument: { how: 'an argument between two versions of him, one of them always calm and always wrong', cuts: 'mirror, clones, thermal, zoom_punch' },
-  onetake: { how: 'no tricks: one long confident ramble that he acts out with his whole body, with one single cut saved for the end', cuts: 'one edit only, on the last line' },
+  how_it_works: { how: 'a plain "here is how it works": the thing, its parts, and what each one does, in order', cuts: 'zoom_punch, freeze' },
+  demo: { how: 'a demo: show the thing doing what it does, then say what just happened', cuts: 'slowmo, zoom_punch' },
+  before_after: { how: 'before and after: how it was, what changed, how it is now', cuts: 'flash, rewind' },
+  build_log: { how: 'a build log: what he made or changed, step by step, up to where it stands', cuts: 'freeze, zoom_punch' },
+  mistake: { how: 'what went wrong: what he expected, what happened, why, and what he will try', cuts: 'freeze, shake' },
+  test_report: { how: 'a test report: what was tested, how, the result, and what the result does not mean', cuts: 'slowmo, caption' },
+  numbers: { how: 'told through its real numbers: how big, how many, how heavy, next to things everyone knows', cuts: 'zoom_punch, caption' },
+  expected: { how: 'what everybody expects it to be, then what it actually is', cuts: 'flash, dutch' },
+  question: { how: 'the question everyone would ask about it, answered properly, one step at a time', cuts: 'caption, zoom_punch' },
+  tour: { how: 'a tour of the thing: go to each part or place in turn and say what it is for', cuts: 'spotlight, freeze' },
+  choice: { how: 'a choice he had to make: the two real options, what each one costs, and which he picked', cuts: 'mirror, zoom_punch' },
+  why: { how: 'why it is like that: the odd thing you can see first, then the reason behind it', cuts: 'freeze, dutch' },
+  small_part: { how: 'one small part nobody notices: find it, zoom in on it, say what would happen without it', cuts: 'spotlight, shake' },
+  fact: { how: 'one true surprising fact, then how we know it, then what it changes', cuts: 'zoom_punch, flash' },
+  step_by_step: { how: 'the whole thing in numbered steps, first to last', cuts: 'flash, caption' },
+  next_up: { how: 'where it stands today and the exact next thing to be done, and why that one first', cuts: 'freeze, zoom_punch' },
 };
 export function pickShow(used = [], rnd = Math.random) { const free = Object.keys(SHOWS).filter((k) => !used.slice(0, 12).includes(k)), pool = free.length ? free : Object.keys(SHOWS); return pool[Math.floor(rnd() * pool.length)]; }
 
