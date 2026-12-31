@@ -625,7 +625,7 @@ async function pickJokeForm() {
 /* every third video runs about a minute: a longer bit with more beats. the rest stay at 25 to 30 seconds */
 export const JOKE_LEN = {
   short: { min: 55, lo: 65, hi: 80, max: 85, cut: 72, lines: [5, 7], floor: 4, say: '25 to 30 seconds' },
-  long: { min: 125, lo: 145, hi: 170, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
+  long: { min: 110, lo: 130, hi: 170, max: 185, cut: 165, lines: [9, 14], floor: 8, say: 'about a minute' },
 };
 export async function longTurn() { const n = Number((await redis(['GET', 'pode:x:postn']).catch(() => 0)) || 0); return (n + 1) % 3 === 0; }
 const lengthRule = (L) => `length: ${L.lo} to ${L.hi} words in all, so it runs ${L.say} out loud. ${L.lines[0]} to ${L.lines[1]} lines. count your words before you answer: over ${L.max}
@@ -640,11 +640,13 @@ export async function writeJoke(post, { ask = askModel, recent = null, facts = n
   // what's resting for the video too: anything told lately that this post isn't about, in the lines and on the labels
   const quietNow = (rest ?? (recent ? [] : resting((await drafts().catch(() => [])).filter((d) => d.kind !== 'reply' && ['posted', 'video', 'approved'].includes(d.status) && d.text !== post)))).filter((s) => !subjectsOf(`${post} ${(about || []).join(' ')}`).includes(s));
   const B = robot || (facts ? { facts } : null) || await bodyFacts().catch(() => ({ facts: [] })), gymTests = B.tests || [], lv = ask === askModel ? await import('./_levels.js').then((m) => m.readLevels()).then((x) => x.levels || []).catch(() => []) : [];
+  // a post about one of his levels brings what's really in that level with it
+  for (const l of lv) if (post.toLowerCase().includes(l.name)) about = [...(about || []), `the level "${l.name}" is built and playable in his game now. ${l.mode === 'arena' ? 'it is a 3D level: run round a floor, throw hungry guys through glass tables' : 'it is seen from above: hungry guys walk down a path to eat him, and he builds things beside the path to stop them'}. ${l.blurb || ''} ${l.idea || ''} ${l.note || ''}`.replace(/\s+/g, ' ').slice(0, 700), ...(l.floor?.length ? [`its path has ${l.floor.map((f) => (f.kind === 'slick' ? `a slippery stretch from wave ${f.wave}` : `a rough stretch that slows them from wave ${f.wave}`)).join(', ')}.`] : []), ...(l.kinds?.length ? [`the guys made for it: ${l.kinds.map((k) => k.name).join(', ')}.`] : []), `the boss at the end is ${l.boss?.name || 'the glass table'}, and the level has ${l.waves?.length || 'a few'} waves.`];
   const body = B.facts.filter((f) => !subjectsOf(f).some((s) => quietNow.includes(s)));
   const free = !aboutHim(post), openly = free ? '\n\nthis post isn\'t about something he made: it\'s about a thing in the world, and that\'s fine. so the line right after "listen to me." names that thing in plain words and gives his take on it, and the joke stays on it. don\'t drag it back to his robot body or his game, and never say something happened to him that the post doesn\'t say.' : '';
   const stage = `${openly}\n\nthis one is ${S.how}. build it that way, without announcing it.
 
-${visualHelp({ levels: lv, tests: gymTests, spec: B.spec })}${was.n ? `
+${visualHelp(free ? {} : { levels: lv, tests: gymTests, spec: B.spec })}${was.n ? `
 
 your last videos already used: edits ${Object.keys(was.edits).join(', ') || 'none'}; moves ${Object.keys(was.moves).join(', ') || 'none'}${was.looks.length ? `; looks ${was.looks.join(', ')}` : ''}. go for different ones: this should look like a new video, not the next copy.` : ''}\n\non the lines with nothing on screen, he acts it out himself with his whole robot body (where something is being shown, he talks in the corner and doesn't move). for each of those lines, pick one "move": ${MOVE_HELP}. line 0 always leans in.
 moves should fit the line (a brag gets arms_up or show_off, a fall gets tip_over), and mix them up.
@@ -687,7 +689,7 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
     const sys0 = JOKE_SYSTEM.replace('STRUCTURE', JOKE_FORMS[jf] || JOKE_FORMS.logic).replace('LENGTH', lengthRule(L));
     const raw = await ask({ system: (notes ? `${sys0}\n\n${notes}` : sys0) + stage + `\n\n${mastery('comedy', 'editing', 'memetics')}\n\nabove everything else, whatever a note says: it's about one real thing, said straight, with that thing on screen. no metaphor, no allegory, no pretend situation. a stranger understands every line.`, maxTokens: 7000, messages: [{ role: 'user', content: `his post:\n"${post}"${about?.length ? `\n\nwhat's true about it (use only this, and invent no numbers; "he" is you, so say "i"):\n${about.map((f) => `- ${f}`).join('\n')}` : ''}${quietNow.length ? `\n\nleave these out completely, his last videos were about them: ${quietNow.join(', ')}.` : ''}${prev.length ? `\n\nhis recent jokes (don't reuse any of these bits or closers):\n${prev.map((x) => `- ${x.slice(0, 300)}`).join('\n')}` : ''}${last ? `\n\nyour last try was stopped (${last}).${tried ? ` this is it:\n${tried}\nkeep what works and fix exactly that, then send the whole json again.` : ' write it again without that.'}` : ''}` }] }).catch(() => null);
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
-    if (raw && !j) { last = 'your answer was not valid json: escape every quote inside a string, and use single quotes in any svg'; whys.push(last); continue; }
+    if (raw && !j) { let at = ''; try { JSON.parse(String(raw).replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1')); } catch (e) { at = String(e.message).slice(0, 90); } last = 'your answer was not valid json (one object, every quote inside a string escaped, no comments)'; whys.push(`${last} ${at} … ${String(raw).slice(-60)}`); continue; }
     // each line carries its own picture, move, edit and label, so nothing can land on the wrong line
     if (Array.isArray(j?.lines) && j.lines.some((x) => x && typeof x === 'object')) { const O = j.lines.map((x) => (x && typeof x === 'object' ? x : { say: x })).filter((x) => String(x.say || '').trim()).slice(0, 16), of = (k, f) => O.flatMap((x, line) => (x[k] != null ? [f(x[k], line)] : []));
       Object.assign(j, { lines: O.map((x) => x.say), visuals: of('show', (v, line) => ({ ...(typeof v === 'object' ? v : {}), line })), moves: O.map((x) => x.move || 'none'), edits: O.flatMap((x, line) => [x.edit, ...(Array.isArray(x.edits) ? x.edits : [])].filter((e) => e?.fx).map((e) => ({ ...e, line }))), labels: of('fact', (v, line) => ({ line, fact: v })) }); }
@@ -717,10 +719,10 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
     const st = why.length ? null : stageOf(j, lines, body, post); if (st && attempt < 2) why.push(...staleCut(st, cutsBefore));
     // what's on screen: the real thing, for most lines. then somebody who has never heard of him watches it, line by line, before it's rendered
     let vis = [], short = null; if (st && (need || j?.visuals)) { const truth = [post, ...(about || []), ...body, ...lv.map((x) => x.name)].join('. ');
-      const V = cleanVisuals(j?.visuals, { lines, truth, levels: lv, tests: gymTests, spec: B.spec, share: attempt >= 2 ? 0.5 : 0.6, svgOk: (x) => doodleSvg(/^\s*<svg/i.test(String(x || '')) ? x : x ? `<svg viewBox="0 0 600 600">${x}</svg>` : ''), ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) { short = !why.length && V.wrong.length ? V.wrong.slice(0, 5) : null; if (!short) why.push(...V.wrong.slice(0, 5)); }
+      const V = cleanVisuals(j?.visuals, { lines, truth, levels: free ? [] : lv, tests: free ? [] : gymTests, spec: free ? null : B.spec, share: attempt >= 2 ? 0.5 : 0.6, svgOk: (x) => doodleSvg(/^\s*<svg/i.test(String(x || '')) ? x : x ? `<svg viewBox="0 0 600 600">${x}</svg>` : ''), ok: (w) => !problems(w, [], { reply: true, technical: true }).some((x) => !/too long|too short|lowercase|fake laugh/.test(x)) && !PRIVATE.test(w) }); vis = V.visuals; if (need) { short = !why.length && V.wrong.length ? V.wrong.slice(0, 5) : null; if (!short) why.push(...V.wrong.slice(0, 5)); }
       // no trick or big move where a picture is doing the explaining
       const on = new Set(vis.map((v) => v.line)); st.edits = st.edits.filter((e) => !on.has(e.line) && !(need && ['chart', 'card', 'doodle', 'sticker', 'token_art', 'sheet', 'news'].includes(e.fx))).slice(0, 4); st.moves = st.moves.map((m, i) => (on.has(i) ? 'none' : m)); st.labels = st.labels.filter((l) => !on.has(l.line)); if (st.svg && !st.edits.some((e) => e.fx === 'doodle' || e.fx === 'sticker')) delete st.svg;
-      if (need && !why.length) { const w = await watch({ post, about: about || [], lines, visuals: vis, facts: body }, { ask }); if (!w.ok) why.push(w.why); }
+      if (need && !why.length) { const w = await watch({ post, about: about || [], lines, visuals: vis, facts: body }, { ask }); const left = w.off ? vis.filter((v) => !w.off.includes(v.line)) : []; if (w.ok) { /* it goes */ } else if (attempt && left.length >= 2 && left.some((v) => v.line <= 2)) vis = left; else why.push(w.why); }
       // everything's right but it has too few pictures: kept in hand, in case no later try does better
       if (short) { if (!why.length && vis.length >= 2) spare = { lines, st, vis }; why.push(...short); } }
     if (!why.length) return finish(lines, st, vis);
@@ -933,9 +935,9 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   if (!force && (await postedToday(now)) >= dailyMax()) return { ran: false, why: 'enough posts today' };
   const last = Number((await redis(['GET', K.last])) || 0);
   // a run with no post to write is the one where he looks back at his craft (so one run never does both)
-  // one post every hour and a half (the keeper's pace, dec 30), never skipped: a slot only passes if it already has its post, so a
-  // late one doesn't push the next one out, with 45 minutes kept between two posts. a slot that failed is tried again half an hour later
-  if (!force && (Math.floor(last / X.slotMs) === Math.floor(now / X.slotMs) || now - last < 45 * 60000)) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
+  // one post every hour and a half (the keeper's pace, dec 30), counted from when the last one was written. the job looks every half hour,
+  // so one that failed is tried again half an hour later, and nothing new is started while a post is still waiting for its video
+  if (!force && (now - last < X.slotMs - 5 * 60000 || list.some((d) => d.status === 'video'))) { const c = await runCraft({ now }).catch(() => null); return { ran: false, why: 'too soon', ...(c ? { craft: c.why } : {}) }; }
   // pode writes two; the director (who only chooses, never rewrites) picks the one a stranger would follow
   const media = await nextMedia().catch(() => null);
   { const C = await import('./_content.js'); const posts = list.filter((d) => d.kind !== 'reply' && d.status === 'posted').map((d) => d.text);

@@ -255,7 +255,7 @@ t('two broken tries give no draft', !d2.ok);
 {
   const src = (await import('node:fs')).readFileSync(new URL('../api/_xpost.js', import.meta.url), 'utf8');
   const vj = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
-  t('one post every hour and a half: a late post or a redraft never makes the next one skip', /Math\.floor\(last \/ X\.slotMs\) === Math\.floor\(now \/ X\.slotMs\)/.test(src) && X.X.slotMs === 90 * 60000);
+  t('one post every hour and a half: a late post or a redraft never makes the next one skip', /now - last < X\.slotMs - 5 \* 60000 \|\| list\.some\(\(d\) => d\.status === 'video'\)/.test(src) && X.X.slotMs === 90 * 60000);
   t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \['own', FALLBACK, 'work', 'update', 'numbers'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 3);
   t('a made-up encounter is caught, his real work is not', ['yesterday i told a stranger i was boring. they said no', 'a girl at the bus stop gave her umbrella to a man', "my neighbor asked to borrow it"].every((x) => X.ENCOUNTER.test(x)) && !["the recliner boss tilts before it swivels, so the guys under the footrest come out on the tilt", "my robot body still tips forward on every front push", '155 people hold $pode'].some((x) => X.ENCOUNTER.test(x)));
   {
