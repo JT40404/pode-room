@@ -315,6 +315,10 @@
     {
       "path": "/api/practice?job=xr&drill=1",
       "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=xr&drill=shill-yourself",
+      "schedule": "7 9 29 2 *"
     }
   ],
   "headers": [
