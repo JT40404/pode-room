@@ -218,9 +218,11 @@ export const ANGLES = {
   token: "$pode as a thing people share: how many hold it, how spread out it is, the locks, the council votes, what holders actually do. no price, no market cap, no volume, nothing about buying, selling or where it's going.",
   muse: "one real, ordinary thing out in the world (an object, a machine, an animal, a food, a place, a habit), and the most surprising true thing about how it works. name it in the first few words. only facts you're sure of, then your take.",
 };
-// the keeper opened every kind of post (dec 29): one in four comes from his own topic book (api/_topics.js), his body, game and learning
-// keep their turns, and what people tell him, the token, ideas and the state of things are back. no kind repeats within four posts
-export const ROTATION = ['update', 'own', 'learning', 'people', 'work', 'own', 'update', 'token', 'idea', 'own', 'update', 'work', 'muse', 'own', 'learning', 'numbers'];
+// the project is what he posts about (the keeper, dec 31): his body, his work, what he's learning, people, the token, his numbers. only two in
+// sixteen are general, about the world (his own topics, an idea, how some ordinary thing works). no kind repeats within four posts
+export const GENERAL = ['own', 'idea', 'muse'];
+const ROUND = (last) => ['update', 'work', 'learning', 'people', 'update', 'work', 'own', 'learning', 'update', 'work', 'token', 'learning', 'update', 'work', 'numbers', last];
+export const ROTATION = [...ROUND('muse'), ...ROUND('idea')];
 export const FALLBACK = 'learning';
 export async function angleMaterial(angle, { mat = material, idea = null, mine = null } = {}) {
   if (angle === 'own') return mine ? (await import('./_topics.js')).topicText(mine) : '';
@@ -286,7 +288,7 @@ export async function growTopics({ now = Date.now(), force = false, ask = null }
 export async function pickAngle() {
   const posts = (await drafts()).filter((d) => d.kind !== 'reply' && (d.status === 'posted' || d.status === 'video' || d.status === 'approved'));
   const full = crowded(posts.map((d) => d.text));
-  const used = [...posts.slice(0, 3).map((d) => d.angle).filter(Boolean), ...(full.includes('game') ? ['work'] : []), ...(full.includes('body') ? ['update'] : [])];
+  const used = [...posts.slice(0, 3).map((d) => d.angle).filter(Boolean), ...(full.includes('game') ? ['work'] : []), ...(full.includes('body') ? ['update'] : []), ...(posts.slice(0, 6).some((d) => GENERAL.includes(d.angle)) ? GENERAL : [])]; // skipped turns never bring a general one round early
   const n = Number((await redis(['GET', 'pode:x:anglen']).catch(() => 0)) || 0);
   for (let i = 0; i < ROTATION.length; i++) { const a = ROTATION[(n + i) % ROTATION.length]; if (!used.includes(a) || i === ROTATION.length - 1) { await redis(['SET', 'pode:x:anglen', String(n + i + 1)]).catch(() => {}); return a; } }
   return 'work';
@@ -961,7 +963,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   // nothing he wrote passed (or the angle was empty): he goes through his other angles until one does, so the slot still gets
   // its post. his body update and his numbers aren't held to the repeat check, so there's nearly always one that works
   const t0 = Date.now(), tried = new Set([angle]), elsewhere = async (also = []) => {
-    for (const a of ['own', FALLBACK, 'work', 'update', 'numbers']) {
+    for (const a of [FALLBACK, 'work', 'update', 'token', 'people', 'numbers', 'own']) { // a general one only when nothing about the project works
       if (tried.has(a) || Date.now() - t0 > 45000) continue;
       tried.add(a); const x = await writeDraft({ ...deps, now, media, angle: a, also, notCorners: r?.corner ? [r.corner] : [] }).catch(() => null); if (x?.ok) return x;
     }
@@ -969,7 +971,7 @@ export async function runX({ force = false, now = Date.now(), deps = {} } = {}) 
   };
   if (!r?.ok) { const x = await elsewhere(); if (x) { r = x; angle = x.angle; } }
   // still nothing: a post that stays on the same theme beats an empty slot
-  if (!r?.ok) { const x = await writeDraft({ ...deps, now, media, angle: 'own', loose: true }).catch(() => null) || {}, y = x.ok ? x : await writeDraft({ ...deps, now, media, angle: 'update', loose: true }).catch(() => null); if (y?.ok) { r = y; angle = y.angle; } }
+  if (!r?.ok) { const x = await writeDraft({ ...deps, now, media, angle: 'update', loose: true }).catch(() => null) || {}, y = x.ok ? x : await writeDraft({ ...deps, now, media, angle: 'own', loose: true }).catch(() => null); if (y?.ok) { r = y; angle = y.angle; } }
   // the slot counts as posted only once its post is saved: a run that dies halfway leaves it open for the next try
   const mark = () => redis(['SET', K.last, String(now)]);
   if (!r?.ok) { await redis(['SET', K.last, String(now - X.slotMs)]); return { ran: true, drafted: false, why: r?.reason || 'no draft' }; }

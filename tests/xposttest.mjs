@@ -196,7 +196,7 @@ t('two broken tries give no draft', !d2.ok);
 }
 { // every hour has an angle; a numbers post can name earlier posts without counting as a repeat
   const X = await import('../api/_xpost.js');
-  t('every kind of post is in the rotation, his own topics most of all', Object.keys(X.ANGLES).every((a) => X.ROTATION.includes(a)) && X.ROTATION.filter((a) => a === 'own').length === 4 && X.FALLBACK === 'learning' && /every post is about your work or your learning/.test(X.SYSTEM));
+  t('every kind of post is in the rotation, and only two in sixteen are general', Object.keys(X.ANGLES).every((a) => X.ROTATION.includes(a)) && X.ROTATION.length === 32 && X.ROTATION.filter((a) => X.GENERAL.includes(a)).length === 4 && X.FALLBACK === 'learning' && /every post is about your work or your learning/.test(X.SYSTEM));
   t('no kind of post comes back within four', X.ROTATION.every((a, i, R) => [1, 2, 3].every((d) => R[(i + d) % R.length] !== a)));
   const prev = ['a plant on the windowsill leans toward the light every afternoon and turned back toward the glass.'];
   t('a numbers post about the plant post is fine', !X.problems('my plant post on the windowsill got 7 likes and the light post leans ahead of the glass one', prev, { subject: false }).some((w) => /same subject/.test(w)));
@@ -221,7 +221,7 @@ t('two broken tries give no draft', !d2.ok);
   t('a motor far from its joint is a failing check', /from the joint it drives: seat it at its pivot/.test(c));
   t('the shell message points back to the joint', /move it back to its joint/.test(c));
   const X = await import('../api/_xpost.js');
-  t('his body still gets its turn', X.ROTATION.filter((a) => a === 'update').length === 3);
+  t('his body still gets its turn', X.ROTATION.filter((a) => a === 'update').length === 8);
 }
 { // the master skill set: every craft has a playbook, and the parts of him that do that work read it
   const S = await import('../api/_skills.js');
@@ -256,7 +256,7 @@ t('two broken tries give no draft', !d2.ok);
   const src = (await import('node:fs')).readFileSync(new URL('../api/_xpost.js', import.meta.url), 'utf8');
   const vj = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   t('one post every hour and a half: a late post or a redraft never makes the next one skip', /now - last < X\.slotMs - 5 \* 60000 \|\| list\.some\(\(d\) => d\.status === 'video'\)/.test(src) && X.X.slotMs === 90 * 60000);
-  t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \['own', FALLBACK, 'work', 'update', 'numbers'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 3);
+  t('when an angle only repeats itself he goes through the others, and an hour counts only once its post is saved', /for \(const a of \[FALLBACK, 'work', 'update', 'token', 'people', 'numbers', 'own'\]\)/.test(src) && (src.match(/await mark\(\)/g) || []).length === 3);
   t('a made-up encounter is caught, his real work is not', ['yesterday i told a stranger i was boring. they said no', 'a girl at the bus stop gave her umbrella to a man', "my neighbor asked to borrow it"].every((x) => X.ENCOUNTER.test(x)) && !["the recliner boss tilts before it swivels, so the guys under the footrest come out on the tilt", "my robot body still tips forward on every front push", '155 people hold $pode'].some((x) => X.ENCOUNTER.test(x)));
   {
     let k = 0; const posts = ['the left ankle took the whole load and held, the hip is next', 'next i load the left ankle and write the number down, nothing measured yet'];
