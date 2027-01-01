@@ -12,7 +12,7 @@ import * as J from './_osbuild.js';
 const K = { lib: 'pode:os:lib', log: 'pode:os:log', wish: 'pode:os:wish', n: 'pode:os:n', runs: 'pode:os:runs:', inside: 'pode:os:inside', project: 'pode:os:project', built: 'pode:os:built', bench: 'pode:os:bench', quest: 'pode:os:quest', busy: 'pode:os:busy' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } }, str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // hurry: true puts him back at it every 20 minutes, together with the cron in vercel.json (the keeper slowed it down, jan 1)
-export const OS = { hurry: false, jobDay: 72, tries: 4, keep: 140, src: 2200, model: process.env.PODE_OS_MODEL || 'claude-sonnet-5-5' };
+export const OS = { hurry: false, perDay: 8, jobDay: 72, tries: 4, keep: 140, src: 2200, model: process.env.PODE_OS_MODEL || 'claude-sonnet-5-5' };
 /** what there is to build, in turn. all of it is plumbing: things the shell, the pictures, the messages or his other makers use. no toys */
 export const PLAN = [
   ['memory', 'room to work in: a bump allocator, a free list, filling, moving and comparing blocks. everything else stands on this'],
