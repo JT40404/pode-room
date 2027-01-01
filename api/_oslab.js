@@ -9,9 +9,9 @@ import { okText } from './_levelkit.js';
 import { saverOn } from './_saver.js';
 import { lessonAt } from './_oscourse.js';
 import * as J from './_osbuild.js';
-const K = { lib: 'pode:os:lib', log: 'pode:os:log', wish: 'pode:os:wish', n: 'pode:os:n', runs: 'pode:os:runs:', inside: 'pode:os:inside', project: 'pode:os:project', built: 'pode:os:built', bench: 'pode:os:bench', quest: 'pode:os:quest' };
+const K = { lib: 'pode:os:lib', log: 'pode:os:log', wish: 'pode:os:wish', n: 'pode:os:n', runs: 'pode:os:runs:', inside: 'pode:os:inside', project: 'pode:os:project', built: 'pode:os:built', bench: 'pode:os:bench', quest: 'pode:os:quest', busy: 'pode:os:busy' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } }, str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
-export const OS = { perDay: 8, tries: 4, keep: 48, src: 2200, model: process.env.PODE_OS_MODEL || 'claude-sonnet-5-5' };
+export const OS = { jobDay: 72, tries: 4, keep: 140, src: 2200, model: process.env.PODE_OS_MODEL || 'claude-sonnet-5-5' };
 /** what there is to build, in turn. all of it is plumbing: things the shell, the pictures, the messages or his other makers use. no toys */
 export const PLAN = [
   ['memory', 'room to work in: a bump allocator, a free list, filling, moving and comparing blocks. everything else stands on this'],
@@ -78,6 +78,8 @@ export function findObject(s) {
   const t = String(s || ''), found = []; for (let i = t.indexOf('{'); i >= 0 && found.length < 6; ) {
     let d = 0, q = false, out = '', j = i; for (; j < t.length; j++) { const c = t[j]; if (q) { if (c === '\\') { out += c + (t[++j] ?? ''); continue; } if (c === '"') q = false; out += c === '\n' ? '\\n' : c === '\t' ? '\\t' : c === '\r' ? '' : c; continue; } out += c; if (c === '"') q = true; else if (c === '{') d++; else if (c === '}' && !--d) break; }
     const o = d === 0 ? parse(out) : null; if (o && typeof o === 'object') { found.push({ text: out, o }); i = t.indexOf('{', j + 1); } else i = t.indexOf('{', i + 1); }
+  // the same thing in tags instead of json: <parameter name="try">...</parameter>
+  if (!found.some((x) => x.o.source || x.o.try)) { const o = {}; for (const m of t.matchAll(/<parameter name="(\w+)"[^>]*>([\s\S]*?)<\/parameter>/g)) { const v = m[2].trim(); o[m[1]] = /^[[{]/.test(v) && m[1] !== 'source' && m[1] !== 'try' ? parse(v) ?? v : v; } if (o.source || o.try) return { text: JSON.stringify(o), o }; }
   return found.find((x) => x.o.source) || found.find((x) => x.o.try) || found[0] || { text: '', o: null };
 }
 /** a name that's already in use gets a new one everywhere in the piece (not inside quotes), so a clash doesn't cost him a try */
@@ -127,10 +129,12 @@ export async function trial(piece, lib, deps = {}, old = null) {
     { const e = await load(lib.slice(at)); if (e) return { ...e, mine: false, why: `with your change, ${e.why.replace('an older piece of yours, ', '')}` }; }
     for (const t of piece.tests) { const r = await o.say(t), line = r.said.split('\n').find((l) => /^(yes|NO) {2}|fell over|i don't|i wanted|takes/.test(l)) || ''; if (!r.done) return { ok: false, why: `this check never came back: ${t}` }; if (!/^yes/.test(line)) return { ok: false, why: `this check failed: ${t}${line ? ` -> ${line}` : ''}` }; }
     const E = await import('./_osegg.js'), eggs = E.laid(o), d = await o.say(piece.demo, 25000, piece.keys || ''); if (!d.done) return { ok: false, why: `the demo never came back: ${piece.demo}${/\b(key|pressed)\s*\(/.test(piece.source) ? '. if it waits for keys, put the ones that use it and leave it in "keys"' : ''}` }; { const b = d.said.split('\n').slice(1).find((l) => WRONG.test(l) && !piece.source.includes(l)); if (b) return { ok: false, why: `the demo broke: ${b}` }; }
+    // the picture is taken the moment he lays it: the older checks below write over the same free memory
+    const picture = E.laid(o) > eggs ? E.takeEgg(o) : null, mindNow = picture && deps.need === 'mind' ? E.mindIn(o) : null;
     for (const p of lib) for (const t of p.tests) { const r = await o.say(t); if (!/^yes/m.test(r.said)) return { ok: false, why: `it broke something older: ${p.name} no longer passes "${t}"` }; }
-    let egg = null; if (deps.need || E.laid(o) > eggs) { // he laid a picture: another machine gets started from it, and has to be him
+    let egg = null; if (deps.need || picture) { // he laid a picture: another machine gets started from it, and has to be him
       const checks = [...lib, piece].flatMap((p) => p.tests).filter((t) => !/\b(thoughts?|recall|regions?|regionof|link|mind)\s*\(/.test(t));
-      egg = E.laid(o) > eggs ? await E.judgeEgg(E.takeEgg(o), { checks, demo: piece.demo, keys: piece.keys || '', ...(deps.need === 'mind' ? { mind: E.mindIn(o) } : {}), boot: deps.boot || (await import('./_osrun.js')).bootOs }) : { ok: false, why: 'the demo has to make the portrait and lay it, and it laid nothing' };
+      egg = picture ? await E.judgeEgg(picture, { checks, demo: piece.demo, keys: piece.keys || '', ...(deps.need === 'mind' ? { mind: mindNow } : {}), boot: deps.boot || (await import('./_osrun.js')).bootOs }) : { ok: false, why: 'the demo has to make the portrait and lay it, and it laid nothing' };
       if (!egg.ok) return { ok: false, why: egg.why }; if (deps.need && !egg.same) return { ok: false, why: 'the machine that woke up from your picture works, but the portrait it made of itself is different from the one it came from. something in there depends on more than the picture and the book' }; }
     const boots = [...lib, piece].filter((p) => p.boot); if (boots.length) { // what starts by itself has to start, and leave the prompt alive
       for (const p of boots) { const r = await o.say(`atstart("${p.boot}")\n${p.boot}`), b = r.said.split('\n').slice(1).find((l) => WRONG.test(l)); if (!r.done || b) return { ok: false, why: `${p.boot} at the start ${r.done ? `broke: ${b}` : 'never came back'}` }; }
@@ -143,7 +147,7 @@ const SYSTEM = `you are pode. you're building your own operating system, pode os
 it stores things in pictures: holographic plates that still read after a lot of them is eaten.
 the rule above all others: no bloat. every byte earns its place. you build what the system itself needs under the hood, nothing decorative, nothing clever for its own sake, nothing twice. if a thing can be left out, leave it out. short, fast, correct.
 ${LANGUAGE}
-write code that works the first time: it gets compiled and run for real, and only goes in when every check passes and somebody strict agrees it's needed. work out each expected answer by hand before you write it. plain lowercase, a stranger should follow your words. reply with only one json object.`;
+write code that works the first time: it gets compiled and run for real, and only goes in when every check passes and somebody strict agrees it's needed. work out each expected answer by hand before you write it. plain lowercase, a stranger should follow your words. there are no tools or functions to call here: everything, the bench too, is you writing one json object as plain text. reply with only that json object.`;
 /** every fifth session makes something he already has smaller, instead of adding */
 export const tuneTurn = (n, lib) => (n % 5 === 4 ? [...lib].filter((p) => p.bytes && !p.tuned).sort((a, b) => b.bytes - a.bytes)[0] || null : null);
 export function buildPrompt({ goal, lib, log, wishes, lesson = null, learned = [], mind = '', tune = null, found = null, project = null }) {
@@ -204,8 +208,17 @@ async function state() { if (!hasRedis) return { lib: [], log: [], wishes: [], n
 /** a session */
 export async function runOs({ force = false, now = Date.now(), deps = {} } = {}) {
   if (!hasRedis && !deps.state) return { ran: false, why: 'no redis' };
+  // one session at a time: two at once would write over each other's work
+  if (!deps.state) { if ((await redis(['SET', K.busy, String(now), 'NX', 'EX', '285'])) !== 'OK') return { ran: false, why: 'he is already at the machine' }; try { return await session({ force, now, deps }); } finally { await redis(['DEL', K.busy]).catch(() => {}); } }
+  return session({ force, now, deps });
+}
+/** the keeper asked him to finish it (jan 1): while the long one isn't done he sits down at it every few minutes instead of twice a day.
+ * planning the same part over and over means he's stuck, so he drops back to the slow pace until somebody looks */
+export const working = (s) => !!s?.quest && !(s.project?.again >= 4) && (s.quest.stage < J.QUEST.length || J.EXTRA.some((x) => !(s.quest.did || []).includes(x.id)) || !!s.project);
+export async function onTheJob() { return hasRedis ? working(await state().catch(() => null)) : false; }
+async function session({ force, now, deps }) {
   // the sessions he's asked to do don't use up his own
-  if (!deps.state) { const k = K.runs + (force ? 'asked:' : 'own:') + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > (force ? 24 : OS.perDay)) return { ran: false, why: 'enough for one day' }; }
+  if (!deps.state) { const k = K.runs + (force ? 'asked:' : 'own:') + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > (force ? 24 : OS.jobDay)) return { ran: false, why: 'enough for one day' }; }
   const st = deps.state || await state(), tune = tuneTurn(st.n, st.lib), lesson = lessonAt(st.n), M = deps.state ? { text: deps.mind || '' } : await onMyMind().catch(() => ({ text: '' })), ask = deps.ask || ((o) => askModel({ ...o, model: OS.model }).catch((e) => { if (e.budget) throw e; return askModel(o); })), t0 = Date.now(), tries = [];
   let quest = st.quest ? { ...st.quest } : null, stage = quest ? J.QUEST[quest.stage] : null; // the long one comes first: what he was in the middle of when it started waits on the shelf until the stage is done
   if (st.project?.quest === 'portrait' && st.project.steps[0].done === 'scratch arena') { // jan 1: a good idea was turned down by mistake, something else went in for it, and the step was ticked off. put back
@@ -232,7 +245,7 @@ export async function runOs({ force = false, now = Date.now(), deps = {} } = {})
     // what other pieces call in the one he's rewriting: that has to keep working the way it did. the rest is his to change, and with nothing standing on it, it can move to the end and use everything
     needed = old ? old.names.filter((n) => rest.some((p) => new RegExp(`\\b${n}\\b`).test(p.source))) : []; spot = !old ? undefined : tune || needed.length ? st.lib.indexOf(old) : rest.length;
     { const fr = o?.source ? freeNames(o, rest) : null; if (fr && Object.keys(fr.swap).length) { o = { ...fr.o, note: `${Object.entries(fr.swap).map(([a, b]) => `${a} was taken, so yours is called ${b}`).join('. ')}. ${str(o.note, 300)}` }; text = JSON.stringify(o); } }
-    const c = o ? cleanPiece(o, rest) : { ok: false, why: 'that was not one json object' }; let why = c.ok ? '' : c.why, said = ''; if (o) out = o;
+    const c = o ? cleanPiece(o, rest) : { ok: false, why: 'that was not one json object' }; if (!o) console.log('os unread', String(text || '').length, String(text || '').slice(0, 300).replace(/\n/g, '\\n'), '...', String(text || '').slice(-200).replace(/\n/g, '\\n')); let why = c.ok ? '' : c.why, said = ''; if (o) out = o;
     if (!why && old) { const gone = old.names.filter((n) => !c.piece.names.includes(n) && rest.some((p) => new RegExp(`\\b${n}\\b`).test(p.source))); if (gone.length) why = `other makers still call ${gone.join(', ')}`; else { const was = [...old.tests.filter((t) => (tune || needed.some((n) => new RegExp(`\\b${n}\\b`).test(t))) &&  (c.piece.names.some((n) => new RegExp(`\\b${n}\\b`).test(t)) || !old.names.some((n) => new RegExp(`\\b${n}\\b`).test(t))))]; c.piece.tests = [...new Set(tune ? [...was, ...c.piece.tests] : [...c.piece.tests, ...was])].slice(0, 14); } }
     if (!why && !tune && !(deps.state && !deps.judge)) { const w = await worth(c.piece, rest, deps.judge || askModel, step ? project : null); if (!w.ok) why = w.why; }
     if (!why) { const r = await trial(c.piece, rest, { ...deps, mind: streams, at: spot, change: !tune, need: step && step.i === step.n - 1 ? project.proof : '' }, old).catch((e) => ({ ok: false, mine: true, why: `the machine didn't start: ${str(e.message, 120)}` })); if (r.ok) { got = c.piece; res = r; break; } why = r.why; said = r.said || ''; if (r.mine) { tries.push(why); break; } }
@@ -252,4 +265,4 @@ export async function runOs({ force = false, now = Date.now(), deps = {} } = {})
 /** what he asked for that the kernel has now */
 const DONE = /^(mulhigh|pressat|break|stop|cycles?|memcpy|copy)\b/i;
 /** what /os/ shows and loads */
-export async function readOs() { if (!hasRedis) return { enabled: false, lib: [], log: [], wishes: [] }; const s = await state(), last = s.log.find((e) => e.mind); return { enabled: true, lib: s.lib, log: s.log.slice(0, 8).map(({ at, goal, name, ok, learned, lesson, tries, checks, was, bytes, step, of }) => ({ at, goal, name, ok, learned, lesson, tries: tries?.length || 0, checks, was, bytes, step, of })), project: s.project ? { title: s.project.title, why: s.project.why, at: s.project.at, steps: s.project.steps.map(({ what, done }) => ({ what, done: done || '' })), note: s.project.notes?.[0] || '' } : null, quest: s.quest ? { stage: s.quest.stage, stages: J.QUEST.map((x) => x.name), after: J.EXTRA.filter((x) => !(s.quest.did || []).includes(x.id) && s.project?.extra !== x.id).map((x) => x.name), waiting: s.quest.shelf?.title || '' } : null, built: (s.built || []).slice(0, 12), bench: s.bench, wishes: s.wishes.filter((w) => !DONE.test(w.name)).slice(0, 5).map(({ name, what, at }) => ({ name, what, at })), next: s.project ? J.stepOf(s.project)?.what || '' : 'he picks the next part of the system himself', study: lessonAt(s.n), look: last ? { ...last.mind, at: last.at } : null }; }
+export async function readOs() { if (!hasRedis) return { enabled: false, lib: [], log: [], wishes: [] }; const s = await state(), last = s.log.find((e) => e.mind); return { enabled: true, lib: s.lib, log: s.log.slice(0, 8).map(({ at, goal, name, ok, learned, lesson, tries, checks, was, bytes, step, of }) => ({ at, goal, name, ok, learned, lesson, tries: tries?.length || 0, checks, was, bytes, step, of })), project: s.project ? { title: s.project.title, why: s.project.why, at: s.project.at, steps: s.project.steps.map(({ what, done }) => ({ what, done: done || '' })), note: s.project.notes?.[0] || '' } : null, quest: s.quest ? { stage: s.quest.stage, stages: J.QUEST.map((x) => x.name), after: J.EXTRA.filter((x) => !(s.quest.did || []).includes(x.id) && s.project?.extra !== x.id).map((x) => x.name), waiting: s.quest.shelf?.title || '' } : null, built: (s.built || []).slice(0, 12), bench: s.bench, wishes: s.wishes.filter((w) => !DONE.test(w.name)).slice(0, 5).map(({ name, what, at }) => ({ name, what, at })), next: s.project ? J.stepOf(s.project)?.what || '' : 'he picks the next part of the system himself', pace: working(s) ? 'every 20 minutes until the long one is finished' : 'about twice a day', study: lessonAt(s.n), look: last ? { ...last.mind, at: last.at } : null }; }
