@@ -51,12 +51,12 @@ function sections(g, launch, chain) {
     // ------------------------------------------------ the short version
     out.push({ open: true, q: 'the 30-second version', a: [
       [
-        `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. ${r?.liveRound ? `everything he holds above that is up for a vote in round ${r.n}, which closes ${when(r.endsAt)}.` : `every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`}`,
+        `pode always keeps ${c.keepPctSupply ?? 0.33}% of supply. ${r?.status === 'closed' && !g.nextOpen ? 'everything he holds above that goes up for a vote each round. the next round is on hold for now.' : r?.liveRound ? `everything he holds above that is up for a vote in round ${r.n}, which closes ${when(r.endsAt)}.` : `every ${c.everyLabel || `${n(c.everyDays)} days`}, everything he holds above that goes up for a vote.`}`,
         r?.testing ? `${r.n ? `round ${r.n}` : 'this round'} is a testing round: any wallet holding pode can vote.`
           : `if you hold at least ${min} pode when a vote opens, you get a say. the more you hold, the more your vote counts.`,
         `you pick one option on the ballot (${ballotWords}) and how many pode should go to it.`,
         'holders vote from their own wallet app by scanning a QR, never by connecting. anyone can also vote on the site without a wallet. all holders together count for 75% of the result and the site poll for 25%.',
-        `voting is free and lasts ${n(c.voteHours)} hours. the choice with the most support wins.`,
+        `voting is free and lasts ${c.voteLabel || `${n(c.voteHours)} hours`}. the choice with the most support wins.`,
         'everything is recorded on solana, so anyone can check it.',
       ],
     ] });

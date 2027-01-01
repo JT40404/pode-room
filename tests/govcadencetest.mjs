@@ -11,11 +11,11 @@ const env = (mode, extra = {}) => Object.assign(process.env, {
   PODE_SECRET_KEY: bs58.encode(pode.secretKey), PODE_MINT: mint.toBase58(), SESSION_SECRET: 's'.repeat(32),
   UPSTASH_REDIS_REST_URL: 'https://fake-redis', UPSTASH_REDIS_REST_TOKEN: 't',
   PODE_SPEND_MODE: mode, PODE_KEEP_PCT_SUPPLY: '1', AIRDROP_MODE: 'percent', AIRDROP_MIN_HOLD: '1000000', GOV_ENABLED: 'on',
-  GOV_EVERY_DAYS: '7', GOV_VOTE_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', GOV_LOCK_VENUE: 'jupiter',
+  GOV_EVERY_DAYS: '7', GOV_VOTE_LENGTH_HOURS: '48', GOV_ROUND_PCT: '2', GOV_POT: 'pct', GOV_SIGNED_VOTES: 'on', GOV_QUORUM_PCT: '5', GOV_LOCK_DAYS: '90', GOV_CLAIM_DAYS: '7', GOV_LOCK_VENUE: 'jupiter',
   // test-only pool settings (made up; the real ones live in vercel)
   GOV_LEAN_FEE_PCT: '3.3', GOV_LEAN_RANGE_MULT: '6', GOV_LP_FUNDING: 'sol', GOV_LP_FEE_PCT: '2.2', GOV_LP_LOCK: 'time', GOV_LP_LOCK_DAYS: '45', ...extra,
 });
-env('dryrun', { GOV_EVERY_HOURS: '3', GOV_VOTE_HOURS: '3', GOV_SHORTEN: 'r2', GOV_RELEASE_HOLD: 'test1', GOV_TESTING: 'on' });
+env('dryrun', { GOV_PACE_HOURS: '3', GOV_VOTE_LENGTH_HOURS: '3', GOV_SHORTEN: 'r2', GOV_RELEASE_HOLD: 'test1', GOV_TESTING: 'on' });
 const store = new Map();
 const hash = (k) => { if (!store.has(k)) store.set(k, new Map()); return store.get(k); };
 const run = ([cmd, ...a]) => { cmd = cmd.toUpperCase();
@@ -55,7 +55,7 @@ globalThis.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const
 // --- the 3-hour test cadence
 const G = await import(root + '/api/_gov.js');
 const HOUR = 3600e3, now = 1_800_000_000_000;
-assert(G.everyMs() === 3 * HOUR, 'GOV_EVERY_HOURS=3: rounds open 3 hours apart');
+assert(G.everyMs() === 3 * HOUR, 'GOV_PACE_HOURS=3: rounds open 3 hours apart');
 assert(G.publicConfig().everyLabel === '3 hours' && G.publicConfig().voteHours === 3, 'the page says "every 3 hours" and voting lasts 3 hours');
 assert(!('shorten' in G.publicConfig()) && !('releaseHold' in G.publicConfig()), 'the one-time switches stay off the public feed');
 

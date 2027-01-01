@@ -92,13 +92,13 @@ export const choicesOf = (round) => (Array.isArray(round?.choices) && round.choi
 export const GOV = {
   enabled: (process.env.GOV_ENABLED || 'off').toLowerCase() === 'on',
   everyDays: Math.max(1, num('GOV_EVERY_DAYS', 7)),
-  // test cadence: GOV_EVERY_HOURS opens a round that many hours after the last one opened (overrides GOV_EVERY_DAYS)
-  everyHours: process.env.GOV_EVERY_HOURS ? Math.min(Math.max(1, num('GOV_EVERY_HOURS', 168)), 24 * 30) : null,
-  // one-time test switches: GOV_SHORTEN=r2 cuts that open round down to GOV_VOTE_HOURS from when it's applied;
+  // the old GOV_EVERY_HOURS and GOV_VOTE_HOURS (the 2 hour test pace) are no longer read. GOV_PACE_HOURS opens a round that many hours after the last one opened (overrides GOV_EVERY_DAYS)
+  everyHours: process.env.GOV_PACE_HOURS ? Math.min(Math.max(1, num('GOV_PACE_HOURS', 168)), 24 * 30) : null,
+  // one-time test switches: GOV_SHORTEN=r2 cuts that open round down to GOV_VOTE_LENGTH_HOURS from when it's applied;
   // GOV_RELEASE_HOLD=<any label> lifts the hold once (a hold the keeper sets later stays)
   shorten: (process.env.GOV_SHORTEN || '').trim() || null,
   releaseHold: (process.env.GOV_RELEASE_HOLD || '').trim() || null,
-  voteHours: Math.min(Math.max(1, num('GOV_VOTE_HOURS', 48)), 24 * 14),
+  voteHours: Math.min(Math.max(1, num('GOV_VOTE_LENGTH_HOURS', 168)), 24 * 14),
   roundPct: Math.min(Math.max(0, num('GOV_ROUND_PCT', 2)), 25), // never more than a quarter of the wallet per round
   roundMaxTokens: num('GOV_ROUND_MAX_TOKENS', 0), // 0 = only the % applies
   // pot = 'abovefloor': the round's pot is everything pode holds above his floor (PODE_KEEP_PCT_SUPPLY of supply),
@@ -1393,6 +1393,10 @@ export async function advance(now = Date.now(), opts = {}) {
       await redis(['DEL', HOLD]);
       await log({ type: 'gov_hold', released: true, why: 'test cadence' });
     }
+    // the dev asked for round 63 to be held: once, and only until the start button is pressed
+    if (!opts.force && round?.id === 'r62' && round.status === 'closed' && (await redis(['SET', 'pode:gov:heldonce:r63', String(now), 'NX'])) === 'OK') {
+      await setHold('', now);
+    }
     if (GOV.liveEnds && now >= GOV.liveEnds && !opts.force) return { held: true, why: 'the live round has closed; the next round waits for the keeper' };
     if (!opts.force) {
       const hold = await getHold(now);
@@ -1479,6 +1483,7 @@ export function publicConfig() {
   // keeper-only settings are kept off the public feed
   const { restart: _rs, addOptions: _ao, shorten: _sh, releaseHold: _rh, ...pub } = GOV;
   pub.ballot = ballot();
+  pub.voteLabel = GOV.voteHours % 24 ? `${GOV.voteHours} hours` : GOV.voteHours === 24 ? 'a day' : `${GOV.voteHours / 24} days`;
   pub.everyLabel = GOV.everyHours ? `${GOV.everyHours} hours` : `${GOV.everyDays} days`;
   return { ...pub, spendMode: POLICY.mode, keepPctSupply: POLICY.keepPctSupply, sizeBands: AIRDROP.sizeBands, payTiers: AIRDROP.payTiers, minDays: AIRDROP.minDays, fullDays: AIRDROP.fullDays, maxMult: AIRDROP.maxMult };
 }

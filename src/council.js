@@ -245,7 +245,7 @@ export class Council {
       if (o.sig) kids.push(el('p', { className: 'pd-small' }, el('a', { href: `https://solscan.io/tx/${o.sig}`, target: '_blank', rel: 'noopener', textContent: 'see the transaction →' })));
       if (w === 'airdrop' && o.done) kids.push(el('button', { type: 'button', className: 'cn-btn', textContent: 'check my airdrop', on: { click: () => { this.close(); this.openAirdrop?.(); } } }));
       if (s.nextOpen) kids.push(el('p', { className: 'pd-small', textContent: `next round opens around ${utcTime(s.nextOpen)}.` }));
-      else kids.push(el('p', { className: 'pd-small', textContent: 'the next round hasn\'t been scheduled yet. it will show up here when it opens.' }));
+      else kids.push(el('p', { className: 'pd-small', textContent: 'the next round is on hold for now. it will show up here when it opens.' }));
       kids.push(this.recordLine(r));
     }
 
@@ -269,7 +269,7 @@ export class Council {
     const c = s.config || {};
     kids.push(el('details', { className: 'pd-small cn-rules' }, el('summary', { textContent: 'how the council works' }),
       el('ul', {},
-        el('li', { textContent: r?.status === 'closed' && !s.nextOpen ? 'the next round hasn\'t been scheduled yet.' : r?.liveRound ? `this round closes ${utcTime(r.endsAt)}. the next round opens after that.` : `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteHours} hours.` }),
+        el('li', { textContent: r?.status === 'closed' && !s.nextOpen ? 'the next round is on hold for now.' : r?.liveRound ? `this round closes ${utcTime(r.endsAt)}. the next round opens after that.` : `a new round starts every ${c.everyLabel || `${c.everyDays} days`}. voting stays open for ${c.voteLabel || `${c.voteHours} hours`}.` }),
         el('li', { textContent: `pode always keeps a little for himself (${c.keepPctSupply ?? 1}% of all pode). everything else he holds is what you vote on.` }),
         el('li', { textContent: 'people who hold pode vote from their wallet app. the more pode you hold, the more your vote counts.' }),
         el('li', { textContent: 'anyone can also vote here without a wallet. those votes make up a quarter of the result.' }),
@@ -502,9 +502,9 @@ export class Council {
     }
     if (hold) {
       if (hold.note) box.append(el('p', { className: 'cn-howto', textContent: `reminder: ${hold.note}` }));
-      box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${utcTime(hold.since)}. the current vote still closes on time; nothing new opens until you press start. voting then stays open for ${s.config?.voteHours} hours.` }));
+      box.append(el('p', { className: 'pd-small ap-dim', textContent: `held since ${utcTime(hold.since)}. the current vote still closes on time; nothing new opens until you press start. voting then stays open for ${s.config?.voteLabel || `${s.config?.voteHours} hours`}.` }));
       const btn = el('button', { type: 'button', className: 'cn-btn', textContent: `start round ${next} now`, on: { click: () => {
-        if (!confirm(`open council round ${next} now? it snapshots holders and goes on-chain right away. voting stays open for ${s.config?.voteHours} hours.`)) return;
+        if (!confirm(`open council round ${next} now? it snapshots holders and goes on-chain right away. voting stays open for ${s.config?.voteLabel || `${s.config?.voteHours} hours`}.`)) return;
         btn.disabled = true;
         post({ step: 'round-start' }, `round ${next} is open`);
       } } });
