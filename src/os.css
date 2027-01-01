@@ -1,0 +1,12 @@
+/* pode os: the board's palette, one machine */
+.os { max-width: 920px; margin: 0 auto; } .os h2 { font-size: 20px; margin: 22px 0 4px; } .os p { margin: 6px 0; max-width: 68ch; } .os section { clear: both; }
+.o-screen { position: relative; width: 100%; max-width: min(920px, 108vh); margin: 0 auto; aspect-ratio: 4 / 3; background: #0d0806; border: 8px solid #3a1a10; border-radius: 10px; overflow: hidden; cursor: text; }
+.o-screen:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.o-screen canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; } .o-screen #text { display: none !important; }
+.o-wait { position: absolute; inset: 0; margin: 0 !important; max-width: none !important; display: grid; place-items: center; text-align: center; color: #8cdc6e; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #0d0806; padding: 20px; } .o-wait[hidden] { display: none; }
+.o-type { margin: 10px 0 6px; } .o-type label { font-size: 14px; } .o-type div { display: flex; gap: 6px; } .o-type input { flex: 1; font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 9px 10px; background: #fff; color: #3a1a10; border: 1px solid #a77; }
+.os button, .o-side a { font: inherit; font-size: 15px; cursor: pointer; background: var(--post); color: var(--ink); border: 1px solid #c9a79d; padding: 8px 12px; min-height: 42px; text-decoration: none; display: inline-flex; align-items: center; }
+.os button:hover, .o-side a:hover { background: #f7ebe3; } .os button:focus-visible, .o-side a:focus-visible, .o-type input:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; } .os button:disabled { opacity: .5; cursor: default; }
+.o-try, .o-side { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .o-type button { background: #800000; color: #ffffee; border-color: #800000; } .o-type button:hover { background: #a01010; }
+.os pre, .os code { font: 14px/1.55 ui-monospace, Menlo, Consolas, monospace; } .os pre { background: #0d0806; color: #a8e68c; padding: 12px 14px; overflow-x: auto; margin: 8px 0; }
+.o-small { font-size: 14px; color: #6b4a3a; } .o-lib { display: grid; gap: 8px; } .o-lib details { background: var(--post); border: 1px solid var(--rule); padding: 8px 12px; } .o-lib summary { cursor: pointer; } .o-lib summary span { color: #6b4a3a; }

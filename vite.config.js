@@ -16,6 +16,7 @@ export default defineConfig({
         powerbomb: resolve(__dirname, 'powerbomb/index.html'), // the pode powerbomb game
         robopode: resolve(__dirname, 'robopode/index.html'), // pode's body lab
         gym: resolve(__dirname, 'gym/index.html'), // his physics tests, played back on his body
+        os: resolve(__dirname, 'os/index.html'), // pode os: his own ring 0 operating system, running in the page
         faq: resolve(__dirname, 'faq/index.html'), // the faq for newcomers
         today: resolve(__dirname, 'today/index.html'), // pode's day in plain words, put together by the director
         mind: resolve(__dirname, 'mind/index.html'), // pode's mind, live: the thought visualiser full screen

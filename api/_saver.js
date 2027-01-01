@@ -3,7 +3,7 @@
 import { hasRedis, redis } from './_lib.js';
 export const saverOn = () => String(process.env.PODE_SAVER || 'on').trim().toLowerCase() !== 'off';
 /** hours between two runs of each background job while saving */
-export const EVERY = { cad: 8, loop: 8, body: 12, grow: 12, world: 12, token: 12, checkup: 12, scout: 12, memes: 24, level: 24, game: 24, director: 24, market: 48, scholar: 48 };
+export const EVERY = { cad: 8, loop: 8, body: 12, grow: 12, world: 12, token: 12, checkup: 12, scout: 12, memes: 24, level: 24, os: 12, game: 24, director: 24, market: 48, scholar: 48 };
 const key = (job) => `pode:saver:${job}`;
 /** is it this job's turn? claims the turn when it is. a store that doesn't answer lets it run */
 export async function turn(job, deps = {}) {

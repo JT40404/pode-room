@@ -43,6 +43,8 @@ export default async function handler(req, res) {
   if (req.query?.mod === 'today') { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300'); return res.status(200).json(await (await import('./_werner.js')).today().catch(() => ({ enabled: false }))); }
   if (req.query?.mod === 'build') return (await import('./_worldlab.js')).default(req, res);
   if (req.query?.mod === 'labroom') { res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300'); return res.status(200).json(await (await import('./_labroom.js')).readBench().catch(() => ({ enabled: false }))); }
+  // /os/: pode's operating system, what he has written for it so far
+  if (req.query?.mod === 'os') { res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120'); return res.status(200).json(await (await import('./_oslab.js')).readOs().catch(() => ({ enabled: false, lib: [], log: [], wishes: [] }))); }
   if (req.query?.mod === 'levels') return (await import('./_levels.js')).default(req, res);
   if (req.query?.mod === 'gamelab') return (await import('./_gamelab.js')).default(req, res);
   res.setHeader('Cache-Control', 'no-store');

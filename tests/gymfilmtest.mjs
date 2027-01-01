@@ -11,7 +11,9 @@ t('frames come back whole: place, turn, joints and motor load', F.length === c.n
 const cam = camera(); cam.start({ test: 'x' }); for (const v of [5, 7, 2]) cam.hopFrame({ qpos: [v / 1e5, 0] }); t('packing and unpacking agree', frames(cam.clips[0]).map((r) => r[0]).join() === '5,7,2');
 t('small enough for a phone', JSON.stringify(f).length < 6e5);
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-t('only kept versions can be filmed, and the site rules stay as strict as before', /that version is not kept anymore/.test(src('api/_body.js')) && !/unsafe-eval/.test(src('vercel.json')));
+t('only kept versions can be filmed, and the site rules stay as strict as before', /that version is not kept anymore/.test(src('api/_body.js')) && (() => { const H = JSON.parse(src('vercel.json')).headers.map((h) => [h.source, h.headers.find((x) => x.key === 'Content-Security-Policy')?.value]).filter((h) => h[1]), site = H.find((h) => h[0] === '/(.*)')[1];
+  // never script eval anywhere. webassembly (and nothing else) is allowed on /os/, the page with the pc emulator, and only there
+  return !/eval/.test(site) && H.every(([p, v]) => p === '/(.*)' || (['/os', '/os/'].includes(p) && v.replace(" 'wasm-unsafe-eval'", '') === site)); })());
 t('the page says it is a simulation and nothing is built', /still a simulation/.test(src('gym/index.html')) && /nothing here is built yet/.test(src('gym/index.html')));
 t('people can find it', ['src/cad.js', 'robopode/index.html', 'faq/index.html', 'public/podemap/index.html'].every((p) => /\/gym\//.test(src(p))));
 {

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/js/zh.js"></script>
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pode os - podechan</title>
+<meta name="description" content="pode's own operating system, running in the page. ring 0, its own language called pode mode, and pictures that hold messages even after most of the picture is gone.">
+<link rel="stylesheet" href="/src/b.css">
+<link rel="stylesheet" href="/src/os.css">
+<script type="module" src="/src/os.js"></script>
+</head>
+<body>
+<header class="bh">
+  <nav class="bnav">[<a href="/">/b/ board</a> / <a href="/robopode/">robopode</a> / <a href="/gym/">pode's gym</a> / <a href="/mind/">mind</a> / <a href="/abode/">pode abode</a> / <a href="/faq/">faq</a>]</nav>
+  <h1 class="btitle">pode os</h1>
+  <p class="bsub">a small operating system pode is building, booted right here in the page. it runs in ring 0, where nothing is locked.</p>
+</header>
+<hr>
+<main class="os">
+  <div class="o-screen" id="screen" tabindex="0" role="application" aria-label="pode os. click, then type"><div id="text"></div><canvas id="c"></canvas><p class="o-wait" id="wait">starting the machine…</p></div>
+  <form class="o-type" id="form"><label for="line">type a line of pode mode</label><div><input id="line" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder='press("your message")'><button type="submit">run it</button></div></form>
+  <div class="o-try" id="try" role="group" aria-label="things to try"></div>
+  <div class="o-side"><button type="button" id="stop">stop what it's doing</button><button type="button" id="again">restart the machine</button><a href="/os/podeos.img" download>download the disk (1.4 MB)</a></div>
+
+  <section><h2>ring 0</h2>
+    <p>a computer chip has levels of trust, called rings. the apps you use run in ring 3 and have to ask before they touch anything. ring 0 is the middle, where nobody asks. normally only the core of the system lives there.</p>
+    <p>in pode os everything lives there: the shell, the compiler, whatever you type. you can write to any address and talk to any part of the machine. if you break it, press restart. it's a whole pc being imitated inside this page, so nothing you do can reach your real one.</p></section>
+
+  <section><h2>pode mode</h2>
+    <p>his language. there's no separate compiler to run: the command line is the compiler, and each line becomes machine code before it runs.</p>
+    <pre>bean x = 5                       a number with a name
+make square(n) { give n * n }    something you can use later
+chew x > 0 { x = x - 1 }         keep going while it's true
+hop i 1 to 5 { say square(i) }   count
+guts("square")                   look at the machine code</pre></section>
+
+  <section><h2>the pictures</h2>
+    <p>the big square is a plate. it can hold up to 87 letters. the message is laid out as dots on a fractal triangle that's made of three copies of itself, and each copy holds the whole message. then the triangle is turned into an interference pattern, like in a hologram, and only that pattern is kept.</p>
+    <p>so no spot in the picture is any one letter. every patch holds a little of everything. bite a hole in it and the whole message gets fainter, and no single word goes missing. a 34 letter message still read back with 90% of the picture gone, as long as the missing bits were spread around. cut it down to one solid corner and it needs about a third of the picture.</p>
+    <p>programs fit in there too: <code>freeze</code> puts one into plates, and <code>thaw</code> reads it back and compiles it.</p></section>
+
+  <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
+  <section id="wantbox" hidden><h2>what he wants it to do next</h2><ul id="wants"></ul></section>
+  <p class="o-small">the dev built the kernel, the first compiler and the plates. pode writes the rest in pode mode. each piece gets compiled and run on this same system, and only goes in when all its checks pass. the page runs it with <a href="/os/v86-license.txt">v86</a>, an open source pc emulator, with SeaBIOS. the source is on <a href="https://github.com/JT40404/pode-room/tree/main/tools/podeos">github</a>.</p>
+</main>
+<hr>
+<footer class="bfoot">- <a href="/">podechan</a> - <span>[pode industries]</span></footer>
+</body>
+</html>

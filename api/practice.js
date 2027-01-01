@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   if (!bearerOk(req, process.env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorized' });
   try {
     // the jobs that feed his mind (/mind): when one finishes, the page picks it up within seconds
-    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world', 'token', 'checkup'];
+    const MIND = ['diary', 'body', 'game', 'loop', 'cad', 'grow', 'world', 'token', 'checkup', 'os'];
     // every job's run is recorded for his checkup (when, whether it did anything, whether it worked, why not)
     const record = async (job, out) => { await import('./_checkup.js').then((c) => c.recordRun(job, out)).catch(() => {}); };
     const touch = async (out) => {
@@ -44,6 +44,8 @@ export default async function handler(req, res) {
     // ?job=scholar: his study of twenty subjects, a lesson and a test once a day (slowed to save credit). show=1 prints where he stands
     if (req.query?.job === 'scholar') { const C = await import('./_scholar.js'); if (req.query?.show) { const { state, index } = await C.readScholar(); console.log('scholar state', JSON.stringify(state)); for (const l of C.levels(index)) console.log('scholar level |', l.name, `| ${l.done}/${l.of} | tested ${l.tested} | ${l.avg ?? '-'} | ${l.level}`); return res.status(200).json({ ok: true }); } const r = await touch(await C.runScholar({ force })); console.log('scholar', JSON.stringify(r).slice(0, 3600)); return res.status(200).json(r); }
     if (req.query?.job === 'level') { const r = await (await import('./_levels.js')).runLevels({ force }); console.log('level', JSON.stringify({ ...r, level: r.level && { ...r.level, spots: undefined } }).slice(0, 3000)); return res.status(200).json(await touch(r)); }
+    // ?job=os: his operating system: he writes the next piece of it in his own language, and it runs in the real thing before it goes in
+    if (req.query?.job === 'os') { const O = await import('./_oslab.js'), r = req.query?.show ? await O.readOs() : await O.runOs({ force }), q = JSON.stringify(r); for (let i = 0; i < q.length && i < 12000; i += 3000) console.log('os lab', i, q.slice(i, i + 3000)); return res.status(200).json(req.query?.show ? { ok: true } : await touch(r)); }
     if (req.query?.job === 'game') return res.status(200).json(await touch(await (await import('./_gamelab.js')).runGameLab({ force })));
     // the loop learns from what's new; then his mind grows from everything at once (each step skips itself when nothing changed)
     if (req.query?.job === 'loop') { const loop = await (await import('./_loop.js')).runLoop({ force }); const grow = await (await import('./_grow.js')).runGrowth({ force }).catch((e) => ({ error: e.message })); return res.status(200).json(await touch({ ...loop, grow })); }

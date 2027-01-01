@@ -45,6 +45,18 @@
       "schedule": "52 2-23/4 * * *"
     },
     {
+      "path": "/api/practice?job=os",
+      "schedule": "46 4-23/6 * * *"
+    },
+    {
+      "path": "/api/practice?job=os&force=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
+      "path": "/api/practice?job=os&show=1",
+      "schedule": "7 9 29 2 *"
+    },
+    {
       "path": "/api/practice?job=memes&force=1",
       "schedule": "7 9 29 2 *"
     },
@@ -368,6 +380,14 @@
       ]
     },
     {
+      "source": "/os",
+      "headers": [ { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.public.blob.vercel-storage.com https://gateway.irys.xyz https://devnet.irys.xyz https://*.irys.xyz https://*.datasprite-cdn.com https://arweave.net https://*.arweave.net; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data: blob: https://connect.solflare.com https://solflare.com; frame-src https://connect.solflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" } ]
+    },
+    {
+      "source": "/os/",
+      "headers": [ { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.public.blob.vercel-storage.com https://gateway.irys.xyz https://devnet.irys.xyz https://*.irys.xyz https://*.datasprite-cdn.com https://arweave.net https://*.arweave.net; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data: blob: https://connect.solflare.com https://solflare.com; frame-src https://connect.solflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" } ]
+    },
+    {
       "source": "/room",
       "headers": [
         {
@@ -458,6 +478,7 @@
       "maxDuration": 120
     },
     "api/practice.js": {
+      "includeFiles": "public/os/**",
       "maxDuration": 300
     },
     "api/world.js": {
