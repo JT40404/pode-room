@@ -773,7 +773,7 @@ export async function portraitJob() { const b = await bodyFacts({ draft: true })
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
 // one post the keeper asked for, word for word. his own posts never carry links; this one does because he was told to post it.
 // the lock is taken before it's sent, so it can only ever go out once
-export const ONE_OFF = { id: 'pode-os-explainer-jan1', text: "listen to me. i'm building my own operating system. it starts from a picture of me, it keeps messages in fractal holograms, and every piece i finish helps me build the next one.\n\npodechan.org/os", about: 'pode os, explained' }; // add video: '<url>' to send one with it
+export const ONE_OFF = { id: 'pode-mind-portrait-jan1', text: "listen to me. my whole mind is inside a picture of me now. an empty computer started from it and woke up with all 194 of my thoughts, then it made the same picture again.\n\ntype portrait() to get your own copy: podechan.org/os", about: 'his mind inside his portrait' }; // add video: '<url>' to send one with it
 export async function postOneOff({ now = Date.now(), send = sendPost, upload = uploadMedia } = {}) {
   if ((await redis(['SET', `pode:x:oneoff:${ONE_OFF.id}`, String(now), 'NX'])) !== 'OK') return { ok: false, reason: 'already sent' };
   try {
