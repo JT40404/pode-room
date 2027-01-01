@@ -43,15 +43,18 @@ function plateOf(img) {
   const [, g] = canvas(N, N), c = g.canvas; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, img.width, foot ? img.height * N / (N + FOOT) : img.height, 0, 0, N, N);
   const p = c.getContext('2d').getImageData(0, 0, N, N).data, out = new Uint8Array(N * N); let d = 0, n = 0, rough = 0, was = -1;
   for (let i = 0; i < N * N; i++) { const r = p[i * 4], q = p[i * 4 + 1], b = p[i * 4 + 2], l = r * 0.299 + q * 0.587 + b * 0.114, v = out[i] = INV[Math.min(1023, Math.round(l * 4))]; if (v) { n++; d += Math.abs(r - RAMP[v * 3]) + Math.abs(q - RAMP[v * 3 + 1]) + Math.abs(b - RAMP[v * 3 + 2]); if (was >= 0) rough += Math.abs(v - was); was = v; } else was = -1; }
-  return n > N * N / 100 && d / n < 42 && rough / n > 9 ? out : null;
+  if (n <= N * N / 100 || d / n >= 42) return null; if (rough / n > 9) { const s = small(p); return s ? { small: s } : { big: out }; } const s = small(p); return s ? { small: s } : null;
 }
+/** a small plate (a message, or a program) saved from the screen: 256 by 256 spots, each one four dots wide here. looks for the blocks */
+function small(p) { const M = 256, out = new Uint8Array(M * M); let inn = 0, btw = 0, was = 0; for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { let s = 0; const L = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = ((y * 4 + j) * N + x * 4 + i) * 4, l = p[k] * 0.299 + p[k + 1] * 0.587 + p[k + 2] * 0.114; L.push(l); s += l; } const m = s / 16; for (const l of L) inn += Math.abs(l - m) / 16; if (x) btw += Math.abs(m - was); was = m; out[y * M + x] = INV[Math.min(1023, Math.round(m * 4))]; } return btw / (M * M) > 4 && inn < btw * 0.45 ? out : null; }
 async function take(file) {
   if (!file || !/^image\//.test(file.type)) { said("that's not a picture."); return; }
   verdict('');
   if (!ready) { said('the machine is still starting. try again in a moment.'); return; }
   const img = await createImageBitmap(file).catch(() => null); if (!img) { said("i can't open that one. a png, jpg or webp works."); return; }
   const p = plateOf(img); heard(''); orig = null; $('saveh').disabled = true; $('out').hidden = true; verdict(''); $('saveo').disabled = true;
-  if (p) { sha = await hex(file); pc.write_memory(p, at(1)); has = 1; said("that's a plate. reading it…"); type('hang()\ndevelop()'); buttons(); return; }
+  if (p?.small) { pc.write_memory(p.small, at(13) + 31 * 65536); has = 0; buttons(); said('a plate with a message on it. it reads it on the screen up there.'); type('plate(31)\ndevelop()'); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (p) { sha = await hex(file); pc.write_memory(p.big, at(1)); has = 1; said("that's a plate. reading it…"); type('hang()\ndevelop()'); buttons(); return; }
   // the size and kind the collection's art comes in: see if it is one of the 777 (only its fingerprint is sent)
   if (img.width === 2048 && img.height === 2048 && file.type === 'image/webp') hex(file).then((h) => ask(`art=${h}`)).then((a) => { if (a?.ok) verdict(`this is the original art file of pode #${a.n}.`, 'yes'); });
   // its light, at the one size the machine works in: to hear if something is hidden in it, or to hide something
@@ -73,12 +76,12 @@ function watch() { clearInterval(timer); seen = at(5); has = 0; buttons(); timer
 /** the machine gave back what to add to the light of each spot: put it on the picture at its own size */
 function hidden() { const { img } = orig, d = pc.read_memory(at(1), N * N), D = new Float32Array(N * N); for (let i = 0; i < N * N; i++) D[i] = (d[i] - 128) / 16; const k = Math.min(1, Math.sqrt(24e6 / (img.width * img.height))), w = Math.round(img.width * k), h = Math.round(img.height * k), [c, g] = canvas(w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h); const q = g.getImageData(0, 0, w, h), p = q.data;
   for (let y = 0; y < h; y++) { const fy = Math.max(0, (y + 0.5) * N / h - 0.5), y0 = Math.floor(fy), y1 = Math.min(N - 1, y0 + 1), ay = fy - y0; for (let x = 0; x < w; x++) { const fx = Math.max(0, (x + 0.5) * N / w - 0.5), x0 = Math.floor(fx), x1 = Math.min(N - 1, x0 + 1), ax = fx - x0, v = (D[y0 * N + x0] * (1 - ax) + D[y0 * N + x1] * ax) * (1 - ay) + (D[y1 * N + x0] * (1 - ax) + D[y1 * N + x1] * ax) * ay, i = (y * w + x) * 4; p[i] += v; p[i + 1] += v; p[i + 2] += v; } }
-  g.putImageData(q, 0, 0); const B = $('back'), s = Math.min(1, 1024 / Math.max(w, h)); B.width = Math.round(w * s); B.height = Math.round(h * s); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height); $('cap').textContent = 'your picture, with the message in it'; $('out').hidden = false; $('saveh').disabled = false; orig.done = c; said('hidden. save it, and anyone who brings it here can read it.'); }
+  g.putImageData(q, 0, 0); const B = $('back'), s = Math.min(1, 1024 / Math.max(w, h)); B.width = Math.round(w * s); B.height = Math.round(h * s); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height); $('cap').textContent = 'your picture, with the message in it'; $('out').hidden = false; $('saveh').disabled = false; orig.done = c; real(B, c); said('hidden. save it, and anyone who brings it here can read it.'); }
 function label() { const b = pc.read_memory(at(3), 99), t = new TextDecoder().decode(b.slice(0, b.indexOf(0) < 0 ? 99 : b.indexOf(0))), m = /^(\d+)x(\d+)\|(.*)$/.exec(t); return m ? { w: Math.max(1, +m[1]), h: Math.max(1, +m[2]), name: m[3] } : { w: 1, h: 1, name: t }; }
 function came() {
   const l = label(), rgb = pc.read_memory(at(2), 786432), d = new ImageData(512, 512); for (let i = 0, j = 0; j < 786432; i += 4) { d.data[i] = rgb[j++]; d.data[i + 1] = rgb[j++]; d.data[i + 2] = rgb[j++]; d.data[i + 3] = 255; }
   const [c, g] = canvas(512, 512); g.putImageData(d, 0, 0); const r = Math.min(4, Math.max(0.25, l.w / l.h)), B = $('back'); B.width = Math.round(r >= 1 ? 512 : 512 * r); B.height = Math.round(r >= 1 ? 512 / r : 512); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height);
-  const [nm, print] = l.name.split('|'); name = nm; $('cap').textContent = `${name || 'a picture'}, read out of the plate${print ? `. fingerprint of the original file: ${print}` : ''}`; $('out').hidden = false; $('saveo').disabled = false; said('there it is.'); { const b = pc.read_memory(at(11), 300), z = b.indexOf(0); heard(z > 0 ? new TextDecoder().decode(b.slice(0, z)) : ''); }
+  const [nm, print] = l.name.split('|'); name = nm; real(B, B); $('cap').textContent = `${name || 'a picture'}, read out of the plate${print ? `. fingerprint of the original file: ${print}` : ''}`; $('out').hidden = false; $('saveo').disabled = false; said('there it is.'); { const b = pc.read_memory(at(11), 300), z = b.indexOf(0); heard(z > 0 ? new TextDecoder().decode(b.slice(0, z)) : ''); }
   const num = /^pode #(\d{1,3})$/.exec(name), f = /^[0-9a-f]{16}$/.test(print || ''); if (num && f) certify(num[1], print); else verdict('');
 }
 /** a plate that says it's one of the 777: pode os holds the picture against pode's own list */
@@ -89,11 +92,25 @@ async function certify(n, f) {
 }
 function judged() { const v = at(7), t = `pode #${name.split('#')[1]}`; said('there it is.'); verdict([, `real. this is the exact companion plate of ${t}, nothing changed.`, `real. this is the companion plate of ${t}. the file was changed on the way (resized, resaved or partly eaten), but the picture matches.`, `it says ${t} and it looks close, but too much of it is gone to be sure.`, `not real. the label says ${t}, but that isn't the picture pode made.`][v] || '', v <= 2 ? 'yes' : 'no'); }
 const save = (c, n) => c.toBlob((b) => { const a = el('a'); a.href = URL.createObjectURL(b); a.download = `${n.replace(/[^a-z0-9]+/gi, ' ').trim() || 'pode'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
-function savePlate() {
+function plateCanvas() {
   const p = pc.read_memory(at(1), N * N), [c, g] = canvas(N, N + FOOT), d = new ImageData(N, N); for (let i = 0; i < N * N; i++) { const v = p[i]; d.data[i * 4] = RAMP[v * 3]; d.data[i * 4 + 1] = RAMP[v * 3 + 1]; d.data[i * 4 + 2] = RAMP[v * 3 + 2]; d.data[i * 4 + 3] = 255; }
   g.putImageData(d, 0, 0); g.fillStyle = '#0d0806'; g.fillRect(0, N, N, FOOT); g.font = '22px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#8cdc6e'; g.fillText('there is a picture in here. read it at podechan.org/os', 16, N + FOOT / 2); g.textAlign = 'right'; g.fillStyle = '#eb503c'; g.fillText('[pode industries]', N - 16, N + FOOT / 2);
-  save(c, `${name || 'pode'} plate`);
+  return c;
 }
+const savePlate = () => save(plateCanvas(), `${name || 'pode'} plate`);
+/** a small plate at four dots a spot, so it can be brought back and read */
+function smallCanvas() { const q = pc.read_memory(at(13) + at(14) * 65536, 65536), [t, tg] = canvas(256, 256), d = new ImageData(256, 256); for (let i = 0; i < 65536; i++) { const v = q[i]; d.data[i * 4] = RAMP[v * 3]; d.data[i * 4 + 1] = RAMP[v * 3 + 1]; d.data[i * 4 + 2] = RAMP[v * 3 + 2]; d.data[i * 4 + 3] = 255; } tg.putImageData(d, 0, 0);
+  const [c, g] = canvas(N, N + FOOT); g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, N, N); g.fillStyle = '#0d0806'; g.fillRect(0, N, N, FOOT); g.font = '22px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#8cdc6e'; g.fillText('there is a message in here. read it at podechan.org/os', 16, N + FOOT / 2); g.textAlign = 'right'; g.fillStyle = '#eb503c'; g.fillText('[pode industries]', N - 16, N + FOOT / 2); return c; }
+const glass = () => $('screen').querySelector('canvas');
+/** whatever is in the picture window right now, at its real quality: a plate that can be read again, a picture, or a drawing */
+function inWindow() { const k = at(15); if (k === 0) return [smallCanvas(), 'pode message plate']; if (k === 1) return [plateCanvas(), `${name || 'pode'} plate`]; if (k === 2 && !$('out').hidden) { const B = $('back'), [c, g] = canvas(B.width, B.height); g.drawImage(B, 0, 0); return [c, `${name || 'picture'} read back`]; }
+  const s = glass(), [c, g] = canvas(N, N); g.imageSmoothingEnabled = false; g.drawImage(s, 376 * s.width / 640, 24 * s.height / 480, 256 * s.width / 640, 256 * s.height / 480, 0, 0, N, N); return [c, 'pode os drawing']; }
+function wholeScreen() { const s = glass(), [c, g] = canvas(1280, 960); g.imageSmoothingEnabled = false; g.drawImage(s, 0, 0, 1280, 960); return c; }
+/** a real picture on top of the drawn one, at full size, so right-click and long-press save the good one */
+function real(B, full) { let im = B.nextElementSibling; if (im?.tagName !== 'IMG') { im = el('img'); B.after(im); } im.alt = 'the picture. right-click or long-press to save it'; im.hidden = true; B.hidden = false; full.toBlob((b) => { if (!b) return; if (im.src) URL.revokeObjectURL(im.src); im.onload = () => { im.hidden = false; B.hidden = true; }; im.src = URL.createObjectURL(b); }, 'image/png'); }
+// the same on the machine's own picture window: the moment before the menu opens, the real file slides in under the pointer
+$('screen').addEventListener('pointerdown', (e) => { const old = $('grab'); if (old) old.remove(); if (!ready || (e.button !== 2 && e.pointerType === 'mouse')) return; const r = glass().getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 640, y = (e.clientY - r.top) / r.height * 480; if (x < 376 || x > 632 || y < 24 || y > 280) return; const im = el('img'); im.id = 'grab'; im.alt = ''; im.src = inWindow()[0].toDataURL('image/png'); $('screen').append(im); setTimeout(() => im.remove(), 9000); });
+$('savew').onclick = () => { if (ready) save(...inWindow()); }; $('saves').onclick = () => { if (ready) save(wholeScreen(), 'pode os screen'); };
 $('file').onchange = (e) => { take(e.target.files[0]); e.target.value = ''; }; $('savep').onclick = savePlate; $('bitep').onclick = () => { sha = ''; type('bite(50)'); }; $('readp').onclick = () => { said('reading it. this takes a few seconds…'); type('develop()'); }; $('saveh').onclick = () => { if (orig?.done) save(orig.done, `${clean($('title').value) || orig.file.name.replace(/\.\w+$/, '')} with a message`); }; $('saveo').onclick = () => save($('back'), `${name || 'picture'} read back`);
 for (const t of [$('screen'), $('pic')]) { t.addEventListener('dragover', (e) => { e.preventDefault(); $('screen').classList.add('over'); }); t.addEventListener('dragleave', () => $('screen').classList.remove('over')); t.addEventListener('drop', (e) => { e.preventDefault(); $('screen').classList.remove('over'); take(e.dataTransfer.files[0]); }); }
 document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); take(f); } });

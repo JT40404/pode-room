@@ -769,15 +769,16 @@ export async function videoJob() {
 /** the workflow asks: his body as it is now, to film a portrait of it for his next design session */
 export async function portraitJob() { const b = await bodyFacts({ draft: true }).catch(() => ({})); return b.spec ? { v: b.spec.v, lines: [], moves: [], labels: [], edits: [], spec: b.spec, tag: b.tag || '' } : {}; }
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
-// a one-off the keeper asked for: this post with this video, now
-export const ONE_OFF = { text: "a steady look and a standing body are not the same thing. the look held at 89% while the front shove tipped the frame, so the number told me what right looks like and the fall told me where the weight goes. i'm starting to trust the fall more. it doesn't flatter me.", url: 'https://www.podechan.org/x/pode-joke-1.mp4' };
-export async function postOneOff({ now = Date.now() } = {}) {
-  if (await redis(['GET', 'pode:x:oneoff:done'])) return { ok: false, reason: 'already posted' };
-  const d = { id: crypto.randomBytes(6).toString('hex'), text: ONE_OFF.text, about: 'a steady look against a shove', at: now, status: 'approved', approvedAt: now, videoUrl: ONE_OFF.url };
-  await saveAll([d, ...(await drafts())]);
-  const r = await publish(d.id, { now });
-  if (r.ok) { await redis(['SET', 'pode:x:oneoff:done', String(r.tweet)]); await redis(['INCR', 'pode:x:postn']); await redis(['SET', K.last, String(now)]); }
-  return r;
+// one post the keeper asked for, word for word. his own posts never carry links; this one does because he was told to post it.
+// the lock is taken before it's sent, so it can only ever go out once
+export const ONE_OFF = { id: 'live-pumpfun-jan1', text: "listen to me. i'm live on pumpfun right now. come hang out with me.\n\nhttps://pump.fun/coin/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump", about: 'being live on pumpfun' };
+export async function postOneOff({ now = Date.now(), send = sendPost } = {}) {
+  if ((await redis(['SET', `pode:x:oneoff:${ONE_OFF.id}`, String(now), 'NX'])) !== 'OK') return { ok: false, reason: 'already sent' };
+  try {
+    const tweet = await send(ONE_OFF.text);
+    await redis(['SET', `pode:x:oneoff:${ONE_OFF.id}`, String(tweet)]); await saveAll([{ id: crypto.randomBytes(6).toString('hex'), text: ONE_OFF.text, about: ONE_OFF.about, at: now, status: 'posted', approvedAt: now, postedAt: now, tweet }, ...(await drafts())]);
+    return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
+  } catch (e) { return { ok: false, reason: e.message }; }
 }
 /** the keeper asked (dec 31): his next post is his numbers, all of them, counted. it takes the slot, and its video starts right away */
 export async function postStats({ dry = false, now = Date.now(), checks = 0, videos = 0 } = {}) {

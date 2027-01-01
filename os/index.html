@@ -26,6 +26,7 @@
   <div class="o-screen" id="screen" tabindex="0" role="application" aria-label="pode os. click, then type"><div id="text"></div><canvas id="c"></canvas><p class="o-wait" id="wait">starting the machine…</p></div>
   <form class="o-type" id="form"><label for="line">type a line of pode mode</label><div><input id="line" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder='press("your message")'><button type="submit">run it</button></div></form>
   <div class="o-try" id="try" role="group" aria-label="things to try"></div>
+  <div class="o-side"><button type="button" id="savew">save the picture on the right</button><button type="button" id="saves">save the whole screen</button></div>
   <div class="o-side"><button type="button" id="stop">stop what it's doing</button><button type="button" id="again">restart the machine</button><a href="/os/podeos.img" download>download the disk (1.4 MB)</a></div>
   <section class="o-pic" id="pic"><h2>put a picture in</h2>
     <p>pick any picture and pode os turns it into a plate. save the plate, post it, send it to someone. anyone can bring it back here and read the picture out of it. pictures stay on this page: nothing gets uploaded.</p>
@@ -35,6 +36,7 @@
     <label class="o-msg"><span>a message to go with it (optional)</span><textarea id="msg" rows="2" maxlength="280"></textarea></label>
     <fieldset class="o-how"><legend>what to do with the picture</legend><label><input type="radio" name="how" value="plate" checked> turn it into a plate. the message goes inside (up to 280 letters)</label><label><input type="radio" name="how" value="hide"> keep it looking like itself and hide the message in it (up to 80 letters)</label></fieldset>
     <div class="o-row"><label class="o-file" id="drop">choose a picture, or a plate to read<input type="file" id="file" accept="image/*"></label></div>
+    <p class="o-small">every picture you make here is yours to save: use the buttons, or right-click it (press and hold on a phone). save a plate after you bite it and it stays bitten. bring any saved plate back here to read it.</p>
     <p class="o-small" id="said" role="status">you can also drop one on the screen, or paste it.</p>
     <div class="o-side"><button type="button" id="savep" disabled>save the plate</button><button type="button" id="bitep" disabled>eat half of it</button><button type="button" id="readp" disabled>read it back</button><button type="button" id="saveo" disabled>save what came back</button><button type="button" id="saveh" disabled>save the picture with the message in it</button></div>
     <p class="o-heard" id="heard" role="status" hidden></p>

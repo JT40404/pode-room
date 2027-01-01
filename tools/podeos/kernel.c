@@ -61,7 +61,7 @@ static void idle(void){bar();flush();__asm__ volatile("hlt");if(brk)out_of_here(
 #define PLATES 32
 static u8 plate[PLATES][HN*HN]; static int cur,pn;
 static void edge(void){fill(PX-2,PY-2,260,1,2);fill(PX-2,PY+257,260,1,2);fill(PX-2,PY-2,1,260,2);fill(PX+257,PY-2,1,260,2);}
-static void showplate(void){if(quiet)return;u8*p=plate[cur];for(int y=0;y<256;y++){u8*d=back+(PY+y)*640+PX;for(int x=0;x<256;x++){u8 v=p[y*256+x];d[x]=v?64+(v>>2):0;}}dirty(PY,PY+256);}
+static void showplate(void){if(quiet)return;((volatile u32*)0x6100)[15]=0;((volatile u32*)0x6100)[14]=(u32)cur;u8*p=plate[cur];for(int y=0;y<256;y++){u8*d=back+(PY+y)*640+PX;for(int x=0;x<256;x++){u8 v=p[y*256+x];d[x]=v?64+(v>>2):0;}}dirty(PY,PY+256);}
 static void showread(void){ // what the light brings back: the triangle, out of the plate
   if(quiet)return;int mx=1;for(int i=0;i<CELLS;i++){int k=cellat[i],a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];if(a+b>mx)mx=a+b;}if(mx<256)mx=256;
   for(int y=0;y<128;y++)for(int x=0;x<128;x++){int k=(64+y)*256+x+1,a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];int v=(a+b)/(mx/64+1);back[(312+y)*640+PX+x]=64+(v>63?63:v);}dirty(312,440);}
@@ -70,8 +70,8 @@ static void side(void){edge();label(PX,290,"what it reads back",2,0);face();}
 /* ---- whole pictures. the page puts one in rgb (or a saved plate in big) and types picture() or hang(); the addresses are at 0x6100 ---- */
 static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static u8 bigmsg[PMSG+4],heard[PMSG+4]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
 static const u8 bay[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
-static void showbig(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
-static void showpic(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
+static void showbig(void){if(quiet)return;box[15]=1;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
+static void showpic(void){if(quiet)return;box[15]=2;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
   for(int y=0;y<128;y++)for(int x=0;x<128;x++){u8 v=big[y*8*PN+x*8];back[(312+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,440);}
 static void bar(void); static void progress(int a,int b){if(quiet)return;fill(PX,444,256*a/b,3,11);if(a==b)fill(PX,444,256,3,0);bar();flush();if(brk){fill(PX,444,256,3,0);out_of_here("stopped",0);}}
 /* ---- pode mode: the language. one pass, straight to machine code ---- */
@@ -200,11 +200,11 @@ static int run(const char*s){
 static int inr(int x,int y){return x>=0&&y>=0&&x<256&&y<256;}
 F(b_peek) return *(int*)A(0);} F(b_poke) *(int*)A(0)=A(1);return A(1);} F(b_peekb) return *(u8*)A(0);} F(b_pokeb) *(u8*)A(0)=(u8)A(1);return A(1);}
 F(b_out) outb(A(0),A(1));return 0;} F(b_in) return inb(A(0));}
-F(b_dot) int x=A(0),y=A(1);if(inr(x,y)){back[(PY+y)*640+PX+x]=(u8)A(2);dirty(PY+y,PY+y+1);}return 0;}
+F(b_dot) box[15]=3;int x=A(0),y=A(1);if(inr(x,y)){back[(PY+y)*640+PX+x]=(u8)A(2);dirty(PY+y,PY+y+1);}return 0;}
 F(b_look) int x=A(0),y=A(1);return inr(x,y)?back[(PY+y)*640+PX+x]:0;}
-F(b_box) for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(A(0)+x,A(1)+y))back[(PY+A(1)+y)*640+PX+A(0)+x]=(u8)A(4);dirty(PY,PY+256);return 0;}
-F(b_line) int x0=A(0),y0=A(1),x1=A(2),y1=A(3),c=A(4),dx=x1>x0?x1-x0:x0-x1,dy=y1>y0?y0-y1:y1-y0,sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;for(int g=0;g<4096;g++){if(inr(x0,y0))back[(PY+y0)*640+PX+x0]=(u8)c;if(x0==x1&&y0==y1)break;int q=2*e;if(q>=dy){e+=dy;x0+=sx;}if(q<=dx){e+=dx;y0+=sy;}}dirty(PY,PY+256);return 0;}
-F(b_wipe) fill(PX,PY,256,256,0);return 0;}
+F(b_box) box[15]=3;for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(A(0)+x,A(1)+y))back[(PY+A(1)+y)*640+PX+A(0)+x]=(u8)A(4);dirty(PY,PY+256);return 0;}
+F(b_line) box[15]=3;int x0=A(0),y0=A(1),x1=A(2),y1=A(3),c=A(4),dx=x1>x0?x1-x0:x0-x1,dy=y1>y0?y0-y1:y1-y0,sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;for(int g=0;g<4096;g++){if(inr(x0,y0))back[(PY+y0)*640+PX+x0]=(u8)c;if(x0==x1&&y0==y1)break;int q=2*e;if(q>=dy){e+=dy;x0+=sx;}if(q<=dx){e+=dx;y0+=sy;}}dirty(PY,PY+256);return 0;}
+F(b_wipe) box[15]=3;fill(PX,PY,256,256,0);return 0;}
 F(b_sin) return (tw[(A(0)+192)&255])>>4;} F(b_cos) return tw[A(0)&255]>>4;}
 static u32 rs=0x70de; F(b_rnd) rs^=rs<<13;rs^=rs>>17;rs^=rs<<5;return A(0)>0?(int)((rs>>1)%(u32)A(0)):0;} F(b_seed) rs=(u32)A(0)*2654435761u|1;return 0;}
 F(b_ticks) return (int)ticks;} F(b_wait) u32 t=ticks;int w=A(0)/10;while((int)(ticks-t)<w)idle();return 0;}
@@ -302,7 +302,7 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;M.max=MT;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
