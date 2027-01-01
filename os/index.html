@@ -28,9 +28,11 @@
   <div class="o-side"><button type="button" id="stop">stop what it's doing</button><button type="button" id="again">restart the machine</button><a href="/os/podeos.img" download>download the disk (1.4 MB)</a></div>
   <section class="o-pic" id="pic"><h2>put a picture in</h2>
     <p>pick any picture and pode os turns it into a plate. save the plate, post it, send it to someone. anyone can bring it back here and read the picture out of it. pictures stay on this page: nothing gets uploaded.</p>
+    <p>each of the 777 podes gets a companion plate. bring one here and pode os checks it against his own list: if it's the real one, if it was changed on the way, or if somebody made it up. for that check only the number and a fingerprint are sent.</p>
     <div class="o-row"><label class="o-file" id="drop">choose a picture, or a plate to read<input type="file" id="file" accept="image/*"></label><label class="o-title">title (optional)<input id="title" type="text" maxlength="40" autocomplete="off"></label></div>
     <p class="o-small" id="said" role="status">you can also drop one on the screen, or paste it.</p>
     <div class="o-side"><button type="button" id="savep" disabled>save the plate</button><button type="button" id="bitep" disabled>eat half of it</button><button type="button" id="readp" disabled>read it back</button><button type="button" id="saveo" disabled>save what came back</button></div>
+    <p class="o-ver" id="ver" role="status" hidden></p>
     <figure class="o-out" id="out" hidden><canvas id="back"></canvas><figcaption id="cap"></figcaption></figure></section>
 
   <section><h2>ring 0</h2>

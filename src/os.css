@@ -14,3 +14,4 @@
 .o-title { font-size: 14px; display: grid; gap: 2px; } .o-title input { font: inherit; font-size: 16px; padding: 7px 9px; border: 1px solid #a77; background: #fff; color: #3a1a10; }
 .o-out { margin: 10px 0; } .o-out[hidden] { display: none; } .o-out canvas { max-width: min(100%, 512px); height: auto; display: block; border: 1px solid var(--rule); } .o-out figcaption { font-size: 14px; color: #6b4a3a; margin-top: 4px; }
 .o-screen.over { outline: 4px dashed #ffd21c; outline-offset: -8px; }
+.o-ver { font-size: 17px; font-weight: bold; padding: 10px 14px; border: 2px solid; max-width: 60ch !important; } .o-ver[hidden] { display: none; } .o-ver.yes { color: #0b5c31; background: #e6f4e4; } .o-ver.no { color: #a80d04; background: #fde9e2; }

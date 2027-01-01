@@ -46,7 +46,7 @@ built in:
   picture() turns the picture a visitor picked on the page into one big plate (bite, eat, develop, grain work on it after that), hang() puts a saved big plate back up. press() goes back to the small ones
   ring() gives the privilege ring (0). falls() how many times something crashed and was caught
 already made: bigger(a,b) smaller(a,b) twice(n) triangle(x,y,size) spin() hello()`;
-const BUILT = new Set('peek poke peekb pokeb out in dot look box line wipe sin cos rnd seed ticks wait key beep cls press bite eat develop plate grain freeze thaw picture hang words show guts ring ink letter falls reboot help bigger smaller twice triangle spin hello make give if else chew hop to say mutter expect is bean bowl raw text'.split(' '));
+const BUILT = new Set('peek poke peekb pokeb out in dot look box line wipe sin cos rnd seed ticks wait key beep cls press bite eat develop plate grain freeze thaw picture hang verify words show guts ring ink letter falls reboot help bigger smaller twice triangle spin hello make give if else chew hop to say mutter expect is bean bowl raw text'.split(' '));
 /** the makers and bowls a piece of source brings in */
 export const namesIn = (src) => [...String(src || '').matchAll(/(?:^|\n|;)\s*(?:make|bowl|bean)\s+([A-Za-z_]\w*)/g)].filter((m) => !/^\s/.test(m[0].replace(/^[\n;]/, ''))).map((m) => m[1]);
 /** what he sent, tidied and checked before it goes near the machine. { ok, why } */

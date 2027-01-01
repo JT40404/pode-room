@@ -67,7 +67,7 @@ static void showread(void){ // what the light brings back: the triangle, out of 
 static void face(void){int i=0;for(unsigned k=0;k<sizeof face_rle;k+=2)for(int n=face_rle[k];n--;i++)if(face_rle[k+1])back[(330+i/96)*640+528+i%96]=face_rle[k+1];dirty(330,426);}
 static void side(void){frame();label(PX,290,"what it reads back",2,0);face();}
 /* ---- whole pictures. the page puts one in rgb (or a saved plate in big) and types picture() or hang(); the addresses are at 0x6100 ---- */
-static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100;
+static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
 static const u8 bay[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
 static void showbig(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
 static void showpic(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
@@ -192,8 +192,16 @@ static int bigbite(int pc){int left=0;for(int i=0;i<PN*PN;i++)left+=big[i]!=0;in
 F(b_bite) int pc=A(0);if(pc<0)pc=0;if(pc>100)pc=100;if(bigon)return bigbite(pc);u8*p=plate[cur];int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;int goal=left-(left/100)*pc;if(pc==100)goal=0;for(int g=0;g<4000&&left>goal;g++){int ar[1]={256};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=14;int r=4+b_rnd(ar,1);for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&inr(x+i,y+j)){u8*q=p+(y+j)*256+x+i;if(*q){*q=0;left--;}}}showplate();return left*100/65536;}
 F(b_eat) int x0=A(0),y0=A(1);if(bigon){int l=0;for(int y=0;y<PN;y++)for(int x=0;x<PN;x++){u8*q=big+y*PN+x;if(x>>2>=x0&&y>>2>=y0&&x>>2<x0+A(2)&&y>>2<y0+A(3))*q=0;l+=*q!=0;}showbig();return l/(PN*PN/100);}u8*p=plate[cur];for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(x0+x,y0+y))p[(y0+y)*256+x0+x]=0;showplate();int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;return left*100/65536;}
 static u8 readout[100]; static int clear_;
-F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;pic_press(rgb,biglab,l,big);bigon=1;showbig();box[5]++;box[6]=1;return 0;}
-F(b_hang) bigon=1;showbig();return 0;}
+F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;pic_press(rgb,biglab,l,big);ref[0]=0;bigon=1;showbig();box[5]++;box[6]=1;return 0;}
+F(b_hang) ref[0]=0;bigon=1;showbig();return 0;}
+/* the collection: the page puts what pode's own list says about a number in ref (number, limit, 1 if the file is byte for byte his, then a 32 x 32 version of the art) */
+static int verdict;
+F(b_verify) if(!bigon||box[6]!=2)err("read a plate first: develop()");if(!ref[0])err("nothing to check it against. bring a pode plate in from the page");
+  static int m[2][3072];int av[2][3]={{0}};const u8*want=(const u8*)(ref+4);for(int y=0;y<32;y++)for(int x=0;x<32;x++)for(int c=0;c<3;c++){int t=0;for(int j=0;j<16;j++)for(int i=0;i<16;i++)t+=rgb[((y*16+j)*512+x*16+i)*3+c];int k=(y*32+x)*3+c;m[0][k]=t>>4;m[1][k]=want[k]*16;av[0][c]+=t>>4;av[1][c]+=want[k]*16;}
+  i64 xx=0,yy=0,xy=0;for(int k=0;k<3072;k++){int a=m[0][k]-(av[0][k%3]>>10),b=m[1][k]-(av[1][k%3]>>10);xx+=(i64)a*a;yy+=(i64)b*b;xy+=(i64)a*b;}
+  int sh=0;while((xx>>sh)>0xffffffffll||(yy>>sh)>0xffffffffll)sh+=2;i64 d=((i64)uroot((u32)(xx>>sh))*uroot((u32)(yy>>sh)))<<sh;int off=d>0&&xy>0?100000-(int)udiv(xy*100000,d):100000;if(off<0)off=0; // 0: the same picture. 100000: nothing alike
+  verdict=ref[2]?1:off<(int)ref[1]?2:off<9000?3:4;inks(11,"pode #");ink=11;putn((int)ref[0]);ink=10;
+  puts(verdict==1?" is real. this is the exact\nfile pode made, nothing changed.\n":verdict==2?" is real. the file has been\nthrough something, the picture matches.\n":verdict==3?" it says, and it looks close,\nbut too much is gone to be sure.\n":": no. the label says so, but that\nisn't the picture pode made.\n");box[5]++;box[6]=3;box[7]=(u32)verdict;box[9]=(u32)off;return verdict;}
 F(b_develop) if(bigon){int r=pic_read(big,rgb,readout,8);if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");box[5]++;box[6]=2;return r;}
   int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
 F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");bigon=0;cur=i;showplate();return i;}
@@ -229,11 +237,11 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=0;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;

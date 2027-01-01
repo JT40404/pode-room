@@ -482,6 +482,7 @@
       "maxDuration": 300
     },
     "api/world.js": {
+      "includeFiles": "api/_private/plates.json",
       "maxDuration": 120
     }
   },
