@@ -1,7 +1,7 @@
 // /os/: a pc emulator with pode os on its disk. what pode has written so far is read from the site and compiled into it after it boots.
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-let pc = null, ready = false, lib = []; const queue = [];
-const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ['help', 'help()']];
+let pc = null, ready = false, lib = [], minds = []; const queue = [];
+const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['help', 'help()']];
 const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
@@ -10,10 +10,11 @@ async function start() {
   ready = false; $('wait').hidden = false; $('wait').textContent = 'starting the machine…';
   try {
     if (pc) { await pc.destroy(); pc = null; $('screen').querySelector('canvas').replaceWith(el('canvas')); }
-    const at = '/os/libv86.mjs', { V86 } = await import(/* @vite-ignore */ at);
+    const lib86 = '/os/libv86.mjs', { V86 } = await import(/* @vite-ignore */ lib86);
     pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/podeos.img' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
+      minds.slice(0, 24).forEach((t, i) => { const b = new Uint8Array(164); new TextEncoder().encodeInto(t.replace(/[^\x20-\x7e]/g, '').slice(0, 160), b); pc.write_memory(b, at(12) + i * 164); });
       for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
@@ -27,11 +28,14 @@ const N = 1024, FOOT = 48, RAMP = new Uint8Array(768), LUM = new Float32Array(25
 for (let i = 1; i < 256; i++) { const t = i / 255, c = [t < 0.5 ? 8 + t * 80 : 48 + (t - 0.5) * 414, 16 + t * 222, t < 0.5 ? 10 + t * 60 : 40 - (t - 0.5) * 24].map(Math.round); RAMP.set(c, i * 3); LUM[i] = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; }
 const INV = new Uint8Array(1024); for (let k = 0, g = 1; k < 1024; k++) { while (g < 255 && Math.abs(LUM[g + 1] - k / 4) <= Math.abs(LUM[g] - k / 4)) g++; INV[k] = k / 4 < LUM[1] * 0.55 ? 0 : g; }
 const at = (k) => { const b = pc.read_memory(0x6100 + k * 4, 4); return (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0; }, said = (t) => { $('said').textContent = t; };
-let has = 0, seen = 0, timer = 0, name = '', sha = '';
+let has = 0, seen = 0, timer = 0, name = '', sha = '', orig = null, job = null;
+const heard = (t) => { $('heard').hidden = !t; $('heard').textContent = t || ''; }, mode = () => document.querySelector('[name=how]:checked').value, words = (n) => { const b = new TextEncoder().encode($('msg').value.trim()); return b.length > n ? null : b; };
 const hex = async (f) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ask = (q) => fetch(`/api/world?mod=plate&${q}`).then((r) => (r.ok ? r.json() : null)).catch(() => null), verdict = (t, k) => { $('ver').hidden = !t; $('ver').textContent = t || ''; $('ver').className = `o-ver ${k || ''}`; };
 const clean = (t) => String(t || '').replace(/[^\x20-\x7e]|\|/g, '').trim().slice(0, 40);
 const canvas = (w, h) => { const c = el('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
+/** drawn smaller (or bigger) in halves, so nothing fine gets skipped over, on white */
+function shrink(img, W, H) { let src = img, w = img.width, h = img.height; while (w > W * 2 && h > H * 2) { w >>= 1; h >>= 1; const [k, kg] = canvas(w, h); kg.drawImage(src, 0, 0, w, h); src = k; } const [c, g] = canvas(W, H); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H); return c; }
 /** is this a plate? plates only have colours from one ramp, and no two neighbours alike */
 function plateOf(img) {
   const h = img.height / img.width, foot = Math.abs(h - (N + FOOT) / N) < 0.012; if (!foot && Math.abs(h - 1) > 0.012) return null;
@@ -45,25 +49,35 @@ async function take(file) {
   verdict('');
   if (!ready) { said('the machine is still starting. try again in a moment.'); return; }
   const img = await createImageBitmap(file).catch(() => null); if (!img) { said("i can't open that one. a png, jpg or webp works."); return; }
-  const p = plateOf(img); $('out').hidden = true; verdict(''); $('saveo').disabled = true;
+  const p = plateOf(img); heard(''); orig = null; $('saveh').disabled = true; $('out').hidden = true; verdict(''); $('saveo').disabled = true;
   if (p) { sha = await hex(file); pc.write_memory(p, at(1)); has = 1; said("that's a plate. reading it…"); type('hang()\ndevelop()'); buttons(); return; }
   // the size and kind the collection's art comes in: see if it is one of the 777 (only its fingerprint is sent)
   if (img.width === 2048 && img.height === 2048 && file.type === 'image/webp') hex(file).then((h) => ask(`art=${h}`)).then((a) => { if (a?.ok) verdict(`this is the original art file of pode #${a.n}.`, 'yes'); });
-  const [c, g] = canvas(512, 512); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512); g.imageSmoothingQuality = 'high';
-  // shrunk in halves, so nothing fine gets skipped over
-  let src = img, w = img.width, h = img.height; while (w > 1024 && h > 1024) { w = w >> 1; h = h >> 1; const [k, kg] = canvas(w, h); kg.drawImage(src, 0, 0, w, h); src = k; } g.drawImage(src, 0, 0, 512, 512);
+  // its light, at the one size the machine works in: to hear if something is hidden in it, or to hide something
+  const light = shrink(img, N, N).getContext('2d').getImageData(0, 0, N, N).data, lum = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) lum[i] = Math.round(light[i * 4] * 0.299 + light[i * 4 + 1] * 0.587 + light[i * 4 + 2] * 0.114);
+  pc.write_memory(lum, at(1)); has = 0; buttons(); orig = { img, file }; job = { lum }; said('listening for a hidden message…'); type('listen()');
+}
+/** nothing was hidden in it (or that's been read): now what the visitor wanted */
+function go() { const { img } = orig, m = mode(), b = words(m === 'hide' ? 80 : 280); if (!b) { said(`that message is too long for this: ${m === 'hide' ? 80 : 280} letters at most.`); return; }
+  if (m === 'hide') { if (!b.length) { said('write a message first, then choose the picture again.'); return; } const q = new Uint8Array(304); q.set(b); pc.write_memory(job.lum, at(1)); pc.write_memory(q, at(10)); said('hiding it…'); type('hide()'); return; }
+  const c = shrink(img, 512, 512), g = c.getContext('2d');
   const q = g.getImageData(0, 0, 512, 512).data, rgb = new Uint8Array(786432); for (let i = 0, j = 0; i < q.length; i += 4) { rgb[j++] = q[i]; rgb[j++] = q[i + 1]; rgb[j++] = q[i + 2]; }
   name = clean($('title').value); const lab = new Uint8Array(100); new TextEncoder().encodeInto(`${Math.min(img.width, 99999)}x${Math.min(img.height, 99999)}|${name}`, lab);
-  pc.write_memory(rgb, at(2)); pc.write_memory(lab, at(3)); has = 0; buttons(); said('turning it into a plate…'); type('picture()');
+  { const q2 = new Uint8Array(304); q2.set(b); pc.write_memory(q2, at(10)); } pc.write_memory(rgb, at(2)); pc.write_memory(lab, at(3)); has = 0; buttons(); said('turning it into a plate…'); type('picture()');
 }
 function buttons() { for (const k of ['savep', 'bitep', 'readp']) $(k).disabled = !has; }
 /** the machine bumps a counter each time it finishes a picture job */
-function watch() { clearInterval(timer); seen = at(5); has = 0; buttons(); timer = setInterval(() => { if (!ready || document.hidden) return; const k = at(5); if (k === seen) return; seen = k; has = 1; buttons(); if (at(6) === 1) said("that's your picture now. save the plate, or eat some of it and read it back."); else if (at(6) === 3) judged(); else came(); }, 300); }
+function watch() { clearInterval(timer); seen = at(5); has = 0; buttons(); timer = setInterval(() => { if (!ready || document.hidden) return; const k = at(5); if (k === seen) return; seen = k; if (at(6) === 5) { const l = at(7); if (l) { heard(new TextDecoder().decode(pc.read_memory(at(11), l))); said('there was a message hidden in this picture.'); if (!$('msg').value.trim()) return; } if (orig) go(); return; } if (at(6) === 4) { hidden(); return; }
+  has = 1; buttons(); if (at(6) === 1) said("that's your picture now. save the plate, or eat some of it and read it back."); else if (at(6) === 3) judged(); else came(); }, 300); }
+/** the machine gave back what to add to the light of each spot: put it on the picture at its own size */
+function hidden() { const { img } = orig, d = pc.read_memory(at(1), N * N), D = new Float32Array(N * N); for (let i = 0; i < N * N; i++) D[i] = (d[i] - 128) / 16; const k = Math.min(1, Math.sqrt(24e6 / (img.width * img.height))), w = Math.round(img.width * k), h = Math.round(img.height * k), [c, g] = canvas(w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h); const q = g.getImageData(0, 0, w, h), p = q.data;
+  for (let y = 0; y < h; y++) { const fy = Math.max(0, (y + 0.5) * N / h - 0.5), y0 = Math.floor(fy), y1 = Math.min(N - 1, y0 + 1), ay = fy - y0; for (let x = 0; x < w; x++) { const fx = Math.max(0, (x + 0.5) * N / w - 0.5), x0 = Math.floor(fx), x1 = Math.min(N - 1, x0 + 1), ax = fx - x0, v = (D[y0 * N + x0] * (1 - ax) + D[y0 * N + x1] * ax) * (1 - ay) + (D[y1 * N + x0] * (1 - ax) + D[y1 * N + x1] * ax) * ay, i = (y * w + x) * 4; p[i] += v; p[i + 1] += v; p[i + 2] += v; } }
+  g.putImageData(q, 0, 0); const B = $('back'), s = Math.min(1, 1024 / Math.max(w, h)); B.width = Math.round(w * s); B.height = Math.round(h * s); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height); $('cap').textContent = 'your picture, with the message in it'; $('out').hidden = false; $('saveh').disabled = false; orig.done = c; said('hidden. save it, and anyone who brings it here can read it.'); }
 function label() { const b = pc.read_memory(at(3), 99), t = new TextDecoder().decode(b.slice(0, b.indexOf(0) < 0 ? 99 : b.indexOf(0))), m = /^(\d+)x(\d+)\|(.*)$/.exec(t); return m ? { w: Math.max(1, +m[1]), h: Math.max(1, +m[2]), name: m[3] } : { w: 1, h: 1, name: t }; }
 function came() {
   const l = label(), rgb = pc.read_memory(at(2), 786432), d = new ImageData(512, 512); for (let i = 0, j = 0; j < 786432; i += 4) { d.data[i] = rgb[j++]; d.data[i + 1] = rgb[j++]; d.data[i + 2] = rgb[j++]; d.data[i + 3] = 255; }
   const [c, g] = canvas(512, 512); g.putImageData(d, 0, 0); const r = Math.min(4, Math.max(0.25, l.w / l.h)), B = $('back'); B.width = Math.round(r >= 1 ? 512 : 512 * r); B.height = Math.round(r >= 1 ? 512 / r : 512); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height);
-  const [nm, print] = l.name.split('|'); name = nm; $('cap').textContent = `${name || 'a picture'}, read out of the plate${print ? `. fingerprint of the original file: ${print}` : ''}`; $('out').hidden = false; $('saveo').disabled = false; said('there it is.');
+  const [nm, print] = l.name.split('|'); name = nm; $('cap').textContent = `${name || 'a picture'}, read out of the plate${print ? `. fingerprint of the original file: ${print}` : ''}`; $('out').hidden = false; $('saveo').disabled = false; said('there it is.'); { const b = pc.read_memory(at(11), 300), z = b.indexOf(0); heard(z > 0 ? new TextDecoder().decode(b.slice(0, z)) : ''); }
   const num = /^pode #(\d{1,3})$/.exec(name), f = /^[0-9a-f]{16}$/.test(print || ''); if (num && f) certify(num[1], print); else verdict('');
 }
 /** a plate that says it's one of the 777: pode os holds the picture against pode's own list */
@@ -79,14 +93,15 @@ function savePlate() {
   g.putImageData(d, 0, 0); g.fillStyle = '#0d0806'; g.fillRect(0, N, N, FOOT); g.font = '22px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#8cdc6e'; g.fillText('there is a picture in here. read it at podechan.org/os', 16, N + FOOT / 2); g.textAlign = 'right'; g.fillStyle = '#eb503c'; g.fillText('[pode industries]', N - 16, N + FOOT / 2);
   save(c, `${name || 'pode'} plate`);
 }
-$('file').onchange = (e) => { take(e.target.files[0]); e.target.value = ''; }; $('savep').onclick = savePlate; $('bitep').onclick = () => { sha = ''; type('bite(50)'); }; $('readp').onclick = () => { said('reading it. this takes a few seconds…'); type('develop()'); }; $('saveo').onclick = () => save($('back'), `${name || 'picture'} read back`);
+$('file').onchange = (e) => { take(e.target.files[0]); e.target.value = ''; }; $('savep').onclick = savePlate; $('bitep').onclick = () => { sha = ''; type('bite(50)'); }; $('readp').onclick = () => { said('reading it. this takes a few seconds…'); type('develop()'); }; $('saveh').onclick = () => { if (orig?.done) save(orig.done, `${clean($('title').value) || orig.file.name.replace(/\.\w+$/, '')} with a message`); }; $('saveo').onclick = () => save($('back'), `${name || 'picture'} read back`);
 for (const t of [$('screen'), $('pic')]) { t.addEventListener('dragover', (e) => { e.preventDefault(); $('screen').classList.add('over'); }); t.addEventListener('dragleave', () => $('screen').classList.remove('over')); t.addEventListener('drop', (e) => { e.preventDefault(); $('screen').classList.remove('over'); take(e.dataTransfer.files[0]); }); }
 document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); take(f); } });
 const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? 'just now' : h < 24 ? `${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'} ago` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'} ago`; };
 function show(d) {
   const L = $('lib'); L.replaceChildren(); $('next').textContent = d.next ? `he adds something about twice a day. next up: ${d.next}.` : '';
   if (!d.lib?.length) L.append(el('p', 'o-small', "nothing yet. his first piece goes in once it passes its checks."));
-  for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
+  for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}${p.was && p.bytes ? `, cut from ${p.was} to ${p.bytes} bytes` : p.bytes ? `, ${p.bytes} bytes` : ''}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
+  if (d.mind?.length) $('mindbox').hidden = false; if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
   if (d.wishes?.length) { $('wantbox').hidden = false; for (const w of d.wishes) { const li = el('li'); li.append(el('b', '', w.name), `: ${w.what}`); $('wants').append(li); } }
 }
-fetch('/api/world?mod=os').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((got) => { lib = got?.lib || []; show(got || {}); start(); });
+fetch('/api/world?mod=os').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((got) => { lib = got?.lib || []; minds = got?.mind || []; show(got || {}); start(); });

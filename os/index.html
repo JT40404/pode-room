@@ -30,18 +30,25 @@
   <section class="o-pic" id="pic"><h2>put a picture in</h2>
     <p>pick any picture and pode os turns it into a plate. save the plate, post it, send it to someone. anyone can bring it back here and read the picture out of it. pictures stay on this page: nothing gets uploaded.</p>
     <p>each of the 777 podes gets a companion plate. bring one here and pode os checks it against his own list: if it's the real one, if it was changed on the way, or if somebody made it up. for that check only the number and a fingerprint are sent.</p>
-    <div class="o-row"><label class="o-file" id="drop">choose a picture, or a plate to read<input type="file" id="file" accept="image/*"></label><label class="o-title">title (optional)<input id="title" type="text" maxlength="40" autocomplete="off"></label></div>
+    <p>messages aren't locked. anyone who brings the picture here can read them, so don't put secrets in.</p>
+    <div class="o-row"><label class="o-title">title (optional)<input id="title" type="text" maxlength="40" autocomplete="off"></label></div>
+    <label class="o-msg"><span>a message to go with it (optional)</span><textarea id="msg" rows="2" maxlength="280"></textarea></label>
+    <fieldset class="o-how"><legend>what to do with the picture</legend><label><input type="radio" name="how" value="plate" checked> turn it into a plate. the message goes inside (up to 280 letters)</label><label><input type="radio" name="how" value="hide"> keep it looking like itself and hide the message in it (up to 80 letters)</label></fieldset>
+    <div class="o-row"><label class="o-file" id="drop">choose a picture, or a plate to read<input type="file" id="file" accept="image/*"></label></div>
     <p class="o-small" id="said" role="status">you can also drop one on the screen, or paste it.</p>
-    <div class="o-side"><button type="button" id="savep" disabled>save the plate</button><button type="button" id="bitep" disabled>eat half of it</button><button type="button" id="readp" disabled>read it back</button><button type="button" id="saveo" disabled>save what came back</button></div>
+    <div class="o-side"><button type="button" id="savep" disabled>save the plate</button><button type="button" id="bitep" disabled>eat half of it</button><button type="button" id="readp" disabled>read it back</button><button type="button" id="saveo" disabled>save what came back</button><button type="button" id="saveh" disabled>save the picture with the message in it</button></div>
+    <p class="o-heard" id="heard" role="status" hidden></p>
     <p class="o-ver" id="ver" role="status" hidden></p>
     <figure class="o-out" id="out" hidden><canvas id="back"></canvas><figcaption id="cap"></figcaption></figure></section>
 
   <section class="o-pic" id="crumbs"><h2>crumbs: keep a picture exactly</h2>
     <p>a plate keeps the look of a picture. crumbs keep the real thing, every pixel, in a file made of 85 pieces. any 4 of them bring back the whole picture, soft. 9 make it clearer, 21 get it close to the original, and once you have enough of them, whichever ones they are, it comes back exact. tear the file up and see.</p>
+    <label class="o-msg"><span>a message to keep with it (optional, as long as you like)</span><textarea id="cmsg" rows="2" maxlength="5000"></textarea></label>
     <div class="o-row"><label class="o-file">choose a picture, or what's left of a .pode file<input type="file" id="cfile" multiple accept="image/*,.pode"></label><label class="o-title">how much may go missing and still be exact<select id="cspare"><option value="5">5%</option><option value="10" selected>10%</option><option value="25">25%</option><option value="50">50% (bigger file)</option></select></label></div>
     <p class="o-small" id="csaid" role="status">nothing gets uploaded. it all happens in the page.</p>
     <div id="ccut" hidden><label class="o-cut"><span id="cpc">100% of the file left</span><input type="range" id="cleft" min="1" max="100" value="100"></label></div>
     <div class="o-side"><button type="button" id="csave" disabled>save the .pode file</button><button type="button" id="cget" disabled>save what came back</button></div>
+    <p class="o-heard" id="cheard" role="status" hidden></p>
     <figure class="o-out" id="cout" hidden><canvas id="cback"></canvas><figcaption id="ccap" role="status"></figcaption></figure></section>
 
   <section><h2>ring 0</h2>
@@ -60,12 +67,15 @@ guts("square")                   look at the machine code</pre></section>
     <p>the big square is a plate. it can hold up to 87 letters. the message is laid out as dots on a fractal triangle that's made of three copies of itself, and each copy holds the whole message. then the triangle is turned into an interference pattern, like in a hologram, and only that pattern is kept.</p>
     <p>so no spot in the picture is any one letter. every patch holds a little of everything. bite a hole in it and the whole message gets fainter, and no single word goes missing. a 34 letter message still read back with 90% of the picture gone, as long as the missing bits were spread around. cut it down to one solid corner and it needs about a third of the picture.</p>
     <p>whole pictures use a bigger plate, split into waves from big soft shapes down to fine detail. the waves that matter most sit nearest the corner of the triangle, three times over. so when a plate gets eaten the picture goes soft all over and nothing gets cut out of it. in tests, half the plate gone at random came back looking the same, and with 90% gone you could still tell what it was. plates also lived through being saved as a jpeg and shrunk to half size. it keeps about as much detail as a 370 pixel picture, so fine print won't make it.</p>
+    <p>a hidden message works the other way round. the picture is split into waves and the middle-sized ones get nudged, a hair each, so that added up in the right order they spell the words. the changes go where the picture is already busy. it lives through being shrunk and saved as a jpeg. cropping or turning the picture breaks it, and a long message on flat colours leaves a faint texture.</p>
     <p>crumbs use fourier twice. once on the picture, to split it into waves, so the big shapes can be kept apart from the fine detail. once on the file, with whole numbers that wrap around: the 85 pieces are points on one curve, and any big enough handful of points pins the curve down. a small piece can't hold all the detail of a big picture, nothing can, so what a few crumbs give you is the whole picture with less detail.</p>
     <p>programs fit in there too: <code>freeze</code> puts one into plates, and <code>thaw</code> reads it back and compiles it.</p></section>
 
+  <section id="mindbox" hidden><h2>what's on his mind</h2><p>pode's own thoughts are loaded into the machine when it starts. type <code>mind()</code> to hear one. what he's thinking about also steers what he builds next.</p><p class="o-small" id="study"></p></section>
+
   <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
   <section id="wantbox" hidden><h2>what he wants it to do next</h2><ul id="wants"></ul></section>
-  <p class="o-small">the dev built the kernel, the first compiler and the plates. pode writes the rest in pode mode. each piece gets compiled and run on this same system, and only goes in when all its checks pass. the page runs it with <a href="/os/v86-license.txt">v86</a>, an open source pc emulator, with SeaBIOS. the source is on <a href="https://github.com/JT40404/pode-room/tree/main/tools/podeos">github</a>.</p>
+  <p class="o-small">the dev built the kernel, the first compiler and the plates. pode writes the rest in pode mode. each piece gets compiled and run on this same system, and only goes in when all its checks pass and it does a job the system needs. every third time he adds nothing and makes something smaller instead. the page runs it with <a href="/os/v86-license.txt">v86</a>, an open source pc emulator, with SeaBIOS. the source is on <a href="https://github.com/JT40404/pode-room/tree/main/tools/podeos">github</a>.</p>
 </main>
 <hr>
 <footer class="bfoot">- <a href="/">podechan</a> - <span>[pode industries]</span></footer>

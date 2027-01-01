@@ -2,7 +2,14 @@ bits 32
 section .entry
 global _start
 extern kmain, trap, bss_a, bss_z
-_start: mov edi,bss_a
+_start: mov eax,cr0
+ and eax,~4
+ or eax,2
+ mov cr0,eax
+ mov eax,cr4
+ or eax,0x600      ; the wide registers
+ mov cr4,eax
+ mov edi,bss_a
  mov ecx,bss_z
  sub ecx,edi
  xor eax,eax

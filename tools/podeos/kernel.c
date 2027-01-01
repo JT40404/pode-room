@@ -1,12 +1,13 @@
 // pode os. one address space, no users, no protection, everything in ring 0: the shell, the compiler, pode's own code.
+void*memcpy(void*d,const void*s,unsigned n); void*memset(void*d,int c,unsigned n);
 #include "holo.h"
 #include "picture.h"
 #include "face.h"
 typedef struct{u32 edi,esi,ebp,esp,ebx,edx,ecx,eax,no,err,eip,cs,fl;}Regs;
 void*memcpy(void*d,const void*s,unsigned n){u8*a=d;const u8*b=s;while(n--)*a++=*b++;return d;}
 void*memset(void*d,int c,unsigned n){u8*a=d;while(n--)*a++=(u8)c;return d;}
-static inline void outb(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p));}
-static inline u8 inb(u16 p){u8 v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p));return v;}
+__attribute__((target("general-regs-only"))) static inline void outb(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p));}
+__attribute__((target("general-regs-only"))) static inline u8 inb(u16 p){u8 v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p));return v;}
 static int len(const char*s){int n=0;while(s[n])n++;return n;}
 static int same(const char*a,const char*b){while(*a&&*a==*b)a++,b++;return *a==*b;}
 /* ---- screen: 640x480. the left is where you type, the right is his plate, his reading and his face ---- */
@@ -38,14 +39,14 @@ static volatile u32 ticks; static volatile int brk; static volatile u8 kq[256]; 
 static const char km[]="\0\0331234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ", ks[]="\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
 #define UP 1
 #define DOWN 2
-static void kput(u8 c){kq[kh++]=c;}
-static void keyirq(void){u8 s=inb(0x60);static int e0;if(s==0xe0){e0=1;return;}int up=s&128;s&=127;if(s==42||s==54){if(!e0)shift=!up;e0=0;return;}if(s==29){ctrl=!up;e0=0;return;}if(up){e0=0;return;}if(s==58){caps^=1;return;}
+__attribute__((target("general-regs-only"))) static void kput(u8 c){kq[kh++]=c;}
+__attribute__((target("general-regs-only"))) static void keyirq(void){u8 s=inb(0x60);static int e0;if(s==0xe0){e0=1;return;}int up=s&128;s&=127;if(s==42||s==54){if(!e0)shift=!up;e0=0;return;}if(s==29){ctrl=!up;e0=0;return;}if(up){e0=0;return;}if(s==58){caps^=1;return;}
   if(s==72){kput(UP);e0=0;return;}if(s==80){kput(DOWN);e0=0;return;}if(e0&&s!=28&&s!=53){e0=0;return;}e0=0;if(s>=58)return;char c=shift?ks[s]:km[s];if(caps&&((c>='a'&&c<='z')||(c>='A'&&c<='Z')))c^=32;
   if(ctrl&&(c=='c'||c=='C')){brk=1;return;}if(c==27){brk=1;return;}if(c)kput((u8)c);}
 static void*jb[5]; static const char*why; static u32 whyat;
-__attribute__((noreturn)) static void out_of_here(const char*w,u32 at){why=w;whyat=at;__asm__ volatile("sti");__builtin_longjmp(jb,1);}
+__attribute__((noreturn)) __attribute__((target("general-regs-only"))) static void out_of_here(const char*w,u32 at){why=w;whyat=at;__asm__ volatile("sti");__builtin_longjmp(jb,1);}
 static void nosound(void){outb(0x61,inb(0x61)&0xfc);}
-void trap(Regs*r){
+__attribute__((target("general-regs-only"))) void trap(Regs*r){
   if(r->no>=32){if(r->no==32)ticks++;else if(r->no==33)keyirq();if(r->no>=40)outb(0xa0,0x20);outb(0x20,0x20);return;}
   static const char*N[]={"divided by zero","debug","nmi","breakpoint","overflow","out of bounds","that isn't an instruction","no device","fell twice","?","bad tss","no segment","stack trouble","protection fault","page fault"};
   quakes++;out_of_here(r->no<15?N[r->no]:"something the cpu hated",r->eip);
@@ -59,15 +60,15 @@ static void idle(void){bar();flush();__asm__ volatile("hlt");if(brk)out_of_here(
 /* ---- plates ---- */
 #define PLATES 32
 static u8 plate[PLATES][HN*HN]; static int cur,pn;
-static void frame(void){fill(PX-2,PY-2,260,1,2);fill(PX-2,PY+257,260,1,2);fill(PX-2,PY-2,1,260,2);fill(PX+257,PY-2,1,260,2);}
+static void edge(void){fill(PX-2,PY-2,260,1,2);fill(PX-2,PY+257,260,1,2);fill(PX-2,PY-2,1,260,2);fill(PX+257,PY-2,1,260,2);}
 static void showplate(void){if(quiet)return;u8*p=plate[cur];for(int y=0;y<256;y++){u8*d=back+(PY+y)*640+PX;for(int x=0;x<256;x++){u8 v=p[y*256+x];d[x]=v?64+(v>>2):0;}}dirty(PY,PY+256);}
 static void showread(void){ // what the light brings back: the triangle, out of the plate
   if(quiet)return;int mx=1;for(int i=0;i<CELLS;i++){int k=cellat[i],a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];if(a+b>mx)mx=a+b;}if(mx<256)mx=256;
   for(int y=0;y<128;y++)for(int x=0;x<128;x++){int k=(64+y)*256+x+1,a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];int v=(a+b)/(mx/64+1);back[(312+y)*640+PX+x]=64+(v>63?63:v);}dirty(312,440);}
 static void face(void){int i=0;for(unsigned k=0;k<sizeof face_rle;k+=2)for(int n=face_rle[k];n--;i++)if(face_rle[k+1])back[(330+i/96)*640+528+i%96]=face_rle[k+1];dirty(330,426);}
-static void side(void){frame();label(PX,290,"what it reads back",2,0);face();}
+static void side(void){edge();label(PX,290,"what it reads back",2,0);face();}
 /* ---- whole pictures. the page puts one in rgb (or a saved plate in big) and types picture() or hang(); the addresses are at 0x6100 ---- */
-static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
+static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static u8 bigmsg[PMSG+4],heard[PMSG+4]; /* what is on his mind, put there by the page */ static char minds[24][164]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
 static const u8 bay[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
 static void showbig(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
 static void showpic(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
@@ -79,7 +80,7 @@ enum{S_BEAN,S_BOWL,S_MAKE,S_BUILT};
 #define CODEMAX (512*1024)
 #define MAXS 1024
 static u8 code[CODEMAX]; static u32 cp; static char pool[128*1024]; static u32 pp; static int heap[1024*1024]; static u32 hp;
-static struct Sym{char n[20];u8 kind;int nargs;u32 v;u32 src,srcn,at,end;u8 gives;}sym[MAXS]; static int nsym,nbuilt; static u32 ftab[MAXS]; static u8 isfn[MAXS];
+static struct Sym{char n[20];u8 kind;int nargs;u32 v;u32 src,srcn,at,end;u8 gives;}sym[MAXS]; static int nsym,nbuilt; static u32 ftab[MAXS]; static u8 isfn[MAXS]; static u32 leafa,leafz,cmpz; // where the last plain value or comparison went, so it can be folded into what follows
 static struct{char n[20];int off;}loc[64]; static int nloc,infn,frame_n,gave; static char srcs[256*1024]; static u32 sp_;
 static const char*src0,*sp,*tokat; static int tk,tv; static char ts[256]; static int tl;
 static int expects,passes;
@@ -100,33 +101,54 @@ static void skipnl(void){while(tk==T_NL)next();}
 static int find(const char*s){for(int i=nsym-1;i>=0;i--)if(same(sym[i].n,s))return i;return -1;} static int lfind(const char*s){for(int i=nloc-1;i>=0;i--)if(same(loc[i].n,s))return i;return -1;}
 static int add(const char*s,int k){if(nsym>=MAXS)err("out of room for names");int i=nsym++;memset(&sym[i],0,sizeof sym[i]);for(int j=0;j<19&&s[j];j++)sym[i].n[j]=s[j];sym[i].kind=k;return i;}
 static void expr(void); static void lor(void); static void block(void);
+static void leaf(u32 a){leafa=a;leafz=cp;} static int isleaf(u32 a){return leafz==cp&&leafa==a&&cp>a;}
+static u32 rd4(u32 a){return code[a]|code[a+1]<<8|code[a+2]<<16|(u32)code[a+3]<<24;}
+/** the value just made goes on the stack: straight from where it lives when it is a plain one */
+static void push(u32 a){if(isleaf(a)){u8 k=code[a];u32 v=rd4(a+(k==0x8b?2:1));cp=a;if(k==0xb8){if((int)v>=-128&&(int)v<128){e1(0x6a);e1(v);}else{e1(0x68);e4(v);}}else if(k==0xa1){e1(0xff);e1(0x35);e4(v);}else{e1(0xff);e1(0xb5);e4(v);}}else e1(0x50);}
 static u32 str(const char*s){int n=len(s)+1;if(pp+n>sizeof pool)err("out of room for words");u32 a=(u32)pool+pp;memcpy(pool+pp,s,n);pp+=n;return a;}
 static void unknown(const char*s){char*p=emsg;const char*a="i don't know ";while(*a)*p++=*a++;while(*s)*p++=*s++;*p=0;err(emsg);}
-static void call(int i){struct Sym s=sym[i];next();next();skipnl();int n=0;while(!op(")")){expr();e1(0x50);n++;skipnl();if(op(",")){next();skipnl();}else if(!op(")"))want(")");}next();
+static void call(int i){struct Sym s=sym[i];next();next();skipnl();int n=0;while(!op(")")){u32 a0=cp;expr();push(a0);n++;skipnl();if(op(",")){next();skipnl();}else if(!op(")"))want(")");}next();
   if(s.kind==S_BUILT?s.nargs!=n&&s.nargs>=0:s.nargs!=n){char*p=emsg;const char*a=s.n;while(*a)*p++=*a++;a=" takes ";while(*a)*p++=*a++;*p++='0'+s.nargs%10;a=s.nargs==1?" thing":" things";while(*a)*p++=*a++;*p=0;err(emsg);}
   if(s.kind==S_BUILT){eb("89e0");e1(0x6a);e1(n);e1(0x50);e1(0xb8);e4(s.v);eb("ffd0");e1(0x81);e1(0xc4);e4(8+n*4);}else{e1(0xff);e1(0x15);e4((u32)&ftab[i]);if(n){e1(0x81);e1(0xc4);e4(n*4);}}}
 static void prim(void){
-  if(tk==T_NUM){e1(0xb8);e4(tv);next();return;}
+  if(tk==T_NUM){u32 a=cp;e1(0xb8);e4(tv);leaf(a);next();return;}
   if(tk==T_STR){e1(0xb8);e4(str(ts));next();return;}
   if(op("(")){next();skipnl();expr();skipnl();want(")");return;}
-  if(op("-")){next();prim();eb("f7d8");return;}
+  if(op("-")){next();u32 a=cp;prim();if(isleaf(a)&&code[a]==0xb8){u32 v=0u-rd4(a+1);cp=a;e1(0xb8);e4(v);leaf(a);}else eb("f7d8");return;}
   if(op("!")){next();prim();eb("85c0 0f94c0 0fb6c0");return;}
   if(op("~")){next();prim();eb("f7d0");return;}
-  if(tk==T_ID){int l=lfind(ts);if(l>=0&&*sp!='('){e1(0x8b);e1(0x85);e4(loc[l].off);next();}
+  if(tk==T_ID){int l=lfind(ts);if(l>=0&&*sp!='('){u32 a=cp;e1(0x8b);e1(0x85);e4(loc[l].off);leaf(a);next();}
     else{int i=find(ts);if(i<0)unknown(ts);if(sym[i].kind>=S_MAKE){const char*q=sp;while(*q==' ')q++;if(*q!='(')err("that one is a maker: call it with ( )");sp=q;call(i);}
-      else if(sym[i].kind==S_BEAN){e1(0xa1);e4(sym[i].v);next();}else{e1(0xb8);e4(sym[i].v);next();}}
-    while(op("[")){e1(0x50);next();expr();want("]");eb("59 8b0481");}return;}
+      else if(sym[i].kind==S_BEAN){u32 a=cp;e1(0xa1);e4(sym[i].v);leaf(a);next();}else{u32 a=cp;e1(0xb8);e4(sym[i].v);leaf(a);next();}}
+    while(op("[")){u32 a=leafa;int k=leafz==cp&&code[a]==0xb8;u32 base=k?rd4(a+1):0;if(k){cp=a;next();expr();want("]");eb("8b0485");e4(base);}else{e1(0x50);next();expr();want("]");eb("59 8b0481");}}return;}
   err("i don't follow this part");}
 static int prec(void){if(tk!=T_OP)return 0;if(op("*")||op("/")||op("%"))return 6;if(op("+")||op("-"))return 5;if(op("<<")||op(">>"))return 4;if(op("<")||op(">")||op("<=")||op(">="))return 3;if(op("==")||op("!="))return 2;if(op("&")||op("|")||op("^"))return 1;return 0;}
-static void bin(int p){prim();for(;;){int q=prec();if(!q||q<p)return;char a=ts[0],b=ts[1];next();skipnl();e1(0x50);bin(q+1);eb("89c1 58");
+static void cc(char a,char b){eb("0f");e1(a=='='?0x94:a=='!'?0x95:a=='<'?(b?0x9e:0x9c):(b?0x9d:0x9f));eb("c0 0fb6c0");cmpz=cp;}
+/** eax (op) a plain value, without going through the stack */
+static void direct(char a,char b,u32 at){u8 k=code[at];u32 v=rd4(at+(k==0x8b?2:1));cp=at;int n=k==0xb8,d=k==0x8b;
+  #define OPS(imm,mem) if(n){e1(imm);e4(v);}else{e1(mem);e1(d?0x85:0x05);e4(v);}
+  if(a=='+'){OPS(0x05,0x03)}else if(a=='-'){OPS(0x2d,0x2b)}else if(a=='&'){OPS(0x25,0x23)}else if(a=='|'){OPS(0x0d,0x0b)}else if(a=='^'){OPS(0x35,0x33)}
+  else if(a=='*'){int s=0;while(n&&s<31&&(1u<<s)!=v)s++;if(n&&s<31){if(s){eb("c1e0");e1(s);}}else if(n){eb("69c0");e4(v);}else{eb("0faf");e1(d?0x85:0x05);e4(v);}}
+  else if(n&&b==a&&(a=='<'||a=='>')){eb(a=='<'?"c1e0":"c1f8");e1(v&31);}
+  else if(a=='/'||a=='%'||(b==a&&a!='='&&a!='!')){if(n){e1(0xb9);e4(v);}else{e1(0x8b);e1(d?0x8d:0x0d);e4(v);}if(a=='/')eb("99 f7f9");else if(a=='%')eb("99 f7f9 89d0");else eb(a=='<'?"d3e0":"d3f8");}
+  else{OPS(0x3d,0x3b) cc(a,b);}}
+static int fold(char a,char b,int x,int y,int*o){unsigned u=(unsigned)x,w=(unsigned)y;if(a=='+')*o=(int)(u+w);else if(a=='-')*o=(int)(u-w);else if(a=='*')*o=(int)(u*w);else if(a=='&')*o=x&y;else if(a=='|')*o=x|y;else if(a=='^')*o=x^y;else if(a=='<'&&b=='<')*o=(int)(u<<(w&31));else if(a=='>'&&b=='>')*o=x>>(w&31);else if(a=='/'&&y&&y!=-1)*o=x/y;else if(a=='%'&&y&&y!=-1)*o=x%y;else return 0;return 1;}
+static void bin(int p){u32 a0=cp;prim();for(;;){int q=prec();if(!q||q<p)return;char a=ts[0],b=ts[1];next();skipnl();int kl=isleaf(a0)&&code[a0]==0xb8;u32 lv=kl?rd4(a0+1):0,at=cp;
+  // the right side first as if it stood alone: a plain value folds straight in, anything else takes the long way round
+  if(tk==T_NUM||tk==T_ID||op("-")){const char*s0=sp,*t0=tokat;int k0=tk,v0=tv;static char sv[32];char keep[20];for(int i=0;i<20;i++)keep[i]=ts[i];(void)sv;u32 pp0=pp;const char*z=sp;while(*z==' ')z++;
+    if(!(tk==T_ID&&(*z=='('||*z=='['))){bin(q+1);if(isleaf(at)){int o;if(kl&&code[at]==0xb8&&fold(a,b,(int)lv,(int)rd4(at+1),&o)){cp=a0;e1(0xb8);e4((u32)o);leaf(a0);}else direct(a,b,at);continue;}cp=at;pp=pp0;sp=s0;tokat=t0;tk=k0;tv=v0;for(int i=0;i<20;i++)ts[i]=keep[i];}}
+  e1(0x50);bin(q+1);eb("89c1 58");
   if(a=='+')eb("01c8");else if(a=='-')eb("29c8");else if(a=='*')eb("0fafc1");else if(a=='/')eb("99 f7f9");else if(a=='%')eb("99 f7f9 89d0");else if(a=='<'&&b=='<')eb("d3e0");else if(a=='>'&&b=='>')eb("d3f8");
-  else if(a=='&')eb("21c8");else if(a=='|')eb("09c8");else if(a=='^')eb("31c8");else{eb("39c8 0f");e1(a=='='?0x94:a=='!'?0x95:a=='<'?(b?0x9e:0x9c):(b?0x9d:0x9f));eb("c0 0fb6c0");}}}
-static void fix(u32 at){u32 v=cp-at-4;code[at]=v;code[at+1]=v>>8;code[at+2]=v>>16;code[at+3]=v>>24;} static u32 hole(void){u32 a=cp;e4(0);return a;}
+  else if(a=='&')eb("21c8");else if(a=='|')eb("09c8");else if(a=='^')eb("31c8");else{eb("39c8");cc(a,b);}}}
+static void fix(u32 at){leafz=cmpz=0;u32 v=cp-at-4;code[at]=v;code[at+1]=v>>8;code[at+2]=v>>16;code[at+3]=v>>24;} static u32 hole(void){u32 a=cp;e4(0);return a;}
+/** jump away when the test came out false. a comparison jumps on its own flags instead of being turned into a 1 first */
+static u32 unless(void){if(cmpz==cp&&cp>6){u8 k=code[cp-5];cp-=6;e1(0x0f);e1((k^1)-0x10);}else eb("85c0 0f84");cmpz=leafz=0;return hole();}
 static void land(void){bin(1);while(op("&&")){next();skipnl();eb("85c0 0f84");u32 a=hole();bin(1);eb("85c0 0f95c0 0fb6c0");fix(a);}}
 static void lor(void){land();while(op("||")){next();skipnl();eb("85c0 0f85");u32 a=hole();land();fix(a);eb("85c0 0f95c0 0fb6c0");}}
 static void expr(void){lor();}
 static void snap_out(void){if(brk)out_of_here("stopped",0);out_of_here("too deep: it kept calling itself",0);}
 static void back_to(u32 top){eb("833d");e4((u32)&brk);eb("00 7407 b8");e4((u32)snap_out);eb("ffd0");e1(0xe9);e4(top-cp-4);}
+static u32 outs[64]; static int nouts,loops; /** every stop in the loop that just ended lands here */ static void landouts(int from){while(nouts>from)fix(outs[--nouts]);}
 static int mklocal(const char*n){int l=lfind(n);if(l>=0)return l;if(nloc>=64)err("too many beans in one maker");l=nloc++;int i=0;for(;n[i]&&i<19;i++)loc[l].n[i]=n[i];loc[l].n[i]=0;loc[l].off=-4*(++frame_n);return l;}
 static int mkglobal(const char*n){int i=find(n);if(i>=0){if(sym[i].kind!=S_BEAN)err("that name is taken");return i;}if(hp+1>=1024*1024)err("out of memory");i=add(n,S_BEAN);sym[i].v=(u32)&heap[hp++];return i;}
 static void store(const char*n){int l=lfind(n);if(l>=0){e1(0x89);e1(0x85);e4(loc[l].off);return;}int i=find(n);if(i<0)unknown(n);if(sym[i].kind!=S_BEAN)err("you can only change beans");e1(0xa3);e4(sym[i].v);}
@@ -139,11 +161,12 @@ static void stmt(void){
   if(op("{")){block();return;}
   if(kw("bean")){next();if(tk!=T_ID)err("a bean needs a name");copyname(n);next();if(op("=")){next();skipnl();expr();}else eb("31c0");if(infn)mklocal(n);else mkglobal(n);store(n);return;}
   if(kw("bowl")){if(infn)err("make bowls outside, then use them inside");next();if(tk!=T_ID)err("a bowl needs a name");copyname(n);next();want("[");if(tk!=T_NUM)err("say how many beans fit, as a number");int c=tv;next();want("]");if(c<1||hp+c>=1024*1024)err("that bowl is too big");int i=find(n);if(i>=0&&sym[i].kind!=S_BOWL)err("that name is taken");if(i<0)i=add(n,S_BOWL);sym[i].v=(u32)&heap[hp];hp+=c;return;}
+  if(kw("stop")){next();if(!loops)err("stop only works inside a loop");if(nouts>=64)err("too many stops");e1(0xe9);outs[nouts++]=hole();return;}
   if(kw("give")){next();if(!infn)err("give only works inside a maker");if(tk==T_NL||op("}"))eb("31c0");else{expr();gave=1;}eb("c9 c3");return;}
-  if(kw("if")){next();expr();eb("85c0 0f84");u32 a=hole();skipnl();block();const char*s=sp;int k=tk,v=tv;char t[24];for(int i=0;i<20;i++)t[i]=ts[i];const char*ta=tokat;skipnl();if(kw("else")){next();skipnl();e1(0xe9);u32 b=hole();fix(a);if(kw("if"))stmt();else block();fix(b);}else{fix(a);sp=s;tk=k;tv=v;tokat=ta;for(int i=0;i<20;i++)ts[i]=t[i];}return;}
-  if(kw("chew")){next();u32 top=cp;expr();eb("85c0 0f84");u32 a=hole();skipnl();block();back_to(top);fix(a);return;}
-  if(kw("hop")){next();if(tk!=T_ID)err("hop needs a bean: hop i 0 to 9 { }");copyname(n);next();expr();if(infn)mklocal(n);else mkglobal(n);store(n);if(!kw("to"))err("i wanted to here");next();u32 top=cp;const char*ls=tokat;expr();(void)ls;
-    e1(0x50);{int l=lfind(n);if(l>=0){e1(0x8b);e1(0x85);e4(loc[l].off);}else{e1(0xa1);e4(sym[find(n)].v);}}eb("59 39c8 0f8f");u32 a=hole();skipnl();block();{int l=lfind(n);if(l>=0){e1(0xff);e1(0x85);e4(loc[l].off);}else{eb("ff05");e4(sym[find(n)].v);}}back_to(top);fix(a);return;}
+  if(kw("if")){next();expr();u32 a=unless();skipnl();block();const char*s=sp;int k=tk,v=tv;char t[24];for(int i=0;i<20;i++)t[i]=ts[i];const char*ta=tokat;skipnl();if(kw("else")){next();skipnl();e1(0xe9);u32 b=hole();fix(a);if(kw("if"))stmt();else block();fix(b);}else{fix(a);sp=s;tk=k;tv=v;tokat=ta;for(int i=0;i<20;i++)ts[i]=t[i];}return;}
+  if(kw("chew")){next();u32 top=cp;leafz=cmpz=0;expr();u32 a=unless();skipnl();int o0=nouts;loops++;block();loops--;back_to(top);fix(a);landouts(o0);return;}
+  if(kw("hop")){next();if(tk!=T_ID)err("hop needs a bean: hop i 0 to 9 { }");copyname(n);next();expr();if(infn)mklocal(n);else mkglobal(n);store(n);if(!kw("to"))err("i wanted to here");next();u32 top=cp;leafz=cmpz=0;expr();int pl=isleaf(top)&&code[top]!=0xa1,im=code[top]==0xb8;u32 ev=pl?rd4(top+(im?1:2)):0;if(pl)cp=top;else if(isleaf(top)){eb("89c1");}else eb("89c1");
+    {int l=lfind(n);if(l>=0){e1(0x8b);e1(0x85);e4(loc[l].off);}else{e1(0xa1);e4(sym[find(n)].v);}}if(pl&&im){e1(0x3d);e4(ev);}else if(pl){e1(0x3b);e1(0x85);e4(ev);}else eb("39c8");eb("0f8f");u32 a=hole();leafz=cmpz=0;skipnl();int o0=nouts;loops++;block();loops--;{int l=lfind(n);if(l>=0){e1(0xff);e1(0x85);e4(loc[l].off);}else{eb("ff05");e4(sym[find(n)].v);}}back_to(top);fix(a);landouts(o0);return;}
   if(kw("say")||kw("mutter")){int m=kw("mutter");next();while(tk!=T_NL&&tk!=T_END&&!op("}")){if(tk==T_STR){e1(0xb8);e4(str(ts));next();ccall(say_str);}else if(kw("text")){next();prim();ccall(say_str);}else{expr();ccall(say_num);}if(op(",")){next();skipnl();}else break;}if(!m)ccall(say_end);return;}
   if(kw("expect")){next();const char*a=tokat;expr();e1(0x50);if(!kw("is"))err("i wanted is here: expect square(3) is 9");next();expr();char q[72];int i=0;while(a<tokat&&*a!='\n'&&i<70)q[i++]=*a++;while(i&&q[i-1]==' ')i--;q[i]=0;
     u32 s=str(q);eb("59 68");e4(s);eb("51 50");eb("89e0 6a03 50 b8");e4((u32)expect_);eb("ffd0 83c414");return;}
@@ -151,20 +174,20 @@ static void stmt(void){
   if(tk==T_ID){int l=lfind(ts),i=l>=0?-1:find(ts);const char*q=sp;while(*q==' ')q++;
     if(*q=='='&&q[1]!='='){copyname(n);next();next();skipnl();expr();store(n);return;}
     if(*q=='['&&(l>=0||(i>=0&&sym[i].kind<S_MAKE))){ // b[i] = v, or just a look
-      u32 back_=cp;const char*s0=tokat;if(l>=0){e1(0x8b);e1(0x85);e4(loc[l].off);}else if(sym[i].kind==S_BEAN){e1(0xa1);e4(sym[i].v);}else{e1(0xb8);e4(sym[i].v);}next();next();e1(0x50);expr();want("]");if(op("=")){e1(0x50);next();skipnl();expr();eb("59 5a 89048a");return;}cp=back_;sp=s0;next();}
+      u32 back_=cp;const char*s0=tokat;if(l<0&&sym[i].kind==S_BOWL){u32 base=sym[i].v;next();next();u32 a0=cp;expr();want("]");if(op("=")){int pl=isleaf(a0);u8 lk[8];int ln=cp-a0;if(pl)for(int z=0;z<ln;z++)lk[z]=code[a0+z];if(pl)cp=a0;else e1(0x50);next();skipnl();expr();if(pl){e1(lk[0]==0xb8?0xb9:0x8b);if(lk[0]==0x8b)e1(0x8d);if(lk[0]==0xa1)e1(0x0d);for(int z=lk[0]==0x8b?2:1;z<ln;z++)e1(lk[z]);}else e1(0x59);eb("89048d");e4(base);return;}cp=back_;sp=s0;next();goto look;}if(l>=0){e1(0x8b);e1(0x85);e4(loc[l].off);}else if(sym[i].kind==S_BEAN){e1(0xa1);e4(sym[i].v);}else{e1(0xb8);e4(sym[i].v);}next();next();e1(0x50);expr();want("]");if(op("=")){e1(0x50);next();skipnl();expr();eb("59 5a 89048a");return;}cp=back_;sp=s0;next();}
   }
-  expr();if(!infn&&!quiet){} }
+  look:expr();}
 static void block(void){want("{");for(;;){skipnl();if(op("}")){next();return;}if(tk==T_END)err("i wanted } somewhere");stmt();if(tk!=T_NL&&!op("}"))err("one thing at a time: new line here");}}
 static void maker(void){next();if(tk!=T_ID)err("a maker needs a name");char n[20];copyname(n);const char*from=tokat;next();want("(");nloc=0;frame_n=0;int na=0;while(!op(")")){if(tk!=T_ID)err("names only in there");if(nloc>=16)err("too many things to take");int l=nloc++;copyname(loc[l].n);na++;next();if(op(","))next();else if(!op(")"))want(")");}next();
   for(int i=0;i<na;i++)loc[i].off=8+4*(na-1-i);int i=find(n);if(i>=0&&sym[i].kind!=S_MAKE)err(sym[i].kind==S_BUILT?"that one is built in":"that name is taken");if(i>=0&&sym[i].nargs!=na)err("it already takes a different number of things");int isnew=i<0;if(isnew){i=add(n,S_MAKE);sym[i].nargs=na;}
   infn=1;gave=0;u32 at=cp;eb("55 89e5 81ec");u32 h=hole();eb("81fc");e4(0x108000);eb("7707 b8");e4((u32)snap_out);eb("ffd0");skipnl();block();eb("31c0 c9 c3");u32 fs=frame_n*4;code[h]=fs;code[h+1]=fs>>8;code[h+2]=fs>>16;code[h+3]=fs>>24;
-  infn=0;nloc=0;ftab[i]=(u32)code+at;sym[i].at=at;sym[i].end=cp;sym[i].gives=gave;u32 sn=(tk==T_END?sp:tokat)-from;if(sp_+sn+6<sizeof srcs){sym[i].src=sp_;memcpy(srcs+sp_,"make ",5);memcpy(srcs+sp_+5,from,sn);sp_+=sn+5;while(sp_>sym[i].src&&(srcs[sp_-1]=='\n'||srcs[sp_-1]==' '))sp_--;srcs[sp_++]=0;sym[i].srcn=sp_-sym[i].src-1;}}
+  infn=0;nloc=0;nouts=loops=0;ftab[i]=(u32)code+at;sym[i].at=at;sym[i].end=cp;sym[i].gives=gave;u32 sn=(tk==T_END?sp:tokat)-from;if(sp_+sn+6<sizeof srcs){sym[i].src=sp_;memcpy(srcs+sp_,"make ",5);memcpy(srcs+sp_+5,from,sn);sp_+=sn+5;while(sp_>sym[i].src&&(srcs[sp_-1]=='\n'||srcs[sp_-1]==' '))sp_--;srcs[sp_++]=0;sym[i].srcn=sp_-sym[i].src-1;}}
 /** compile and run a piece of source, one statement at a time. 1 when everything went through */
 static int lastv; static int lastwas;
 static int run(const char*s){
   int ns=nsym;u32 cp0=cp,hp0=hp;static int depth;int top=depth++==0;void*keep[5];memcpy(keep,jb,sizeof jb);static volatile int kn;static volatile u32 kc,kh_;kn=ns;kc=cp0;kh_=hp0;volatile int running=0;volatile int pd=depth-1;volatile int oldq=quiet;
-  if(__builtin_setjmp(jb)){nosound();infn=0;nloc=0;brk=0;depth=pd;quiet=oldq;if(!running){nsym=kn;cp=kc;hp=kh_;}if(cx)putc('\n');inks(12,running&&!same(why,"stopped")?"fell over: ":"");inks(12,why);if(whyat){puts(" at 0x");puthx(whyat,8);}putc('\n');memcpy(jb,keep,sizeof jb);return 0;}
-  src0=sp=s;infn=0;nloc=0;next();
+  if(__builtin_setjmp(jb)){nosound();infn=0;nloc=0;nouts=loops=0;brk=0;depth=pd;quiet=oldq;if(!running){nsym=kn;cp=kc;hp=kh_;}if(cx)putc('\n');inks(12,running&&!same(why,"stopped")?"fell over: ":"");inks(12,why);if(whyat){puts(" at 0x");puthx(whyat,8);}putc('\n');memcpy(jb,keep,sizeof jb);return 0;}
+  src0=sp=s;infn=0;nloc=0;nouts=loops=0;next();
   for(;;){skipnl();if(tk==T_END)break;running=0;kn=nsym;kc=cp;kh_=hp;
     if(kw("make")){maker();if(tk!=T_NL&&tk!=T_END)err("one thing at a time: new line here");continue;}
     u32 at=cp;lastwas=0;{const char*q=tokat;(void)q;int isx=!(kw("bean")||kw("bowl")||kw("if")||kw("chew")||kw("hop")||kw("say")||kw("mutter")||kw("expect")||kw("raw")||op("{"));if(isx&&tk==T_ID){const char*p=sp;while(*p==' ')p++;if(*p=='='&&p[1]!='=')isx=0;if(*p=='['){int d=0;do{if(*p=='[')d++;if(*p==']')d--;p++;}while(*p&&d);while(*p==' ')p++;if(*p=='='&&p[1]!='=')isx=0;}if(*p=='('){int i=find(ts);if(i>=0&&sym[i].kind==S_BUILT)isx=isfn[i];else if(i>=0&&sym[i].kind==S_MAKE)isx=sym[i].gives;}}lastwas=isx;}
@@ -192,17 +215,26 @@ static int bigbite(int pc){int left=0;for(int i=0;i<PN*PN;i++)left+=big[i]!=0;in
 F(b_bite) int pc=A(0);if(pc<0)pc=0;if(pc>100)pc=100;if(bigon)return bigbite(pc);u8*p=plate[cur];int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;int goal=left-(left/100)*pc;if(pc==100)goal=0;for(int g=0;g<4000&&left>goal;g++){int ar[1]={256};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=14;int r=4+b_rnd(ar,1);for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&inr(x+i,y+j)){u8*q=p+(y+j)*256+x+i;if(*q){*q=0;left--;}}}showplate();return left*100/65536;}
 F(b_eat) int x0=A(0),y0=A(1);if(bigon){int l=0;for(int y=0;y<PN;y++)for(int x=0;x<PN;x++){u8*q=big+y*PN+x;if(x>>2>=x0&&y>>2>=y0&&x>>2<x0+A(2)&&y>>2<y0+A(3))*q=0;l+=*q!=0;}showbig();return l/(PN*PN/100);}u8*p=plate[cur];for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(x0+x,y0+y))p[(y0+y)*256+x0+x]=0;showplate();int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;return left*100/65536;}
 static u8 readout[100]; static int clear_;
-F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;pic_press(rgb,biglab,l,big);ref[0]=0;bigon=1;showbig();box[5]++;box[6]=1;return 0;}
+F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;int ml=0;while(ml<PMSG&&bigmsg[ml])ml++;pic_press(rgb,biglab,l,bigmsg,ml,big);bigmsg[0]=0;ref[0]=0;bigon=1;showbig();box[5]++;box[6]=1;return 0;}
 F(b_hang) ref[0]=0;bigon=1;showbig();return 0;}
 /* the collection: the page puts what pode's own list says about a number in ref (number, limit, 1 if the file is byte for byte his, then a 32 x 32 version of the art) */
 static int verdict;
 F(b_verify) if(!bigon||box[6]!=2)err("read a plate first: develop()");if(!ref[0])err("nothing to check it against. bring a pode plate in from the page");
   static int m[2][3072];int av[2][3]={{0}};const u8*want=(const u8*)(ref+4);for(int y=0;y<32;y++)for(int x=0;x<32;x++)for(int c=0;c<3;c++){int t=0;for(int j=0;j<16;j++)for(int i=0;i<16;i++)t+=rgb[((y*16+j)*512+x*16+i)*3+c];int k=(y*32+x)*3+c;m[0][k]=t>>4;m[1][k]=want[k]*16;av[0][c]+=t>>4;av[1][c]+=want[k]*16;}
-  i64 xx=0,yy=0,xy=0;for(int k=0;k<3072;k++){int a=m[0][k]-(av[0][k%3]>>10),b=m[1][k]-(av[1][k%3]>>10);xx+=(i64)a*a;yy+=(i64)b*b;xy+=(i64)a*b;}
-  int sh=0;while((xx>>sh)>0xffffffffll||(yy>>sh)>0xffffffffll)sh+=2;i64 d=((i64)uroot((u32)(xx>>sh))*uroot((u32)(yy>>sh)))<<sh;int off=d>0&&xy>0?100000-(int)udiv(xy*100000,d):100000;if(off<0)off=0; // 0: the same picture. 100000: nothing alike
+float xx=0,yy=0,xy=0;for(int k=0;k<3072;k++){float a=(float)(m[0][k]-(av[0][k%3]>>10)),b=(float)(m[1][k]-(av[1][k%3]>>10));xx+=a*a;yy+=b*b;xy+=a*b;}
+  int off=xx>0&&yy>0&&xy>0?100000-(int)(xy/(fsq(xx)*fsq(yy))*100000):100000;if(off<0)off=0; // 0: the same picture. 100000: nothing alike
   verdict=ref[2]?1:off<(int)ref[1]?2:off<9000?3:4;inks(11,"pode #");ink=11;putn((int)ref[0]);ink=10;
   puts(verdict==1?" is real. this is the exact\nfile pode made, nothing changed.\n":verdict==2?" is real. the file has been\nthrough something, the picture matches.\n":verdict==3?" it says, and it looks close,\nbut too much is gone to be sure.\n":": no. the label says so, but that\nisn't the picture pode made.\n");box[5]++;box[6]=3;box[7]=(u32)verdict;box[9]=(u32)off;return verdict;}
-F(b_develop) if(bigon){int r=pic_read(big,rgb,readout,8);if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");box[5]++;box[6]=2;return r;}
+/* a message in a picture that still looks like itself: the page puts its light in big */
+F(b_whisper) const char*q=(const char*)A(0);int l=0;for(;q[l]&&l<PMSG;l++)bigmsg[l]=(u8)q[l];bigmsg[l]=0;return l;}
+F(b_hide) int l=0;while(l<HMSG&&bigmsg[l])l++;if(!l)err("nothing to hide: whisper(\"your message\") first");bigon=0;pic_hide(big,bigmsg,l,big);bigmsg[0]=0;puts("hidden\n");box[5]++;box[6]=4;return l;}
+F(b_listen) bigon=0;int l=pic_listen(big,heard);heard[l]=0;if(l){puts("it says: ");inks(11,(char*)heard);putc('\n');}box[5]++;box[6]=5;box[7]=(u32)l;return l;}
+/* his mind */
+F(b_thoughts) int k=0;while(k<24&&minds[k][0])k++;return k;}
+F(b_thought) int k=b_thoughts(a,0),i=A(0);return i<0||i>=k?(int)"":(int)minds[i];}
+static int b_rnd(int*a,int n); static int b_press(int*a,int n);
+F(b_mind) int k=b_thoughts(a,0);if(!k){puts("nothing on my mind yet\n");return 0;}int q[1]={k};const char*t=minds[b_rnd(q,1)];inks(11,t);putc('\n');int l=len(t);if(l<=MAXMSG){q[0]=(int)t;b_press(q,1);}return l;}
+F(b_develop) if(bigon){int mn=0;heard[0]=0;int r=pic_read(big,rgb,readout,8,heard,&mn);heard[mn>0?mn:0]=0;if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");if(mn>0){puts("with a message: ");inks(11,(char*)heard);putc('\n');}if(mn<0)puts("there was a message too, but too\nlittle of it is left.\n");box[5]++;box[6]=2;return r;}
   int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
 F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");bigon=0;cur=i;showplate();return i;}
 F(b_grain) int x=A(0),y=A(1);return !inr(x,y)?0:bigon?big[y*4*PN+x*4]:plate[cur][y*256+x];}
@@ -213,10 +245,16 @@ F(b_thaw) int o=0;bigon=0;for(int k=0;k<A(0)&&k<PLATES;k++){int r=holo_read(plat
 F(b_words) for(int i=0;i<nsym;i++)if(sym[i].kind==S_MAKE){puts(sym[i].n);putc(' ');}putc('\n');return 0;}
 F(b_show) int i=named(A(0));inks(7,srcs+sym[i].src);putc('\n');return 0;}
 F(b_guts) int i=named(A(0));puthx((u32)code+sym[i].at,8);puts(": ");for(u32 k=sym[i].at;k<sym[i].end;k++){puthx(code[k],2);putc(' ');}putc('\n');return (int)(sym[i].end-sym[i].at);}
+F(b_mulhigh) return (int)(((i64)A(0)*A(1))>>32);}
+F(b_copy) u8*d=(u8*)A(0);const u8*q=(const u8*)A(1);u32 m=(u32)A(2);if(d>q&&d<q+m){while(m--)d[m]=q[m];}else __asm__ volatile("rep movsb":"+D"(d),"+S"(q),"+c"(m)::"memory");return A(0);}
+F(b_set) u8*d=(u8*)A(0);u32 m=(u32)A(2);__asm__ volatile("rep stosb":"+D"(d),"+c"(m):"a"(A(1)):"memory");return A(0);}
+F(b_cycles) u32 a_,d_;__asm__ volatile("rdtsc":"=a"(a_),"=d"(d_));return (int)(a_>>1);}
+F(b_pressat) int l=A(1);if(l<1||l>MAXMSG)err("one plate holds 1 to 87 letters");bigon=0;holo_press((const u8*)A(0),l,plate[cur]);pn=l;showplate();return l;}
+F(b_readat) int q=holo_read(plate[cur],readout,0);memcpy((void*)A(0),readout,q);return q;}
 F(b_ring) u32 c;__asm__ volatile("mov %%cs,%0":"=r"(c));return (int)(c&3);}
 F(b_ink) ink=(u8)A(0);return 0;} F(b_letter) putc((char)A(0));return 0;} F(b_falls) return (int)quakes;}
 F(b_reboot) outb(0x64,0xfe);return 0;}
-F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
+F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for. stop leaves\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nmind() what pode is thinking about\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
 static void built(const char*s,int(*f)(int*,int),int n,int val){int i=add(s,S_BUILT);sym[i].nargs=n;sym[i].v=(u32)f;isfn[i]=(u8)val;}
 static const char lib[]=
 "make bigger(a, b) { if a > b { give a }\n give b }\n"
@@ -228,7 +266,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.2   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.3   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 static char buf[16384]; static char hist[16][256]; static int hn;
 static int depthof(const char*s){int d=0,q=0;for(;*s;s++){if(*s=='"'&&(s==buf||s[-1]!='\\'))q^=1;if(*s=='\n')q=0;if(!q){if(s[0]=='/'&&s[1]=='/'){while(*s&&*s!='\n')s++;if(!*s)break;continue;}if(*s=='{')d++;if(*s=='}')d--;}}return d;}
 static void unput(void){if(cx>0){cursor(0);cx--;}else if(cy>0){cy--;cx=COLS-1;}txt[cy][cx]=0;cell(cy,cx);ser('\b');}
@@ -237,11 +275,11 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)minds;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;

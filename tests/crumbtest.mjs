@@ -11,5 +11,6 @@ t('3 pieces are not enough, and it says so', unpack(take([1, 2, 3])).level === 0
 t('a torn out stretch of the file works', unpack([B.slice(12345, 12345 + Math.round(B.length * 0.8))]).level === 4 && unpack([B.slice(Math.round(B.length * 0.4), Math.round(B.length * 0.48))]).level === 1);
 { const q = B.slice(); for (let i = 500; i < q.length; i += one * 7) q[i] ^= 90; t('pieces that got damaged are noticed and left out', same(unpack([q]).rgba, p) && unpack([q]).have < PIECES); }
 { const f = new Uint8Array(900).map((_, i) => i * 7), q = pack({ w, h, rgba: p, file: f }); t('a smaller original file is kept as it is, byte for byte', q.kept === 'file' && same(unpack([q.bytes.slice(q.piece * 4)]).file, f)); }
+{ const m = 'the plant saw everything. é 🌱', q = pack({ w, h, rgba: p, message: m }), u = unpack([q.bytes.slice(0, q.piece * 4)]); t('a message comes back from four pieces, and the picture stays exact', u.message === m && u.level === 1 && same(unpack([q.bytes]).rgba, p) && unpack([B]).message === undefined); }
 t('leftovers from two files never get mixed', (() => { const o = pack({ w, h, rgba: make(w, h, 99), spare: 0.25 }).bytes, u = unpack([o.slice(0, one * 20), B.slice(one * 10)]); return same(u.rgba, p); })());
 console.log(`${n - bad} passed, ${bad} failed`); if (bad) process.exitCode = 1;
