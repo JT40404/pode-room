@@ -81,7 +81,7 @@ function sections(g, launch, chain) {
     out.push({ open: true, q: 'how to vote, step by step', a: [
       { steps: [
         `hold at least ${min} pode in your wallet before a round opens. pode checks every wallet the moment it opens.`,
-        'while a vote is open, a yellow "council vote open" banner sits at the top left, under "how it works". click it (or the "council" button in the "pode on solana" box).',
+        'the council button sits at the top left, under "how it works". it turns yellow while a vote is open, and shows the last result in between. click it (or the "council" button in the "pode on solana" box).',
         'pick the option you want.',
         'scan the code with your wallet app (phantom, solflare, jupiter...), or tap "open in my wallet app" on your phone. you don\'t type anything.',
         'your wallet shows "send 0.000001 SOL" with your vote in the memo. approve it. anything else? reject it.',

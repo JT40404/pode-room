@@ -521,6 +521,7 @@ html.pode-has-ticker #journal, html.pode-has-ticker #feedqr, html.pode-has-ticke
 #btn-faq { font-size: 11px; padding: 2px 7px; margin: 2px 0 3px; box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35); }
 #vote-banner { font-size: 12px; padding: 3px 8px; border-width: 1px; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4); margin: 0 0 4px; }
 #vote-banner.done { font-size: 11px; }
+#vote-banner.closed { background: var(--tan); animation: none; font-size: 11px; }
 @media (max-width: 600px) {
   #btn-faq { font-size: 10.5px; padding: 1px 6px; }
   #vote-banner { font-size: 11px; padding: 2px 7px; max-width: calc(100vw - 70px); }
