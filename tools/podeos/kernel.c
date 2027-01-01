@@ -68,7 +68,7 @@ static void showread(void){ // what the light brings back: the triangle, out of 
 static void face(void){int i=0;for(unsigned k=0;k<sizeof face_rle;k+=2)for(int n=face_rle[k];n--;i++)if(face_rle[k+1])back[(330+i/96)*640+528+i%96]=face_rle[k+1];dirty(330,426);}
 static void side(void){edge();label(PX,290,"what it reads back",2,0);face();}
 /* ---- whole pictures. the page puts one in rgb (or a saved plate in big) and types picture() or hang(); the addresses are at 0x6100 ---- */
-static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static u8 bigmsg[PMSG+4],heard[PMSG+4]; /* what is on his mind, put there by the page */ static char minds[24][164]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
+static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static u8 bigmsg[PMSG+4],heard[PMSG+4]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100; static u32 ref[4+768];
 static const u8 bay[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
 static void showbig(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
 static void showpic(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
@@ -229,11 +229,34 @@ float xx=0,yy=0,xy=0;for(int k=0;k<3072;k++){float a=(float)(m[0][k]-(av[0][k%3]
 F(b_whisper) const char*q=(const char*)A(0);int l=0;for(;q[l]&&l<PMSG;l++)bigmsg[l]=(u8)q[l];bigmsg[l]=0;return l;}
 F(b_hide) int l=0;while(l<HMSG&&bigmsg[l])l++;if(!l)err("nothing to hide: whisper(\"your message\") first");bigon=0;pic_hide(big,bigmsg,l,big);bigmsg[0]=0;puts("hidden\n");box[5]++;box[6]=4;return l;}
 F(b_listen) bigon=0;int l=pic_listen(big,heard);heard[l]=0;if(l){puts("it says: ");inks(11,(char*)heard);putc('\n');}box[5]++;box[6]=5;box[7]=(u32)l;return l;}
-/* his mind */
-F(b_thoughts) int k=0;while(k<24&&minds[k][0])k++;return k;}
-F(b_thought) int k=b_thoughts(a,0),i=A(0);return i<0||i>=k?(int)"":(int)minds[i];}
+/* his mind, all of it: every part of it by name, every thought, and which thoughts belong together. whoever starts the machine copies it in
+   (the layout is in src/mindpack.js). th[].f is 1 for a thought he had in here, so it can be carried back out */
+#define MT 640
+#define MW 40
+#define HERE "what he thinks in pode os"
+static struct{u32 na,n,rev,max;char an[32][48];struct{u16 r;u8 z,f;char t[252];}th[MT];}M;
+static u32 wh[MT+1][MW]; static u8 wc[MT+1]; static struct{u32 h,c;}df[16384]; static u32 inrev=~0u,lkrev,lkof=~0u; static int lk[8];
+static const char dull[]=" the and for but not you your his her him has had was are who how why its our one all any can did does own out now too two this that with what when from into than then them they have been were will would where which there their these those about only still just more most each some also very here over could should because while ";
+/** the words in a thought, as numbers: lowercase, endings off, the dull ones left out */
+static int wordsof(const char*t,u32*o){int n=0;while(*t&&n<MW){char w[24];int l=0;while(*t&&!al(*t))t++;for(;al(*t)||*t=='\'';t++)if(*t!='\''&&l<22)w[l++]=*t<'a'&&*t!='_'?*t+32:*t;w[l]=0;if(l<3)continue;
+  {const char*d=dull;int hit=0;while(*d){d++;int k=0;while(k<l&&d[k]==w[k])k++;if(k==l&&d[k]==' '){hit=1;break;}while(*d&&*d!=' ')d++;}if(hit)continue;}
+  if(l>5&&w[l-3]=='i'&&w[l-2]=='n'&&w[l-1]=='g')l-=3;else if(l>4&&w[l-2]=='e'&&w[l-1]=='d')l-=2;else if(l>3&&w[l-1]=='s'&&w[l-2]!='s')l--;if(l>3&&(w[l-1]=='e'||w[l-1]==w[l-2]))l--;
+  u32 h=2166136261u;for(int i=0;i<l;i++)h=(h^(u8)w[i])*16777619u;int i=0;while(i<n&&o[i]!=h)i++;if(i==n)o[n++]=h;}return n;}
+static u32 dslot_(u32 h){u32 i=(h^h>>14)&16383;while(df[i].c&&df[i].h!=h)i=(i+1)&16383;return i;}
+/** once after the mind changes: every thought's words, and how many thoughts use each word */
+static void indexmind(void){if(inrev==M.rev)return;if(M.n>MT)M.n=MT;if(M.na>32)M.na=32;memset(df,0,sizeof df);for(u32 i=0;i<M.n;i++){wc[i]=wordsof(M.th[i].t,wh[i]);for(int k=0;k<wc[i];k++){u32 s=dslot_(wh[i][k]);df[s].h=wh[i][k];df[s].c++;}}inrev=M.rev;lkof=~0u;}
+/** how close two thoughts are: the words they share, the rare ones counting most */
+static int close_(int a,int b){int s=0;for(int i=0;i<wc[a];i++)for(int j=0;j<wc[b];j++)if(wh[a][i]==wh[b][j]){u32 c=df[dslot_(wh[a][i])].c;if(c&&c<=M.n/6+2)s+=4096/c;}return s*16/(6+wc[b]);}
+static int nth_(int i){if(i<0||i>=(int)M.n)err("there is no thought with that number");return i;}
+F(b_thoughts) return (int)M.n;} F(b_thought) return (int)M.th[nth_(A(0))].t;} F(b_regions) return (int)M.na;}
+F(b_region) if((u32)A(0)>=M.na)err("there is no part with that number");return (int)M.an[A(0)];} F(b_regionof) return M.th[nth_(A(0))].r;}
+F(b_recall) indexmind();wc[MT]=(u8)wordsof((const char*)A(0),wh[MT]);int at=-1,top=0;for(u32 i=0;i<M.n;i++){int s=close_(MT,(int)i);if(s>top){top=s;at=(int)i;}}return at;}
+F(b_link) int i=nth_(A(0)),k=A(1);indexmind();if(lkof!=(u32)i||lkrev!=M.rev){int sc[8]={0};for(int q=0;q<8;q++)lk[q]=-1;for(int j=0;j<(int)M.n;j++){if(j==i)continue;int s=close_(i,j),q=7;if(s<=sc[7])continue;while(q>0&&s>sc[q-1]){sc[q]=sc[q-1];lk[q]=lk[q-1];q--;}sc[q]=s;lk[q]=j;}lkof=(u32)i;lkrev=M.rev;}return k<0||k>7?-1:lk[k];}
+F(b_think) const char*t=(const char*)A(0);int l=len(t);if(l<12||l>250)err("a thought is 12 to 250 letters");if(M.n>=MT)err("his mind is full in here");u32 a_=0;while(a_<M.na&&!same(M.an[a_],HERE))a_++;if(a_==M.na){if(a_>=32)err("no room for another part");memcpy(M.an[a_],HERE,sizeof HERE);M.na++;}int i=(int)M.n;M.th[i].r=(u16)a_;M.th[i].f=1;memcpy(M.th[i].t,t,l+1);M.n++;M.rev++;return i;}
+static void wrapped(const char*t){while(*t){int l=0;while(t[l]&&t[l]!=' ')l++;if(cx&&cx+l>COLS)putc('\n');for(int i=0;i<l;i++)putc(t[i]);t+=l;if(*t==' '){if(cx&&cx<COLS)putc(' ');t++;}}putc('\n');}
+F(b_tell) int i=nth_(A(0));ink=3;putn(i);puts(". ");puts(M.an[M.th[i].r&31]);putc('\n');ink=10;wrapped(M.th[i].t);return i;}
 static int b_rnd(int*a,int n); static int b_press(int*a,int n);
-F(b_mind) int k=b_thoughts(a,0);if(!k){puts("nothing on my mind yet\n");return 0;}int q[1]={k};const char*t=minds[b_rnd(q,1)];inks(11,t);putc('\n');int l=len(t);if(l<=MAXMSG){q[0]=(int)t;b_press(q,1);}return l;}
+F(b_mind) if(!M.n){puts("nothing on my mind yet\n");return 0;}int q[1]={(int)M.n};q[0]=b_rnd(q,1);const char*t=M.th[q[0]].t;b_tell(q,1);if(len(t)<=MAXMSG){q[0]=(int)t;b_press(q,1);}return 0;}
 F(b_develop) if(bigon){int mn=0;heard[0]=0;int r=pic_read(big,rgb,readout,8,heard,&mn);heard[mn>0?mn:0]=0;if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");if(mn>0){puts("with a message: ");inks(11,(char*)heard);putc('\n');}if(mn<0)puts("there was a message too, but too\nlittle of it is left.\n");box[5]++;box[6]=2;return r;}
   int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
 F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");bigon=0;cur=i;showplate();return i;}
@@ -254,7 +277,7 @@ F(b_readat) int q=holo_read(plate[cur],readout,0);memcpy((void*)A(0),readout,q);
 F(b_ring) u32 c;__asm__ volatile("mov %%cs,%0":"=r"(c));return (int)(c&3);}
 F(b_ink) ink=(u8)A(0);return 0;} F(b_letter) putc((char)A(0));return 0;} F(b_falls) return (int)quakes;}
 F(b_reboot) outb(0x64,0xfe);return 0;}
-F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for. stop leaves\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nmind() what pode is thinking about\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
+F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for. stop leaves\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nmind() mindmap() what pode thinks, all of it\ntell(recall(\"jump\")) follow(3) within(2)\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
 static void built(const char*s,int(*f)(int*,int),int n,int val){int i=add(s,S_BUILT);sym[i].nargs=n;sym[i].v=(u32)f;isfn[i]=(u8)val;}
 static const char lib[]=
 "make bigger(a, b) { if a > b { give a }\n give b }\n"
@@ -262,11 +285,15 @@ static const char lib[]=
 "make twice(n) { give n * 2 }\n"
 "make triangle(x, y, size) { if size < 2 { dot(x, y, 11)\n give 1 }\n bean h = size / 2\n give triangle(x, y, h) + triangle(x + h, y, h) + triangle(x, y + h, h) }\n"
 "make spin() { wipe()\n hop i 0 to 1400 { bean r = i / 12\n dot(128 + sin(i * 5) * r / 1024, 128 + cos(i * 5) * r / 1024, 64 + i % 64) } }\n"
+"make mindmap() { hop r 0 to regions() - 1 { bean c = 0\n hop i 0 to thoughts() - 1 { if regionof(i) == r { c = c + 1 } }\n say r, \". \", text region(r), \" (\", c, \")\" } }\n"
+"make within(r) { hop i 0 to thoughts() - 1 { if regionof(i) == r { tell(i) } } }\n"
+"bowl trail[8]\n"
+"make follow(n) { hop s 0 to 4 { trail[s] = n\n tell(n)\n bean k = 0\n bean m = link(n, 0)\n hop j 0 to s { if trail[j] == m { k = k + 1\n m = link(n, k)\n j = -1 } }\n if m < 0 { stop }\n n = m } }\n"
 "make hello() { say \"pode mode. ring \", ring(), \". nobody above me.\" }\n";
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.3   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.4   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 static char buf[16384]; static char hist[16][256]; static int hn;
 static int depthof(const char*s){int d=0,q=0;for(;*s;s++){if(*s=='"'&&(s==buf||s[-1]!='\\'))q^=1;if(*s=='\n')q=0;if(!q){if(s[0]=='/'&&s[1]=='/'){while(*s&&*s!='\n')s++;if(!*s)break;continue;}if(*s=='{')d++;if(*s=='}')d--;}}return d;}
 static void unput(void){if(cx>0){cursor(0);cx--;}else if(cy>0){cy--;cx=COLS-1;}txt[cy][cx]=0;cell(cy,cx);ser('\b');}
@@ -275,11 +302,11 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)minds;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;M.max=MT;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;

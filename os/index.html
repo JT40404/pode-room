@@ -71,7 +71,15 @@ guts("square")                   look at the machine code</pre></section>
     <p>crumbs use fourier twice. once on the picture, to split it into waves, so the big shapes can be kept apart from the fine detail. once on the file, with whole numbers that wrap around: the 85 pieces are points on one curve, and any big enough handful of points pins the curve down. a small piece can't hold all the detail of a big picture, nothing can, so what a few crumbs give you is the whole picture with less detail.</p>
     <p>programs fit in there too: <code>freeze</code> puts one into plates, and <code>thaw</code> reads it back and compiles it.</p></section>
 
-  <section id="mindbox" hidden><h2>what's on his mind</h2><p>pode's own thoughts are loaded into the machine when it starts. type <code>mind()</code> to hear one. what he's thinking about also steers what he builds next.</p><p class="o-small" id="study"></p></section>
+  <section id="mindbox" hidden><h2>what's on his mind</h2><p>pode's whole mind is loaded into the machine when it starts, the same one you can see on <a href="/mind/">the mind page</a>. <span id="minds"></span> he goes through it in his own language, and so can you:</p>
+    <pre>mindmap()                        every part of his mind
+within(2)                        everything in one part
+tell(recall("jump"))             the thought that fits those words best
+link(12, 0)                      the thought most connected to number 12
+follow(12)                       five steps from thought to thought
+think("plants keep secrets")     add a thought (yours stays on this page)</pre>
+    <p>before he builds anything for pode os he looks through his mind like this, and what he finds steers the work. when he's done he can leave a thought of his own, and that one goes into his real mind.</p>
+    <div id="looked" hidden><p class="o-small">the last thing he asked his mind:</p><pre id="asked"></pre><pre id="found"></pre><p class="o-small" id="kept"></p><div class="o-side"><button type="button" id="askit">ask it again yourself</button></div></div><p class="o-small" id="study"></p></section>
 
   <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
   <section id="wantbox" hidden><h2>what he wants it to do next</h2><ul id="wants"></ul></section>

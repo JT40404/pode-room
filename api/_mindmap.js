@@ -50,7 +50,7 @@ export function inWords(said) {
   const w = raw.toLowerCase().split(/[^a-z']+/).map((x) => x.replace(/^'+|'+$/g, '')).filter((x) => x.length >= 3 && x.length <= 14 && !BLOCKED.test(x) && !seen.has(x) && seen.add(x));
   return w.slice(0, 8).join(' ');
 }
-export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null, checkup = null, outside = [], making = [], rules = [] } = {}) {
+export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [], diary = [], game = null, beliefs = [], concepts = [], world = null, token = null, checkup = null, outside = [], making = [], rules = [], inside = [] } = {}) {
   const S = [];
   const add = (k, label, t) => { t = t.filter(Boolean); if (t.length) S.push({ k, label, t }); };
   // his beliefs, in their three sides: who he is and is becoming, what he thinks of the world, what he knows about his body
@@ -93,6 +93,8 @@ export function streamsFrom({ deep = [], lab = null, cad = null, abilities = [],
   if (ck) add('checkup', 'his checkup', [line(ck.summary, 240), ...(ck.issues || []).slice(0, 3).map((i) => line(`${i.where ? `${i.where}: ` : ''}${i.what}${i.fix ? ` fix: ${i.fix}` : ''}`, 240)), ...(!ck.summary ? (ck.findings || []).slice(0, 3).map((f) => line(f.what, 200)) : []), line(ck.fine, 200)]);
   // thoughts that started with other people: what's coming in from the world (X, the board, robopode, votes, games)
   add('making', 'what he wants to make', (making || []).filter((i) => !i.used).slice(0, 7).map((i) => line(`${i.subject}: ${i.hook}`, 240)));
+  // thoughts he had inside pode os, going through this same map in pode mode (_oslab.js)
+  add('os', 'what he thinks in pode os', (inside || []).slice(0, 14).map((e) => line(e.t, 250)));
   add('outside', 'what comes in from outside', (outside || []).flatMap((e) => e.thoughts || []).slice(0, 6).map((t) => line(t, 220)));
   add('diary', 'his diary', list(diary.map((d) => d?.text), 1, 300));
   return S;
@@ -130,7 +132,7 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
   if (!hasRedis) return { v: 2, s: streamsFrom({}), at: Date.now(), rev: 0 };
   const rev = await mindRev();
   if (!fresh && withBeliefs) { const c = parse(await redis(['GET', 'pode:mindmap']).catch(() => null)); if (c && (c.rev ?? rev) === rev) { const { SELL_SHORT } = await import('./_grow.js'); c.s = (c.s || []).map((x) => ({ ...x, t: x.t.filter((t) => !SELL_SHORT.test(t)) })).filter((x) => x.t.length); return c; } }
-  const [deep, lab, cad, diary, game, grown, world, token, checkup, outside, making, rules] = await Promise.all([
+  const [deep, lab, cad, diary, game, grown, world, token, checkup, outside, making, rules, inside] = await Promise.all([
     // the inner ring: what surfaced on its own, what it output lately, and the words that came in (single filtered words
     // only, never what anyone typed as written)
     race(Promise.all([redis(['LRANGE', 'pode:deep:recent', 0, 9]), redis(['LRANGE', 'pode:deep:talk', 0, 19])]).then(([a, b]) => {
@@ -150,11 +152,12 @@ export async function mindmap({ fresh = false, withBeliefs = true } = {}) {
     race(import('./_outside.js').then((m) => m.readOutside(2)).catch(() => [])),
     race(Promise.all([import('./_oslab.js').then((m) => m.readOs()).then((o) => o.lib.slice(-3).map((p) => ({ subject: `his operating system, ${p.name}`, hook: p.what }))).catch(() => []), import('./_memes.js').then((m) => m.readMemes()).then((m) => m.log.slice(0, 2).map((e) => ({ subject: `studying memes, ${e.title}`, hook: e.lesson }))).catch(() => []), import('./_scholar.js').then((m) => m.scholarLines()).then((l) => l.slice(0, 2).map((t) => ({ subject: 'studying', hook: t }))).catch(() => []), import('./_topics.js').then((m) => m.readTopics()).then((b) => b.topics.slice(0, 6).map((t) => ({ subject: `his own topic, ${t.name}`, hook: t.pitch }))).catch(() => []), import('./_content.js').then((m) => m.readBank()).catch(() => [])]).then((x) => x.flat())),
     race(import('./_myrules.js').then((m) => m.readRules()).catch(() => [])),
+    race(import('./_oslab.js').then((m) => m.readInside()).catch(() => [])),
   ]);
   let abilities = [];
   if (cad?.spec) abilities = await import('./_cadlib.js').then((m) => m.abilities(cad.spec, cad.moves)).catch(() => []);
   const form = await tokenForm();
-  const out = { rev, v: 2, ...(form ? { form } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token, checkup, outside: outside || [], rules: rules || [], making: making || [] }), at: Date.now() };
+  const out = { rev, v: 2, ...(form ? { form } : {}), s: streamsFrom({ deep: deep || [], lab, cad, abilities, diary: diary || [], game, beliefs: grown?.beliefs || [], concepts: grown?.concepts || [], world, token, checkup, outside: outside || [], rules: rules || [], making: making || [], inside: inside || [] }), at: Date.now() };
   if (grown?.stats?.cycles) out.g = { cycles: grown.stats.cycles, refined: grown.stats.refined || 0, connected: grown.stats.connected || 0, wondered: grown.stats.wondered || 0, settled: grown.stats.settled || 0, concepts: (grown.concepts || []).length, beliefs: (grown.beliefs || []).length, growth: grown.log?.[0]?.growth || '', last: grown.log?.[0]?.at || 0, failed: grown.stats.failed || 0 };
   // a cycle that broke after his last good one: shown so a stuck loop is visible (just when and why, nothing private)
   if (out.g && grown.error?.at > out.g.last) out.g.broke = { at: grown.error.at, why: String(grown.error.why || '').slice(0, 80) };

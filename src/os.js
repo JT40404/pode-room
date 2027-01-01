@@ -1,7 +1,8 @@
 // /os/: a pc emulator with pode os on its disk. what pode has written so far is read from the site and compiled into it after it boots.
+import { loadMind } from './mindpack.js';
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-let pc = null, ready = false, lib = [], minds = []; const queue = [];
-const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['help', 'help()']];
+let pc = null, ready = false, lib = [], mind = []; const queue = [];
+const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['all the parts of his mind', 'mindmap()'], ['search his mind', 'tell(recall("why does the jump matter"))'], ['follow a thought', 'follow(rnd(thoughts()))'], ['help', 'help()']];
 const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
@@ -14,7 +15,7 @@ async function start() {
     pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/podeos.img' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
-      minds.slice(0, 24).forEach((t, i) => { const b = new Uint8Array(164); new TextEncoder().encodeInto(t.replace(/[^\x20-\x7e]/g, '').slice(0, 160), b); pc.write_memory(b, at(12) + i * 164); });
+      if (mind.length) loadMind(pc, mind); // his whole mind, every part of it
       for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
@@ -101,7 +102,8 @@ function show(d) {
   const L = $('lib'); L.replaceChildren(); $('next').textContent = d.next ? `he adds something about twice a day. next up: ${d.next}.` : '';
   if (!d.lib?.length) L.append(el('p', 'o-small', "nothing yet. his first piece goes in once it passes its checks."));
   for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}${p.was && p.bytes ? `, cut from ${p.was} to ${p.bytes} bytes` : p.bytes ? `, ${p.bytes} bytes` : ''}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
-  if (d.mind?.length) $('mindbox').hidden = false; if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
+  if (mind.length) { $('mindbox').hidden = false; $('minds').textContent = `${mind.reduce((n, s) => n + s.t.length, 0)} thoughts in ${mind.length} parts are loaded right now.`; } if (d.look?.asked) { $('looked').hidden = false; $('asked').textContent = d.look.asked; $('found').textContent = d.look.said; $('kept').textContent = d.look.kept?.length ? `the thought he left behind: ${d.look.kept.join(' / ')}` : ''; $('askit').onclick = () => { type(d.look.asked); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; } if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
   if (d.wishes?.length) { $('wantbox').hidden = false; for (const w of d.wishes) { const li = el('li'); li.append(el('b', '', w.name), `: ${w.what}`); $('wants').append(li); } }
 }
-fetch('/api/world?mod=os').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((got) => { lib = got?.lib || []; minds = got?.mind || []; show(got || {}); start(); });
+const get = (m) => fetch(`/api/world?mod=${m}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+Promise.all([get('os'), get('mind')]).then(([got, map]) => { lib = got?.lib || []; mind = (map?.s || []).filter((s) => s.t?.length); show(got || {}); start(); });
