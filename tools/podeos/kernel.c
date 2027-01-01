@@ -2,6 +2,7 @@
 void*memcpy(void*d,const void*s,unsigned n); void*memset(void*d,int c,unsigned n);
 #include "holo.h"
 #include "picture.h"
+#include "shape.h"
 #include "face.h"
 typedef struct{u32 edi,esi,ebp,esp,ebx,edx,ecx,eax,no,err,eip,cs,fl;}Regs;
 void*memcpy(void*d,const void*s,unsigned n){u8*a=d;const u8*b=s;while(n--)*a++=*b++;return d;}
@@ -216,6 +217,13 @@ F(b_dot) box[15]=3;int x=A(0),y=A(1);if(inr(x,y)){back[(PY+y)*640+PX+x]=(u8)A(2)
 F(b_look) int x=A(0),y=A(1);return inr(x,y)?back[(PY+y)*640+PX+x]:0;}
 F(b_box) box[15]=3;for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(A(0)+x,A(1)+y))back[(PY+A(1)+y)*640+PX+A(0)+x]=(u8)A(4);dirty(PY,PY+256);return 0;}
 F(b_line) box[15]=3;int x0=A(0),y0=A(1),x1=A(2),y1=A(3),c=A(4),dx=x1>x0?x1-x0:x0-x1,dy=y1>y0?y0-y1:y1-y0,sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;for(int g=0;g<4096;g++){if(inr(x0,y0))back[(PY+y0)*640+PX+x0]=(u8)c;if(x0==x1&&y0==y1)break;int q=2*e;if(q>=dy){e+=dy;x0+=sx;}if(q<=dx){e+=dx;y0+=sy;}}dirty(PY,PY+256);return 0;}
+/** a filled triangle in the plate window. corners in any order, anything outside the window is left out */
+F(b_tri) box[15]=3;int p[3][2]={{A(0),A(1)},{A(2),A(3)},{A(4),A(5)}},c=A(6);for(int i=0;i<3;i++)for(int k=0;k<2;k++)if(p[i][k]<-4000||p[i][k]>4000)return 0;
+  for(int i=0;i<2;i++)for(int k=0;k<2-i;k++)if(p[k][1]>p[k+1][1])for(int q=0;q<2;q++){int t=p[k][q];p[k][q]=p[k+1][q];p[k+1][q]=t;}
+  int y0=p[0][1],y1=p[1][1],y2=p[2][1];if(y0==y2||y2<0||y0>255)return 0;
+  for(int y=y0<0?0:y0;y<=y2&&y<256;y++){int u=p[0][0]+(p[2][0]-p[0][0])*(y-y0)/(y2-y0),low=y>=y1&&y2!=y1,v=low?p[1][0]+(p[2][0]-p[1][0])*(y-y1)/(y2-y1):y1!=y0?p[0][0]+(p[1][0]-p[0][0])*(y-y0)/(y1-y0):p[1][0];
+    if(u>v){int t=u;u=v;v=t;}if(u<0)u=0;if(v>255)v=255;u8*d=back+(PY+y)*640+PX;while(u<=v)d[u++]=(u8)c;}dirty(PY+(y0<0?0:y0),PY+(y2>255?255:y2)+1);return 1;}
+F(b_shape) return (int)shape_;}
 F(b_wipe) box[15]=3;fill(PX,PY,256,256,0);return 0;}
 F(b_sin) return (tw[(A(0)+192)&255])>>4;} F(b_cos) return tw[A(0)&255]>>4;}
 static u32 rs=0x70de; F(b_rnd) rs^=rs<<13;rs^=rs>>17;rs^=rs<<5;return A(0)>0?(int)((rs>>1)%(u32)A(0)):0;} F(b_seed) rs=(u32)A(0)*2654435761u|1;return 0;}
@@ -330,7 +338,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.8   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.9   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 /** whatever asked to run every so often gets its go while the prompt waits. it can't print over what somebody is typing, and one that falls over is taken off */
 static int tasks(void){int fell=0;for(int k=0;k<ntask;k++){if((int)(ticks-task[k].due)<0)continue;task[k].due=ticks+task[k].gap;char q[24];int l=0;for(const char*s=sym[task[k].i].n;*s;s++)q[l++]=*s;q[l++]='(';q[l++]=')';q[l]=0;int oq=quiet,lw=lastwas,x=cx,y=cy;u8 o=ink;cursor(0);quiet=1;since=ticks;mute=1;int ok=run(q);quiet=oq;mute=0;lastwas=lw;ink=o;cx=x;cy=y;brk=0;
   if(!ok){int i=task[k].i;task[k]=task[--ntask];k--;putc('\n');inks(12,sym[i].n);inks(12," fell over, so it won't run any more\n");fell=1;}}return fell;}
@@ -338,14 +346,14 @@ static char buf[16384]; static char hist[16][256]; static int hn;
 static int depthof(const char*s){int d=0,q=0;for(;*s;s++){if(*s=='"'&&(s==buf||s[-1]!='\\'))q^=1;if(*s=='\n')q=0;if(!q){if(s[0]=='/'&&s[1]=='/'){while(*s&&*s!='\n')s++;if(!*s)break;continue;}if(*s=='{')d++;if(*s=='}')d--;}}return d;}
 static void unput(void){if(cx>0){cursor(0);cx--;}else if(cy>0){cy--;cx=COLS-1;}txt[cy][cx]=0;cell(cy,cx);ser('\b');}
 void kmain(void){
-  lfb=(u8*)*(u32*)0x6028;outb(0x3c8,0);static const u8 P[16][3]={{13,8,6},{16,24,40},{45,106,40},{40,130,130},{150,40,40},{120,60,130},{166,110,40},{200,190,170},{110,100,90},{90,130,220},{140,220,110},{255,210,28},{235,80,60},{230,130,200},{240,170,60},{250,243,224}};
+  lfb=(u8*)*(u32*)0x6028;outb(0x3c8,0);static const u8 P[16][3]={{13,8,6},{16,24,40},{45,106,40},{40,130,130},{150,40,40},{92,60,30},{166,110,40},{200,190,170},{110,100,90},{90,130,220},{140,220,110},{255,210,28},{235,80,60},{230,130,200},{240,170,60},{250,243,224}};
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
   box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=box[16]=box[17]=box[18]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
-  built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
+  built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("tri",b_tri,7,0);built("shape",b_shape,0,1);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
   built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);built("mend",b_mend,0,1);built("lay",b_lay,1,0);built("book",b_book,0,1);built("atstart",b_atstart,1,0);built("run",b_run,2,1);built("every",b_every,2,0);built("write",b_write,5,0);built("paint",b_paint,5,0);built("move",b_move,2,0);built("pressed",b_pressed,0,1);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
