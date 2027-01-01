@@ -1,4 +1,5 @@
 // pode powerbomb: pode's living room, hungry guys, a glass table, and the controls that hold it all together.
+import { SONGS } from './songs.js';
 import { createScores } from './scores.js';
 import { createMoves, learnOn, setLearn } from './moves.js';
 import { fetchLook, CANON_LOOK } from '../podelook.js';
@@ -80,7 +81,7 @@ function resize() {
   camera.updateProjectionMatrix();
   mode?.resize(camera.aspect);
 }
-let mode = null; // the 3D level or the top-down level, while one is on
+let modeId = ''; let mode = null; // the 3D level or the top-down level, while one is on
 window.addEventListener('resize', resize);
 resize();
 
@@ -111,12 +112,18 @@ fetchLook().then((l) => { podeLook = l; });
 const music = (() => {
   const T = { title: { url: '/audio/pb-title.mp3', loopEnd: 147.6 }, room: { url: '/audio/pb-room.mp3', loopEnd: 29.05 }, space: { url: '/audio/pb-space.mp3', loopEnd: 82.65 }, mars: { url: '/audio/pb-mars.mp3', loopEnd: 149.5 }, uranus: { url: '/audio/pb-uranus.mp3', loopEnd: 163.5 }, jupiter: { url: '/audio/pb-jupiter.mp3', loopEnd: 162.4 } };
   let an = null, bins = null;
-  let want = null;
+  let want = null; const lost = new Set(); // songs that didn't load: that level plays its old one
+  // every level has its own song (src/pb/songs.js). only the one being played is kept in memory; the rest are let go
+  function level(id) {
+    const q = SONGS[id], k = `level:${id}`; if (!q || lost.has(k)) return null;
+    if (!T[k]) { for (const o of Object.keys(T)) if (o.startsWith('level:') && o !== want) { const t = T[o]; try { t.src?.stop(); } catch {} t.src?.disconnect(); t.gain?.disconnect(); delete T[o]; } T[k] = { url: `/audio/levels/${id}.mp3`, loopStart: q[0], loopEnd: q[1] }; }
+    return k;
+  }
   function load(a, k) {
     const t = T[k];
     if (t.buf || t.loading) return; t.loading = true;
-    fetch(t.url).then((r) => r.arrayBuffer()).then((d) => new Promise((ok, no) => a.decodeAudioData(d, ok, no)))
-      .then((b) => { t.buf = b; if (want === k) { start(a, k); fade(a, k, 1); } }).catch(() => { t.loading = false; });
+    fetch(t.url).then((r) => { if (!r.ok) throw new Error('no song'); return r.arrayBuffer(); }).then((d) => new Promise((ok, no) => a.decodeAudioData(d, ok, no)))
+      .then((b) => { if (T[k] !== t) return; t.buf = b; if (want === k) { start(a, k); fade(a, k, 1); } }).catch(() => { t.loading = false; if (k.startsWith('level:')) lost.add(k); });
   }
   function start(a, k) {
     const t = T[k];
@@ -127,7 +134,7 @@ const music = (() => {
       if (k === 'title') { an = a.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = 0.5; bins = new Uint8Array(an.frequencyBinCount); t.gain.connect(an); an.connect(master); }
       else t.gain.connect(master);
     }
-    t.src = a.createBufferSource(); t.src.buffer = t.buf; t.src.loop = true; t.src.loopEnd = Math.min(t.buf.duration, t.loopEnd);
+    t.src = a.createBufferSource(); t.src.buffer = t.buf; t.src.loop = true; t.src.loopStart = t.loopStart || 0; t.src.loopEnd = Math.min(t.buf.duration, t.loopEnd);
     t.src.connect(t.gain); t.src.start();
   }
   function fade(a, k, to) {
@@ -135,9 +142,10 @@ const music = (() => {
     const n = a.currentTime; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(to * 0.55, n + (to ? 0.8 : 0.6));
   }
   return {
+    level,
     // how hard the title song's low end is hitting right now, 0..1 (the title screen pulses with it)
     bass() { if (!an || want !== 'title') return 0; an.getByteFrequencyData(bins); let v = 0; for (let i = 1; i < 7; i++) v += bins[i]; return v / (6 * 255); },
-    level: (k = 'room') => (T[k].gain ? T[k].gain.gain.value : 0), playing: (k = 'room') => !!T[k].src,
+    loud: (k = 'room') => (T[k].gain ? T[k].gain.gain.value : 0), playing: (k = 'room') => !!T[k].src,
     restart() { if (!ac) return; load(ac, 'room'); load(ac, 'space'); load(ac, 'mars'); load(ac, 'jupiter'); load(ac, 'uranus'); if (T.room.buf) start(ac, 'room'); },
     preload() { if (ac) load(ac, 'title'); },
     // which: 'room', 'space' or null. the room song keeps its place while he's away; the space song starts from the top each launch
@@ -148,7 +156,7 @@ const music = (() => {
       if (!which) return;
       load(ac, which);
       if (!T[which].buf) return;
-      if (which === 'space' || which === 'mars' || which === 'jupiter' || which === 'uranus' || !T[which].src) start(ac, which);
+      if (which === 'space' || which === 'mars' || which === 'jupiter' || which === 'uranus' || which.startsWith('level:') || !T[which].src) start(ac, which);
       if (which === 'room' && prev === 'title') start(ac, 'room'); // a fresh game starts the room song from the top
       fade(ac, which, 1);
     },
@@ -959,7 +967,7 @@ function storyLevels() { const c = game.state.cycle, of = (m) => { const l = lev
 function endMode() { if (!mode) return; mode.dispose(); mode = null; padMode = ''; stick = null; showStick(); stage.classList.remove('m-arena', 'm-siege'); hud.boss.hidden = true; hud.power.hidden = true; lastHud = ''; }
 function startMode(L, done) {
   endMode(); hud.live.hidden = true; $('pbPops').replaceChildren(); const S = game.state, o = { level: L, look: podeLook, hearts: S.hearts, cycle: S.cycle, perks: S.perks, sfx, pop, flash, rumble: pad.rumble, tint: tableLevel(S.cycle).tint, ui: $('pbBuild'), onDone: (r) => { report(L, r); done(r); } };
-  mode = L.mode === 'arena' ? createArenaMode(o) : createSiegeMode(o); mode.resize(camera.aspect); stage.classList.add(`m-${L.mode}`); flash('#fff', 700); lastHud = '';
+  modeId = L.id; mode = L.mode === 'arena' ? createArenaMode(o) : createSiegeMode(o); mode.resize(camera.aspect); stage.classList.add(`m-${L.mode}`); flash('#fff', 700); lastHud = '';
 }
 /** anonymous counts, so pode can tell which of his levels are too hard or too easy (the same switch as his other learning) */
 function report(L, r) { if (!learnOn()) return; try { fetch('/api/levels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, won: r.won, wave: r.wave, secs: Math.round(r.secs), hits: r.hits }), keepalive: true }).catch(() => {}); } catch {} }
@@ -1043,7 +1051,7 @@ function frame(now) {
   stage.classList.toggle('titling', titling);
   // each planet has its own song (Mars: "Mars Boss: The Glass Table", Jupiter: "Jupiter Boss: The Crushing Storm",
   // Uranus: "Uranus Boss: The Frozen Abyss"); the hypercube stage has "Cosmic Table Annihilation"
-  const stageSong = mode ? (mode.kind === 'arena' ? 'mars' : 'jupiter') : space && ['mars', 'jupiter', 'uranus'].includes(space.state.stage) ? space.state.stage : 'space';
+  const stageSong = mode ? music.level(modeId) || (mode.kind === 'arena' ? 'mars' : 'jupiter') : space && ['mars', 'jupiter', 'uranus'].includes(space.state.stage) ? space.state.stage : 'space';
   music.want(document.hidden ? null : titling ? (title.unlocked ? 'title' : null) : game && running ? (space || mode || bean.open ? stageSong : 'room') : null);
   if (titling) title.step(dt, now);
   if (mode) renderHud();
