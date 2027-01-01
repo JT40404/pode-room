@@ -27,7 +27,7 @@ static void cell(int r,int c){glyph(4+c*8,24+r*16,(u8)(txt[r][c]?txt[r][c]:' '),
 static void cursor(int on){if(cx<COLS)fill(4+cx*8,24+cy*16+13,8,2,on?11:0);}
 static void scroll(void){for(int r=0;r<ROWS-1;r++)for(int c=0;c<COLS;c++){txt[r][c]=txt[r+1][c];tcol[r][c]=tcol[r+1][c];}for(int c=0;c<COLS;c++)txt[ROWS-1][c]=0;
   for(int y=24;y<24+(ROWS-1)*16;y++)memcpy(back+y*640,back+(y+16)*640,4+COLS*8);fill(0,24+(ROWS-1)*16,4+COLS*8,16,0);dirty(24,24+ROWS*16);}
-static void ser(char c){outb(0x3f8,(u8)c);}
+static int mute; static void ser(char c){if(!mute)outb(0x3f8,(u8)c);}
 static void nl(void){cursor(0);cx=0;if(++cy>=ROWS){scroll();cy=ROWS-1;}}
 static void putc(char c){ser(c);if(quiet)return;if(c=='\n'){nl();return;}if(cx>=COLS)nl();txt[cy][cx]=c;tcol[cy][cx]=ink;cell(cy,cx);cx++;}
 static void puts(const char*s){while(*s)putc(*s++);}
@@ -35,7 +35,7 @@ static void putn(int v){char b[12];int i=11;b[i]=0;u32 u=v<0?0u-(u32)v:(u32)v;do
 static void puthx(u32 v,int d){while(d--)putc("0123456789abcdef"[(v>>(d*4))&15]);}
 static void inks(int c,const char*s){int o=ink;ink=c;puts(s);ink=o;}
 /* ---- time, keys, stopping ---- */
-static volatile u32 ticks; static volatile int brk; static volatile u8 kq[256]; static volatile u8 kh,kt; static int shift,ctrl,caps; static u32 quakes;
+static volatile u32 ticks; static volatile int brk; static volatile u8 kq[256]; static volatile u8 kh,kt; static int shift,ctrl,caps; static u32 quakes,since;
 static const char km[]="\0\0331234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ", ks[]="\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
 #define UP 1
 #define DOWN 2
@@ -47,7 +47,7 @@ static void*jb[5]; static const char*why; static u32 whyat;
 __attribute__((noreturn)) __attribute__((target("general-regs-only"))) static void out_of_here(const char*w,u32 at){why=w;whyat=at;__asm__ volatile("sti");__builtin_longjmp(jb,1);}
 static void nosound(void){outb(0x61,inb(0x61)&0xfc);}
 __attribute__((target("general-regs-only"))) void trap(Regs*r){
-  if(r->no>=32){if(r->no==32)ticks++;else if(r->no==33)keyirq();if(r->no>=40)outb(0xa0,0x20);outb(0x20,0x20);return;}
+  if(r->no>=32){if(r->no==32){ticks++;if(mute&&ticks-since>100)brk=1;}else if(r->no==33)keyirq();if(r->no>=40)outb(0xa0,0x20);outb(0x20,0x20);return;}
   static const char*N[]={"divided by zero","debug","nmi","breakpoint","overflow","out of bounds","that isn't an instruction","no device","fell twice","?","bad tss","no segment","stack trouble","protection fault","page fault"};
   quakes++;out_of_here(r->no<15?N[r->no]:"something the cpu hated",r->eip);
 }
@@ -208,7 +208,7 @@ F(b_wipe) box[15]=3;fill(PX,PY,256,256,0);return 0;}
 F(b_sin) return (tw[(A(0)+192)&255])>>4;} F(b_cos) return tw[A(0)&255]>>4;}
 static u32 rs=0x70de; F(b_rnd) rs^=rs<<13;rs^=rs>>17;rs^=rs<<5;return A(0)>0?(int)((rs>>1)%(u32)A(0)):0;} F(b_seed) rs=(u32)A(0)*2654435761u|1;return 0;}
 F(b_ticks) return (int)ticks;} F(b_wait) u32 t=ticks;int w=A(0)/10;while((int)(ticks-t)<w)idle();return 0;}
-static u8 waitkey(void); F(b_key) return waitkey();} F(b_beep) int f=A(0);if(f>20){int d=1193182/f;outb(0x43,0xb6);outb(0x42,d);outb(0x42,d>>8);outb(0x61,inb(0x61)|3);}u32 t=ticks;while((int)(ticks-t)<A(1)/10)idle();nosound();return 0;}
+static u8 waitkey(void); static int sin_(void); F(b_key) if(mute)err("work that goes on by itself can't wait for a key");return waitkey();} F(b_beep) int f=A(0);if(f>20){int d=1193182/f;outb(0x43,0xb6);outb(0x42,d);outb(0x42,d>>8);outb(0x61,inb(0x61)|3);}u32 t=ticks;while((int)(ticks-t)<A(1)/10)idle();nosound();return 0;}
 F(b_cls) for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++)txt[r][c]=0;fill(0,24,4+COLS*8,ROWS*16,0);cx=cy=0;return 0;}
 F(b_press) const char*s=(const char*)A(0);int l=len(s);if(l<1)err("press some words into it");bigon=0;if(l>MAXMSG)err("one plate holds 87 letters. press less, or freeze");holo_press((const u8*)s,l,plate[cur]);pn=l;showplate();return l;}
 static int bigbite(int pc){int left=0;for(int i=0;i<PN*PN;i++)left+=big[i]!=0;int goal=pc==100?0:left-(left/100)*pc;for(int g=0;g<20000&&left>goal;g++){int ar[1]={PN};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=40;int r=12+b_rnd(ar,1);for(int j=-r;j<=r;j++)if(y+j>=0&&y+j<PN)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&x+i>=0&&x+i<PN){u8*q=big+(y+j)*PN+x+i;if(*q){*q=0;left--;}}}if(!goal)for(int i=0;i<PN*PN;i++)big[i]=0;showbig();return left/(PN*PN/100);}
@@ -277,6 +277,15 @@ F(b_readat) int q=holo_read(plate[cur],readout,0);memcpy((void*)A(0),readout,q);
 F(b_ring) u32 c;__asm__ volatile("mov %%cs,%0":"=r"(c));return (int)(c&3);}
 F(b_ink) ink=(u8)A(0);return 0;} F(b_letter) putc((char)A(0));return 0;} F(b_falls) return (int)quakes;}
 F(b_reboot) outb(0x64,0xfe);return 0;}
+/* what a bigger program needs: calling a maker by its name, work that goes on by itself while the prompt waits, the whole screen, keys without waiting */
+F(b_run) int i=named(A(0));if(sym[i].nargs>1)err("run only does makers that take 0 or 1 things");return ((int(*)(int))ftab[i])(A(1));}
+#define TASKS 8
+static struct{int i;u32 gap,due;}task[TASKS]; static int ntask;
+F(b_every) int i=named(A(1)),g=A(0),k=0;if(sym[i].nargs)err("every wants a maker that takes nothing");while(k<ntask&&task[k].i!=i)k++;if(g<=0){if(k<ntask)task[k]=task[--ntask];return ntask;}if(k==TASKS)err("eight things at once is the most");if(g<5)g=5;task[k].i=i;task[k].gap=(u32)g;task[k].due=ticks+(u32)g;if(k==ntask)ntask++;return ntask;}
+F(b_write) int x=A(0),y=A(1);char q[81];const char*s=(const char*)A(2);int l=0;if(x<0||y<0||y>464)return 0;while(l<80&&s[l]&&x+l*8<=632){q[l]=s[l];l++;}q[l]=0;label(x,y,q,(u8)A(3),(u8)A(4));return l;}
+F(b_paint) int x=A(0),y=A(1),w=A(2),h=A(3);if(x<0){w+=x;x=0;}if(y<0){h+=y;y=0;}if(x+w>640)w=640-x;if(y+h>480)h=480-y;if(w>0&&h>0)fill(x,y,w,h,(u8)A(4));return 0;}
+F(b_move) int x=A(0),y=A(1);cursor(0);cx=x<0?0:x>=COLS?COLS-1:x;cy=y<0?0:y>=ROWS?ROWS-1:y;return 0;}
+F(b_pressed) if(mute)return 0;if(kh!=kt)return kq[kt++];int c=sin_();return c<0?0:c=='\r'?'\n':c;}
 F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for. stop leaves\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nmind() mindmap() what pode thinks, all of it\ntell(recall(\"jump\")) follow(3) within(2)\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
 static void built(const char*s,int(*f)(int*,int),int n,int val){int i=add(s,S_BUILT);sym[i].nargs=n;sym[i].v=(u32)f;isfn[i]=(u8)val;}
 static const char lib[]=
@@ -293,7 +302,10 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.4   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.5   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+/** whatever asked to run every so often gets its go while the prompt waits. it can't print over what somebody is typing, and one that falls over is taken off */
+static int tasks(void){int fell=0;for(int k=0;k<ntask;k++){if((int)(ticks-task[k].due)<0)continue;task[k].due=ticks+task[k].gap;char q[24];int l=0;for(const char*s=sym[task[k].i].n;*s;s++)q[l++]=*s;q[l++]='(';q[l++]=')';q[l]=0;int oq=quiet,lw=lastwas,x=cx,y=cy;u8 o=ink;cursor(0);quiet=1;since=ticks;mute=1;int ok=run(q);quiet=oq;mute=0;lastwas=lw;ink=o;cx=x;cy=y;brk=0;
+  if(!ok){int i=task[k].i;task[k]=task[--ntask];k--;putc('\n');inks(12,sym[i].n);inks(12," fell over, so it won't run any more\n");fell=1;}}return fell;}
 static char buf[16384]; static char hist[16][256]; static int hn;
 static int depthof(const char*s){int d=0,q=0;for(;*s;s++){if(*s=='"'&&(s==buf||s[-1]!='\\'))q^=1;if(*s=='\n')q=0;if(!q){if(s[0]=='/'&&s[1]=='/'){while(*s&&*s!='\n')s++;if(!*s)break;continue;}if(*s=='{')d++;if(*s=='}')d--;}}return d;}
 static void unput(void){if(cx>0){cursor(0);cx--;}else if(cy>0){cy--;cx=COLS-1;}txt[cy][cx]=0;cell(cy,cx);ser('\b');}
@@ -306,7 +318,7 @@ void kmain(void){
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);built("run",b_run,2,1);built("every",b_every,2,0);built("write",b_write,5,0);built("paint",b_paint,5,0);built("move",b_move,2,0);built("pressed",b_pressed,0,1);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;
@@ -314,7 +326,7 @@ void kmain(void){
   puts("\ntype ");inks(11,"help()");puts(" and press enter\n\n");
   ser(4);int hp_=-1,hush=0;u32 bl=0;
   for(;;){int n=0;buf[0]=0;hp_=-1;int ls=0;if(!quiet&&!hush)inks(2,"> ");hush=0;
-    for(;;){u8 c;for(;;){int s=sin_();if(s>=0){c=(u8)(s=='\r'?'\n':s);break;}if(kh!=kt){c=kq[kt++];break;}brk=0;if(ticks/50!=bl){bl=ticks/50;cursor(bl&1);}bar();flush();__asm__ volatile("hlt");}
+    for(;;){u8 c;for(;;){int s=sin_();if(s>=0){c=(u8)(s=='\r'?'\n':s);break;}if(kh!=kt){c=kq[kt++];break;}brk=0;if(ticks/50!=bl){bl=ticks/50;cursor(bl&1);}if(!quiet&&tasks()){inks(2,"> ");puts(buf+ls);}bar();flush();__asm__ volatile("hlt");}
       if(c==14){quiet=1;n=0;buf[0]=0;ls=0;continue;}if(c==15){quiet=0;hush=1;n=0;buf[0]=0;break;}
       if(c=='\b'||c==127){if(n>ls){n--;buf[n]=0;unput();}continue;}
       if(c==UP||c==DOWN){if(c==UP?hp_+1<hn&&hp_<15:hp_>=0){hp_+=c==UP?1:-1;while(n>ls){n--;unput();}if(hp_>=0){const char*h=hist[(hn-1-hp_)&15];for(;*h&&n<16000;h++){buf[n++]=*h;putc(*h);}}buf[n]=0;}continue;}

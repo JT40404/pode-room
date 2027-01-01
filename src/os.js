@@ -17,6 +17,7 @@ async function start() {
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
       if (mind.length) loadMind(pc, mind); // his whole mind, every part of it
       for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
+      for (const p of lib) if (p.boot) pc.serial0_send(`\x0e${p.boot}\n\x0f`); // and what he wants running from the start
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
 }
@@ -116,10 +117,14 @@ for (const t of [$('screen'), $('pic')]) { t.addEventListener('dragover', (e) =>
 document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); take(f); } });
 const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? 'just now' : h < 24 ? `${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'} ago` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'} ago`; };
 function show(d) {
-  const L = $('lib'); L.replaceChildren(); $('next').textContent = d.next ? `he adds something about twice a day. next up: ${d.next}.` : '';
+  const L = $('lib'); L.replaceChildren(); $('next').textContent = 'he works on it about twice a day.';
   if (!d.lib?.length) L.append(el('p', 'o-small', "nothing yet. his first piece goes in once it passes its checks."));
   for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}${p.was && p.bytes ? `, cut from ${p.was} to ${p.bytes} bytes` : p.bytes ? `, ${p.bytes} bytes` : ''}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
   if (mind.length) { $('mindbox').hidden = false; $('minds').textContent = `${mind.reduce((n, s) => n + s.t.length, 0)} thoughts in ${mind.length} parts are loaded right now.`; } if (d.look?.asked) { $('looked').hidden = false; $('asked').textContent = d.look.asked; $('found').textContent = d.look.said; $('kept').textContent = d.look.kept?.length ? `the thought he left behind: ${d.look.kept.join(' / ')}` : ''; $('askit').onclick = () => { type(d.look.asked); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; } if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
+  const go = (s) => { type(s); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, P = d.project;
+  if (P || d.built?.length) { $('now').hidden = false; $('ptitle').textContent = P ? `${P.title}.` : ''; $('pwhy').textContent = P ? P.why : 'between two things. he picks the next part of the system himself.'; for (const s of P?.steps || []) { const k = /^([^:]{3,40}): (.+)$/.exec(s.what), li = el('li', s.done ? 'done' : ''), x = el('details'), h = el('summary', '', k ? k[1] : `${s.what.split(' ').slice(0, 8).join(' ')}…`); h.append(el('span', '', s.done ? ' · done' : s === P.steps.find((q) => !q.done) ? ' · next' : '')); x.append(h, el('p', 'o-small', k ? k[2] : s.what)); li.append(x); $('psteps').append(li); } $('pnote').textContent = P?.note ? `his note to himself: ${P.note}` : '';
+    if (d.bench?.lines?.length) { $('benchbox').hidden = false; $('bwhen').textContent = `what he tried on the machine last time he sat down at it, ${ago(d.bench.at)}:`; $('benchlog').textContent = d.bench.lines.map((l) => `> ${l.typed}\n${l.said}`).join('\n\n'); }
+    if (d.built?.length) { $('builtbox').hidden = false; for (const b of d.built) { const x = el('button', '', `${b.title}: ${b.use}`); x.type = 'button'; x.title = b.why; x.onclick = () => go(b.use); $('builts').append(x); } } }
   if (d.wishes?.length) { $('wantbox').hidden = false; for (const w of d.wishes) { const li = el('li'); li.append(el('b', '', w.name), `: ${w.what}`); $('wants').append(li); } }
 }
 const get = (m) => fetch(`/api/world?mod=${m}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);

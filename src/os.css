@@ -19,3 +19,5 @@
 .o-msg { display: grid; gap: 3px; font-size: 14px; margin: 8px 0; max-width: 560px; } .o-msg textarea { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #a77; background: #fff; color: #3a1a10; resize: vertical; }
 .o-how { border: 1px solid var(--rule); padding: 6px 12px 8px; margin: 8px 0; max-width: 560px; display: grid; gap: 4px; } .o-how legend { font-size: 14px; padding: 0 4px; } .o-how label { display: grid; grid-template-columns: 22px 1fr; align-items: start; padding: 5px 0; cursor: pointer; } .o-how input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: #800000; }
 .o-heard { font-size: 19px; padding: 10px 14px; background: #0d0806; color: #ffd21c; font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .o-heard[hidden] { display: none; }
+
+.o-steps { padding-left: 1.4em; } .o-steps li { margin: .35em 0; } .o-steps li.done { opacity: .62; } .o-steps li span { font-weight: bold; } #benchlog { max-height: 22em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -28,6 +28,9 @@
   <div class="o-try" id="try" role="group" aria-label="things to try"></div>
   <div class="o-side"><button type="button" id="savew">save the picture on the right</button><button type="button" id="saves">save the whole screen</button></div>
   <div class="o-side"><button type="button" id="stop">stop what it's doing</button><button type="button" id="again">restart the machine</button><a href="/os/podeos.img" download>download the disk (1.4 MB)</a></div>
+  <section id="now" hidden><h2>what pode is building</h2><p><b id="ptitle"></b> <span id="pwhy"></span></p><ol id="psteps" class="o-steps"></ol><p class="o-small" id="pnote"></p>
+    <div id="benchbox" hidden><p class="o-small" id="bwhen"></p><pre id="benchlog"></pre></div>
+    <div id="builtbox" hidden><p class="o-small">finished so far:</p><div class="o-side" id="builts"></div></div></section>
   <section class="o-pic" id="pic"><h2>put a picture in</h2>
     <p>pick any picture and pode os turns it into a plate. save the plate, post it, send it to someone. anyone can bring it back here and read the picture out of it. pictures stay on this page: nothing gets uploaded.</p>
     <p>each of the 777 podes gets a companion plate. bring one here and pode os checks it against his own list: if it's the real one, if it was changed on the way, or if somebody made it up. for that check only the number and a fingerprint are sent.</p>
@@ -85,7 +88,7 @@ think("plants keep secrets")     add a thought (yours stays on this page)</pre>
 
   <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
   <section id="wantbox" hidden><h2>what he wants it to do next</h2><ul id="wants"></ul></section>
-  <p class="o-small">the dev built the kernel, the first compiler and the plates. pode writes the rest in pode mode. each piece gets compiled and run on this same system, and only goes in when all its checks pass and it does a job the system needs. every third time he adds nothing and makes something smaller instead. the page runs it with <a href="/os/v86-license.txt">v86</a>, an open source pc emulator, with SeaBIOS. the source is on <a href="https://github.com/JT40404/pode-room/tree/main/tools/podeos">github</a>.</p>
+  <p class="o-small">the dev built the kernel, the first compiler and the plates. pode writes the rest in pode mode. each piece gets compiled and run on this same system, and only goes in when all its checks pass and it does a job the system needs. he picks what to build, plans it, tries things on the real machine first and can go back and rewrite his own older parts. every fifth time he adds nothing and makes something smaller instead. the page runs it with <a href="/os/v86-license.txt">v86</a>, an open source pc emulator, with SeaBIOS. the source is on <a href="https://github.com/JT40404/pode-room/tree/main/tools/podeos">github</a>.</p>
 </main>
 <hr>
 <footer class="bfoot">- <a href="/">podechan</a> - <span>[pode industries]</span></footer>

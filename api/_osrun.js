@@ -11,7 +11,7 @@ export async function bootOs(mind = []) {
   if (!(await wait(25000))) { await e.destroy?.(); throw new Error('pode os did not boot'); }
   const hello = out; want = 6;
   if (mind.length) loadMind(e, mind);
-  /** type something, get back everything it said. done: false when it never came back (a loop with no end, or a missing }) */
-  const say = async (src, ms = 6000) => { out = ''; const p = wait(ms); e.serial0_send(`${String(src).trim()}\nletter(6)\n`); let done = await p; const said = out; if (!done) { e.keyboard_send_scancodes([1, 129]); await new Promise((r) => setTimeout(r, 300)); } return { done, said: said.replace(/letter\(6\)/g, '').replace(/\n(> )?\s*$/, '').trim() }; };
+  /** type something (and the keys somebody presses while it runs), get back everything it said. done: false when it never came back (a loop with no end, or a missing }) */
+  const say = async (src, ms = 6000, keys = '') => { out = ''; const p = wait(ms); e.serial0_send(`${String(src).trim()}\n${keys}letter(6)\n`); let done = await p; const said = out; if (!done) { e.keyboard_send_scancodes([1, 129]); await new Promise((r) => setTimeout(r, 300)); e.serial0_send('\x0f'); await new Promise((r) => setTimeout(r, 100)); } return { done, said: said.replace(/letter\(6\)/g, '').replace(/\n(> )?\s*$/, '').trim() }; };
   return { hello, say, e, thoughts: () => newThoughts(e), off: async () => { try { await e.stop(); await e.destroy(); } catch {} } };
 }
