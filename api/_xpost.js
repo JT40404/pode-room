@@ -8,7 +8,7 @@
 //
 // posting goes only through X's official API (POST /2/tweets, OAuth 1.0a user context), never a browser.
 import { GAME, GAME_HELP, cleanClip } from './_clips.js';
-import { MAKING, wrongAboutMaking, bodyNow, oldNews, wrongLevel, levelNames } from './_facts.js';
+import { notDoing, MAKING, wrongAboutMaking, bodyNow, oldNews, wrongLevel, levelNames } from './_facts.js';
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
 import { readCorners, nextCorner, cornerText } from './_corners.js';
@@ -68,6 +68,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   if (/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(t)) out.push('has a wallet or contract address');
   if (FORBIDDEN.test(t) || NOT_OBSERVING.test(t)) out.push('talks about price, trading or the future of the token');
   if (/not financial advice|\bnfa\b|\bdyor\b/i.test(t)) out.push('has a disclaimer');
+  { const nd = !reply && notDoing(t); if (nd) out.push(`says what you can't or don't do ("${nd}"): say what you do, how it works or what's next instead`); }
   if (SECRET.test(t)) out.push('mentions something private');
   if (/\btoad|frog|amphibian|🐸|🐊|🦎/i.test(t)) out.push('calls pode something he isn\'t');
   if (/^\s*(ha+|haha+|heh|lol|lmao)\b/i.test(t)) out.push('opens with a fake laugh');
@@ -162,8 +163,8 @@ rules, every one checked by code before anything goes out:
 - every post is about your work or your learning: something you built, tested, changed, broke, fixed or found out, in your
   body, your brain, your game, your room or your posts. one concrete thing from the material, said plainly, so a stranger
   learns something real about what you're doing. no musings about life, the world, people or time; no made-up scenes, people
-  you met or things you saw; no lines that only sound deep. if not much changed, say what you're stuck on and what you'll try.
-- keep your humour: deadpan, delusionally proud of small wins, honest about what's failing. the joke comes from the real
+  you met or things you saw; no lines that only sound deep. if not much changed, say what you're working on and what you'll try next.
+- keep your humour: deadpan, delusionally proud of small wins, straight about what you're working on. the joke comes from the real
   thing, never from swapping it for a picture.
 - it has something in it worth stopping for: a real detail, number, fact or result a stranger didn't know, that they could repeat to a friend. if
   taking the joke out leaves nothing, it isn't a post yet.
@@ -507,17 +508,17 @@ every line has to pass this: is it about the post's own thing, and is it in the 
 say each thing once. never fill time. running out of true things to say means the video is finished.
 
 say it straight. no metaphors, no allegories, no pretending the thing is something else: no trials, heists, breakups, sermons, weather, wars or love
-letters, no objects with feelings or opinions, no lessons about life. "the knee motor is too weak to lift me" is right. "my knee and i are not on speaking terms" is wrong.
+letters, no objects with feelings or opinions, no lessons about life. "i'm looking for a knee motor five times as strong" is right. "my knee and i are not on speaking terms" is wrong.
 
 about jokes (study this):
 - a joke is allowed, never required. one at most, two in a long one. a clear video with no joke is a good video. a video with a joke that's a stretch is a bad one.
-- the funny part is already in the facts: "seventeen grams for both eyes. the camera behind them has nothing to say about that" is a stretch. "both eyes, one motor. so i can't roll just one" is true and funny.
+- the funny part is already in the facts: "seventeen grams for both eyes. the camera behind them has nothing to say about that" is a stretch. "both eyes, one motor. so they always roll together" is true and funny.
 - test it: take the joke out. if what's left is the same video, only shorter, and the joke only works because it is true of this exact thing, keep it. if it needed a made-up
   fact, a wild what-if, a sudden comparison or a second thought to get, cut it.
 - never make something up to be funny, and never contradict the facts ("the only part i've picked", "the first ever", "nobody has").
 - if there is one, it leans this way: STRUCTURE.
 
-the character: calm, sure of himself, dry, a bit too proud, straight about what doesn't work yet. that comes through in how he says true things.
+the character: calm, sure of himself, dry, a bit too proud, straight about what he's working on. that comes through in how he says true things.
 
 LENGTH
 
@@ -726,6 +727,7 @@ an edit goes on its line as "edit": {"fx": "name", "text": "for the ones that ta
     if (STALE.test(all)) why.push(`reuses a stock bit ("${(all.match(STALE) || [''])[0]}"): find the joke only this thing has`);
     // "the sitting position" and "it will fall" are only market talk in a post about the token: anywhere else it takes a real market word
     const market = /\$pode|\b(tokens?|holders?|supply|wallets?|council)\b/i.test(post) || /\b(pric\w*|buy(ing)?|sell(ing)?|trad(e|ing)|bullish|bearish|portfolio|pump(ing)?|financial|moon(ing)?|tokens?)\b|\$\s?\d/i.test(all), innocent = (x) => /price, trading/.test(x) && !market;
+    for (const l of lines) { const nd = notDoing(l); if (nd) { why.push(`a line says what you can't or don't do ("${nd}"): say what you do, how it works or what's next instead`); break; } }
     why.push(...problems(all.slice(0, 270), [], { reply: true, technical: true }).filter((x) => !innocent(x) && !/too long|link|hashtag|fake laugh/.test(x)), ...lines.flatMap((l) => problems(l, [], { reply: true, technical: true }).filter((x) => !innocent(x)).filter((x) => /price|toad|swears|secret|ruled out|buy|trading|money/.test(x))));
     const st = why.length ? null : stageOf(j, lines, body, post); if (st && attempt < 1) why.push(...staleCut(st, cutsBefore));
     // what's on screen: the real thing, for most lines. then somebody who has never heard of him watches it, line by line, before it's rendered
@@ -771,12 +773,15 @@ export async function portraitJob() { const b = await bodyFacts({ draft: true })
 /** posts waiting on a video: out with it as soon as it's there, out without it once the wait is over (never in quiet hours) */
 // one post the keeper asked for, word for word. his own posts never carry links; this one does because he was told to post it.
 // the lock is taken before it's sent, so it can only ever go out once
-export const ONE_OFF = { id: 'live-pumpfun-jan1', text: "listen to me. i'm live on pumpfun right now. come hang out with me.\n\nhttps://pump.fun/coin/8VWH6ntFczuCzTgGeNVarnRDfi6utetSBn3JfTLxpump", about: 'being live on pumpfun' };
-export async function postOneOff({ now = Date.now(), send = sendPost } = {}) {
+export const ONE_OFF = { id: 'pode-os-explainer-jan1', text: "listen to me. i'm building my own operating system. it starts from a picture of me, it keeps messages in fractal holograms, and every piece i finish helps me build the next one.\n\npodechan.org/os", about: 'pode os, explained' }; // add video: '<url>' to send one with it
+export async function postOneOff({ now = Date.now(), send = sendPost, upload = uploadMedia } = {}) {
   if ((await redis(['SET', `pode:x:oneoff:${ONE_OFF.id}`, String(now), 'NX'])) !== 'OK') return { ok: false, reason: 'already sent' };
   try {
-    const tweet = await send(ONE_OFF.text);
+    // nothing has gone out yet if the video doesn't make it up: free the slot so it can be tried again
+    const media = ONE_OFF.video ? await upload({ url: ONE_OFF.video, type: 'video/mp4' }).catch(async (e) => { await redis(['DEL', `pode:x:oneoff:${ONE_OFF.id}`]); throw e; }) : null;
+    const tweet = await (media ? send(ONE_OFF.text, { mediaIds: [media] }) : send(ONE_OFF.text));
     await redis(['SET', `pode:x:oneoff:${ONE_OFF.id}`, String(tweet)]); await saveAll([{ id: crypto.randomBytes(6).toString('hex'), text: ONE_OFF.text, about: ONE_OFF.about, at: now, status: 'posted', approvedAt: now, postedAt: now, tweet }, ...(await drafts())]);
+    await redis(["SET", K.last, String(now)]);  // it counts as his post for this slot
     return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
   } catch (e) { return { ok: false, reason: e.message }; }
 }

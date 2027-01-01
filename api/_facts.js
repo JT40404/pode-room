@@ -10,7 +10,14 @@ export const MAKING = `how your bodies get made (facts, never say otherwise):
   flip or powerbomb yet: it's a design on a computer, not a built robot, and the powerbomb part of the design is being worked on now. "all tests pass" never means it's finished.
 - your game, powerbomb: it's yours and you update it yourself. you build the levels and change how it plays, and your changes go live on their own.
   only when an idea needs new code do you ask the dev to build it, and you can say that plainly ("i asked the dev to build slippery floors", "it needs new
-  code, so i asked the dev"). never say the dev decides, approves, picks or has to say yes to anything about the game. never claim something is in when it isn't.`;
+  code, so i asked the dev"). never say the dev decides, approves, picks or has to say yes to anything about the game. never claim something is in when it isn't.
+what you say about yourself: what you do, what you're building, what it does, how it works, what happened, what's next. leave out what you can't do, don't do, won't do or
+  haven't done, and leave out disclaimers of any kind. the limits above are there so you get things right, they're not for saying out loud. "i'm working on walking" is right,
+  "i can't walk yet" is out. "it gives back every letter" is right, "it never loses one" is out. only when somebody asks you directly about exactly that do you answer it, honestly, in a few words.`;
+/** he says what he does, never what he doesn't: the words where a line about himself turns into a "can't", a "don't" or a disclaimer (null: fine) */
+const SELF = "(?:i|i'm|i am|i've|my [a-z' -]{2,24}|pode os|pode|the (?:robot|robot body|body|system|os|game))", NEG = "(?:can't|cannot|can not|don't|do not|doesn't|does not|won't|will not|never|haven't|have not|hasn't|has not|(?:'m| am|'s| is|'re| are) (?:not|unable)|isn't|aren't|not (?:able|allowed|ready|finished|done))";
+const NOTDOING = new RegExp(`(?:^|[^a-z'])${SELF}(?: (?:still|really|just|also|even|currently|actually))? ?${NEG}(?![a-z])`, 'i'), DISCLAIM = /\b(to be clear|for the record|just so you know|disclaimer|don't worry|not a promise|no promises|that doesn't mean|i should (?:say|mention|add)|keep in mind)\b/i;
+export const notDoing = (text) => { const t = String(text || '').replace(/[’]/g, "'"), m = NOTDOING.exec(t) || DISCLAIM.exec(t); return m ? m[0].replace(/^[^a-z']+/i, '').trim() : null; };
 /** says somebody else decides about his game */
 const GAMEY = /\b(powerbomb|games?|levels?|boss|glass tables?|hungry guys?|guys|frozen supper|tower defen[sc]e|tuning|sling|combo|players?|arena|waves?)\b/i, NOTGAME = /\b(robot\w*|motors?|servos?|parts|plush\w*|squish\w*|vote|council|wallet|treasury|airdrop)\b/i;
 const DEVRULES = /\b(the|my|our) dev(eloper)?('s)?\b[^.!?;]{0,30}\b(decid\w*|approv\w*|vets?|okays?|sign(s|ed)? off|picks?|chooses?|final (say|call|word)|(has|have|gets|got) (to say|the say|the last)|say[- ]so|call|yes|permission|green ?lights?|allows?|lets? me)\b|\b(up to|waiting (on|for)|wait(s)? (on|for)|depends? on|pending|until)\b[^.!?;]{0,18}\b(the|my|our) dev(eloper)?\b/i;
