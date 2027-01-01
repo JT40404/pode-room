@@ -88,16 +88,16 @@ static void pic_press(const u8*rgb,const u8*lab,int ln,const u8*msg,int mn,u8*pl
   for(int y=0;y<256;y++)for(int x=0;x<256;x++){int r=0,g=0,b=0;for(int k=0;k<4;k++){const u8*q=rgb+((y*2+(k>>1))*512+x*2+(k&1))*3;r+=q[0];g+=q[1];b+=q[2];}P_ch[0][y*256+x]=(float)(-43*r-85*g+128*b)*.0625f;P_ch[1][y*256+x]=(float)(128*r-107*g-21*b)*.0625f;}
   dct(P_y,512,400,0);dct(P_ch[0],256,180,0);dct(P_ch[1],256,180,0);if(P_tick)P_tick(1,3);
   float pw=0;for(int q=0;q<PSLOT;q++){int i=(int)P_w[q];u32 v=P_coef[i],c=v>>20,k=v&0xfffff;float a=c?P_ch[c-1][k]*2:P_y[k];int n=c?256:512;if(!(k%n))a=HALF(a);if(k<(u32)n)a=HALF(a);a*=(float)P_g[i]*.03125f;X_[q]=a;pw+=a*a;}
-  u8 f[MAXMSG+5];static u8 mf[PMSG+8];int n=0;float rms=fsq(pw/PPIC),la=rms*2;
+  u8 f[OLDMSG+5];static u8 mf[PMSG+8];int n=0;float rms=fsq(pw/PPIC),la=rms*2;
   if(mn){memcpy(mf,msg,mn);int bits=frame(mf,mn,0x6d736721),C=mcells(mn);for(int i=0;i<C;i++){int k=2*(MCELL+i*3);for(int j=0;j<2;j++){int b=(i*2+j)%bits;pw-=X_[k+j]*X_[k+j];X_[k+j]=(mf[b>>3]>>(b&7))&1?la:-la;pw+=la*la;}}}
   pw+=la*la*PHEAD;u32 sc=(u32)(fsq(pw*.5f)/42)+1; // one grey = sc units; the plate's greys have a spread of 42
-  f[n++]=mn?0x52:0x51;f[n++]=(u8)sc;f[n++]=(u8)(sc>>8);f[n++]=(u8)(sc>>16);if(mn){f[n++]=(u8)mn;f[n++]=(u8)(mn>>8);}for(int i=0;i<ln&&n<MAXMSG;i++)f[n++]=lab[i];
+  f[n++]=mn?0x52:0x51;f[n++]=(u8)sc;f[n++]=(u8)(sc>>8);f[n++]=(u8)(sc>>16);if(mn){f[n++]=(u8)mn;f[n++]=(u8)(mn>>8);}for(int i=0;i<ln&&n<OLDMSG;i++)f[n++]=lab[i];
   int bits=frame(f,n,0);for(int i=0;i<PHEAD;i++){int b=(i%THIRD)%bits;X_[2*(PPIC+i)]=(f[b>>3]>>(b&7))&1?la:-la;X_[2*(PPIC+i)+1]=0;}
   toplate(X_);if(P_tick)P_tick(2,3);const float q=1.f/sc;
   for(int i=0;i<PN*PN;i++){int a=128+near_(P_re[i]*q);plate[i]=a<1?1:a>255?255:(u8)a;}if(P_tick)P_tick(3,3);}
 /** read the label out of waves. returns its length, 0 if it can't be read */
 static int pic_label(const float*X,u8*out){float top=0;for(int i=0;i<PHEAD;i++){float a=X[2*(PPIC+i)];if(a<0)a=-a;if(a>top)top=a;}float k=top>0?100000.f/top:0;for(int i=0;i<THIRD;i++)P_soft[i]=0;for(int i=0;i<PHEAD;i++)P_soft[i%THIRD]+=(int)(X[2*(PPIC+i)]*k);
-  for(int n=4;n<=MAXMSG;n++){int bits=(n+4)*8;for(int i=0;i<n+4;i++)out[i]=0;for(int b=0;b<bits;b++){int s=0;for(int i=b;i<THIRD;i+=bits)s+=P_soft[i];if(s>0)out[b>>3]|=1<<(b&7);}if((out[0]==0x51||out[0]==0x52)&&unframe(out,n,0))return n;}return 0;}
+  for(int n=4;n<=OLDMSG;n++){int bits=(n+4)*8;for(int i=0;i<n+4;i++)out[i]=0;for(int b=0;b<bits;b++){int s=0;for(int i=b;i<THIRD;i+=bits)s+=P_soft[i];if(s>0)out[b>>3]|=1<<(b&7);}if((out[0]==0x51||out[0]==0x52)&&unframe(out,n,0))return n;}return 0;}
 /** read a plate back into rgb (512 x 512 x 3). rounds: how many times to go over what's missing. returns the label's length, 0 = nothing there.
  * msg gets the message that rode along (mlen: its length, 0 none, -1 there was one but too little of it is left) */
 static int pic_read(const u8*plate,u8*rgb,u8*lab,int rounds,u8*msg,int*mlen){pic_init();gains();int left=0;*mlen=0;for(int i=0;i<PN*PN;i++)left+=plate[i]!=0;if(left<PN*PN/200)return 0;

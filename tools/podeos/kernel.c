@@ -62,9 +62,9 @@ static void idle(void){bar();flush();__asm__ volatile("hlt");if(brk)out_of_here(
 static u8 plate[PLATES][HN*HN]; static int cur,pn;
 static void edge(void){fill(PX-2,PY-2,260,1,2);fill(PX-2,PY+257,260,1,2);fill(PX-2,PY-2,1,260,2);fill(PX+257,PY-2,1,260,2);}
 static void showplate(void){if(quiet)return;((volatile u32*)0x6100)[15]=0;((volatile u32*)0x6100)[14]=(u32)cur;u8*p=plate[cur];for(int y=0;y<256;y++){u8*d=back+(PY+y)*640+PX;for(int x=0;x<256;x++){u8 v=p[y*256+x];d[x]=v?64+(v>>2):0;}}dirty(PY,PY+256);}
-static void showread(void){ // what the light brings back: the triangle, out of the plate
-  if(quiet)return;int mx=1;for(int i=0;i<CELLS;i++){int k=cellat[i],a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];if(a+b>mx)mx=a+b;}if(mx<256)mx=256;
-  for(int y=0;y<128;y++)for(int x=0;x<128;x++){int k=(64+y)*256+x+1,a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];int v=(a+b)/(mx/64+1);back[(312+y)*640+PX+x]=64+(v>63?63:v);}dirty(312,440);}
+static void showread(void){ // what the light brings back: the carpet, out of the plate. both halves of it, every second dot
+  if(quiet)return;int mx=256;for(int i=0;i<DOTS;i+=5){int k=cellat[i],a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];if(a+b>mx)mx=a+b;}
+  for(int y=0;y<128;y++)for(int x=0;x<128;x++){int m=0;for(int q=0;q<4;q++){int k=((y*2+(q>>1)-128)&255)*256+((x*2+(q&1)-128)&255),a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];if(a+b>m)m=a+b;}int v=m/(mx/64+1);back[(312+y)*640+PX+x]=64+(v>63?63:v);}dirty(312,440);}
 /** the picture this machine started from is still in memory, upside down and blue first like every bmp. he draws himself from it */
 #define PIC ((const u8*)0x3000000)
 #define FACE 120
@@ -214,11 +214,11 @@ static u32 rs=0x70de; F(b_rnd) rs^=rs<<13;rs^=rs>>17;rs^=rs<<5;return A(0)>0?(in
 F(b_ticks) return (int)ticks;} F(b_wait) u32 t=ticks;int w=A(0)/10;while((int)(ticks-t)<w)idle();return 0;}
 static u8 waitkey(void); static int sin_(void); F(b_key) if(mute)err("work that goes on by itself can't wait for a key");return waitkey();} F(b_beep) int f=A(0);if(f>20){int d=1193182/f;outb(0x43,0xb6);outb(0x42,d);outb(0x42,d>>8);outb(0x61,inb(0x61)|3);}u32 t=ticks;while((int)(ticks-t)<A(1)/10)idle();nosound();return 0;}
 F(b_cls) for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++)txt[r][c]=0;fill(0,24,4+COLS*8,ROWS*16,0);cx=cy=0;return 0;}
-F(b_press) const char*s=(const char*)A(0);int l=len(s);if(l<1)err("press some words into it");bigon=0;if(l>MAXMSG)err("one plate holds 87 letters. press less, or freeze");holo_press((const u8*)s,l,plate[cur]);pn=l;showplate();return l;}
+F(b_press) const char*s=(const char*)A(0);int l=len(s);if(l<1)err("press some words into it");bigon=0;if(l>MAXMSG)err("one plate holds 2041 letters. press less, or freeze");holo_press((const u8*)s,l,plate[cur]);pn=l;showplate();return l;}
 static int bigbite(int pc){int left=0;for(int i=0;i<PN*PN;i++)left+=big[i]!=0;int goal=pc==100?0:left-(left/100)*pc;for(int g=0;g<20000&&left>goal;g++){int ar[1]={PN};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=40;int r=12+b_rnd(ar,1);for(int j=-r;j<=r;j++)if(y+j>=0&&y+j<PN)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&x+i>=0&&x+i<PN){u8*q=big+(y+j)*PN+x+i;if(*q){*q=0;left--;}}}if(!goal)for(int i=0;i<PN*PN;i++)big[i]=0;showbig();return left/(PN*PN/100);}
 F(b_bite) int pc=A(0);if(pc<0)pc=0;if(pc>100)pc=100;if(bigon)return bigbite(pc);u8*p=plate[cur];int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;int goal=left-(left/100)*pc;if(pc==100)goal=0;for(int g=0;g<4000&&left>goal;g++){int ar[1]={256};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=14;int r=4+b_rnd(ar,1);for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&inr(x+i,y+j)){u8*q=p+(y+j)*256+x+i;if(*q){*q=0;left--;}}}showplate();return left*100/65536;}
 F(b_eat) int x0=A(0),y0=A(1);if(bigon){int l=0;for(int y=0;y<PN;y++)for(int x=0;x<PN;x++){u8*q=big+y*PN+x;if(x>>2>=x0&&y>>2>=y0&&x>>2<x0+A(2)&&y>>2<y0+A(3))*q=0;l+=*q!=0;}showbig();return l/(PN*PN/100);}u8*p=plate[cur];for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(x0+x,y0+y))p[(y0+y)*256+x0+x]=0;showplate();int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;return left*100/65536;}
-static u8 readout[100]; static int clear_;
+static u8 readout[DOTS/8+8];
 F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;int ml=0;while(ml<PMSG&&bigmsg[ml])ml++;pic_press(rgb,biglab,l,bigmsg,ml,big);bigmsg[0]=0;ref[0]=0;bigon=1;showbig();box[5]++;box[6]=1;return 0;}
 F(b_hang) ref[0]=0;bigon=1;showbig();return 0;}
 /* the collection: the page puts what pode's own list says about a number in ref (number, limit, 1 if the file is byte for byte his, then a 32 x 32 version of the art) */
@@ -262,13 +262,13 @@ F(b_tell) int i=nth_(A(0));ink=3;putn(i);puts(". ");puts(M.an[M.th[i].r&31]);put
 static int b_rnd(int*a,int n); static int b_press(int*a,int n);
 F(b_mind) if(!M.n){puts("nothing on my mind yet\n");return 0;}int q[1]={(int)M.n};q[0]=b_rnd(q,1);const char*t=M.th[q[0]].t;b_tell(q,1);if(len(t)<=MAXMSG){q[0]=(int)t;b_press(q,1);}return 0;}
 F(b_develop) if(bigon){int mn=0;heard[0]=0;int r=pic_read(big,rgb,readout,8,heard,&mn);heard[mn>0?mn:0]=0;if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");if(mn>0){puts("with a message: ");inks(11,(char*)heard);putc('\n');}if(mn<0)puts("there was a message too, but too\nlittle of it is left.\n");box[5]++;box[6]=2;return r;}
-  int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
+  int r=holo_read(plate[cur],readout);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
 F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");bigon=0;cur=i;showplate();return i;}
 F(b_grain) int x=A(0),y=A(1);return !inr(x,y)?0:bigon?big[y*4*PN+x*4]:plate[cur][y*256+x];}
 static int named(int v){const char*s=(const char*)v;int i=find(s);if(i<0||sym[i].kind!=S_MAKE)unknown(s);return i;}
 F(b_freeze) int i=named(A(0)),l=(int)sym[i].srcn,k=0;const char*s=srcs+sym[i].src;if(l>MAXMSG*PLATES)err("too long for 32 plates");for(int o=0;o<l;o+=MAXMSG,k++)holo_press((const u8*)s+o,l-o<MAXMSG?l-o:MAXMSG,plate[k]);cur=0;bigon=0;showplate();return k;}
 static char thawed[MAXMSG*PLATES+1];
-F(b_thaw) int o=0;bigon=0;for(int k=0;k<A(0)&&k<PLATES;k++){int r=holo_read(plate[k],readout,0);if(!r)err("a plate is too far gone");cur=k;showplate();showread();memcpy(thawed+o,readout,r);o+=r;}thawed[o]=0;const char*s1=sp,*s0=src0,*ta=tokat;int k1=tk,lw=lastwas;int ok=run(thawed);sp=s1;src0=s0;tokat=ta;tk=k1;lastwas=lw;if(!ok)err("it came back, but it doesn't run");return o;}
+F(b_thaw) int o=0;bigon=0;for(int k=0;k<A(0)&&k<PLATES;k++){int r=holo_read(plate[k],readout);if(!r)err("a plate is too far gone");cur=k;showplate();showread();memcpy(thawed+o,readout,r);o+=r;}thawed[o]=0;const char*s1=sp,*s0=src0,*ta=tokat;int k1=tk,lw=lastwas;int ok=run(thawed);sp=s1;src0=s0;tokat=ta;tk=k1;lastwas=lw;if(!ok)err("it came back, but it doesn't run");return o;}
 F(b_words) for(int i=0;i<nsym;i++)if(sym[i].kind==S_MAKE){puts(sym[i].n);putc(' ');}putc('\n');return 0;}
 F(b_show) int i=named(A(0));inks(7,srcs+sym[i].src);putc('\n');return 0;}
 F(b_guts) int i=named(A(0));puthx((u32)code+sym[i].at,8);puts(": ");for(u32 k=sym[i].at;k<sym[i].end;k++){puthx(code[k],2);putc(' ');}putc('\n');return (int)(sym[i].end-sym[i].at);}
@@ -276,8 +276,8 @@ F(b_mulhigh) return (int)(((i64)A(0)*A(1))>>32);}
 F(b_copy) u8*d=(u8*)A(0);const u8*q=(const u8*)A(1);u32 m=(u32)A(2);if(d>q&&d<q+m){while(m--)d[m]=q[m];}else __asm__ volatile("rep movsb":"+D"(d),"+S"(q),"+c"(m)::"memory");return A(0);}
 F(b_set) u8*d=(u8*)A(0);u32 m=(u32)A(2);__asm__ volatile("rep stosb":"+D"(d),"+c"(m):"a"(A(1)):"memory");return A(0);}
 F(b_cycles) u32 a_,d_;__asm__ volatile("rdtsc":"=a"(a_),"=d"(d_));return (int)(a_>>1);}
-F(b_pressat) int l=A(1);if(l<1||l>MAXMSG)err("one plate holds 1 to 87 letters");bigon=0;holo_press((const u8*)A(0),l,plate[cur]);pn=l;showplate();return l;}
-F(b_readat) int q=holo_read(plate[cur],readout,0);memcpy((void*)A(0),readout,q);return q;}
+F(b_pressat) int l=A(1);if(l<1||l>MAXMSG)err("one plate holds 1 to 2041 letters");bigon=0;holo_press((const u8*)A(0),l,plate[cur]);pn=l;showplate();return l;}
+F(b_readat) int q=holo_read(plate[cur],readout);memcpy((void*)A(0),readout,q);return q;}
 /* the whole system is in the lowest bit of that picture. mend() reads it again, checks it, and puts back every byte of the running one that changed */
 extern u8 _start[],data_a[],file_z[];
 F(b_mend) u32 z=(u32)(file_z-_start),c=~0u,want=0;const u8*q=PIC;int put=0;
@@ -311,7 +311,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.6   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.7   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 /** whatever asked to run every so often gets its go while the prompt waits. it can't print over what somebody is typing, and one that falls over is taken off */
 static int tasks(void){int fell=0;for(int k=0;k<ntask;k++){if((int)(ticks-task[k].due)<0)continue;task[k].due=ticks+task[k].gap;char q[24];int l=0;for(const char*s=sym[task[k].i].n;*s;s++)q[l++]=*s;q[l++]='(';q[l++]=')';q[l]=0;int oq=quiet,lw=lastwas,x=cx,y=cy;u8 o=ink;cursor(0);quiet=1;since=ticks;mute=1;int ok=run(q);quiet=oq;mute=0;lastwas=lw;ink=o;cx=x;cy=y;brk=0;
   if(!ok){int i=task[k].i;task[k]=task[--ntask];k--;putc('\n');inks(12,sym[i].n);inks(12," fell over, so it won't run any more\n");fell=1;}}return fell;}
