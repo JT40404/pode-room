@@ -15,6 +15,8 @@ async function readStats() {
 export default async function handler(req, res) {
   // /api/board is rewritten here (the site is at its route limit): the image board lives in _board.js
   if (req.query?.mod === 'board') return (await import('./_board.js')).default(req, res);
+  // /init/agent: somebody's own AI agent, talking with pode at the hidden terminal
+  if (req.query?.mod === 'agent') return (await import('./_agent.js')).default(req, res);
   // /api/ideas: the "what should the dev be doing?" suggestion box
   // /api/world?mod=spirits: the ghosts at the shrines, one for each loop of his mind, and what people lift or let go
   if (req.query?.mod === 'spirits') return (await import('./_spirits.js')).default(req, res);

@@ -488,6 +488,10 @@
   },
   "rewrites": [
     {
+      "source": "/init/agent",
+      "destination": "/api/world?mod=agent"
+    },
+    {
       "source": "/x-connect",
       "destination": "/api/world?mod=xauth"
     },

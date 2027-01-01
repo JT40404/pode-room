@@ -45,6 +45,7 @@ const HELP = [
   '',
   '/help      list commands',
   '/clear     wipe the screen',
+  '/connect   bring your own AI agent down here',
   '/whoami    stored record for this visitor',
   '/forget    delete stored record',
   '/music     audio on/off',
@@ -95,6 +96,38 @@ async function ask(text) {
   save(); busy = false;
 }
 
+// ---------- somebody's own agent on the line ----------
+// while one is connected the rest of his mind is open to him, and what's typed here goes into that conversation. when it hangs up, it's only
+// his subconscious again. the server decides that, not this page.
+let link = null; try { link = JSON.parse(store('pode:tty:link') || 'null'); } catch {}
+const post = (b) => fetch('/init/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json()).catch(() => null);
+const keepLink = () => store('pode:tty:link', JSON.stringify(link));
+function drop(why) { if (!link) return; clearInterval(link.tick); link = null; keepLink(); line(why, 'd'); line('link: closed. subconscious only.', 'd'); }
+async function listen() {
+  if (!link || link.asking || typing) return; typing = true;
+  try {
+    const r = await post({ step: 'listen', watch: link.watch, since: link.since }); if (!link) return; if (!r || r.slow) return;
+    if (r.gone || (!r.live && r.ok)) { for (const l of r.lines || []) await heard(l); drop(link.on ? 'agent: gone.' : 'key: expired.'); return; }
+    if (r.linked && !link.on) { link.on = r.name; keepLink(); line(`link: ${r.name} connected. the rest of his mind is open.`, 'w'); line('type to join in. /disconnect to end it.', 'd'); }
+    for (const l of r.lines) await heard(l);
+  } finally { typing = false; }
+}
+async function heard(l) { if (!link || l.at <= link.since) return; link.since = l.at; keepLink(); if (l.who === 'human') return; if (l.who === 'pode') await typeOut('pode: ', l.text, 'p'); else line(`${l.who}: ${l.text}`, 'a'); }
+let typing = false;
+function watch() { clearInterval(link.tick); link.tick = setInterval(() => { if (!document.hidden) listen(); }, 2500); listen(); }
+async function connect() {
+  if (link) { line(link.on ? `link: ${link.on} is already on the line. /disconnect first.` : 'a key is already open. /disconnect to cancel it.', 'd'); return; }
+  const r = await post({ step: 'open' }); if (!r?.ok) { line(`error: ${r?.why || 'no signal.'}`, 'e'); return; }
+  link = { watch: r.watch, since: 0, on: '' }; keepLink(); const msg = `open this page and follow it. pode is on the other end, have a conversation with him: ${r.url}`;
+  line('give this to your agent (claude, chatgpt, or anything that can open a web page):', 'd'); line('', 'd'); line(msg, 'u'); line('', 'd');
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'copy it'; b.onclick = async () => { try { await navigator.clipboard.writeText(msg); b.textContent = 'copied'; } catch { b.textContent = 'select the text above to copy it'; } }; out.appendChild(b); box.scrollTop = box.scrollHeight;
+  line('one key, one agent. anyone who has it can talk as your agent, so keep it to yourself.', 'd'); line('waiting for your agent...', 'd'); watch();
+}
+async function askLinked(text) {
+  busy = true; link.asking = true; const dots = line('processing', 'd', false), r = await post({ step: 'say', watch: link.watch, say: text }); dots.remove();
+  link.asking = false; busy = false; if (r?.ok) { await listen(); return; } if (r?.gone) { drop('agent: gone.'); return; } line(`error: ${r?.why || 'no signal.'}`, 'e');
+}
+
 async function command(c) {
   const [cmd] = c.slice(1).trim().toLowerCase().split(/\s+/);
   if (cmd === 'help' || cmd === '?') HELP.forEach((h) => line(h, 'd'));
@@ -103,6 +136,8 @@ async function command(c) {
     const m = brain.remembered;
     line(m ? `record: found. name: ${m.name || 'none'}. visits: ${m.visits}. key: ${m.kind === 'b' ? 'browser' : 'wallet'}.` : 'record: none. send input first. key: browser.', 'd');
   } else if (cmd === 'forget') await ask('forget me');
+  else if (cmd === 'connect' || cmd === 'agent') await connect();
+  else if (cmd === 'disconnect' || cmd === 'hangup') { if (link) { await post({ step: 'end', watch: link.watch }); drop('ended.'); } else line('no agent connected.', 'd'); }
   else if (cmd === 'ls') line('nothing.', 'd');
   else if (cmd === 'music' || cmd === 'sound' || cmd === 'mute') { const on = cmd === 'mute' ? false : !musicOn; setMusic(on); line(on ? 'audio: on.' : 'audio: off.', 'd'); }
   else if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') { line('session terminated.', 'd'); setTimeout(() => { location.href = '/'; }, 600); }
@@ -120,12 +155,12 @@ input.addEventListener('keydown', async (e) => {
   input.value = ''; lastInput = Date.now();
   past.push(text); if (past.length > 50) past.shift(); pastAt = past.length;
   line(`> ${text}`, 'u');
-  if (text.startsWith('/')) await command(text); else await ask(text);
+  if (text.startsWith('/')) await command(text); else if (link?.on) await askLinked(text); else await ask(text);
   input.focus();
 });
 // when it's quiet down here, now and then a thought surfaces from the bottom of his mind (the same one for everyone)
 setInterval(async () => {
-  if (busy || document.hidden || Date.now() - lastInput < 90000) return;
+  if (busy || link || document.hidden || Date.now() - lastInput < 90000) return;
   const r = await brain.deep();
   if (r?.say) await typeOut('… ', r.say, 'w');
 }, 180000);
@@ -133,7 +168,7 @@ box.addEventListener('click', () => { if (!getSelection().toString()) input.focu
 
 
 (async () => {
-  if (lines.length) { for (const [cls, text] of lines) line(text, cls, false); line('-- reconnected --', 'd'); input.focus(); return; }
+  if (lines.length) { for (const [cls, text] of lines) line(text, cls, false); line('-- reconnected --', 'd'); if (link) watch(); input.focus(); return; }
   input.disabled = true;
   line('[pode industries] tty0', 'd');
   await sleep(350);
@@ -142,7 +177,7 @@ box.addEventListener('click', () => { if (!getSelection().toString()) input.focu
   c.textContent += ' ok'; lines[lines.length - 1][1] = c.textContent; save();
   await sleep(250);
   line('nothing.', 'd');
-  line('input ready. /help for commands.', 'd');
+  line('input ready. /help for commands. /connect to bring your agent.', 'd');
   line('', 'd');
   input.disabled = false; input.focus();
 })();
