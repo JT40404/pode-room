@@ -304,8 +304,15 @@ F(b_lay) const u8*q=(const u8*)A(0);if(q[0]!='B'||q[1]!='M'||q[510]!=0x55||q[511
 F(b_book) return (int)book;}
 F(b_atstart) const char*s=(const char*)A(0);char q[200];int l=0;for(const char*h="atstart(\"";*h;h++)q[l++]=*h;for(int i=0;s[i];i++){if(s[i]=='"'||l>190)err("one short line without quotes in it");q[l++]=s[i];}q[l++]='"';q[l++]=')';page(q,(u32)l,1);return 0;}
 /** the book this picture came with, if it has one: after the system and its checksum, 'pode', a length, the pages, a checksum */
-static u8 low(u32 at){const u8*q=PIC+at*8;u8 v=0;for(int k=0;k<8;k++)v|=(u8)((q[k]&1)<<k);return v;}
+static int layer; static u8 low(u32 at){const u8*q=PIC+at*8;u8 v=0;for(int k=0;k<8;k++)v|=(u8)((q[k]>>layer&1)<<k);return v;}
 static u32 low4(u32 at){return low(at)|(u32)low(at+1)<<8|(u32)low(at+2)<<16|(u32)low(at+3)<<24;}
+/** the second lowest bits of the picture can hold a whole mind: 'mind', a length, then how many parts (a byte), their names (each ended by a 0), and every thought
+   as a byte with its part plus 1, its letters and a 0. one more 0 ends it. then a checksum */
+static void wake(void){static u8 bag[512*512*3/8];layer=1;u32 n=low4(4),want=low4(0)==0x646e696d&&n>2&&n<=sizeof bag-12?1:0;if(want){for(u32 i=0;i<n;i++)bag[i]=low(8+i);want=crc32(bag,(int)n)==low4(8+n)?2:1;}layer=0;
+  if(want<2){if(want)puts("the mind in this picture is damaged, so i left it alone\n");return;}bag[n-1]=0;u32 i=1,na=bag[0]>32?32:bag[0],m=0;memset(&M,0,sizeof M);M.max=MT;
+  for(u32 a=0;a<na;a++){int l=0;for(;i<n&&bag[i];i++)if(l<47)M.an[a][l++]=(char)bag[i];i++;}
+  while(i<n&&bag[i]&&m<MT){M.th[m].r=(u16)((bag[i++]-1)&31);int l=0;for(;i<n&&bag[i];i++)if(l<251)M.th[m].t[l++]=(char)bag[i];i++;m++;}
+  M.na=na;M.n=m;M.rev=1;box[19]=m;puts("this picture came with a mind: ");putn((int)m);puts(" thoughts.\n");}
 static void unpack(void){static char bag[64*1024];u32 at=(u32)(file_z-_start)+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof bag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}
   for(u32 i=0,z;i<n;i=z+1){z=i;while(z<n&&bag[z]!=1)z++;bag[z]=0;quiet=mute=1;since=ticks+6000;run(bag+i);quiet=mute=0;}
   for(u32 i=0;i<bookn;i++){const char*h="atstart(\"";int k=0;while(h[k]&&book[i+k]==h[k])k++;if(!h[k]){char q[200];int m=0;for(u32 j=i+k;book[j]!='"';j++)q[m++]=book[j];q[m]=0;quiet=1;run(q);quiet=0;}while(book[i]!=1)i++;}
@@ -338,7 +345,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.9   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 1.0   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 /** whatever asked to run every so often gets its go while the prompt waits. it can't print over what somebody is typing, and one that falls over is taken off */
 static int tasks(void){int fell=0;for(int k=0;k<ntask;k++){if((int)(ticks-task[k].due)<0)continue;task[k].due=ticks+task[k].gap;char q[24];int l=0;for(const char*s=sym[task[k].i].n;*s;s++)q[l++]=*s;q[l++]='(';q[l++]=')';q[l]=0;int oq=quiet,lw=lastwas,x=cx,y=cy;u8 o=ink;cursor(0);quiet=1;since=ticks;mute=1;int ok=run(q);quiet=oq;mute=0;lastwas=lw;ink=o;cx=x;cy=y;brk=0;
   if(!ok){int i=task[k].i;task[k]=task[--ntask];k--;putc('\n');inks(12,sym[i].n);inks(12," fell over, so it won't run any more\n");fell=1;}}return fell;}
@@ -350,7 +357,7 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=box[16]=box[17]=box[18]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=box[16]=box[17]=box[18]=box[19]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("tri",b_tri,7,0);built("shape",b_shape,0,1);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
@@ -360,7 +367,7 @@ void kmain(void){
   quiet=1;run(lib);quiet=0;
   {int a[1]={(int)"pode was born in these conditions."};b_press(a,1);a[0]=70;b_bite(a,1);puts("the picture on the right is a message.\nmost of it got eaten. here's what it says:\n");b_develop(a,0);}
   puts("\ntype ");inks(11,"help()");puts(" and press enter\n\n");
-  writing=1;unpack();ser(4);int hp_=-1,hush=0;u32 bl=0;
+  writing=1;wake();unpack();ser(4);int hp_=-1,hush=0;u32 bl=0;
   for(;;){int n=0;buf[0]=0;hp_=-1;int ls=0;if(!quiet&&!hush)inks(2,"> ");hush=0;
     for(;;){u8 c;for(;;){int s=sin_();if(s>=0){c=(u8)(s=='\r'?'\n':s);break;}if(kh!=kt){c=kq[kt++];break;}brk=0;if(ticks/50!=bl){bl=ticks/50;cursor(bl&1);}if(!quiet&&tasks()){inks(2,"> ");puts(buf+ls);}bar();flush();__asm__ volatile("hlt");}
       if(c==14){quiet=1;n=0;buf[0]=0;ls=0;continue;}if(c==15){quiet=0;hush=1;n=0;buf[0]=0;break;}

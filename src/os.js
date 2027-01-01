@@ -16,7 +16,7 @@ async function start() {
     pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: born ? { buffer: born.slice(0) } : { url: '/os/pode.bmp' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
-      if (mind.length) loadMind(pc, mind); // his whole mind, every part of it
+      if (mind.length && !(born && at(19))) loadMind(pc, mind); // his whole mind, every part of it
       if (!born) for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
       if (!born) for (const p of lib) if (p.boot) pc.serial0_send(`\x0eatstart("${p.boot}")\n${p.boot}\n\x0f`); // and what he wants running from the start
       ready = true; watch(); while (queue.length) type(queue.shift()); });
