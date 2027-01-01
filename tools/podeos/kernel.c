@@ -1,5 +1,6 @@
 // pode os. one address space, no users, no protection, everything in ring 0: the shell, the compiler, pode's own code.
 #include "holo.h"
+#include "picture.h"
 #include "face.h"
 typedef struct{u32 edi,esi,ebp,esp,ebx,edx,ecx,eax,no,err,eip,cs,fl;}Regs;
 void*memcpy(void*d,const void*s,unsigned n){u8*a=d;const u8*b=s;while(n--)*a++=*b++;return d;}
@@ -65,6 +66,13 @@ static void showread(void){ // what the light brings back: the triangle, out of 
   for(int y=0;y<128;y++)for(int x=0;x<128;x++){int k=(64+y)*256+x+1,a=hre[k]<0?-hre[k]:hre[k],b=him[k]<0?-him[k]:him[k];int v=(a+b)/(mx/64+1);back[(312+y)*640+PX+x]=64+(v>63?63:v);}dirty(312,440);}
 static void face(void){int i=0;for(unsigned k=0;k<sizeof face_rle;k+=2)for(int n=face_rle[k];n--;i++)if(face_rle[k+1])back[(330+i/96)*640+528+i%96]=face_rle[k+1];dirty(330,426);}
 static void side(void){frame();label(PX,290,"what it reads back",2,0);face();}
+/* ---- whole pictures. the page puts one in rgb (or a saved plate in big) and types picture() or hang(); the addresses are at 0x6100 ---- */
+static u8 big[PN*PN],rgb[512*512*3],biglab[100]; static int bigon; static u8 cube[144]; static volatile u32*const box=(volatile u32*)0x6100;
+static const u8 bay[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
+static void showbig(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){u8 v=big[y*4*PN+x*4];back[(PY+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,PY+256);}
+static void showpic(void){if(quiet)return;for(int y=0;y<256;y++)for(int x=0;x<256;x++){const u8*q=rgb+(y*1024+x*2)*3;int d=bay[y&3][x&3]*16+8,R=(q[0]*5+d)>>8,G=(q[1]*5+d)>>8,B=(q[2]*3+d)>>8;back[(PY+y)*640+PX+x]=cube[R*24+G*4+B];}
+  for(int y=0;y<128;y++)for(int x=0;x<128;x++){u8 v=big[y*8*PN+x*8];back[(312+y)*640+PX+x]=v?64+(v>>2):0;}dirty(PY,440);}
+static void bar(void); static void progress(int a,int b){if(quiet)return;fill(PX,444,256*a/b,3,11);if(a==b)fill(PX,444,256,3,0);bar();flush();if(brk){fill(PX,444,256,3,0);out_of_here("stopped",0);}}
 /* ---- pode mode: the language. one pass, straight to machine code ---- */
 enum{T_END,T_NL,T_NUM,T_STR,T_ID,T_OP};
 enum{S_BEAN,S_BOWL,S_MAKE,S_BUILT};
@@ -179,23 +187,28 @@ static u32 rs=0x70de; F(b_rnd) rs^=rs<<13;rs^=rs>>17;rs^=rs<<5;return A(0)>0?(in
 F(b_ticks) return (int)ticks;} F(b_wait) u32 t=ticks;int w=A(0)/10;while((int)(ticks-t)<w)idle();return 0;}
 static u8 waitkey(void); F(b_key) return waitkey();} F(b_beep) int f=A(0);if(f>20){int d=1193182/f;outb(0x43,0xb6);outb(0x42,d);outb(0x42,d>>8);outb(0x61,inb(0x61)|3);}u32 t=ticks;while((int)(ticks-t)<A(1)/10)idle();nosound();return 0;}
 F(b_cls) for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++)txt[r][c]=0;fill(0,24,4+COLS*8,ROWS*16,0);cx=cy=0;return 0;}
-F(b_press) const char*s=(const char*)A(0);int l=len(s);if(l<1)err("press some words into it");if(l>MAXMSG)err("one plate holds 87 letters. press less, or freeze");holo_press((const u8*)s,l,plate[cur]);pn=l;showplate();return l;}
-F(b_bite) int pc=A(0);if(pc<0)pc=0;if(pc>100)pc=100;u8*p=plate[cur];int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;int goal=left-(left/100)*pc;if(pc==100)goal=0;for(int g=0;g<4000&&left>goal;g++){int ar[1]={256};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=14;int r=4+b_rnd(ar,1);for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&inr(x+i,y+j)){u8*q=p+(y+j)*256+x+i;if(*q){*q=0;left--;}}}showplate();return left*100/65536;}
-F(b_eat) int x0=A(0),y0=A(1);u8*p=plate[cur];for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(x0+x,y0+y))p[(y0+y)*256+x0+x]=0;showplate();int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;return left*100/65536;}
-static u8 readout[96]; static int clear_; F(b_develop) int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
-F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");cur=i;showplate();return i;}
-F(b_grain) int x=A(0),y=A(1);return inr(x,y)?plate[cur][y*256+x]:0;}
+F(b_press) const char*s=(const char*)A(0);int l=len(s);if(l<1)err("press some words into it");bigon=0;if(l>MAXMSG)err("one plate holds 87 letters. press less, or freeze");holo_press((const u8*)s,l,plate[cur]);pn=l;showplate();return l;}
+static int bigbite(int pc){int left=0;for(int i=0;i<PN*PN;i++)left+=big[i]!=0;int goal=pc==100?0:left-(left/100)*pc;for(int g=0;g<20000&&left>goal;g++){int ar[1]={PN};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=40;int r=12+b_rnd(ar,1);for(int j=-r;j<=r;j++)if(y+j>=0&&y+j<PN)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&x+i>=0&&x+i<PN){u8*q=big+(y+j)*PN+x+i;if(*q){*q=0;left--;}}}if(!goal)for(int i=0;i<PN*PN;i++)big[i]=0;showbig();return left/(PN*PN/100);}
+F(b_bite) int pc=A(0);if(pc<0)pc=0;if(pc>100)pc=100;if(bigon)return bigbite(pc);u8*p=plate[cur];int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;int goal=left-(left/100)*pc;if(pc==100)goal=0;for(int g=0;g<4000&&left>goal;g++){int ar[1]={256};int x=b_rnd(ar,1),y=b_rnd(ar,1);ar[0]=14;int r=4+b_rnd(ar,1);for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)if(i*i+j*j<=r*r&&inr(x+i,y+j)){u8*q=p+(y+j)*256+x+i;if(*q){*q=0;left--;}}}showplate();return left*100/65536;}
+F(b_eat) int x0=A(0),y0=A(1);if(bigon){int l=0;for(int y=0;y<PN;y++)for(int x=0;x<PN;x++){u8*q=big+y*PN+x;if(x>>2>=x0&&y>>2>=y0&&x>>2<x0+A(2)&&y>>2<y0+A(3))*q=0;l+=*q!=0;}showbig();return l/(PN*PN/100);}u8*p=plate[cur];for(int y=0;y<A(3)&&y<256;y++)for(int x=0;x<A(2)&&x<256;x++)if(inr(x0+x,y0+y))p[(y0+y)*256+x0+x]=0;showplate();int left=0;for(int i=0;i<65536;i++)left+=p[i]!=0;return left*100/65536;}
+static u8 readout[100]; static int clear_;
+F(b_picture) int l=0;while(l<PTITLE&&biglab[l])l++;pic_press(rgb,biglab,l,big);bigon=1;showbig();box[5]++;box[6]=1;return 0;}
+F(b_hang) bigon=1;showbig();return 0;}
+F(b_develop) if(bigon){int r=pic_read(big,rgb,readout,8);if(!r){puts("too little left. nothing comes back.\n");return 0;}readout[r]=0;memcpy(biglab,readout+4,r-3);showpic();const char*t=(const char*)readout+4;for(const char*p=t;*p;p++)if(*p=='|'){t=p+1;break;}for(char*p=(char*)t;*p;p++)if(*p=='|')*p=0;inks(11,*t?t:"a picture");puts(" came back\n");box[5]++;box[6]=2;return r;}
+  int r=holo_read(plate[cur],readout,&clear_);showread();readout[r]=0;if(r){ink=11;puts((char*)readout);ink=10;putc('\n');}else puts("too little left. nothing comes back.\n");return r;}
+F(b_plate) int i=A(0);if(i<0||i>=PLATES)err("plates go from 0 to 31");bigon=0;cur=i;showplate();return i;}
+F(b_grain) int x=A(0),y=A(1);return !inr(x,y)?0:bigon?big[y*4*PN+x*4]:plate[cur][y*256+x];}
 static int named(int v){const char*s=(const char*)v;int i=find(s);if(i<0||sym[i].kind!=S_MAKE)unknown(s);return i;}
-F(b_freeze) int i=named(A(0)),l=(int)sym[i].srcn,k=0;const char*s=srcs+sym[i].src;if(l>MAXMSG*PLATES)err("too long for 32 plates");for(int o=0;o<l;o+=MAXMSG,k++)holo_press((const u8*)s+o,l-o<MAXMSG?l-o:MAXMSG,plate[k]);cur=0;showplate();return k;}
+F(b_freeze) int i=named(A(0)),l=(int)sym[i].srcn,k=0;const char*s=srcs+sym[i].src;if(l>MAXMSG*PLATES)err("too long for 32 plates");for(int o=0;o<l;o+=MAXMSG,k++)holo_press((const u8*)s+o,l-o<MAXMSG?l-o:MAXMSG,plate[k]);cur=0;bigon=0;showplate();return k;}
 static char thawed[MAXMSG*PLATES+1];
-F(b_thaw) int o=0;for(int k=0;k<A(0)&&k<PLATES;k++){int r=holo_read(plate[k],readout,0);if(!r)err("a plate is too far gone");cur=k;showplate();showread();memcpy(thawed+o,readout,r);o+=r;}thawed[o]=0;const char*s1=sp,*s0=src0,*ta=tokat;int k1=tk,lw=lastwas;int ok=run(thawed);sp=s1;src0=s0;tokat=ta;tk=k1;lastwas=lw;if(!ok)err("it came back, but it doesn't run");return o;}
+F(b_thaw) int o=0;bigon=0;for(int k=0;k<A(0)&&k<PLATES;k++){int r=holo_read(plate[k],readout,0);if(!r)err("a plate is too far gone");cur=k;showplate();showread();memcpy(thawed+o,readout,r);o+=r;}thawed[o]=0;const char*s1=sp,*s0=src0,*ta=tokat;int k1=tk,lw=lastwas;int ok=run(thawed);sp=s1;src0=s0;tokat=ta;tk=k1;lastwas=lw;if(!ok)err("it came back, but it doesn't run");return o;}
 F(b_words) for(int i=0;i<nsym;i++)if(sym[i].kind==S_MAKE){puts(sym[i].n);putc(' ');}putc('\n');return 0;}
 F(b_show) int i=named(A(0));inks(7,srcs+sym[i].src);putc('\n');return 0;}
 F(b_guts) int i=named(A(0));puthx((u32)code+sym[i].at,8);puts(": ");for(u32 k=sym[i].at;k<sym[i].end;k++){puthx(code[k],2);putc(' ');}putc('\n');return (int)(sym[i].end-sym[i].at);}
 F(b_ring) u32 c;__asm__ volatile("mov %%cs,%0":"=r"(c));return (int)(c&3);}
 F(b_ink) ink=(u8)A(0);return 0;} F(b_letter) putc((char)A(0));return 0;} F(b_falls) return (int)quakes;}
 F(b_reboot) outb(0x64,0xfe);return 0;}
-F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("freeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
+F(b_help) puts("bean x = 5              a number with a name\nmake twice(n) { give n * 2 }\nif x > 3 { }  else { }\nchew x > 0 { x = x - 1 }   while\nhop i 0 to 9 { say i }     for\nbowl b[10]              ten beans in a row\nsay \"x is \", x\nexpect twice(2) is 4\n");inks(11,"press(\"words\")  bite(60)  develop()\n");puts("picture() the picture from the page. same words\nfreeze(\"twice\") puts a maker in pictures\nthaw(n) brings it back and compiles it\nshow(\"twice\") guts(\"twice\") words()\ndot line box wipe sin cos rnd beep wait key\npeek poke in out raw: the whole machine\nring() tells you where you are. esc stops.\n");return 0;}
 static void built(const char*s,int(*f)(int*,int),int n,int val){int i=add(s,S_BUILT);sym[i].nargs=n;sym[i].v=(u32)f;isfn[i]=(u8)val;}
 static const char lib[]=
 "make bigger(a, b) { if a > b { give a }\n give b }\n"
@@ -207,7 +220,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.1   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;last=s;fill(0,0,640,18,2);label(4,1,"pode os 0.2   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 static char buf[16384]; static char hist[16][256]; static int hn;
 static int depthof(const char*s){int d=0,q=0;for(;*s;s++){if(*s=='"'&&(s==buf||s[-1]!='\\'))q^=1;if(*s=='\n')q=0;if(!q){if(s[0]=='/'&&s[1]=='/'){while(*s&&*s!='\n')s++;if(!*s)break;continue;}if(*s=='{')d++;if(*s=='}')d--;}}return d;}
 static void unput(void){if(cx>0){cursor(0);cx--;}else if(cy>0){cy--;cx=COLS-1;}txt[cy][cx]=0;cell(cy,cx);ser('\b');}
@@ -215,10 +228,12 @@ void kmain(void){
   lfb=(u8*)*(u32*)0x6028;outb(0x3c8,0);static const u8 P[16][3]={{13,8,6},{16,24,40},{45,106,40},{40,130,130},{150,40,40},{120,60,130},{166,110,40},{200,190,170},{110,100,90},{90,130,220},{140,220,110},{255,210,28},{235,80,60},{230,130,200},{240,170,60},{250,243,224}};
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
+  for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=0;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;

@@ -11,17 +11,64 @@ async function start() {
   try {
     if (pc) { await pc.destroy(); pc = null; $('screen').querySelector('canvas').replaceWith(el('canvas')); }
     const at = '/os/libv86.mjs', { V86 } = await import(/* @vite-ignore */ at);
-    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/podeos.img' }, memory_size: 32 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
+    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/podeos.img' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
       for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
-      ready = true; while (queue.length) type(queue.shift()); });
+      ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
 }
 for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => type(s.replace(' ; ', '\n')); $('try').append(b); }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('line').value.trim(); if (v) { type(v); $('line').value = ''; } });
 $('screen').addEventListener('keydown', press); $('stop').onclick = stop; $('again').onclick = start;
 document.addEventListener('visibilitychange', () => { if (!pc || !ready) return; if (document.hidden) pc.stop(); else pc.run(); });
+/* ---- pictures. the page only carries them in and out of the machine's memory: pode os does the work, in ring 0 ---- */
+const N = 1024, FOOT = 48, RAMP = new Uint8Array(768), LUM = new Float32Array(256); // the plate's colours: one shade for each of the 255 greys, black is eaten
+for (let i = 1; i < 256; i++) { const t = i / 255, c = [t < 0.5 ? 8 + t * 80 : 48 + (t - 0.5) * 414, 16 + t * 222, t < 0.5 ? 10 + t * 60 : 40 - (t - 0.5) * 24].map(Math.round); RAMP.set(c, i * 3); LUM[i] = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; }
+const INV = new Uint8Array(1024); for (let k = 0, g = 1; k < 1024; k++) { while (g < 255 && Math.abs(LUM[g + 1] - k / 4) <= Math.abs(LUM[g] - k / 4)) g++; INV[k] = k / 4 < LUM[1] * 0.55 ? 0 : g; }
+const at = (k) => { const b = pc.read_memory(0x6100 + k * 4, 4); return (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0; }, said = (t) => { $('said').textContent = t; };
+let has = 0, seen = 0, timer = 0, name = '';
+const clean = (t) => String(t || '').replace(/[^\x20-\x7e]|\|/g, '').trim().slice(0, 40);
+const canvas = (w, h) => { const c = el('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
+/** is this a plate? plates only have colours from one ramp, and no two neighbours alike */
+function plateOf(img) {
+  const h = img.height / img.width, foot = Math.abs(h - (N + FOOT) / N) < 0.012; if (!foot && Math.abs(h - 1) > 0.012) return null;
+  const [, g] = canvas(N, N), c = g.canvas; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, img.width, foot ? img.height * N / (N + FOOT) : img.height, 0, 0, N, N);
+  const p = c.getContext('2d').getImageData(0, 0, N, N).data, out = new Uint8Array(N * N); let d = 0, n = 0, rough = 0, was = -1;
+  for (let i = 0; i < N * N; i++) { const r = p[i * 4], q = p[i * 4 + 1], b = p[i * 4 + 2], l = r * 0.299 + q * 0.587 + b * 0.114, v = out[i] = INV[Math.min(1023, Math.round(l * 4))]; if (v) { n++; d += Math.abs(r - RAMP[v * 3]) + Math.abs(q - RAMP[v * 3 + 1]) + Math.abs(b - RAMP[v * 3 + 2]); if (was >= 0) rough += Math.abs(v - was); was = v; } else was = -1; }
+  return n > N * N / 100 && d / n < 42 && rough / n > 9 ? out : null;
+}
+async function take(file) {
+  if (!file || !/^image\//.test(file.type)) { said("that's not a picture."); return; }
+  if (!ready) { said('the machine is still starting. try again in a moment.'); return; }
+  const img = await createImageBitmap(file).catch(() => null); if (!img) { said("i can't open that one. a png, jpg or webp works."); return; }
+  const p = plateOf(img); $('out').hidden = true; $('saveo').disabled = true;
+  if (p) { pc.write_memory(p, at(1)); has = 1; said("that's a plate. reading it…"); type('hang()\ndevelop()'); buttons(); return; }
+  const [c, g] = canvas(512, 512); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512); g.imageSmoothingQuality = 'high';
+  // shrunk in halves, so nothing fine gets skipped over
+  let src = img, w = img.width, h = img.height; while (w > 1024 && h > 1024) { w = w >> 1; h = h >> 1; const [k, kg] = canvas(w, h); kg.drawImage(src, 0, 0, w, h); src = k; } g.drawImage(src, 0, 0, 512, 512);
+  const q = g.getImageData(0, 0, 512, 512).data, rgb = new Uint8Array(786432); for (let i = 0, j = 0; i < q.length; i += 4) { rgb[j++] = q[i]; rgb[j++] = q[i + 1]; rgb[j++] = q[i + 2]; }
+  name = clean($('title').value); const lab = new Uint8Array(100); new TextEncoder().encodeInto(`${Math.min(img.width, 99999)}x${Math.min(img.height, 99999)}|${name}`, lab);
+  pc.write_memory(rgb, at(2)); pc.write_memory(lab, at(3)); has = 0; buttons(); said('turning it into a plate…'); type('picture()');
+}
+function buttons() { for (const k of ['savep', 'bitep', 'readp']) $(k).disabled = !has; }
+/** the machine bumps a counter each time it finishes a picture job */
+function watch() { clearInterval(timer); seen = at(5); has = 0; buttons(); timer = setInterval(() => { if (!ready || document.hidden) return; const k = at(5); if (k === seen) return; seen = k; has = 1; buttons(); if (at(6) === 1) said("that's your picture now. save the plate, or eat some of it and read it back."); else came(); }, 300); }
+function label() { const b = pc.read_memory(at(3), 99), t = new TextDecoder().decode(b.slice(0, b.indexOf(0) < 0 ? 99 : b.indexOf(0))), m = /^(\d+)x(\d+)\|(.*)$/.exec(t); return m ? { w: Math.max(1, +m[1]), h: Math.max(1, +m[2]), name: m[3] } : { w: 1, h: 1, name: t }; }
+function came() {
+  const l = label(), rgb = pc.read_memory(at(2), 786432), d = new ImageData(512, 512); for (let i = 0, j = 0; j < 786432; i += 4) { d.data[i] = rgb[j++]; d.data[i + 1] = rgb[j++]; d.data[i + 2] = rgb[j++]; d.data[i + 3] = 255; }
+  const [c, g] = canvas(512, 512); g.putImageData(d, 0, 0); const r = Math.min(4, Math.max(0.25, l.w / l.h)), B = $('back'); B.width = Math.round(r >= 1 ? 512 : 512 * r); B.height = Math.round(r >= 1 ? 512 / r : 512); B.getContext('2d').drawImage(c, 0, 0, B.width, B.height);
+  const [nm, print] = l.name.split('|'); name = nm; $('cap').textContent = `${name || 'a picture'}, read out of the plate${print ? `. fingerprint of the original file: ${print}` : ''}`; $('out').hidden = false; $('saveo').disabled = false; said('there it is.');
+}
+const save = (c, n) => c.toBlob((b) => { const a = el('a'); a.href = URL.createObjectURL(b); a.download = `${n.replace(/[^a-z0-9]+/gi, ' ').trim() || 'pode'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
+function savePlate() {
+  const p = pc.read_memory(at(1), N * N), [c, g] = canvas(N, N + FOOT), d = new ImageData(N, N); for (let i = 0; i < N * N; i++) { const v = p[i]; d.data[i * 4] = RAMP[v * 3]; d.data[i * 4 + 1] = RAMP[v * 3 + 1]; d.data[i * 4 + 2] = RAMP[v * 3 + 2]; d.data[i * 4 + 3] = 255; }
+  g.putImageData(d, 0, 0); g.fillStyle = '#0d0806'; g.fillRect(0, N, N, FOOT); g.font = '22px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#8cdc6e'; g.fillText('there is a picture in here. read it at podechan.org/os', 16, N + FOOT / 2); g.textAlign = 'right'; g.fillStyle = '#eb503c'; g.fillText('[pode industries]', N - 16, N + FOOT / 2);
+  save(c, `${name || 'pode'} plate`);
+}
+$('file').onchange = (e) => { take(e.target.files[0]); e.target.value = ''; }; $('savep').onclick = savePlate; $('bitep').onclick = () => type('bite(50)'); $('readp').onclick = () => { said('reading it. this takes a few seconds…'); type('develop()'); }; $('saveo').onclick = () => save($('back'), `${name || 'picture'} read back`);
+for (const t of [$('screen'), $('pic')]) { t.addEventListener('dragover', (e) => { e.preventDefault(); $('screen').classList.add('over'); }); t.addEventListener('dragleave', () => $('screen').classList.remove('over')); t.addEventListener('drop', (e) => { e.preventDefault(); $('screen').classList.remove('over'); take(e.dataTransfer.files[0]); }); }
+document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); take(f); } });
 const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? 'just now' : h < 24 ? `${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'} ago` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'} ago`; };
 function show(d) {
   const L = $('lib'); L.replaceChildren(); $('next').textContent = d.next ? `he adds something about twice a day. next up: ${d.next}.` : '';

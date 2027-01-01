@@ -13,6 +13,12 @@ t('mistakes are told in plain words and leave nothing behind', /don't know nope/
 t('a message survives being eaten', /still here/.test((await say('seed(3)\npress("still here")\nbite(85)\ndevelop()')).split('develop()')[1] || ''));
 t('a program comes back out of a picture and runs', /= 0[\s\S]*= 55/.test(await say('freeze("fib")\nbite(50)\nmake fib(n) { give 0 }\nfib(10)\nthaw(1)\nfib(10)')));
 t('nothing left, nothing read', /nothing comes back/.test(await say('press("gone")\nbite(100)\ndevelop()')));
+{ // a whole picture: in through memory, out through memory
+  const at = (k) => { const b = o.e.read_memory(0x6100 + k * 4, 4); return (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0; }, pic = new Uint8Array(786432); for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const i = (y * 512 + x) * 3, d = Math.hypot(x - 200, y - 280) < 120; pic[i] = d ? 70 : 220; pic[i + 1] = d ? 140 : 200 - (y >> 2); pic[i + 2] = d ? 50 : 90; }
+  const off = () => { const r = o.e.read_memory(at(2), 786432); let e = 0; for (let i = 0; i < 786432; i++) e += Math.abs(r[i] - pic[i]); return e / 786432; };
+  o.e.write_memory(pic, at(2)); o.e.write_memory(new TextEncoder().encode('512x512|a round one\0'), at(3)); const a = await o.say('picture()\ndevelop()', 60000), e0 = off(), b = await o.say('bite(50)\ndevelop()', 90000), e1 = off();
+  t(`a picture goes into a plate and comes back (${e0.toFixed(1)} off a grey on average, ${e1.toFixed(1)} with half of it eaten)`, /a round one came back/.test(a.said) && e0 < 3 && /a round one came back/.test(b.said) && e1 < 16);
+  const c = await o.say('bite(100)\ndevelop()', 60000); t('an empty plate says so', /nothing comes back/.test(c.said)); }
 await o.off();
 const good = { name: 'powers', what: 'raises a number to a power.', source: 'make power(a, n) {\n  bean r = 1\n  hop i 1 to n { r = r * a }\n  give r\n}', tests: ['expect power(2, 10) is 1024', 'expect power(3, 0) is 1', 'expect power(5, 3) is 125'], demo: 'say power(2, 8)', learned: 'hop counts up.', wish: null };
 t('a piece that is wrong goes back, and the fixed one goes in', await (async () => { let i = 0; const r = await O.runOs({ deps: { state: { lib: [], log: [], wishes: [], n: 0 }, ask: async () => JSON.stringify([{ ...good, source: good.source.replace('r * a', 'r + a') }, good][i++]) } }); return r.ok && r.tries.length === 1 && /wanted 1024/.test(r.tries[0]) && /256/.test(r.said); })());

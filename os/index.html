@@ -26,6 +26,12 @@
   <form class="o-type" id="form"><label for="line">type a line of pode mode</label><div><input id="line" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder='press("your message")'><button type="submit">run it</button></div></form>
   <div class="o-try" id="try" role="group" aria-label="things to try"></div>
   <div class="o-side"><button type="button" id="stop">stop what it's doing</button><button type="button" id="again">restart the machine</button><a href="/os/podeos.img" download>download the disk (1.4 MB)</a></div>
+  <section class="o-pic" id="pic"><h2>put a picture in</h2>
+    <p>pick any picture and pode os turns it into a plate. save the plate, post it, send it to someone. anyone can bring it back here and read the picture out of it. pictures stay on this page: nothing gets uploaded.</p>
+    <div class="o-row"><label class="o-file" id="drop">choose a picture, or a plate to read<input type="file" id="file" accept="image/*"></label><label class="o-title">title (optional)<input id="title" type="text" maxlength="40" autocomplete="off"></label></div>
+    <p class="o-small" id="said" role="status">you can also drop one on the screen, or paste it.</p>
+    <div class="o-side"><button type="button" id="savep" disabled>save the plate</button><button type="button" id="bitep" disabled>eat half of it</button><button type="button" id="readp" disabled>read it back</button><button type="button" id="saveo" disabled>save what came back</button></div>
+    <figure class="o-out" id="out" hidden><canvas id="back"></canvas><figcaption id="cap"></figcaption></figure></section>
 
   <section><h2>ring 0</h2>
     <p>a computer chip has levels of trust, called rings. the apps you use run in ring 3 and have to ask before they touch anything. ring 0 is the middle, where nobody asks. normally only the core of the system lives there.</p>
@@ -42,6 +48,7 @@ guts("square")                   look at the machine code</pre></section>
   <section><h2>the pictures</h2>
     <p>the big square is a plate. it can hold up to 87 letters. the message is laid out as dots on a fractal triangle that's made of three copies of itself, and each copy holds the whole message. then the triangle is turned into an interference pattern, like in a hologram, and only that pattern is kept.</p>
     <p>so no spot in the picture is any one letter. every patch holds a little of everything. bite a hole in it and the whole message gets fainter, and no single word goes missing. a 34 letter message still read back with 90% of the picture gone, as long as the missing bits were spread around. cut it down to one solid corner and it needs about a third of the picture.</p>
+    <p>whole pictures use a bigger plate, split into waves from big soft shapes down to fine detail. the waves that matter most sit nearest the corner of the triangle, three times over. so when a plate gets eaten the picture goes soft all over and nothing gets cut out of it. in tests, half the plate gone at random came back looking the same, and with 90% gone you could still tell what it was. plates also lived through being saved as a jpeg and shrunk to half size. it keeps about as much detail as a 370 pixel picture, so fine print won't make it.</p>
     <p>programs fit in there too: <code>freeze</code> puts one into plates, and <code>thaw</code> reads it back and compiles it.</p></section>
 
   <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
