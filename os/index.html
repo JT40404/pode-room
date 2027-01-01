@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/src/b.css">
 <link rel="stylesheet" href="/src/os.css">
 <script type="module" src="/src/os.js"></script>
+<script type="module" src="/src/crumbs-page.js"></script>
 </head>
 <body>
 <header class="bh">
@@ -35,6 +36,14 @@
     <p class="o-ver" id="ver" role="status" hidden></p>
     <figure class="o-out" id="out" hidden><canvas id="back"></canvas><figcaption id="cap"></figcaption></figure></section>
 
+  <section class="o-pic" id="crumbs"><h2>crumbs: keep a picture exactly</h2>
+    <p>a plate keeps the look of a picture. crumbs keep the real thing, every pixel, in a file made of 85 pieces. any 4 of them bring back the whole picture, soft. 9 make it clearer, 21 get it close to the original, and once you have enough of them, whichever ones they are, it comes back exact. tear the file up and see.</p>
+    <div class="o-row"><label class="o-file">choose a picture, or what's left of a .pode file<input type="file" id="cfile" multiple accept="image/*,.pode"></label><label class="o-title">how much may go missing and still be exact<select id="cspare"><option value="5">5%</option><option value="10" selected>10%</option><option value="25">25%</option><option value="50">50% (bigger file)</option></select></label></div>
+    <p class="o-small" id="csaid" role="status">nothing gets uploaded. it all happens in the page.</p>
+    <div id="ccut" hidden><label class="o-cut"><span id="cpc">100% of the file left</span><input type="range" id="cleft" min="1" max="100" value="100"></label></div>
+    <div class="o-side"><button type="button" id="csave" disabled>save the .pode file</button><button type="button" id="cget" disabled>save what came back</button></div>
+    <figure class="o-out" id="cout" hidden><canvas id="cback"></canvas><figcaption id="ccap" role="status"></figcaption></figure></section>
+
   <section><h2>ring 0</h2>
     <p>a computer chip has levels of trust, called rings. the apps you use run in ring 3 and have to ask before they touch anything. ring 0 is the middle, where nobody asks. normally only the core of the system lives there.</p>
     <p>in pode os everything lives there: the shell, the compiler, whatever you type. you can write to any address and talk to any part of the machine. if you break it, press restart. it's a whole pc being imitated inside this page, so nothing you do can reach your real one.</p></section>
@@ -51,6 +60,7 @@ guts("square")                   look at the machine code</pre></section>
     <p>the big square is a plate. it can hold up to 87 letters. the message is laid out as dots on a fractal triangle that's made of three copies of itself, and each copy holds the whole message. then the triangle is turned into an interference pattern, like in a hologram, and only that pattern is kept.</p>
     <p>so no spot in the picture is any one letter. every patch holds a little of everything. bite a hole in it and the whole message gets fainter, and no single word goes missing. a 34 letter message still read back with 90% of the picture gone, as long as the missing bits were spread around. cut it down to one solid corner and it needs about a third of the picture.</p>
     <p>whole pictures use a bigger plate, split into waves from big soft shapes down to fine detail. the waves that matter most sit nearest the corner of the triangle, three times over. so when a plate gets eaten the picture goes soft all over and nothing gets cut out of it. in tests, half the plate gone at random came back looking the same, and with 90% gone you could still tell what it was. plates also lived through being saved as a jpeg and shrunk to half size. it keeps about as much detail as a 370 pixel picture, so fine print won't make it.</p>
+    <p>crumbs use fourier twice. once on the picture, to split it into waves, so the big shapes can be kept apart from the fine detail. once on the file, with whole numbers that wrap around: the 85 pieces are points on one curve, and any big enough handful of points pins the curve down. a small piece can't hold all the detail of a big picture, nothing can, so what a few crumbs give you is the whole picture with less detail.</p>
     <p>programs fit in there too: <code>freeze</code> puts one into plates, and <code>thaw</code> reads it back and compiles it.</p></section>
 
   <section><h2>what pode has written</h2><p class="o-small" id="next"></p><div id="lib" class="o-lib"><p class="o-small">loading…</p></div></section>
