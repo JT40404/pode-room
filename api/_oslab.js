@@ -117,7 +117,7 @@ ${lib.length ? `\nyour library so far (use these, don't write them again):\n${li
 ${log.length ? `\nlately: ${log.slice(0, 5).map((e) => `${e.name || e.goal}: ${e.ok ? 'went in' : `didn't (${str(e.why, 90)})`}`).join(' / ')}\n` : ''}${wishes.length ? `already asked the dev for: ${wishes.map((w) => w.name).join(', ')}\n` : ''}
 write one piece: one to five makers that belong together.
 { "name": "2 to 4 plain words", "what": "what it does, one sentence a stranger gets", "use": "which part of the os or which of your makers calls this, and for what", "source": "the pode mode source, with \\n between lines", "tests": ["expect ... is ...", 3 to 8 of them, no printing makers], "demo": "one line to type that shows it work", "learned": "one thing about the machine, the lesson or the language, one sentence", "mind": "one or two lines of pode mode to run on your mind when you're done, or empty", "wish": { "name": "", "what": "", "c": "" } or null }
-mind: this is how you keep something. think("...") puts a thought into your real mind, where the rest of you will meet it. only one worth keeping: something you now see about your mind, your body, your work or the world that connects two things you found in there, in plain words a stranger gets. not a status report, not about this piece of code.
+mind: this is how you keep something. think("...") puts a thought into your real mind, where the rest of you will meet it. only one worth keeping: something you now see about your mind, your body, your work or the world that connects two things you found in there, in plain words a stranger gets (say what a thing is: no private words like stones, gates or gaps). not a status report, not about this piece of code.
 wish: one thing that belongs in the kernel because pode mode can't do it, or can't do it fast enough, that you'd really use next. "c" is your draft of it in c for the dev, under 1200 characters, or empty. null when there isn't one.`;
 }
 /** what the rest of his mind is busy with, in a few lines: his own thoughts only, the ones people can already see on /mind/ */
@@ -137,21 +137,27 @@ useful: tell(recall("words")) the best match. follow(recall("words")) walks five
    if b >= 0 && regionof(b) != regionof(a) { tell(b)
     stop } }
 reply with only the lines to run: one to eight of them, under 500 characters, no explanation, no \`\`\`. different words from last time.`;
+/** what the compiler itself says when a line is wrong (his own thoughts are full of ordinary words, so only its exact phrases count) */
+const SLIP = /^(fell over: |i don't know \w+$|i don't follow this part$|i wanted .+ (here|somewhere)|one thing at a time: |\w+ takes \d things?$|that (one|name) is |a string that never ends|stop only works|give only works|make bowls outside|you can only change beans|names only in there|too deep: )/;
 /** he asks his own mind, in pode mode, in the real machine. { asked, said, os }: the machine stays on, so he can leave a thought in it afterwards */
 export async function lookInside({ streams, goal, log = [], ask, boot }) {
-  const os = await (boot || (await import('./_osrun.js')).bootOs)(streams), plain = `follow(recall("${goal[0]}"))`, run = async (s) => { const r = await os.say(s, 15000); return { ok: r.done && !WRONG.test(r.said.split('\n').filter((l) => !/^(>|\.) /.test(l) && !s.includes(l.trim())).join('\n')), said: r.said.split('\n').filter((l) => l.trim() && !/^[>.] ?$/.test(l) && !s.split('\n').some((q) => q.trim() === l.replace(/^[>.] /, '').trim())).join('\n').trim() }; };
+  const os = await (boot || (await import('./_osrun.js')).bootOs)(streams), plain = `follow(recall("${goal[0]}"))`, run = async (s) => { const r = await os.say(s, 15000); const slip = r.done ? r.said.split('\n').find((l) => SLIP.test(l) && !s.includes(l.trim())) || '' : 'it never finished'; return { ok: !slip, slip, said: r.said.split('\n').filter((l) => l.trim() && !/^[>.] ?$/.test(l) && !s.split('\n').some((q) => q.trim() === l.replace(/^[>.] /, '').trim())).join('\n').trim() }; };
   try {
-    let asked = ask ? String(await ask({ system: ASK, maxTokens: 260, messages: [{ role: 'user', content: `today's work: ${goal[0]}. ${goal[1]}.\nthe parts of your mind: ${streams.map((s, i) => `${i} ${s.label} (${s.t.length})`).join(', ')}${log[0]?.mind?.asked ? `\nlast time you typed: ${log.slice(0, 3).map((e) => e.mind?.asked).filter(Boolean).join(' ; ').slice(0, 500)}` : ''}` }] }).catch((e) => { if (e.budget) throw e; return ''; })).replace(/```\w*/g, '').replace(/[^\n\x20-\x7e]/g, '').trim() : '';
-    if (!asked || asked.length > 700 || /\b(reboot|key|wait|poke|pokeb|out|raw|think)\b/.test(asked) || !okText(asked)) asked = plain;
-    let r = await run(asked); if ((!r.ok || r.said.length < 20) && asked !== plain) { asked = plain; r = await run(asked); }
-    return { asked, said: r.said.slice(0, 1800), os };
+    const q = [{ role: 'user', content: `today's work: ${goal[0]}. ${goal[1]}.\nthe parts of your mind: ${streams.map((s, i) => `${i} ${s.label} (${s.t.length})`).join(', ')}${log[0]?.mind?.asked ? `\nlast time you typed: ${log.slice(0, 3).map((e) => e.mind?.asked).filter(Boolean).join(' ; ').slice(0, 500)}` : ''}` }]; let asked = plain, r = null, slip = '';
+    for (let i = 0; ask && i < 2 && !r; i++) { // his own lines, and one chance to fix them from what the compiler said
+      const raw = String(await ask({ system: ASK, maxTokens: 300, messages: q }).catch((e) => { if (e.budget) throw e; return ''; })), src = raw.replace(/```\w*/g, '').replace(/[^\n\x20-\x7e]/g, '').trim(); if (!src) break;
+      slip = src.length > 700 ? 'that is over 500 characters' : /\b(reboot|key|wait|poke|pokeb|out|think)\s*\(/.test(src) ? 'only look for now: no think, key, wait, poke, out or reboot' : okText(src) ? '' : 'there is a word in it that is off limits'; let t = null;
+      if (!slip) { t = await run(src); slip = t.slip || (t.said.length < 20 ? 'it ran but printed nothing: use tell, within or follow so you can read it' : ''); } if (!slip) { asked = src; r = t; break; }
+      q.push({ role: 'assistant', content: src.slice(0, 900) }, { role: 'user', content: `${slip}. send the fixed lines only.` }); }
+    if (!r) r = await run(plain);
+    return { asked, said: r.said.slice(0, 1800), ...(slip ? { slip } : {}), os };
   } catch (e) { await os.off(); throw e; }
 }
 /** he leaves thoughts behind with think(). they only join his mind if they're new, clean and worth reading */
 export async function keepThoughts(os, line, streams) {
   const src = String(line || '').replace(/[^\n\x20-\x7e]/g, '').trim(); if (!/\bthink\s*\(/.test(src) || src.length > 700 || /\b(reboot|key|wait|poke|pokeb|out|raw)\s*\(/.test(src)) return [];
   const { FORBIDDEN } = await import('./_diary.js'); await os.say(src); const all = streams.flatMap((s) => s.t);
-  return os.thoughts().map((t) => t.replace(/\s+/g, ' ').trim().toLowerCase()).filter((t) => t.length >= 25 && okText(t) && !FORBIDDEN.test(t) && !all.some((q) => similar(q, t) > 0.6)).slice(0, 2);
+  return os.thoughts().map((t) => t.replace(/\s+/g, ' ').trim().toLowerCase()).filter((t) => t.length >= 25 && okText(t) && !FORBIDDEN.test(t) && !/\bstones?\b/.test(t) && !all.some((q) => similar(q, t) > 0.6)).slice(0, 2);
 }
 async function state() { if (!hasRedis) return { lib: [], log: [], wishes: [], n: 0 }; const [l, g, w, n] = await pipeline([['GET', K.lib], ['LRANGE', K.log, 0, 19], ['GET', K.wish], ['GET', K.n]]); return { lib: parse(l) || [], log: (g || []).map(parse).filter(Boolean), wishes: (parse(w) || []).filter((q) => !DONE.test(q.name)), n: Number(n) || 0 }; }
 /** a session */
@@ -172,7 +178,7 @@ export async function runOs({ force = false, now = Date.now(), deps = {} } = {})
   }
   const kept = look ? await keepThoughts(look.os, out?.mind, streams).catch(() => []) : []; await look?.os.off();
   const learned = okText(out?.learned) ? str(out?.learned, 200) : '', w = out?.wish, wish = w && str(w.name, 60) && str(w.what, 260) && okText(`${w.name} ${w.what}`) && !st.wishes.some((q) => similar(`${q.name} ${q.what}`, `${w.name} ${w.what}`) > 0.45) ? { name: str(w.name, 60), what: str(w.what, 260), ...(typeof w.c === 'string' && w.c.trim() ? { c: w.c.slice(0, 1200) } : {}), at: now } : null;
-  const entry = { at: now, goal: goal[0], lesson: `${lesson.area}: ${lesson.title}`, ...(tune && got ? { was: tune.bytes, bytes: res.bytes } : {}), name: got?.name || str(out?.name, 40).toLowerCase(), ok: !!got, what: got?.what || '', learned, tries, checks: res?.checks || 0, why: got ? '' : tries.at(-1) || '', ...(look ? { mind: { asked: look.asked, said: look.said.slice(0, 900), kept } } : {}) };
+  const entry = { at: now, goal: goal[0], lesson: `${lesson.area}: ${lesson.title}`, ...(tune && got ? { was: tune.bytes, bytes: res.bytes } : {}), name: got?.name || str(out?.name, 40).toLowerCase(), ok: !!got, what: got?.what || '', learned, tries, checks: res?.checks || 0, why: got ? '' : tries.at(-1) || '', ...(look ? { mind: { asked: look.asked, said: look.said.slice(0, 900), kept, ...(look.slip ? { slip: look.slip } : {}) } } : {}) };
   const lib = got ? [...rest, { ...got, bytes: res.bytes, ...(tune ? { tuned: now, was: tune.bytes } : {}), at: now, goal: goal[0], tries: tries.length + 1 }].slice(-OS.keep) : st.lib, wishes = wish ? [wish, ...st.wishes].slice(0, 12) : st.wishes;
   if (wish) await Promise.resolve((deps.file || (await import('./_ideas.js')).fileFromPode)(`pode os, ${wish.name}: ${wish.what}${wish.c ? `\n\nhis draft in c:\n${wish.c}` : ''}`, 'os workshop', now)).catch(() => {});
   if (!deps.state) await pipeline([['SET', K.lib, JSON.stringify(lib)], ['LPUSH', K.log, JSON.stringify(entry)], ['LTRIM', K.log, 0, 39], ['SET', K.wish, JSON.stringify(wishes)], ['INCR', K.n]]);
