@@ -21,3 +21,4 @@
 .o-heard { font-size: 19px; padding: 10px 14px; background: #0d0806; color: #ffd21c; font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .o-heard[hidden] { display: none; }
 
 .o-steps { padding-left: 1.4em; } .o-steps li { margin: .35em 0; } .o-steps li.done { opacity: .62; } .o-steps li span { font-weight: bold; } #benchlog { max-height: 22em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.o-seed { display: flex; gap: 1em; align-items: flex-start; flex-wrap: wrap; } .o-seed > div { flex: 1 1 280px; } .o-seed img { width: 256px; max-width: 100%; height: auto; } .o-seed p:first-child { margin-top: 0; }

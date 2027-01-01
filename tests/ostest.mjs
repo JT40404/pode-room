@@ -3,6 +3,10 @@ import { bootOs } from '../api/_osrun.js'; const O = await import('../api/_oslab
 let n = 0, bad = 0; const t = (name, ok) => { n++; if (!ok) bad++; console.log((ok ? 'ok ' : 'FAIL ') + name); };
 const o = await bootOs(), say = async (s) => { const r = await o.say(s); return r.done ? r.said : 'NEVER'; };
 t('it boots and reads a plate that was mostly eaten', /pode was born in these conditions/.test(o.hello));
+{ const { readFileSync } = await import('node:fs'), b = readFileSync('public/os/pode.bmp'); // the disk is the token image, and the token image is the disk
+  t('the file it starts from is a real picture, and a real boot disk', b.toString('latin1', 0, 2) === 'BM' && b.readUInt32LE(10) === 512 && b.readUInt32LE(18) === 512 && b.readUInt16LE(28) === 24 && b.readUInt16LE(510) === 0xaa55 && b.length === 1474560 && b.subarray(512 + 786432).every((x) => x === 0));
+  t('something changes the running system, and it mends itself from that picture', /= 0/.test(await say('mend()')) && /= 3/.test(await say('pokeb(90000, peekb(90000) ^ 255)\npokeb(90001, peekb(90001) ^ 1)\npokeb(90002, peekb(90002) ^ 9)\nmend()')) && /= 0/.test(await say('mend()')));
+  t('it never trusts a damaged picture', /damaged/.test(await say('pokeb(0x3000000 + 99, peekb(0x3000000 + 99) ^ 1)\nmend()')) && /= 0/.test(await say('pokeb(0x3000000 + 99, peekb(0x3000000 + 99) ^ 1)\nmend()'))); }
 t('it runs in ring 0', /= 0/.test(await say('ring()')));
 t('maths, in the right order', /= 14/.test(await say('2 + 3 * 4')) && /= -7/.test(await say('-21 / 3')) && /= 1/.test(await say('(5 & 3) == 1 && 2 < 3')));
 t('makers, recursion and loops', /= 6765/.test(await say('make fib(n) { if n < 2 { give n }\n give fib(n-1) + fib(n-2) }\nfib(20)')) && /= 55/.test(await say('bean t = 0\nhop i 1 to 10 { t = t + i }\nt')));

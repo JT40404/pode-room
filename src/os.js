@@ -2,7 +2,7 @@
 import { loadMind } from './mindpack.js';
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let pc = null, ready = false, lib = [], mind = []; const queue = [];
-const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['all the parts of his mind', 'mindmap()'], ['search his mind', 'tell(recall("why does the jump matter"))'], ['follow a thought', 'follow(rnd(thoughts()))'], ['help', 'help()']];
+const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['all the parts of his mind', 'mindmap()'], ['search his mind', 'tell(recall("why does the jump matter"))'], ['follow a thought', 'follow(rnd(thoughts()))'], ['mend itself', 'mend()'], ['help', 'help()']];
 const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
@@ -12,7 +12,7 @@ async function start() {
   try {
     if (pc) { await pc.destroy(); pc = null; $('screen').querySelector('canvas').replaceWith(el('canvas')); }
     const lib86 = '/os/libv86.mjs', { V86 } = await import(/* @vite-ignore */ lib86);
-    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/podeos.img' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
+    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/pode.bmp' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
       if (mind.length) loadMind(pc, mind); // his whole mind, every part of it
