@@ -50,13 +50,14 @@ const BUILT = new Set('peek poke peekb pokeb out in dot look box line wipe sin c
 export const namesIn = (src) => [...String(src || '').matchAll(/(?:^|\n|;)\s*(?:make|bowl|bean)\s+([A-Za-z_]\w*)/g)].filter((m) => !/^\s/.test(m[0].replace(/^[\n;]/, ''))).map((m) => m[1]);
 /** what he sent, tidied and checked before it goes near the machine. { ok, why } */
 export function cleanPiece(o, lib = []) {
-  const src = String(o?.source || '').replace(/\r/g, '').replace(/[^\n\x20-\x7e]/g, '').trim(), name = str(o?.name, 40).toLowerCase(), what = str(o?.what, 220), demo = str(o?.demo, 120), tests = (Array.isArray(o?.tests) ? o.tests : []).map((t) => str(t, 160)).filter((t) => /^expect .+ is .+/.test(t)).slice(0, 12);
+  const src = String(o?.source || '').replace(/\r/g, '').replace(/[^\n\x20-\x7e]/g, '').trim(), name = str(o?.name, 40).toLowerCase(), what = str(o?.what, 220), demo = str(o?.demo, 400), tests = (Array.isArray(o?.tests) ? o.tests : []).map((t) => str(t, 160)).filter((t) => /^expect .+ is .+/.test(t)).slice(0, 12);
   if (!src || !name || !what) return { ok: false, why: 'name, what and source are all needed' };
   if (src.length > OS.src) return { ok: false, why: `too long: ${src.length} characters, ${OS.src} at most` };
   if (!/(^|\n)make /.test(src)) return { ok: false, why: 'there is no maker in it' };
   if (/\b(key|reboot|help)\s*\(/.test(tests.join(' ')) || /\breboot\s*\(/.test(src)) return { ok: false, why: 'nothing may call reboot, and the checks may not wait for a key' };
   if (tests.length < 3) return { ok: false, why: 'at least three expect lines, each one: expect something(1, 2) is 3' };
   if (!demo || /\bkey\s*\(/.test(demo)) return { ok: false, why: 'demo: one line a visitor can type to see it work' };
+  if (demo.length > 120 || tests.some((t) => t.length > 155)) return { ok: false, why: `too long: the demo line is ${demo.length} characters (120 at most), and each check at most 155` };
   const names = namesIn(src), dup = names.find((n) => BUILT.has(n) || lib.some((p) => p.names?.includes(n))); if (dup) return { ok: false, why: `the name ${dup} is taken: pick another` };
   if (!okText(`${name} ${what} ${(src.match(/"[^"]*"/g) || []).join(' ')} ${(src.match(/\/\/.*/g) || []).join(' ')}`)) return { ok: false, why: 'there is a word in it that is off limits' };
   return { ok: true, piece: { name, what, source: src, tests, demo, names, for: names.filter((n) => new RegExp(`\\b${n}\\b`).test(demo)) } };
