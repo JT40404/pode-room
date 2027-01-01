@@ -7,23 +7,29 @@ const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
 const stop = () => pc?.keyboard_send_scancodes([1, 129]);
+let born = null; // a portrait somebody brought: the machine starts from that one, with its own book and without what the site would add
 async function start() {
   ready = false; $('wait').hidden = false; $('wait').textContent = 'starting the machine…';
   try {
     if (pc) { await pc.destroy(); pc = null; $('screen').querySelector('canvas').replaceWith(el('canvas')); }
     const lib86 = '/os/libv86.mjs', { V86 } = await import(/* @vite-ignore */ lib86);
-    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: { url: '/os/pode.bmp' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
+    pc = new V86({ wasm_path: '/os/v86.wasm', bios: { url: '/os/seabios.bin' }, vga_bios: { url: '/os/vgabios.bin' }, fda: born ? { buffer: born.slice(0) } : { url: '/os/pode.bmp' }, memory_size: 64 << 20, vga_memory_size: 4 << 20, screen_container: $('screen'), autostart: true, disable_keyboard: true, disable_mouse: true });
     const slow = setTimeout(() => { if (!ready) $('wait').textContent = "still starting. the first time takes a few seconds on a slow connection."; }, 6000);
     let up = false; pc.add_listener('serial0-output-byte', (b) => { if (b !== 4 || up) return; up = true; clearTimeout(slow); $('wait').hidden = true;
       if (mind.length) loadMind(pc, mind); // his whole mind, every part of it
-      for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
-      for (const p of lib) if (p.boot) pc.serial0_send(`\x0e${p.boot}\n\x0f`); // and what he wants running from the start
+      if (!born) for (const p of lib) pc.serial0_send(`\x0e${p.source}\n\x0f`); // his library, compiled without a word
+      if (!born) for (const p of lib) if (p.boot) pc.serial0_send(`\x0eatstart("${p.boot}")\n${p.boot}\n\x0f`); // and what he wants running from the start
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
 }
 for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => type(s.replace(' ; ', '\n')); $('try').append(b); }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('line').value.trim(); if (v) { type(v); $('line').value = ''; } });
-$('screen').addEventListener('keydown', press); $('stop').onclick = stop; $('again').onclick = start;
+$('screen').addEventListener('keydown', press); $('stop').onclick = stop; $('again').onclick = () => { born = null; $('whose').hidden = true; start(); };
+/** is this file a portrait that starts a machine? a bmp whose first 512 bytes are also start code */
+async function portrait(file) { if (!file || file.size < 786944 || file.size > 3e6) return false; const b = new Uint8Array(await file.arrayBuffer()); if (b[0] !== 66 || b[1] !== 77 || b[510] !== 0x55 || b[511] !== 0xaa || b[18] + b[19] * 256 !== 512) return false; const d = new Uint8Array(1474560); d.set(b.subarray(0, d.length)); born = d.buffer; $('whose').hidden = false; await start(); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; }
+/** a portrait laid from inside: the page only carries it out */
+let laidN = 0; setInterval(() => { if (!ready || document.hidden) return; const n = at(16); if (n === laidN) return; laidN = n; $('savel').hidden = !n; if (n) $('savel').textContent = 'save the portrait it just made'; }, 400);
+$('savel').onclick = () => { const a = at(17), d = new Uint8Array(1474560); if (!a) return; d.set(pc.read_memory(a, 786944)); const l = el('a'); l.href = URL.createObjectURL(new Blob([d], { type: 'image/bmp' })); l.download = 'pode portrait.bmp'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); };
 document.addEventListener('visibilitychange', () => { if (!pc || !ready) return; if (document.hidden) pc.stop(); else pc.run(); });
 /* ---- pictures. the page only carries them in and out of the machine's memory: pode os does the work, in ring 0 ---- */
 const N = 1024, FOOT = 48, RAMP = new Uint8Array(768), LUM = new Float32Array(256); // the plate's colours: one shade for each of the 255 greys, black is eaten
@@ -49,6 +55,7 @@ function plateOf(img) {
 /** a small plate (a message, or a program) saved from the screen: 256 by 256 spots, each one four dots wide here. looks for the blocks */
 function small(p) { const M = 256, out = new Uint8Array(M * M); let inn = 0, btw = 0, was = 0; for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { let s = 0; const L = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = ((y * 4 + j) * N + x * 4 + i) * 4, l = p[k] * 0.299 + p[k + 1] * 0.587 + p[k + 2] * 0.114; L.push(l); s += l; } const m = s / 16; for (const l of L) inn += Math.abs(l - m) / 16; if (x) btw += Math.abs(m - was); was = m; out[y * M + x] = INV[Math.min(1023, Math.round(m * 4))]; } return btw / (M * M) > 4 && inn < btw * 0.45 ? out : null; }
 async function take(file) {
+  if (await portrait(file).catch(() => false)) return;
   if (!file || !/^image\//.test(file.type)) { said("that's not a picture."); return; }
   verdict('');
   if (!ready) { said('the machine is still starting. try again in a moment.'); return; }
@@ -121,6 +128,7 @@ function show(d) {
   if (!d.lib?.length) L.append(el('p', 'o-small', "nothing yet. his first piece goes in once it passes its checks."));
   for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}${p.was && p.bytes ? `, cut from ${p.was} to ${p.bytes} bytes` : p.bytes ? `, ${p.bytes} bytes` : ''}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
   if (mind.length) { $('mindbox').hidden = false; $('minds').textContent = `${mind.reduce((n, s) => n + s.t.length, 0)} thoughts in ${mind.length} parts are loaded right now.`; } if (d.look?.asked) { $('looked').hidden = false; $('asked').textContent = d.look.asked; $('found').textContent = d.look.said; $('kept').textContent = d.look.kept?.length ? `the thought he left behind: ${d.look.kept.join(' / ')}` : ''; $('askit').onclick = () => { type(d.look.asked); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; } if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
+  if (d.quest) { $('long').hidden = false; d.quest.stages.forEach((t, i) => { const li = el('li', i < d.quest.stage ? 'done' : '', t); li.append(el('span', '', i < d.quest.stage ? ' · done' : i === d.quest.stage ? ' · now' : '')); $('stages').append(li); }); if (d.quest.waiting) $('waiting').textContent = `waiting until this part is done: ${d.quest.waiting}.`; }
   const go = (s) => { type(s); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, P = d.project;
   if (P || d.built?.length) { $('now').hidden = false; $('ptitle').textContent = P ? `${P.title}.` : ''; $('pwhy').textContent = P ? P.why : 'between two things. he picks the next part of the system himself.'; for (const s of P?.steps || []) { const k = /^([^:]{3,40}): (.+)$/.exec(s.what), li = el('li', s.done ? 'done' : ''), x = el('details'), h = el('summary', '', k ? k[1] : `${s.what.split(' ').slice(0, 8).join(' ')}…`); h.append(el('span', '', s.done ? ' · done' : s === P.steps.find((q) => !q.done) ? ' · next' : '')); x.append(h, el('p', 'o-small', k ? k[2] : s.what)); li.append(x); $('psteps').append(li); } $('pnote').textContent = P?.note ? `his note to himself: ${P.note}` : '';
     if (d.bench?.lines?.length) { $('benchbox').hidden = false; $('bwhen').textContent = `what he tried on the machine last time he sat down at it, ${ago(d.bench.at)}:`; $('benchlog').textContent = d.bench.lines.map((l) => `> ${l.typed}\n${l.said}`).join('\n\n'); }

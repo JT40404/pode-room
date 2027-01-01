@@ -186,6 +186,13 @@ static void maker(void){next();if(tk!=T_ID)err("a maker needs a name");char n[20
   for(int i=0;i<na;i++)loc[i].off=8+4*(na-1-i);int i=find(n);if(i>=0&&sym[i].kind!=S_MAKE)err(sym[i].kind==S_BUILT?"that one is built in":"that name is taken");if(i>=0&&sym[i].nargs!=na)err("it already takes a different number of things");int isnew=i<0;if(isnew){i=add(n,S_MAKE);sym[i].nargs=na;}
   infn=1;gave=0;u32 at=cp;eb("55 89e5 81ec");u32 h=hole();eb("81fc");e4(0x108000);eb("7707 b8");e4((u32)snap_out);eb("ffd0");skipnl();block();eb("31c0 c9 c3");u32 fs=frame_n*4;code[h]=fs;code[h+1]=fs>>8;code[h+2]=fs>>16;code[h+3]=fs>>24;
   infn=0;nloc=0;nouts=loops=0;ftab[i]=(u32)code+at;sym[i].at=at;sym[i].end=cp;sym[i].gives=gave;u32 sn=(tk==T_END?sp:tokat)-from;if(sp_+sn+6<sizeof srcs){sym[i].src=sp_;memcpy(srcs+sp_,"make ",5);memcpy(srcs+sp_+5,from,sn);sp_+=sn+5;while(sp_>sym[i].src&&(srcs[sp_-1]=='\n'||srcs[sp_-1]==' '))sp_--;srcs[sp_++]=0;sym[i].srcn=sp_-sym[i].src-1;}}
+/* the book: every maker, bowl and bean somebody defined since the start, as source, in order, each one ended by a 1. a picture can carry it, and the machine
+   that starts from that picture reads it first. defining something again changes its page, it doesn't add one */
+static char book[64*1024]; static u32 bookn; static int writing;
+static void page(const char*s,u32 n,int whole){ // the page with the same first two words goes, this one takes its place
+  while(n&&(s[n-1]==' '||s[n-1]=='\n'||s[n-1]==';'))n--;if(!writing||!n||n>16000)return;u32 w=0;int sp1=0;if(whole)w=n;else for(;w<n;w++){if(s[w]==' ')sp1++;if(sp1==1&&s[w]!=' '&&!al(s[w])&&!dg(s[w]))break;if(sp1>1)break;}
+  u32 at=0;while(at<bookn){u32 e=at;while(book[e]!=1)e++;u32 i=0;while(i<w&&at+i<e&&book[at+i]==s[i])i++;char c=book[at+w];if(i==w&&(whole?at+w==e:!al(c)&&!dg(c))){e++;if(bookn-(e-at)+n+1>=sizeof book)err("the book is full");char*d=book+at+n+1;const char*q=book+e;u32 m=bookn-e;if(d<q)for(u32 j=0;j<m;j++)d[j]=q[j];else while(m--)d[m]=q[m];bookn=bookn-(e-at)+n+1;memcpy(book+at,s,n);book[at+n]=1;book[bookn]=0;return;}at=e+1;}
+  if(bookn+n+2>=sizeof book)err("the book is full");memcpy(book+bookn,s,n);bookn+=n;book[bookn++]=1;book[bookn]=0;}
 /** compile and run a piece of source, one statement at a time. 1 when everything went through */
 static int lastv; static int lastwas;
 static int run(const char*s){
@@ -193,10 +200,11 @@ static int run(const char*s){
   if(__builtin_setjmp(jb)){nosound();infn=0;nloc=0;nouts=loops=0;brk=0;depth=pd;quiet=oldq;if(!running){nsym=kn;cp=kc;hp=kh_;}if(cx)putc('\n');inks(12,running&&!same(why,"stopped")?"fell over: ":"");inks(12,why);if(whyat){puts(" at 0x");puthx(whyat,8);}putc('\n');memcpy(jb,keep,sizeof jb);return 0;}
   src0=sp=s;infn=0;nloc=0;nouts=loops=0;next();
   for(;;){skipnl();if(tk==T_END)break;running=0;kn=nsym;kc=cp;kh_=hp;
-    if(kw("make")){maker();if(tk!=T_NL&&tk!=T_END)err("one thing at a time: new line here");continue;}
+    const char*st=tokat;int def=kw("bean")||kw("bowl");
+    if(kw("make")){maker();if(tk!=T_NL&&tk!=T_END)err("one thing at a time: new line here");page(st,(u32)((tk==T_END?sp:tokat)-st),0);continue;}
     u32 at=cp;lastwas=0;{const char*q=tokat;(void)q;int isx=!(kw("bean")||kw("bowl")||kw("if")||kw("chew")||kw("hop")||kw("say")||kw("mutter")||kw("expect")||kw("raw")||op("{"));if(isx&&tk==T_ID){const char*p=sp;while(*p==' ')p++;if(*p=='='&&p[1]!='=')isx=0;if(*p=='['){int d=0;do{if(*p=='[')d++;if(*p==']')d--;p++;}while(*p&&d);while(*p==' ')p++;if(*p=='='&&p[1]!='=')isx=0;}if(*p=='('){int i=find(ts);if(i>=0&&sym[i].kind==S_BUILT)isx=isfn[i];else if(i>=0&&sym[i].kind==S_MAKE)isx=sym[i].gives;}}lastwas=isx;}
     eb("55 89e5 53 56 57 81ec 00000000");stmt();if(tk!=T_NL&&tk!=T_END)err("one thing at a time: new line here");eb("8d65f4 5f 5e 5b c9 c3");running=1;
-    u32 was=cp;lastv=((int(*)(void))(code+at))();if(cp==was)cp=at;if(lastwas&&!quiet&&top){ink=14;puts("= ");putn(lastv);putc('\n');ink=10;}}
+    u32 was=cp;u32 dl_=(u32)((tk==T_END?sp:tokat)-st);lastv=((int(*)(void))(code+at))();if(def)page(st,dl_,0);if(cp==was)cp=at;if(lastwas&&!quiet&&top){ink=14;puts("= ");putn(lastv);putc('\n');ink=10;}}
   depth--;memcpy(jb,keep,sizeof jb);return 1;}
 /* ---- what the machine gives him, as makers ---- */
 #define A(i) a[n-1-(i)]
@@ -283,6 +291,17 @@ extern u8 _start[],data_a[],file_z[];
 F(b_mend) u32 z=(u32)(file_z-_start),c=~0u,want=0;const u8*q=PIC;int put=0;
   for(int pass=0;pass<2;pass++){q=PIC;for(u32 i=0;i<z+4;i++){u32 v=0;for(int k=0;k<8;k++)v|=(u32)(*q++&1)<<k;if(pass){if(i<(u32)(data_a-_start)&&_start[i]!=v){_start[i]=(u8)v;put++;}continue;}if(i>=z){want|=v<<((i-z)*8);continue;}c^=v;for(int k=0;k<8;k++)c=(c>>1)^(0xEDB88320u&-(c&1));}if(!pass&&want!=~c)err("the picture i started from is damaged, so i can't trust it");}
   return put;}
+/* a picture he made himself. lay(addr) says: the 786944 bytes there are a picture that starts a machine. the page lets people save it */
+F(b_lay) const u8*q=(const u8*)A(0);if(q[0]!='B'||q[1]!='M'||q[510]!=0x55||q[511]!=0xaa)err("that isn't a picture a machine can start from");box[17]=(u32)q;box[16]++;return (int)box[16];}
+F(b_book) return (int)book;}
+F(b_atstart) const char*s=(const char*)A(0);char q[200];int l=0;for(const char*h="atstart(\"";*h;h++)q[l++]=*h;for(int i=0;s[i];i++){if(s[i]=='"'||l>190)err("one short line without quotes in it");q[l++]=s[i];}q[l++]='"';q[l++]=')';page(q,(u32)l,1);return 0;}
+/** the book this picture came with, if it has one: after the system and its checksum, 'pode', a length, the pages, a checksum */
+static u8 low(u32 at){const u8*q=PIC+at*8;u8 v=0;for(int k=0;k<8;k++)v|=(u8)((q[k]&1)<<k);return v;}
+static u32 low4(u32 at){return low(at)|(u32)low(at+1)<<8|(u32)low(at+2)<<16|(u32)low(at+3)<<24;}
+static void unpack(void){static char bag[64*1024];u32 at=(u32)(file_z-_start)+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof bag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}
+  for(u32 i=0,z;i<n;i=z+1){z=i;while(z<n&&bag[z]!=1)z++;bag[z]=0;quiet=mute=1;since=ticks+6000;run(bag+i);quiet=mute=0;}
+  for(u32 i=0;i<bookn;i++){const char*h="atstart(\"";int k=0;while(h[k]&&book[i+k]==h[k])k++;if(!h[k]){char q[200];int m=0;for(u32 j=i+k;book[j]!='"';j++)q[m++]=book[j];q[m]=0;quiet=1;run(q);quiet=0;}while(book[i]!=1)i++;}
+  box[18]=1;inks(11,"this picture came with a book. i read it.\n\n");}
 F(b_ring) u32 c;__asm__ volatile("mov %%cs,%0":"=r"(c));return (int)(c&3);}
 F(b_ink) ink=(u8)A(0);return 0;} F(b_letter) putc((char)A(0));return 0;} F(b_falls) return (int)quakes;}
 F(b_reboot) outb(0x64,0xfe);return 0;}
@@ -311,7 +330,7 @@ static const char lib[]=
 /* ---- the shell. whatever you type is compiled and run ---- */
 static int sin_(void){return inb(0x3fd)&1?inb(0x3f8):-1;}
 static u8 waitkey(void){while(kh==kt){int c=sin_();if(c>=0)return (u8)(c=='\r'?'\n':c);idle();}return kq[kt++];}
-static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.7   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
+static void bar(void){static u32 last=~0u;u32 s=ticks/100;if(s==last)return;if(last==~0u)fill(0,0,640,18,2);else{fill(0,0,266,18,2);fill(536,0,104,18,2);}last=s;label(4,1,"pode os 0.8   ring 0   pode mode",15,2);char b[16]="up 00:00:00";b[3]='0'+s/36000%10;b[4]='0'+s/3600%10;b[6]='0'+s/600%6;b[7]='0'+s/60%10;b[9]='0'+s/10%6;b[10]='0'+s%10;label(540,1,b,15,2);label(PX,448,"[pode industries]",12,0);}
 /** whatever asked to run every so often gets its go while the prompt waits. it can't print over what somebody is typing, and one that falls over is taken off */
 static int tasks(void){int fell=0;for(int k=0;k<ntask;k++){if((int)(ticks-task[k].due)<0)continue;task[k].due=ticks+task[k].gap;char q[24];int l=0;for(const char*s=sym[task[k].i].n;*s;s++)q[l++]=*s;q[l++]='(';q[l++]=')';q[l]=0;int oq=quiet,lw=lastwas,x=cx,y=cy;u8 o=ink;cursor(0);quiet=1;since=ticks;mute=1;int ok=run(q);quiet=oq;mute=0;lastwas=lw;ink=o;cx=x;cy=y;brk=0;
   if(!ok){int i=task[k].i;task[k]=task[--ntask];k--;putc('\n');inks(12,sym[i].n);inks(12," fell over, so it won't run any more\n");fell=1;}}return fell;}
@@ -323,17 +342,17 @@ void kmain(void){
   outb(0x3c8,0);for(int i=0;i<16;i++)for(int k=0;k<3;k++)outb(0x3c9,P[i][k]>>2);for(int i=16;i<64;i++)for(int k=0;k<3;k++)outb(0x3c9,i);
   for(int i=0;i<64;i++){int r=i<32?i/2:16+(i-32)*47/32,g=6+i*54/64,b=i<32?6+i/4:14-(i-32)/6;outb(0x3c9,r);outb(0x3c9,g);outb(0x3c9,b);}for(int i=128;i<161;i++)for(int k=0;k<3;k++)outb(0x3c9,i&63);for(int i=0;i<93;i++)outb(0x3c9,face_pal[i]>>2);
   for(int i=0;i<144;i++){cube[i]=i<48?16+i:i<81?128+i-48:192+i-81;outb(0x3c8,cube[i]);outb(0x3c9,i/24*63/5);outb(0x3c9,i/4%6*63/5);outb(0x3c9,i%4*21);}
-  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
+  box[0]=0x45444f50;box[1]=(u32)big;box[2]=(u32)rgb;box[3]=(u32)biglab;box[4]=PN;box[5]=box[6]=box[7]=box[16]=box[17]=box[18]=0;box[8]=(u32)ref;box[10]=(u32)bigmsg;box[11]=(u32)heard;box[12]=(u32)&M;box[13]=(u32)plate;box[14]=0;M.max=MT;P_tick=progress;
   outb(0x3f9,0);outb(0x3fb,3);outb(0x3fa,0);
   irq_init();holo_init();
   built("peek",b_peek,1,1);built("poke",b_poke,2,0);built("peekb",b_peekb,1,1);built("pokeb",b_pokeb,2,0);built("out",b_out,2,0);built("in",b_in,1,1);built("dot",b_dot,3,0);built("look",b_look,2,1);built("box",b_box,5,0);built("line",b_line,5,0);built("wipe",b_wipe,0,0);built("sin",b_sin,1,1);built("cos",b_cos,1,1);built("rnd",b_rnd,1,1);built("seed",b_seed,1,0);built("ticks",b_ticks,0,1);built("wait",b_wait,1,0);built("key",b_key,0,1);built("beep",b_beep,2,0);built("cls",b_cls,0,0);
-  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);built("mend",b_mend,0,1);built("run",b_run,2,1);built("every",b_every,2,0);built("write",b_write,5,0);built("paint",b_paint,5,0);built("move",b_move,2,0);built("pressed",b_pressed,0,1);nbuilt=nsym;
+  built("press",b_press,1,0);built("bite",b_bite,1,0);built("eat",b_eat,4,0);built("develop",b_develop,0,0);built("plate",b_plate,1,0);built("grain",b_grain,2,1);built("freeze",b_freeze,1,1);built("thaw",b_thaw,1,0);built("words",b_words,0,0);built("picture",b_picture,0,0);built("hang",b_hang,0,0);built("verify",b_verify,0,0);built("whisper",b_whisper,1,0);built("hide",b_hide,0,0);built("listen",b_listen,0,0);built("mind",b_mind,0,0);built("thoughts",b_thoughts,0,1);built("thought",b_thought,1,0);built("regions",b_regions,0,1);built("region",b_region,1,0);built("regionof",b_regionof,1,1);built("recall",b_recall,1,1);built("link",b_link,2,1);built("think",b_think,1,1);built("tell",b_tell,1,0);built("show",b_show,1,0);built("guts",b_guts,1,1);built("ring",b_ring,0,1);built("mulhigh",b_mulhigh,2,1);built("copy",b_copy,3,0);built("set",b_set,3,0);built("cycles",b_cycles,0,1);built("pressat",b_pressat,2,0);built("readat",b_readat,1,1);built("ink",b_ink,1,0);built("letter",b_letter,1,0);built("falls",b_falls,0,1);built("reboot",b_reboot,0,0);built("help",b_help,0,0);built("mend",b_mend,0,1);built("lay",b_lay,1,0);built("book",b_book,0,1);built("atstart",b_atstart,1,0);built("run",b_run,2,1);built("every",b_every,2,0);built("write",b_write,5,0);built("paint",b_paint,5,0);built("move",b_move,2,0);built("pressed",b_pressed,0,1);nbuilt=nsym;
   fill(0,0,640,480,0);side();bar();
   ink=10;inks(11,"pode os\n");puts("everything here runs in ring 0: you, me,\nthe shell, the compiler. nothing is locked.\nwhat you type gets turned into machine code.\n\n");
   quiet=1;run(lib);quiet=0;
   {int a[1]={(int)"pode was born in these conditions."};b_press(a,1);a[0]=70;b_bite(a,1);puts("the picture on the right is a message.\nmost of it got eaten. here's what it says:\n");b_develop(a,0);}
   puts("\ntype ");inks(11,"help()");puts(" and press enter\n\n");
-  ser(4);int hp_=-1,hush=0;u32 bl=0;
+  writing=1;unpack();ser(4);int hp_=-1,hush=0;u32 bl=0;
   for(;;){int n=0;buf[0]=0;hp_=-1;int ls=0;if(!quiet&&!hush)inks(2,"> ");hush=0;
     for(;;){u8 c;for(;;){int s=sin_();if(s>=0){c=(u8)(s=='\r'?'\n':s);break;}if(kh!=kt){c=kq[kt++];break;}brk=0;if(ticks/50!=bl){bl=ticks/50;cursor(bl&1);}if(!quiet&&tasks()){inks(2,"> ");puts(buf+ls);}bar();flush();__asm__ volatile("hlt");}
       if(c==14){quiet=1;n=0;buf[0]=0;ls=0;continue;}if(c==15){quiet=0;hush=1;n=0;buf[0]=0;break;}

@@ -20,6 +20,8 @@ go2: cli
  mov ss,ax
  mov sp,0x7c00
  mov [drv],dl
+ mov word [lba],1
+ mov dword [dst],PIC
  in al,0x92
  or al,2
  and al,0xfe
@@ -111,7 +113,8 @@ prot: mov ax,16
  mov esp,0x1f0000
  mov esi,PIC
  mov edi,0x10000
- mov ecx,KBYTES*8
+ mov ecx,[kb]
+ shl ecx,3
 .bit: lodsb
  shr al,1
  rcr ah,1
@@ -125,12 +128,14 @@ prot: mov ax,16
  jmp 0x10000
 align 4
 gdt: dq 0
- dq 0x00cf9a000000ffff
- dq 0x00cf92000000ffff
+ dq 0x00cf9b000000ffff     ; already marked as used, so these 512 bytes never change while it runs
+ dq 0x00cf93000000ffff
 gdtr: dw 23
  dd gdt
-dst: dd PIC
-lba: dw 1
-drv: db 0
+lba equ 0x7e00
+drv equ 0x7e02
+dst equ 0x7e04
+times 504-($-$$) db 0
+kb: dd KBYTES              ; how long the system in the picture is
 times 510-($-$$) db 0
 dw 0xaa55
