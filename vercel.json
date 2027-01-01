@@ -46,7 +46,7 @@
     },
     {
       "path": "/api/practice?job=os",
-      "schedule": "4,24,44 * * * *"
+      "schedule": "46 4-23/6 * * *"
     },
     {
       "path": "/api/practice?job=os&force=1",
