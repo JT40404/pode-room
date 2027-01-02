@@ -6,8 +6,8 @@ const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80%
 const type = (s) => { heed(s); if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
 /** his turning body lets go of the picture window before something else is drawn in it */
 // and his file prompt closes first, or the line would land in there (an empty line ends a file that's being written)
-let inFiles = '', typedLine = ''; const heed = (s) => { const m = /^\s*(files|asm)\s*\(\s*\)\s*$/.exec(s); if (m) inFiles = m[1]; else if (inFiles === 'files' ? /^q/.test(s) : /^\s*(say |bean |make |expect |\w+\()/.test(s)) inFiles = ''; };
-const leave = () => { const w = inFiles; inFiles = ''; if (ready && w) pc.serial0_send(w === 'asm' ? '\n\n' : '\nquit\n'); };
+let inFiles = '', typedLine = ''; const heed = (s) => { const m = /^\s*(files|asm|front)\s*\(\s*\)\s*$/.exec(s); if (m) inFiles = m[1]; else if (inFiles === 'front' ? !s.trim() : inFiles === 'files' ? /^q/.test(s) : /^\s*(say |bean |make |expect |\w+\()/.test(s)) inFiles = ''; };
+const leave = () => { const w = inFiles; inFiles = ''; if (ready && w) pc.serial0_send(w !== 'files' ? '\n\n' : '\nquit\n'); };
 const settle = () => { leave(); if (ready && listening && lib.some((p) => p.names?.includes('bodystop'))) type('bodystop()'); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (listening && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { pull(e.key === 'ArrowLeft' ? -6 : 6, 0); e.preventDefault(); return; } if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { if (k === '\n') { heed(typedLine); typedLine = ''; } else typedLine = k === '\b' ? typedLine.slice(0, -1) : typedLine + k; pc.serial0_send(k); e.preventDefault(); } }
@@ -123,7 +123,7 @@ function inWindow() { const k = at(15); if (k === 0) return [smallCanvas(), 'pod
 function real(B, full) { let im = B.nextElementSibling; if (im?.tagName !== 'IMG') { im = el('img'); B.after(im); } im.alt = 'the picture. right-click or long-press to save it'; im.hidden = true; B.hidden = false; full.toBlob((b) => { if (!b) return; if (im.src) URL.revokeObjectURL(im.src); im.onload = () => { im.hidden = false; B.hidden = true; }; im.src = URL.createObjectURL(b); }, 'image/png'); }
 // the same on the machine's own picture window: the moment before the menu opens, the real file slides in under the pointer
 // something on the picture window that asks to be pulled around (his body, when it turns): a mouse, a finger or the arrow keys
-setInterval(() => { for (const k of ['files', 'asm']) { const h = !(ready && inFiles === k), e = $(`${k}help`); if (e.hidden !== h) e.hidden = h; } }, 300);
+setInterval(() => { for (const k of ['files', 'asm', 'front']) { const h = !(ready && inFiles === k), e = $(`${k}help`); if (e.hidden !== h) e.hidden = h; } }, 300);
 let listening = false, heardBy = 0, left2 = [0, 0], hand = null;
 function pull(dx, dy) { [dx, dy].forEach((d, k) => { left2[k] += d; const n = Math.trunc(left2[k]); if (!n) return; left2[k] -= n; const v = (at(20 + k) | 0) + n; pc.write_memory(new Uint8Array([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]), 0x6100 + (20 + k) * 4); }); }
 setInterval(() => { const v = ready ? at(22) : 0, on = ready && v !== heardBy; heardBy = v; if (on === listening) return; listening = on; $('screen').classList.toggle('pullable', on); $('turnme').hidden = !on; if (!on) hand = null; }, 400);
