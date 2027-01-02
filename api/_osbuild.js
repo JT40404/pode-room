@@ -1,6 +1,9 @@
 // the bigger things pode builds in pode os. he picks what the system needs next, cuts it into steps, and builds it over many sessions in
 // pode mode: one step at a time, with notes to himself, and a bench where he can type into the running machine before he commits to anything.
-import { okText } from './_levelkit.js';
+import { okText as clean, offWord } from './_levelkit.js';
+/** the same word filter as everywhere, except that in here a token is a piece of source text: a plan for a compiler can't do without the word */
+const mild = (s) => String(s || '').replace(/(?<![$\w])(?<!pode )token(s|ise|ize|iser|izer|ising|izing|ised|ized)?\b/gi, 'word').replace(/(?<![\/\w])init\b/gi, 'start');
+export const okText = (s) => clean(mild(s)), off = (s) => `the word "${offWord(mild(s))}" is off limits here: say it another way`;
 import { similar } from './_loop.js';
 export const parse = (s) => { try { return JSON.parse((String(s || '').match(/\{[\s\S]*\}/) || [])[0]); } catch { return null; } }, cut = (s, n) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') : s), str = (v, n) => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), n) : '');
 export const B = { steps: [3, 7], stuck: 3, notes: 5, tries: 5, type: 1200 };
@@ -35,7 +38,7 @@ plain lowercase, a stranger should follow it. reply with only json: {"title": "2
 export function cleanPlan(o, built = []) {
   const title = str(o?.title, 50).toLowerCase(), why = str(o?.why, 300), steps = (Array.isArray(o?.steps) ? o.steps : []).map((s) => str(typeof s === 'string' ? s : s?.what, 420)).filter((s) => s.length > 12).slice(0, B.steps[1]);
   if (!title || why.length < 20 || steps.length < B.steps[0]) return { ok: false, why: 'a title, a why, and 3 to 7 steps' };
-  if (!okText(`${title} ${why} ${steps.join(' ')}`)) return { ok: false, why: 'there is a word in it that is off limits' };
+  if (!okText(`${title} ${why} ${steps.join(' ')}`)) return { ok: false, why: off(`${title} ${why} ${steps.join(' ')}`) };
   if (built.some((b) => similar(b.title, title) > 0.7)) return { ok: false, why: 'you built that already' };
   return { ok: true, plan: { title, why, steps: steps.map((what) => ({ what })) } };
 }
@@ -43,7 +46,7 @@ export function cleanPlan(o, built = []) {
 export async function plan({ lib = [], built = [], language = '', mind = '', stuck = null, news = '', quest = null, ask, now = Date.now() }) {
   const have = lib.map((p) => `- ${p.name}: ${p.what} [${p.names.join(', ')}]`).join('\n') || '- nothing yet', done = stuck ? stuck.steps.filter((s) => s.done) : [];
   const q = [{ role: 'user', content: `what your language can do:\n${language}\n\nmakers you already have:\n${have}\n\nbuilt before: ${built.map((b) => b.title).join(', ') || 'nothing yet'}${mind ? `\n\non your mind lately:\n${mind}` : ''}${quest ? `\n\n${questText(quest)}` : ''}${stuck ? `\n\nyou are in the middle of "${stuck.title}" (${stuck.why}) ${news ? `and something changed under you: ${news}\nthe steps you still had: ${stuck.steps.filter((s) => !s.done).map((s) => s.what).join(' / ')}` : `and this step failed ${stuck.fails} times: ${stuck.steps.find((s) => !s.done)?.what}\nwhat went wrong last: ${stuck.last || 'unclear'}`}\nalready working: ${done.map((s) => s.what).join(' / ') || 'nothing'}\nkeep the title. ${news ? 'send only the steps still to do, planned again for how the machine is now. the first one may rewrite a piece you already have.' : 'send only the steps still to do, cut smaller or done another way, so the next one is easy to get right.'}` : ''}` }];
-  for (let i = 0; i < 2; i++) { const raw = await ask({ system: PICK, maxTokens: 1100, messages: q }), c = cleanPlan(parse(raw), stuck ? [] : built); if (c.ok) return stuck ? { ...stuck, steps: [...done, ...c.plan.steps].slice(0, 12), fails: 0, again: (stuck.again || 0) + 1 } : { ...c.plan, at: now, fails: 0, notes: [], news: NEWS.n }; q.push({ role: 'assistant', content: String(raw || '').slice(0, 2000) || '-' }, { role: 'user', content: `${c.why}. send the json again.` }); }
+  for (let i = 0; i < 2; i++) { const raw = await ask({ system: PICK, maxTokens: 8000, effort: i ? 'low' : 'medium', messages: q }), c = cleanPlan(parse(raw), stuck ? [] : built); if (c.ok) return stuck ? { ...stuck, steps: [...done, ...c.plan.steps].slice(0, 12), fails: 0, again: (stuck.again || 0) + 1 } : { ...c.plan, at: now, fails: 0, notes: [], news: NEWS.n }; console.log('os plan refused', c.why, String(raw || '').length); q.push({ role: 'assistant', content: String(raw || '').slice(0, 2000) || '-' }, { role: 'user', content: `${c.why}. send the json again.` }); }
   return null;
 }
 export const stepOf = (p) => { const i = p ? p.steps.findIndex((s) => !s.done) : -1; return i < 0 ? null : { i, n: p.steps.length, what: p.steps[i].what }; };

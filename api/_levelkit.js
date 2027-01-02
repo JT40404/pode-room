@@ -40,6 +40,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // words that never belong on a public level: his body is never called an animal, nothing about money, nothing hidden
 const NO = /\b(frogs?|toads?|amphibian|wallets?|token|price|bet|gambl\w*|casino|evil|shadow|annex|backrooms?|door|init|werner|persistent observer|kill\w*|suicid\w*|nazi\w*|fatt?y|fatties|slur)\b|https?:|\$/i;
 export const okText = (s) => !NO.test(String(s || ''));
+/** which word it was */
+export const offWord = (s) => (String(s || '').match(NO) || [''])[0];
 const text = (v, n, d = '') => { const s = typeof v === 'string' ? v.replace(/[<>{}`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, n) : ''; return s && okText(s) ? s : d; };
 const pick = (v, o, d) => (Object.prototype.hasOwnProperty.call(o, v) ? v : d);
 export const rng = (seed) => { let s = (Math.floor(Math.abs(seed)) % 2147483646) + 1; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; };

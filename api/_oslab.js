@@ -5,10 +5,11 @@
 import { hasRedis, redis, pipeline } from './_lib.js';
 import { askModel } from './_brain.js';
 import { similar } from './_loop.js';
-import { okText } from './_levelkit.js';
+
 import { saverOn } from './_saver.js';
 import { lessonAt } from './_oscourse.js';
 import * as J from './_osbuild.js';
+const { okText } = J;
 const K = { lib: 'pode:os:lib', log: 'pode:os:log', wish: 'pode:os:wish', n: 'pode:os:n', runs: 'pode:os:runs:', inside: 'pode:os:inside', project: 'pode:os:project', built: 'pode:os:built', bench: 'pode:os:bench', quest: 'pode:os:quest', busy: 'pode:os:busy' };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } }, str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // hurry: true puts him back at it every 20 minutes, together with the cron in vercel.json (the keeper slowed it down, jan 1)
@@ -112,7 +113,7 @@ export function cleanPiece(o, lib = []) {
   if (demo.length > 120 || tests.some((t) => t.length > 155)) return { ok: false, why: `too long: the demo line is ${demo.length} characters (120 at most), and each check at most 155` };
   const keys = typeof o?.keys === 'string' ? o.keys.replace(/[^\n\x20-\x7e]/g, '').slice(0, 80) : '', boot = str(o?.boot, 100); if (boot && !/^[A-Za-z_]\w*\([^"]*\)$/.test(boot)) return { ok: false, why: 'boot: one call, like start(), without quotes in it' };
   const names = namesIn(src), dup = names.find((n) => BUILT.has(n) || lib.some((p) => p.names?.includes(n))); if (dup) return { ok: false, why: `the name ${dup} is taken: pick another` };
-  if (!okText(`${name} ${what} ${(src.match(/"[^"]*"/g) || []).join(' ')} ${(src.match(/\/\/.*/g) || []).join(' ')}`)) return { ok: false, why: 'there is a word in it that is off limits' };
+  if (!okText(`${name} ${what} ${(src.match(/"[^"]*"/g) || []).join(' ')} ${(src.match(/\/\/.*/g) || []).join(' ')}`)) return { ok: false, why: J.off(`${name} ${what} ${(src.match(/"[^"]*"/g) || []).join(' ')} ${(src.match(/\/\/.*/g) || []).join(' ')}`) };
   const use = str(o?.use, 200); if (use.length < 15) return { ok: false, why: 'use: say exactly which part of the os or which of your makers needs this, and for what' };
   return { ok: true, piece: { name, what, use, source: src, tests, demo, ...(keys ? { keys } : {}), ...(boot ? { boot } : {}), names, for: names.filter((n) => new RegExp(`\\b${n}\\b`).test(demo)) } };
 }
@@ -238,7 +239,7 @@ export const working = (s) => !!s?.quest && !(s.project?.again >= 4) && (s.quest
 export async function onTheJob() { return OS.hurry && hasRedis ? working(await state().catch(() => null)) : false; }
 async function session({ force, now, deps }) {
   // the sessions he's asked to do don't use up his own
-  if (!deps.state) { const k = K.runs + (force ? 'asked:' : 'own:') + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > (force ? (k.endsWith('2027-01-02') ? 56 : 36) /* that day only: the assembler was asked for */ : OS.hurry ? OS.jobDay : OS.perDay)) return { ran: false, why: 'enough for one day' }; }
+  if (!deps.state) { const k = K.runs + (force ? 'asked:' : 'own:') + new Date(now).toISOString().slice(0, 10), [n] = await pipeline([['INCR', k], ['EXPIRE', k, 172800]]); if (Number(n) > (force ? (k.endsWith('2027-01-02') ? 62 : 36) /* that day only: the assembler was asked for */ : OS.hurry ? OS.jobDay : OS.perDay)) return { ran: false, why: 'enough for one day' }; }
   const st = deps.state || await state(), tune = tuneTurn(st.n, st.lib), lesson = lessonAt(st.n), M = deps.state ? { text: deps.mind || '' } : await onMyMind().catch(() => ({ text: '' })), ask = deps.ask || ((o) => askModel({ ...o, model: OS.model }).catch((e) => { if (e.budget) throw e; return askModel(o); })), t0 = Date.now(), tries = [];
   let quest = st.quest ? { ...st.quest } : null, stage = quest ? J.QUEST[quest.stage] : null; // the long one comes first: what he was in the middle of when it started waits on the shelf until the stage is done
   if (st.project?.quest === 'portrait' && st.project.steps[0].done === 'scratch arena') { // jan 1: a good idea was turned down by mistake, something else went in for it, and the step was ticked off. put back
@@ -255,6 +256,8 @@ async function session({ force, now, deps }) {
   // the bigger thing he's in the middle of. none yet: he picks one. stuck on a step: he plans the rest again
   if (!tune && (!deps.state || deps.plan) && (!project || project.fails >= J.B.stuck)) { let p = await J.plan({ lib: st.lib, built: st.built || [], language: LANGUAGE, mind: M.text, quest: next, stuck: project, ask: deps.plan || ask, now }).catch((e) => { if (e.budget) throw e; return null; }); if (p) { if (next) p = { ...p, ...(J.EXTRA.includes(next) ? { extra: next.id } : { quest: next.id }), ...(next.proof ? { proof: next.proof } : {}) }; project = p; if (quest && stage) quest.begun = true; if (!deps.state) await pipeline([['SET', K.project, JSON.stringify(project)], ...(quest ? [['SET', K.quest, JSON.stringify(quest)]] : [])]); } }
   if (!tune && project && project.news !== J.NEWS.n && (!deps.state || deps.plan)) { const p = await J.plan({ lib: st.lib, built: st.built || [], language: LANGUAGE, mind: M.text, stuck: project, news: J.NEWS.text, ask: deps.plan || ask, now }).catch((e) => { if (e.budget) throw e; return null; }); if (p) project = { ...p, news: J.NEWS.n }; }
+  // no plan came back for the long one: nothing else gets built in its place
+  if (!tune && next && !project) { console.log('os no plan', next.id); return { ran: false, why: `no plan came back for ${next.name}. the next session asks again` }; }
   const EG = await import('./_osegg.js');
   const step = tune ? null : J.stepOf(project = split(unshift(project))), goal = tune ? ['tuning', `making ${tune.name} smaller`] : step ? [project.title, step.what] : PLAN[st.n % PLAN.length];
   const streams = deps.state ? deps.streams || [] : await import('./_mindmap.js').then((m) => m.mindmap()).then((m) => m?.s || []).catch(() => []);
