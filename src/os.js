@@ -3,14 +3,18 @@ import { loadMind } from './mindpack.js';
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let pc = null, ready = false, lib = [], mind = []; const queue = [];
 const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; carpet(6, 6, 243)'], ['see him in 3d', 'bodyturn()'], ["what's on his mind", 'mind()']];
-const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
+const type = (s) => { heed(s); if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
 /** his turning body lets go of the picture window before something else is drawn in it */
-const settle = () => { if (ready && listening && lib.some((p) => p.names?.includes('bodystop'))) type('bodystop()'); };
+// and his file prompt closes first, or the line would land in there (an empty line ends a file that's being written)
+let inFiles = false, typedLine = ''; const heed = (s) => { if (/^\s*files\s*\(\s*\)\s*$/.test(s)) inFiles = true; else if (/^q/.test(s)) inFiles = false; };
+const leave = () => { if (ready && inFiles) type('\nquit'); inFiles = false; };
+const settle = () => { leave(); if (ready && listening && lib.some((p) => p.names?.includes('bodystop'))) type('bodystop()'); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
-function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (listening && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { pull(e.key === 'ArrowLeft' ? -6 : 6, 0); e.preventDefault(); return; } if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
-const stop = () => pc?.keyboard_send_scancodes([1, 129]);
+function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (listening && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { pull(e.key === 'ArrowLeft' ? -6 : 6, 0); e.preventDefault(); return; } if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { if (k === '\n') { heed(typedLine); typedLine = ''; } else typedLine = k === '\b' ? typedLine.slice(0, -1) : typedLine + k; pc.serial0_send(k); e.preventDefault(); } }
+const stop = () => { inFiles = false; typedLine = ''; pc?.keyboard_send_scancodes([1, 129]); };
 let born = null; // a portrait somebody brought: the machine starts from that one, with its own book and without what the site would add
 async function start() {
+  inFiles = false; typedLine = '';
   ready = false; $('wait').hidden = false; $('wait').textContent = 'starting the machine…';
   try {
     if (pc) { await pc.destroy(); pc = null; $('screen').querySelector('canvas').replaceWith(el('canvas')); }
@@ -24,8 +28,8 @@ async function start() {
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
 }
-for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => { if (!/^(bodyturn|mind)\(/.test(s)) settle(); type(s.replace(' ; ', '\n')); }; $('try').append(b); }
-$('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('line').value.trim(); if (v) { type(v); $('line').value = ''; } });
+for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => { if (!/^(bodyturn|mind)\(/.test(s)) settle(); else leave(); type(s.replace(' ; ', '\n')); }; $('try').append(b); }
+$('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('line').value.trim(); if (v || inFiles) { type(v); $('line').value = ''; } });
 $('screen').addEventListener('keydown', press); $('again').onclick = () => { born = null; $('whose').hidden = true; start(); };
 /** is this file a portrait that starts a machine? a bmp whose first 512 bytes are also start code */
 async function portrait(file) { if (!file || file.size < 786944 || file.size > 3e6) return false; const b = new Uint8Array(await file.arrayBuffer()); if (b[0] !== 66 || b[1] !== 77 || b[510] !== 0x55 || b[511] !== 0xaa || b[18] + b[19] * 256 !== 512) return false; const d = new Uint8Array(1474560); d.set(b.subarray(0, d.length)); born = d.buffer; $('whose').hidden = false; await start(); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; }
@@ -119,6 +123,7 @@ function inWindow() { const k = at(15); if (k === 0) return [smallCanvas(), 'pod
 function real(B, full) { let im = B.nextElementSibling; if (im?.tagName !== 'IMG') { im = el('img'); B.after(im); } im.alt = 'the picture. right-click or long-press to save it'; im.hidden = true; B.hidden = false; full.toBlob((b) => { if (!b) return; if (im.src) URL.revokeObjectURL(im.src); im.onload = () => { im.hidden = false; B.hidden = true; }; im.src = URL.createObjectURL(b); }, 'image/png'); }
 // the same on the machine's own picture window: the moment before the menu opens, the real file slides in under the pointer
 // something on the picture window that asks to be pulled around (his body, when it turns): a mouse, a finger or the arrow keys
+setInterval(() => { const h = !(ready && inFiles); if ($('filehelp').hidden !== h) $('filehelp').hidden = h; }, 300);
 let listening = false, heardBy = 0, left2 = [0, 0], hand = null;
 function pull(dx, dy) { [dx, dy].forEach((d, k) => { left2[k] += d; const n = Math.trunc(left2[k]); if (!n) return; left2[k] -= n; const v = (at(20 + k) | 0) + n; pc.write_memory(new Uint8Array([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]), 0x6100 + (20 + k) * 4); }); }
 setInterval(() => { const v = ready ? at(22) : 0, on = ready && v !== heardBy; heardBy = v; if (on === listening) return; listening = on; $('screen').classList.toggle('pullable', on); $('turnme').hidden = !on; if (!on) hand = null; }, 400);
@@ -137,7 +142,7 @@ function show(d) {
   for (const p of [...(d.lib || [])].reverse()) { const x = el('details'), s = el('summary'); s.append(el('b', '', p.name), el('span', '', ` · ${p.what} · ${ago(p.at)}${p.was && p.bytes ? `, cut from ${p.was} to ${p.bytes} bytes` : p.bytes ? `, ${p.bytes} bytes` : ''}`)); const b = el('button', '', `try it: ${p.demo}`); b.type = 'button'; b.onclick = () => { type(p.demo); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; x.append(s, el('pre', '', p.source), el('p', 'o-small', `${p.tests.length} checks passed${p.tries > 1 ? `, on try ${p.tries}` : ', first try'}.`), b); L.append(x); }
   if (mind.length) { $('mindbox').hidden = false; $('minds').textContent = `${mind.reduce((n, s) => n + s.t.length, 0)} thoughts in ${mind.length} parts are loaded right now.`; } if (d.look?.asked) { $('looked').hidden = false; $('asked').textContent = d.look.asked; $('found').textContent = d.look.said; $('kept').textContent = d.look.kept?.length ? `the thought he left behind: ${d.look.kept.join(' / ')}` : ''; $('askit').onclick = () => { type(d.look.asked); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }; } if (d.study) $('study').textContent = `he's also working through a course, in order: assembly, c, compilers, algorithms and the rest. next lesson: ${d.study.title} (${d.study.area}).`;
   if (d.quest) { $('long').hidden = false; d.quest.stages.forEach((t, i) => { const li = el('li', i < d.quest.stage ? 'done' : '', t); li.append(el('span', '', i < d.quest.stage ? ' · done' : i === d.quest.stage ? (d.quest.now ? ' · next' : ' · now') : '')); $('stages').append(li); }); const w = [...(d.quest.after || []), d.quest.waiting].filter(Boolean); if (d.quest.now) $('waiting').textContent = `right now, before that: ${d.quest.now}.`; else if (w.length) $('waiting').textContent = `right after this stage: ${w.join('. then ')}.`; }
-  const go = (s) => { type(s); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, P = d.project;
+  const go = (s) => { leave(); type(s); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, P = d.project;
   if (P || d.built?.length) { $('now').hidden = false; $('ptitle').textContent = P ? `${P.title}.` : ''; $('pwhy').textContent = P ? P.why : 'between two things. he picks the next part of the system himself.'; for (const s of P?.steps || []) { const k = /^([^:]{3,40}): (.+)$/.exec(s.what), li = el('li', s.done ? 'done' : ''), x = el('details'), h = el('summary', '', k ? k[1] : `${s.what.split(' ').slice(0, 8).join(' ')}…`); h.append(el('span', '', s.done ? ' · done' : s === P.steps.find((q) => !q.done) ? ' · next' : '')); x.append(h, el('p', 'o-small', k ? k[2] : s.what)); li.append(x); $('psteps').append(li); } $('pnote').textContent = P?.note ? `his note to himself: ${P.note}` : '';
     if (d.bench?.lines?.length) { $('benchbox').hidden = false; $('bwhen').textContent = `what he tried on the machine last time he sat down at it, ${ago(d.bench.at)}:`; $('benchlog').textContent = d.bench.lines.map((l) => `> ${l.typed}\n${l.said}`).join('\n\n'); }
     if (d.built?.length) { $('builtbox').hidden = false; for (const b of d.built) { const x = el('button', '', `${b.title}: ${b.use}`); x.type = 'button'; x.title = b.why; x.onclick = () => go(b.use); $('builts').append(x); } } }
