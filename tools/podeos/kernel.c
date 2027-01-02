@@ -190,10 +190,20 @@ static void maker(void){next();if(tk!=T_ID)err("a maker needs a name");char n[20
 /* the book: every maker, bowl and bean somebody defined since the start, as source, in order, each one ended by a 1. a picture can carry it, and the machine
    that starts from that picture reads it first. defining something again changes its page, it doesn't add one */
 static char book[64*1024]; static u32 bookn; static int writing;
+static int stale=1; // the packed book below is older than the book
 static void page(const char*s,u32 n,int whole){ // the page with the same first two words goes, this one takes its place
-  while(n&&(s[n-1]==' '||s[n-1]=='\n'||s[n-1]==';'))n--;if(!writing||!n||n>16000)return;u32 w=0;int sp1=0;if(whole)w=n;else for(;w<n;w++){if(s[w]==' ')sp1++;if(sp1==1&&s[w]!=' '&&!al(s[w])&&!dg(s[w]))break;if(sp1>1)break;}
+  while(n&&(s[n-1]==' '||s[n-1]=='\n'||s[n-1]==';'))n--;if(!writing||!n||n>16000)return;stale=1;u32 w=0;int sp1=0;if(whole)w=n;else for(;w<n;w++){if(s[w]==' ')sp1++;if(sp1==1&&s[w]!=' '&&!al(s[w])&&!dg(s[w]))break;if(sp1>1)break;}
   u32 at=0;while(at<bookn){u32 e=at;while(book[e]!=1)e++;u32 i=0;while(i<w&&at+i<e&&book[at+i]==s[i])i++;char c=book[at+w];if(i==w&&(whole?at+w==e:!al(c)&&!dg(c))){e++;if(bookn-(e-at)+n+1>=sizeof book)err("the book is full");char*d=book+at+n+1;const char*q=book+e;u32 m=bookn-e;if(d<q)for(u32 j=0;j<m;j++)d[j]=q[j];else while(m--)d[m]=q[m];bookn=bookn-(e-at)+n+1;memcpy(book+at,s,n);book[at+n]=1;book[bookn]=0;return;}at=e+1;}
   if(bookn+n+2>=sizeof book)err("the book is full");memcpy(book+bookn,s,n);bookn+=n;book[bookn++]=1;book[bookn]=0;}
+/* the book as it goes into a picture: packed. the bits of pode mode that show up most are one byte each, so the same picture holds twice as much.
+   it starts with two 2s. a 1 still ends every page and a 0 ends the book. a 2 means the next byte is just itself */
+#include "pack.h"
+static char zbook[64*1024]; static short pfrom[129];
+static const u8*packed(void){if(!stale)return(const u8*)zbook;stale=0;if(!pfrom[128]){int k=0;for(int c=0;c<=128;c++){while(k<PKN&&PD[k][0]<c)k++;pfrom[c]=(short)k;}}
+  u32 n=0;if(bookn){zbook[n++]=2;zbook[n++]=2;}for(u32 i=0;i<bookn;){if(n>sizeof zbook-4)err("the book is full");u8 c=(u8)book[i];int k=0,l=0,z=0;if(c<128)for(k=pfrom[c],z=pfrom[c+1];k<z;k++){for(l=1;PD[k][l]&&book[i+l]==PD[k][l];l++);if(!PD[k][l])break;}
+    if(k<z){zbook[n++]=(char)PC[k];i+=l;}else{if(c!=1&&c!=10&&(c<32||c>127))zbook[n++]=2;zbook[n++]=(char)c;i++;}}
+  zbook[n]=0;return(const u8*)zbook;}
+static u32 unpacked(const char*z,u32 n,char*o,u32 max){static u8 who[256];if(!who[PC[0]])for(int k=0;k<PKN;k++)who[PC[k]]=(u8)(k+1);u32 m=0;for(u32 i=2;i<n&&m+20<max;i++){u8 c=(u8)z[i];if(c==2&&i+1<n)o[m++]=z[++i];else if(who[c])for(const char*p=PD[who[c]-1];*p;)o[m++]=*p++;else o[m++]=(char)c;}return m;}
 /** compile and run a piece of source, one statement at a time. 1 when everything went through */
 static int lastv; static int lastwas;
 static int run(const char*s){
@@ -301,7 +311,7 @@ F(b_mend) u32 z=(u32)(file_z-_start),c=~0u,want=0;const u8*q=PIC;int put=0;
   return put;}
 /* a picture he made himself. lay(addr) says: the 786944 bytes there are a picture that starts a machine. the page lets people save it */
 F(b_lay) const u8*q=(const u8*)A(0);if(q[0]!='B'||q[1]!='M'||q[510]!=0x55||q[511]!=0xaa)err("that isn't a picture a machine can start from");box[17]=(u32)q;box[16]++;return (int)box[16];}
-F(b_book) return (int)book;}
+F(b_book) return (int)packed();}
 F(b_atstart) const char*s=(const char*)A(0);char q[200];int l=0;for(const char*h="atstart(\"";*h;h++)q[l++]=*h;for(int i=0;s[i];i++){if(s[i]=='"'||l>190)err("one short line without quotes in it");q[l++]=s[i];}q[l++]='"';q[l++]=')';page(q,(u32)l,1);return 0;}
 /** the book this picture came with, if it has one: after the system and its checksum, 'pode', a length, the pages, a checksum */
 static int layer; static u8 low(u32 at){const u8*q=PIC+at*8;u8 v=0;for(int k=0;k<8;k++)v|=(u8)((q[k]>>layer&1)<<k);return v;}
@@ -313,7 +323,7 @@ static void wake(void){static u8 bag[512*512*3/8];layer=1;u32 n=low4(4),want=low
   for(u32 a=0;a<na;a++){int l=0;for(;i<n&&bag[i];i++)if(l<47)M.an[a][l++]=(char)bag[i];i++;}
   while(i<n&&bag[i]&&m<MT){M.th[m].r=(u16)((bag[i++]-1)&31);int l=0;for(;i<n&&bag[i];i++)if(l<251)M.th[m].t[l++]=(char)bag[i];i++;m++;}
   M.na=na;M.n=m;M.rev=1;box[19]=m;puts("this picture came with a mind: ");putn((int)m);puts(" thoughts.\n");}
-static void unpack(void){static char bag[64*1024];u32 at=(u32)(file_z-_start)+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof bag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}
+static void unpack(void){static char zbag[64*1024],plain[64*1024];char*bag=zbag;u32 at=(u32)(file_z-_start)+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof zbag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}if(n>2&&bag[0]==2&&bag[1]==2){n=unpacked(zbag,n,plain,sizeof plain);bag=plain;}
   for(u32 i=0,z;i<n;i=z+1){z=i;while(z<n&&bag[z]!=1)z++;bag[z]=0;quiet=mute=1;since=ticks+6000;run(bag+i);quiet=mute=0;}
   for(u32 i=0;i<bookn;i++){const char*h="atstart(\"";int k=0;while(h[k]&&book[i+k]==h[k])k++;if(!h[k]){char q[200];int m=0;for(u32 j=i+k;book[j]!='"';j++)q[m++]=book[j];q[m]=0;quiet=1;run(q);quiet=0;}while(book[i]!=1)i++;}
   box[18]=1;inks(11,"this picture came with a book. i read it.\n\n");}

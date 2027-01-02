@@ -293,7 +293,7 @@ export function terminalPrompt() {
 let thinkingFlagOk = true;
 import { meter } from './_saver.js';
 export const AI_DAILY_CALLS = Number(process.env.PODE_AI_DAILY_CALLS || 4000);
-export async function askModel({ system, messages, maxTokens = 400, model = MODEL }) {
+export async function askModel({ system, messages, maxTokens = 400, model = MODEL, effort = '' }) {
   // a hard ceiling on model calls per day, shared by every route, so nobody can run up the bill
   if (hasRedis && AI_DAILY_CALLS > 0) {
     const k = `pode:ai:calls:${new Date().toISOString().slice(0, 10)}`;
@@ -302,7 +302,7 @@ export async function askModel({ system, messages, maxTokens = 400, model = MODE
   }
   const call = async (withFlag, max) => {
     const body = { model, max_tokens: max, system, messages };
-    if (withFlag) body.thinking = { type: 'disabled' };
+    if (effort) { body.thinking = { type: 'adaptive' }; body.output_config = { effort }; } else if (withFlag) body.thinking = { type: 'disabled' };
     return fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -314,16 +314,17 @@ export async function askModel({ system, messages, maxTokens = 400, model = MODE
     });
   };
   // when the model can't switch thinking off, its thinking comes out of the same budget, so give it double from the start
-  const max = Math.max(maxTokens, 800) * (thinkingFlagOk ? 1 : 2);
+  // with an effort set it thinks a measured amount inside the limit it was given, and there's no second, longer round
+  const max = effort ? maxTokens : Math.max(maxTokens, 800) * (thinkingFlagOk ? 1 : 2);
   let r = await call(thinkingFlagOk, max);
-  if (!r.ok && r.status === 400 && thinkingFlagOk) {
+  if (!r.ok && r.status === 400 && thinkingFlagOk && !effort) {
     const t = await r.text();
     if (/thinking/i.test(t)) { thinkingFlagOk = false; r = await call(false, max * 2); } else throw new Error(`anthropic 400: ${t.slice(0, 200)}`);
   }
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
   let j = await r.json(); await meter(model, j.usage);
   let text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-  if (j.stop_reason === 'max_tokens') {
+  if (j.stop_reason === 'max_tokens' && !effort) {
     // it ran out mid-thought or mid-reply (a cut-off reply is as useless as none): one retry with a bigger budget
     const r2 = await call(false, max * 3);
     if (r2.ok) { j = await r2.json(); text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''); }
