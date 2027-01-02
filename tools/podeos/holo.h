@@ -11,7 +11,9 @@
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef long long i64;
 static int hre[HN*HN], him[HN*HN]; static short tw[HN]; // tw: cosine, 14 bits
 static u16 cellat[DOTS]; static int soft[SLOTS]; static u32 trace_[SLOTS/2][2];
-static u32 crc32(const u8*p,int n){u32 c=~0u;while(n--){c^=*p++;for(int k=0;k<8;k++)c=(c>>1)^(0xEDB88320u&-(c&1));}return ~c;}
+/** four bytes at a time from tables it makes the first time */
+static u32 crc32(const u8*p,int n){static u32 T[4][256];if(!T[0][1])for(int k=0;k<4;k++)for(u32 i=0;i<256;i++){u32 c=k?T[k-1][i]:i;if(k)c=c>>8^T[0][c&255];else for(int j=0;j<8;j++)c=(c>>1)^(0xEDB88320u&-(c&1));T[k][i]=c;}
+  u32 c=~0u;for(;n>3;n-=4,p+=4){c^=(u32)p[0]|(u32)p[1]<<8|(u32)p[2]<<16|(u32)p[3]<<24;c=T[3][c&255]^T[2][c>>8&255]^T[1][c>>16&255]^T[0][c>>24];}while(n-->0)c=c>>8^T[0][(c^*p++)&255];return ~c;}
 static inline int mul14(int a,int b){return (int)(((i64)a*b)>>14);}
 static void holo_init(void){
   // cosine by turning a unit arrow one step at a time (30-bit), no maths chip needed
