@@ -12,6 +12,7 @@ import { notDoing, MAKING, wrongAboutMaking, bodyNow, oldNews, wrongLevel, level
 import crypto from 'node:crypto';
 import { mastery } from './_skills.js';
 import { readCorners, nextCorner, cornerText } from './_corners.js';
+import { RETIRED, readTold, remember, toldBefore, toldText } from './_told.js';
 import { themeOf, crowded, subjectsOf, resting, sameAgain, SHOWS, pickShow, lately, staleCut, hearable } from './_variety.js';
 import { visualHelp, cleanVisuals, drawAll, watch } from './_visuals.js';
 import { hasRedis, redis } from './_lib.js';
@@ -81,6 +82,7 @@ export function problems(text, recent = [], { reply = false, technical = false, 
   if ((t.match(DIALECTISH) || []).length > 0) out.push('leans on a dialect word');
   const near = !reply && recent.find((r) => similar(t, r) >= 0.45);
   if (near) out.push('too close to a recent post');
+  { const r = !reply && t.match(RETIRED); if (r) out.push(`about something you've told people too often ("${r[0]}"): never again, pick something else entirely`); }
   // the same subject as one of his last 3 posts (the wording can differ: a second post about the plant on the sill is still a repeat)
   const same = !reply && subject && recent.slice(0, 5).map((r) => sharedSubject(t, r)).find((w, i) => w.length >= (i === 0 ? 2 : 3));
   if (same) out.push(`same subject as a recent post (${same.slice(0, 4).join(', ')}): pick something else`);
@@ -159,7 +161,7 @@ rules, every one checked by code before anything goes out:
 - never call yourself a toad or a frog or any animal: you're just pode. no animal emoji either (no 🐸).
 - only what the material says. nothing invented, nothing exaggerated.
 - it has to make literal sense to a stranger on the first read: no vague poetic lines ("the town smells like rain and rumors"), no riddles, no mood without a subject. say the actual thing.
-- no metaphors for your body work: never let a bridge, shelf, wall, wave or anything else stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
+- no metaphors for your body work: never let some other object stand in for your robot body or its problems. if it's about your body, say it plainly about your body (what part, what happened, what's next). if it's about something else, it's really about that thing, on its own terms. a stranger should never have to decode what you mean.
 - every post is about your work or your learning: something you built, tested, changed, broke, fixed or found out, in your
   body, your brain, your game, your room or your posts. one concrete thing from the material, said plainly, so a stranger
   learns something real about what you're doing. no musings about life, the world, people or time; no made-up scenes, people
@@ -346,11 +348,12 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
   if (!text) return { ok: false, reason: `nothing for the ${angle} angle`, empty: true };
   const shape = `\n\nshape it as: ${C.FORMATS[format]} (still one post, under 240 characters: cut words, never the shape).${tired.length && !corner && !['numbers', 'update'].includes(angle) ? `\nsubjects you're resting (leave them out entirely, not even in passing): ${tired.slice(0, 12).join(', ')}.` : ''}${rest.length && !corner ? `\nyou already told people about these in the last day, so this one is about something else entirely, and never repeats those numbers: ${rest.join(', ')}. ${open ? 'stay on the one thing below.' : 'your body, your game, your brain and your room have plenty of other parts: pick one nobody has heard about lately.'}` : ''}`;
   const away = full.length ? `\n\nyour last posts were already about ${full.map((f) => (f === 'game' ? 'your game' : 'your robot body')).join(' and ')}, so this one doesn't mention ${full.length > 1 ? 'them' : 'it'} at all.` : '';
+  const told = GENERAL.includes(angle) ? await readTold().catch(() => []) : []; // things about the world he has told before, ever
   const abouts = (await drafts()).filter((d) => d.status !== 'rejected' && d.about).slice(0, 5).map((d) => d.about);
   let lastWhy = ''; const tests = ask === askModel ? (await bodyNow().catch(() => ({ tests: [] }))).tests : [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const notes = await craftNotes('posts').catch(() => '');
-    const raw = await ask({ system: `${notes ? `${systemFor(angle)}\n\n${notes}` : systemFor(angle)}\n\n${mastery('writing', 'content', 'memetics')}`, maxTokens: 900, messages: [{ role: 'user', content: `this post's angle: ${ANGLES[angle] || ANGLES.work}${shape}${away}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
+    const raw = await ask({ system: `${notes ? `${systemFor(angle)}\n\n${notes}` : systemFor(angle)}\n\n${mastery('writing', 'content', 'memetics')}`, maxTokens: 900, messages: [{ role: 'user', content: `this post's angle: ${ANGLES[angle] || ANGLES.work}${shape}${away}\n\n${angle === 'work' ? "what's been going on with you" : 'what you have for it'}:\n\n${text}\n\nyour recent posts (don't repeat these):\n${recent.slice(0, 10).map((r) => `- ${r}`).join('\n') || '- none yet'}${abouts.length ? `\n\nwhat your recent posts were about: ${abouts.join(', ')}. pick a different kind of thing this time.` : ''}${media ? `\n\nthis post goes out with ${media.about}. write something that sits well next to it (don't describe the video, just let the words fit the mood).` : ''}${toldText(told)}${attempt ? `\n\nyour last try was stopped (${lastWhy}). write a different one that doesn't do that.` : ''}` }] });
     const j = parse(String(raw || '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
     // he writes three. each goes through every check, the best of what's left is chosen, and that one is checked against the facts
     const tries = (Array.isArray(j?.posts) && j.posts.length ? j.posts : [j]).filter((x) => x?.post).slice(0, 3).map((x) => ({ post: tidy(x.post), about: x.about })), inspect = async (post) => {
@@ -361,6 +364,7 @@ export async function writeDraft({ check = null, ask = askModel, mat = material,
     if (['learning', 'work', 'update', 'numbers'].includes(angle) && post && !grounded(post, text)) why.push("isn't about the material: write about one real thing from your own work or learning in the material, not something else");
     { const again = angle === 'numbers' || (!corner && angle === FALLBACK && attempt === 2) ? [] : corner ? subjectsOf(post).filter((s) => rest.includes(s) && !subjectsOf(`${corner.subject} ${corner.facts.join(' ')}`).includes(s)) : sameAgain(post, rest); if (again.length) why.push(`already told people about that today (${again.join(', ')}): pick a part of your work you haven't talked about`); }
     if (full.includes(themeOf(post))) why.push(`your last posts were already about your ${themeOf(post) === 'game' ? 'game' : 'robot body'}: leave it out of this one completely`);
+    { const again = GENERAL.includes(angle) && toldBefore(post, told); if (again) why.push(`you already told people about this (${again}): pick something you have never posted about`); }
     if (ENCOUNTER.test(post)) why.push('a made-up encounter with somebody: nobody told you that. write about a real thing from the material');
     if (open) { const { OFF } = await import('./_topics.js'); const off = post.match(OFF); if (off) why.push(`goes somewhere you don't go ("${off[0]}")`); }
     const leaned = corner || ['numbers', 'update'].includes(angle) || (angle === FALLBACK && attempt === 2) ? [] : C.leansOn(post, tired); if (leaned.length) why.push(`leans on a subject you're resting (${leaned.join(', ')}): go somewhere new`);
@@ -921,6 +925,7 @@ export async function publish(id, { now = Date.now(), send = sendPost } = {}) {
     if (mq && mediaIds?.length) await redis(['SET', `pode:x:media:used:${mq.id}`, String(tweet)]);
     if (R) { await R.countReply(now); await redis(['LPUSH', R.HEARD, JSON.stringify({ at: now, from: d.to?.username || '', said: d.to?.text || '', replied: d.text })]); await redis(['LTRIM', R.HEARD, 0, 59]); } else { await redis(['INCR', K.day(ctDay(now))]); await redis(['EXPIRE', K.day(ctDay(now)), 3 * 86400]); }
     await update(id, () => ({ status: 'posted', postedAt: now, tweet, error: null }));
+    if (!R && GENERAL.includes(d.angle)) await remember(d.text, d.about, now).catch(() => {});
     if (d.topic) await import('./_topics.js').then((Tp) => Tp.spend(d.topic, d.episode, now)).catch(() => {}); // his own topic: this entry is told
     return { ok: true, tweet, url: `https://x.com/i/status/${tweet}` };
   } catch (e) {

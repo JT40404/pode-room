@@ -20,7 +20,7 @@ ${spec ? `- {"kind":"part","part":"...","text":"2 to 5 words"}: your real robot 
 - {"kind":"steps","title":"...","steps":["...","..."]}: 2 to 5 short steps in the order they happen, for how something works or what you did.
 - {"kind":"compare","left":{"name":"...","text":"..."},"right":{"name":"...","text":"..."}}: two real things side by side: before and after, what people expect and what it is, option one and option two.
 ${!draw ? '(no drawings this time: his real body is right there, so show the real part with "part")\n' : `- {"kind":"drawing","title":"...","draw":"exactly what to draw, one or two sentences: which thing, from which side, cut open or whole, what touches what","names":["1 to 3 words","..."]}: a labelled drawing of the very thing you're describing. you describe it, it gets drawn for you, and
-  2 to 4 of its parts get named. up to 3 drawings a video, each showing something different. best for anything out in the world: a zip's slider from the side with the teeth going in, a bridge joint seen from above.
+  2 to 4 of its parts get named. up to 3 drawings a video, each showing something different. best for anything out in the world: a zip's slider from the side with the teeth going in, a light switch cut open.
 `}rules for them:
 - the line right after "listen to me." always has one, and so do at least two lines in three after it (one picture a line). only a pure punchline may go without (your body acts that one out).
 - a picture shows exactly what its line says, at the moment you say it. if you say microphones, the microphones are lit up. never a picture that stands for something else, never decoration, no symbols, no mascots.

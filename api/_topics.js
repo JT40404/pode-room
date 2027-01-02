@@ -4,15 +4,18 @@
 // him here, next to what people have been saying to him.
 import { hasRedis, redis } from './_lib.js';
 import { mastery } from './_skills.js';
+import { RETIRED } from './_told.js';
 export const T = { key: 'pode:x:topics', at: 'pode:x:topics:at', everyMs: 6 * 3600e3, max: 12, next: 4, fresh: 3 };
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 const line = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, n);
 /** what none of his own topics may be about, whatever he comes up with */
 export const OFF = /\b(prices?|pump(ed|ing)?|moon(ing)?|buy(ing)?|sell(ing)?|market cap|trading|invest\w*|payouts?|keeper|politic\w*|elections?|president|government|wars?|religio\w*|racis\w*|suicid\w*|self.harm|rape|murder\w*|terror\w*|cancer|diagnos\w*|medication|diets?|nude|sex\w*|toads?|frogs?|backrooms?|annex)\b/i;
+/** his book without the things he's done with for good */
+const retire = (b) => ({ ...b, topics: b.topics.filter((t) => !RETIRED.test(`${t.name} ${t.pitch}`)).map((t) => ({ ...t, next: (t.next || []).filter((e) => !RETIRED.test(e)) })), gone: [...b.topics.filter((t) => RETIRED.test(`${t.name} ${t.pitch}`)).map((t) => ({ name: t.name, why: 'people heard it too often', at: Date.now() })), ...(b.gone || [])].slice(0, 20) });
 export async function readTopics() { const b = hasRedis ? parse(await redis(['GET', T.key]).catch(() => null)) : null; if (!b?.topics) return { topics: [], gone: [], v: 3 };
   // (dec 30) the first book was mostly moods and habits ("why i'm never boring", "weather and light"), which is where the vague posts came
   // from. he closed it and starts a new one, where every topic is something people can see
-  return b.v === 3 ? b : { v: 3, topics: [], gone: [...b.topics.map((t) => ({ name: t.name, why: 'nothing in it to show', at: Date.now() })), ...(b.gone || [])].slice(0, 20) }; }
+  return b.v === 3 ? retire(b) : { v: 3, topics: [], gone: [...b.topics.map((t) => ({ name: t.name, why: 'nothing in it to show', at: Date.now() })), ...(b.gone || [])].slice(0, 20) }; }
 const save = (b) => redis(['SET', T.key, JSON.stringify({ ...b, v: 3 })]);
 const words = (t) => new Set((line(t, 400).match(/[a-z]{4,}/g) || []).map((w) => w.replace(/(ing|ed|es|s)$/, '')));
 const same = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 2 || (n >= 1 && Math.min(A.size, B.size) <= 2); };
@@ -36,12 +39,12 @@ reply with only json: {"new":[{"name":"2 to 5 words","pitch":"what it's about, o
 /** his answer, checked, folded into the book */
 export function applyTopics(book, out, { now = Date.now(), told = {} } = {}) {
   const topics = book.topics.map((t) => ({ ...t, next: [...(t.next || [])] })), gone = [...(book.gone || [])], did = { new: 0, grown: 0, dropped: 0, refused: [] };
-  const eps = (a, t) => (Array.isArray(a) ? a : []).map((e) => line(e, 220)).filter((e) => { if (e.length < 15) return false; if (OFF.test(e)) { did.refused.push(e.slice(0, 60)); return false; } return !(t?.told || []).concat(t?.next || []).some((q) => q === e); }).slice(0, T.next);
+  const eps = (a, t) => (Array.isArray(a) ? a : []).map((e) => line(e, 220)).filter((e) => { if (e.length < 15) return false; if (OFF.test(e) || RETIRED.test(e)) { did.refused.push(e.slice(0, 60)); return false; } return !(t?.told || []).concat(t?.next || []).some((q) => q === e); }).slice(0, T.next);
   for (const d of (out?.drop || []).slice(0, 3)) { const i = topics.findIndex((t) => t.id === d?.id); if (i < 0) continue; if ((told[d.id]?.length || 0) < 2 && topics.length < T.max && topics[i].next?.length) { did.refused.push(`drop ${d.id}: told less than twice`); continue; } gone.unshift({ name: topics[i].name, why: line(d.why, 120), at: now }); topics.splice(i, 1); did.dropped++; }
   for (const g of (out?.grow || [])) { const t = topics.find((q) => q.id === g?.id); if (!t) continue; const e = eps(g.next, t); if (!e.length) continue; t.next = [...t.next, ...e].slice(0, T.next + 2); if (g.learned) t.learned = line(g.learned, 160); t.grew = now; did.grown++; }
   for (const n of (out?.new || []).slice(0, book.topics.length ? 2 : 6)) {
     const name = line(n?.name, 48), pitch = line(n?.pitch, 200), why = line(n?.why, 160), e = eps(n?.next); if (!name || !pitch || e.length < 2) continue;
-    if (OFF.test(`${name} ${pitch}`)) { did.refused.push(name); continue; } if (topics.some((t) => same(t.name, name) || t.name === name) || topics.length >= T.max) { did.refused.push(`${name}: already has one like it, or the book is full`); continue; }
+    if (OFF.test(`${name} ${pitch}`) || RETIRED.test(`${name} ${pitch}`)) { did.refused.push(name); continue; } if (topics.some((t) => same(t.name, name) || t.name === name) || topics.length >= T.max) { did.refused.push(`${name}: already has one like it, or the book is full`); continue; }
     topics.push({ id: `t${now.toString(36)}${topics.length}`, name, pitch, why, next: e, told: [], born: now, last: 0 }); did.new++;
   }
   return { book: { topics, gone: gone.slice(0, 20) }, did };
