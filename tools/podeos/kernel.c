@@ -1,5 +1,6 @@
 // pode os. one address space, no users, no protection, everything in ring 0: the shell, the compiler, pode's own code.
 void*memcpy(void*d,const void*s,unsigned n); void*memset(void*d,int c,unsigned n);
+#include "lz.h"
 #include "holo.h"
 #include "picture.h"
 #include "shape.h"
@@ -189,7 +190,7 @@ static void maker(void){next();if(tk!=T_ID)err("a maker needs a name");char n[20
   infn=0;nloc=0;nouts=loops=0;ftab[i]=(u32)code+at;sym[i].at=at;sym[i].end=cp;sym[i].gives=gave;u32 sn=(tk==T_END?sp:tokat)-from;if(sp_+sn+6<sizeof srcs){sym[i].src=sp_;memcpy(srcs+sp_,"make ",5);memcpy(srcs+sp_+5,from,sn);sp_+=sn+5;while(sp_>sym[i].src&&(srcs[sp_-1]=='\n'||srcs[sp_-1]==' '))sp_--;srcs[sp_++]=0;sym[i].srcn=sp_-sym[i].src-1;}}
 /* the book: every maker, bowl and bean somebody defined since the start, as source, in order, each one ended by a 1. a picture can carry it, and the machine
    that starts from that picture reads it first. defining something again changes its page, it doesn't add one */
-static char book[64*1024]; static u32 bookn; static int writing;
+static char book[192*1024]; static u32 bookn; static int writing;
 static int stale=1; // the packed book below is older than the book
 static void page(const char*s,u32 n,int whole){ // the page with the same first two words goes, this one takes its place
   while(n&&(s[n-1]==' '||s[n-1]=='\n'||s[n-1]==';'))n--;if(!writing||!n||n>16000)return;stale=1;u32 w=0;int sp1=0;if(whole)w=n;else for(;w<n;w++){if(s[w]==' ')sp1++;if(sp1==1&&s[w]!=' '&&!al(s[w])&&!dg(s[w]))break;if(sp1>1)break;}
@@ -198,7 +199,7 @@ static void page(const char*s,u32 n,int whole){ // the page with the same first 
 /* the book as it goes into a picture: packed. the bits of pode mode that show up most are one byte each, so the same picture holds twice as much.
    it starts with two 2s. a 1 still ends every page and a 0 ends the book. a 2 means the next byte is just itself */
 #include "pack.h"
-static char zbook[64*1024]; static short pfrom[129];
+static char zbook[192*1024]; static short pfrom[129];
 static const u8*packed(void){if(!stale)return(const u8*)zbook;stale=0;if(!pfrom[128]){int k=0;for(int c=0;c<=128;c++){while(k<PKN&&PD[k][0]<c)k++;pfrom[c]=(short)k;}}
   u32 n=0;if(bookn){zbook[n++]=2;zbook[n++]=2;}for(u32 i=0;i<bookn;){if(n>sizeof zbook-4)err("the book is full");u8 c=(u8)book[i];int k=0,l=0,z=0;if(c<128)for(k=pfrom[c],z=pfrom[c+1];k<z;k++){for(l=1;PD[k][l]&&book[i+l]==PD[k][l];l++);if(!PD[k][l])break;}
     if(k<z){zbook[n++]=(char)PC[k];i+=l;}else{if(c!=1&&c!=10&&(c<32||c>127))zbook[n++]=2;zbook[n++]=(char)c;i++;}}
@@ -310,8 +311,12 @@ F(b_pressat) int l=A(1);if(l<1||l>MAXMSG)err("one plate holds 1 to 2041 letters"
 F(b_readat) int q=holo_read(plate[cur],readout);memcpy((void*)A(0),readout,q);return q;}
 /* the whole system is in the lowest bit of that picture. mend() reads it again, checks it, and puts back every byte of the running one that changed */
 extern u8 _start[],data_a[],file_z[];
-F(b_mend) u32 z=(u32)(file_z-_start),c=~0u,want=0;const u8*q=PIC;int put=0;
-  for(int pass=0;pass<2;pass++){q=PIC;for(u32 i=0;i<z+4;i++){u32 v=0;for(int k=0;k<8;k++)v|=(u32)(*q++&1)<<k;if(pass){if(i<(u32)(data_a-_start)&&_start[i]!=v){_start[i]=(u8)v;put++;}continue;}if(i>=z){want|=v<<((i-z)*8);continue;}c^=v;for(int k=0;k<8;k++)c=(c>>1)^(0xEDB88320u&-(c&1));}if(!pass&&want!=~c)err("the picture i started from is damaged, so i can't trust it");}
+/** how many bytes of the picture the system takes, packed: the start code knows */
+#define SYSN (*(const u32*)0x7df8)
+F(b_mend) static u8 bag[512*512*3/8],good[256*1024];static u16 w[LZ_W];u32 z=(u32)(file_z-_start),s=SYSN,want=0;const u8*q=PIC;int put=0;if(s<600||s>sizeof bag-4)err("the picture i started from is damaged, so i can't trust it");
+  for(u32 i=0;i<s+4;i++){u32 v=0;for(int k=0;k<8;k++)v|=(u32)(*q++&1)<<k;if(i<s)bag[i]=(u8)v;else want|=v<<((i-s)*8);}
+  u32 h=s;for(u32 i=0;i+4<s&&i<4096;i++)if(*(u32*)(bag+i)==z&&bag[i+4]==0){h=i;break;}if(crc32(bag,(int)s)!=want||h==s||z>sizeof good)err("the picture i started from is damaged, so i can't trust it");
+  undo(bag+h+4,good,z,w);for(u32 i=0;i<(u32)(data_a-_start);i++)if(_start[i]!=good[i]){_start[i]=good[i];put++;}
   return put;}
 /* a picture he made himself. lay(addr) says: the 786944 bytes there are a picture that starts a machine. the page lets people save it */
 F(b_lay) const u8*q=(const u8*)A(0);if(q[0]!='B'||q[1]!='M'||q[510]!=0x55||q[511]!=0xaa)err("that isn't a picture a machine can start from");box[17]=(u32)q;box[16]++;return (int)box[16];}
@@ -327,7 +332,7 @@ static void wake(void){static u8 bag[512*512*3/8];layer=1;u32 n=low4(4),want=low
   for(u32 a=0;a<na;a++){int l=0;for(;i<n&&bag[i];i++)if(l<47)M.an[a][l++]=(char)bag[i];i++;}
   while(i<n&&bag[i]&&m<MT){M.th[m].r=(u16)((bag[i++]-1)&31);int l=0;for(;i<n&&bag[i];i++)if(l<251)M.th[m].t[l++]=(char)bag[i];i++;m++;}
   M.na=na;M.n=m;M.rev=1;box[19]=m;puts("this picture came with a mind: ");putn((int)m);puts(" thoughts.\n");}
-static void unpack(void){static char zbag[64*1024],plain[64*1024];char*bag=zbag;u32 at=(u32)(file_z-_start)+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof zbag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}if(n>2&&bag[0]==2&&bag[1]==2){n=unpacked(zbag,n,plain,sizeof plain);bag=plain;}
+static void unpack(void){static char zbag[96*1024],plain[192*1024];char*bag=zbag;u32 at=SYSN+4;if(low4(at)!=0x65646f70)return;u32 n=low4(at+4);if(n>=sizeof zbag||at+n+12>512*512*3/8)return;for(u32 i=0;i<n;i++)bag[i]=(char)low(at+8+i);if(crc32((u8*)bag,(int)n)!=low4(at+8+n)){puts("the book in this picture is damaged, so i left it shut\n");return;}if(n>2&&bag[0]==2&&bag[1]==2){n=unpacked(zbag,n,plain,sizeof plain);bag=plain;}
   for(u32 i=0,z;i<n;i=z+1){z=i;while(z<n&&bag[z]!=1)z++;bag[z]=0;quiet=mute=1;since=ticks+6000;run(bag+i);quiet=mute=0;}
   for(u32 i=0;i<bookn;i++){const char*h="atstart(\"";int k=0;while(h[k]&&book[i+k]==h[k])k++;if(!h[k]){char q[200];int m=0;for(u32 j=i+k;book[j]!='"';j++)q[m++]=book[j];q[m]=0;quiet=1;run(q);quiet=0;}while(book[i]!=1)i++;}
   box[18]=1;inks(11,"this picture came with a book. i read it.\n\n");}

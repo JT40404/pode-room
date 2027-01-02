@@ -22,6 +22,8 @@ t('one plate holds 2041 letters, and gives back every one of them with a third o
 t('121 letters live through 90% of it being eaten', /= 121/.test(await say('pressat(big1, 121)\nbite(90)\nreadat(big2)')));
 { const { readFileSync } = await import('node:fs'), b = o.e.read_memory(0x6100 + 52, 4), at = (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0; await say('plate(2)'); o.e.write_memory(new Uint8Array(readFileSync('tests/old.plate')), at + 2 * 65536);
   t('plates saved before the carpet still read', /an old plate from before the carpet/.test(await say('bite(40)\ndevelop()'))); await say('plate(0)'); }
+{ const { readFileSync: rf } = await import('node:fs'), d = rf(new URL('../public/os/pode.bmp', import.meta.url)); t('the system sits packed in the picture, so most of the room in there is for what he writes', d.readUInt32LE(504) < 50000); }
+t('mend() finds a changed byte by unpacking the picture again', /= 1\b[^]*= 0\b/.test(await say('bean mq = 0x10000 + 30000\npokeb(mq, peekb(mq) ^ 1)\nmend()\nmend()')));
 t('addrof gives the address of a maker, and its code is there', /^1 1$/m.test(await say('say peekb(addrof("twice")) == 0x55, " ", addrof("twice") != addrof("bigger")')));
 t('crcof gives the usual crc32, for odd lengths and starts too', /^(?!.*\b0\b).*1111/m.test(await say('set(0x3100000, 97, 1)\nsay crcof(0x3100000, 1) == 0xE8B7BE43, crcof(0x3100000, 0) == 0, 1, 1')));
 t('a filled triangle, cut off at the edge of the window', /11 11 0 7/.test(await say('wipe()\nlook(0, 0)\ntri(10, 10, 100, 10, 10, 100, 11)\ntri(200, 200, 400, 200, 200, 400, 7)\nsay look(20, 20), " ", look(11, 90), " ", look(90, 90), " ", look(255, 210)')));

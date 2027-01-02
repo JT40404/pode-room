@@ -8,4 +8,4 @@ if len(sys.argv)==3:
 boot=open(sys.argv[2],'rb').read(); k=open(sys.argv[3],'rb').read(); k+=zlib.crc32(k).to_bytes(4,'little'); bits=np.unpackbits(np.frombuffer(k,np.uint8),bitorder='little')
 a=np.asarray(im)[::-1,:,::-1].copy().ravel(); assert len(boot)==512 and len(bits)<=len(a), 'too big for the picture'
 a[:len(bits)]=(a[:len(bits)]&254)|bits; f=boot+a.tobytes(); open(sys.argv[4],'wb').write(f+bytes(1474560-len(f)))
-print(f'kernel {len(k)-4} bytes, in the lowest bit of the picture. room for {len(a)//8-len(k)} more')
+print(f'kernel {len(k)-4} bytes with everything, in the lowest bit of the picture. room for {len(a)//8-len(k)} more')
