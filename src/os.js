@@ -2,8 +2,10 @@
 import { loadMind } from './mindpack.js';
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let pc = null, ready = false, lib = [], mind = []; const queue = [];
-const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; triangle(0, 0, 256)'], ['see him in 3d', 'bodyturn()'], ['where am i?', 'say "ring ", ring()'], ['crash it', '1 / 0'], ["what's on his mind", 'mind()'], ['all the parts of his mind', 'mindmap()'], ['search his mind', 'tell(recall("why does the jump matter"))'], ['follow a thought', 'follow(rnd(thoughts()))'], ['mend itself', 'mend()'], ['help', 'help()']];
+const TRY = [['press a message', 'press("the plant saw everything")'], ['eat 80% of it', 'bite(80)'], ['read it back', 'develop()'], ['draw the fractal', 'wipe() ; carpet(6, 6, 243)'], ['see him in 3d', 'bodyturn()'], ["what's on his mind", 'mind()']];
 const type = (s) => { if (!ready) { queue.push(s); return; } pc.serial0_send(`${s}\n`); };
+/** his turning body lets go of the picture window before something else is drawn in it */
+const settle = () => { if (ready && listening && lib.some((p) => p.names?.includes('bodystop'))) type('bodystop()'); };
 const keys = { Enter: '\n', Backspace: '\b', ArrowUp: '\x01', ArrowDown: '\x02' };
 function press(e) { if (!ready || e.ctrlKey && e.key !== 'c' || e.metaKey || e.altKey || e.key === 'Tab') return; if (listening && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { pull(e.key === 'ArrowLeft' ? -6 : 6, 0); e.preventDefault(); return; } if (e.key === 'Escape' || (e.ctrlKey && e.key === 'c')) { stop(); e.preventDefault(); return; } const k = keys[e.key] || (e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key : ''); if (k) { pc.serial0_send(k); e.preventDefault(); } }
 const stop = () => pc?.keyboard_send_scancodes([1, 129]);
@@ -22,9 +24,9 @@ async function start() {
       ready = true; watch(); while (queue.length) type(queue.shift()); });
   } catch (e) { console.error(e); $('wait').textContent = "the machine didn't start here. it needs a browser with webassembly turned on."; }
 }
-for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => type(s.replace(' ; ', '\n')); $('try').append(b); }
+for (const [t, s] of TRY) { const b = el('button', '', t); b.type = 'button'; b.title = s; b.onclick = () => { if (!/^(bodyturn|mind)\(/.test(s)) settle(); type(s.replace(' ; ', '\n')); }; $('try').append(b); }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('line').value.trim(); if (v) { type(v); $('line').value = ''; } });
-$('screen').addEventListener('keydown', press); $('stop').onclick = stop; $('again').onclick = () => { born = null; $('whose').hidden = true; start(); };
+$('screen').addEventListener('keydown', press); $('again').onclick = () => { born = null; $('whose').hidden = true; start(); };
 /** is this file a portrait that starts a machine? a bmp whose first 512 bytes are also start code */
 async function portrait(file) { if (!file || file.size < 786944 || file.size > 3e6) return false; const b = new Uint8Array(await file.arrayBuffer()); if (b[0] !== 66 || b[1] !== 77 || b[510] !== 0x55 || b[511] !== 0xaa || b[18] + b[19] * 256 !== 512) return false; const d = new Uint8Array(1474560); d.set(b.subarray(0, d.length)); born = d.buffer; $('whose').hidden = false; await start(); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; }
 /** a portrait laid from inside: the page only carries it out */
@@ -67,7 +69,7 @@ async function take(file) {
   if (img.width === 2048 && img.height === 2048 && file.type === 'image/webp') hex(file).then((h) => ask(`art=${h}`)).then((a) => { if (a?.ok) verdict(`this is the original art file of pode #${a.n}.`, 'yes'); });
   // its light, at the one size the machine works in: to hear if something is hidden in it, or to hide something
   const light = shrink(img, N, N).getContext('2d').getImageData(0, 0, N, N).data, lum = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) lum[i] = Math.round(light[i * 4] * 0.299 + light[i * 4 + 1] * 0.587 + light[i * 4 + 2] * 0.114);
-  pc.write_memory(lum, at(1)); has = 0; buttons(); orig = { img, file }; job = { lum }; said('listening for a hidden message…'); type('listen()');
+  pc.write_memory(lum, at(1)); has = 0; buttons(); orig = { img, file }; job = { lum }; said('listening for a hidden message…'); settle(); type('listen()');
 }
 /** nothing was hidden in it (or that's been read): now what the visitor wanted */
 function go() { const { img } = orig, m = mode(), b = words(m === 'hide' ? 80 : 280); if (!b) { said(`that message is too long for this: ${m === 'hide' ? 80 : 280} letters at most.`); return; }
@@ -75,7 +77,7 @@ function go() { const { img } = orig, m = mode(), b = words(m === 'hide' ? 80 : 
   const c = shrink(img, 512, 512), g = c.getContext('2d');
   const q = g.getImageData(0, 0, 512, 512).data, rgb = new Uint8Array(786432); for (let i = 0, j = 0; i < q.length; i += 4) { rgb[j++] = q[i]; rgb[j++] = q[i + 1]; rgb[j++] = q[i + 2]; }
   name = clean($('title').value); const lab = new Uint8Array(100); new TextEncoder().encodeInto(`${Math.min(img.width, 99999)}x${Math.min(img.height, 99999)}|${name}`, lab);
-  { const q2 = new Uint8Array(304); q2.set(b); pc.write_memory(q2, at(10)); } pc.write_memory(rgb, at(2)); pc.write_memory(lab, at(3)); has = 0; buttons(); said('turning it into a plate…'); type('picture()');
+  { const q2 = new Uint8Array(304); q2.set(b); pc.write_memory(q2, at(10)); } pc.write_memory(rgb, at(2)); pc.write_memory(lab, at(3)); has = 0; buttons(); said('turning it into a plate…'); settle(); type('picture()');
 }
 function buttons() { for (const k of ['savep', 'bitep', 'readp']) $(k).disabled = !has; }
 /** the machine bumps a counter each time it finishes a picture job */
@@ -113,7 +115,6 @@ const glass = () => $('screen').querySelector('canvas');
 /** whatever is in the picture window right now, at its real quality: a plate that can be read again, a picture, or a drawing */
 function inWindow() { const k = at(15); if (k === 0) return [smallCanvas(), 'pode message plate']; if (k === 1) return [plateCanvas(), `${name || 'pode'} plate`]; if (k === 2 && !$('out').hidden) { const B = $('back'), [c, g] = canvas(B.width, B.height); g.drawImage(B, 0, 0); return [c, `${name || 'picture'} read back`]; }
   const s = glass(), [c, g] = canvas(N, N); g.imageSmoothingEnabled = false; g.drawImage(s, 376 * s.width / 640, 24 * s.height / 480, 256 * s.width / 640, 256 * s.height / 480, 0, 0, N, N); return [c, 'pode os drawing']; }
-function wholeScreen() { const s = glass(), [c, g] = canvas(1280, 960); g.imageSmoothingEnabled = false; g.drawImage(s, 0, 0, 1280, 960); return c; }
 /** a real picture on top of the drawn one, at full size, so right-click and long-press save the good one */
 function real(B, full) { let im = B.nextElementSibling; if (im?.tagName !== 'IMG') { im = el('img'); B.after(im); } im.alt = 'the picture. right-click or long-press to save it'; im.hidden = true; B.hidden = false; full.toBlob((b) => { if (!b) return; if (im.src) URL.revokeObjectURL(im.src); im.onload = () => { im.hidden = false; B.hidden = true; }; im.src = URL.createObjectURL(b); }, 'image/png'); }
 // the same on the machine's own picture window: the moment before the menu opens, the real file slides in under the pointer
@@ -125,7 +126,7 @@ const spotOf = (e) => { const r = glass().getBoundingClientRect(); return [(e.cl
 $('screen').addEventListener('pointermove', (e) => { if (!hand || e.pointerId !== hand.id) return; const [x, y] = spotOf(e); pull((x - hand.x) / 2, (y - hand.y) / 2); hand.x = x; hand.y = y; });
 for (const t of ['pointerup', 'pointercancel']) $('screen').addEventListener(t, () => { hand = null; });
 $('screen').addEventListener('pointerdown', (e) => { const old = $('grab'); if (old) old.remove(); if (listening && e.button === 0) { const [x, y] = spotOf(e); if (x >= 376 && x <= 632 && y >= 24 && y <= 280) { hand = { id: e.pointerId, x, y }; try { $('screen').setPointerCapture(e.pointerId); } catch {} return; } } if (!ready || (e.button !== 2 && e.pointerType === 'mouse')) return; const r = glass().getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 640, y = (e.clientY - r.top) / r.height * 480; if (x < 376 || x > 632 || y < 24 || y > 280) return; const im = el('img'); im.id = 'grab'; im.alt = ''; im.src = inWindow()[0].toDataURL('image/png'); $('screen').append(im); setTimeout(() => im.remove(), 9000); });
-$('savew').onclick = () => { if (ready) save(...inWindow()); }; $('saves').onclick = () => { if (ready) save(wholeScreen(), 'pode os screen'); };
+$('savew').onclick = () => { if (ready) save(...inWindow()); };
 $('file').onchange = (e) => { take(e.target.files[0]); e.target.value = ''; }; $('savep').onclick = savePlate; $('bitep').onclick = () => { sha = ''; type('bite(50)'); }; $('readp').onclick = () => { said('reading it. this takes a few seconds…'); type('develop()'); }; $('saveh').onclick = () => { if (orig?.done) save(orig.done, `${clean($('title').value) || orig.file.name.replace(/\.\w+$/, '')} with a message`); }; $('saveo').onclick = () => save($('back'), `${name || 'picture'} read back`);
 for (const t of [$('screen'), $('pic')]) { t.addEventListener('dragover', (e) => { e.preventDefault(); $('screen').classList.add('over'); }); t.addEventListener('dragleave', () => $('screen').classList.remove('over')); t.addEventListener('drop', (e) => { e.preventDefault(); $('screen').classList.remove('over'); take(e.dataTransfer.files[0]); }); }
 document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); take(f); } });

@@ -347,7 +347,7 @@ static const char lib[]=
 "make bigger(a, b) { if a > b { give a }\n give b }\n"
 "make smaller(a, b) { if a < b { give a }\n give b }\n"
 "make twice(n) { give n * 2 }\n"
-"make triangle(x, y, size) { if size < 2 { dot(x, y, 11)\n give 1 }\n bean h = size / 2\n give triangle(x, y, h) + triangle(x + h, y, h) + triangle(x, y + h, h) }\n"
+"make carpet(x, y, size) { if size < 3 { dot(x, y, 64 + (x + y) / 8)\n give 1 }\n bean h = size / 3\n bean n = 0\n hop i 0 to 8 { if i != 4 { n = n + carpet(x + i % 3 * h, y + i / 3 * h, h) } }\n give n }\n"
 "make spin() { wipe()\n hop i 0 to 1400 { bean r = i / 12\n dot(128 + sin(i * 5) * r / 1024, 128 + cos(i * 5) * r / 1024, 64 + i % 64) } }\n"
 "make mindmap() { hop r 0 to regions() - 1 { bean c = 0\n hop i 0 to thoughts() - 1 { if regionof(i) == r { c = c + 1 } }\n say r, \". \", text region(r), \" (\", c, \")\" } }\n"
 "make within(r) { hop i 0 to thoughts() - 1 { if regionof(i) == r { tell(i) } } }\n"
